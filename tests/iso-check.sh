@@ -39,6 +39,9 @@ bad() { fails=$((fails + 1)); say "FAIL  $1"; }
 detail() { sed 's/^/        /' | tee -a "$LOG"; }
 
 # ---- the ISO itself --------------------------------------------------------------------------------------------
+# a live/install ISO must fit a single-layer DVD (the user, 2026-11-28). This script reads live ISOs only: repository
+# discs have their own size choice and are not limited here.
+dvd=4700000000
 label=$(xorriso -indev "$iso" -pvd_info 2>/dev/null | sed -n "s/^Volume [Ii]d *: '*\([^']*\).*/\1/p" | tr -d ' ')
 [ -n "$label" ] || { echo "cannot read the ISO's volume label" >&2; exit 2; }
 say "ISO    $iso"
@@ -46,6 +49,9 @@ say "label  $label"
 say "built  $(date -r "$iso" '+%Y-%m-%d %H:%M')"
 say "sha256 $(sha256sum "$iso" | cut -d' ' -f1)"
 say ""
+size=$(wc -c < "$iso")
+if [ "$size" -le "$dvd" ]; then ok "fits a single-layer DVD: $((size / 1000000)) of $((dvd / 1000000)) MB"
+else bad "too big for a single-layer DVD: $((size / 1000000)) MB, the limit is $((dvd / 1000000)) MB"; fi
 xorriso -osirrox on -indev "$iso" -extract /live/rootfs.sfs "$W/rootfs.sfs" -extract /boot "$W/boot" >/dev/null 2>&1
 if [ ! -s "$W/rootfs.sfs" ] || [ ! -s "$W/boot/vmlinuz" ] || [ ! -s "$W/boot/dklilo.conf" ]; then
     echo "the ISO lacks live/rootfs.sfs, boot/vmlinuz or boot/dklilo.conf" >&2; exit 2
@@ -250,10 +256,6 @@ if [ -d "$repo" ]; then
         sed -n 's/^P://p' "$db" | sort > "$W/installed"
         awk '/^P:/ { p = substr($0, 3) } /^V:/ { v = substr($0, 3); if (p ~ /-libs$/) print p, v }' "$db" | while read -r p v; do
             m=${p%-libs}
-            # main packages that hold only programs, their manuals and the licence (listed 2026-11-28): nothing the library
-            # reads, so, as in SPEC.md 5.7, -libs does not need them. quirc: quirc-scanner. elfutils-debuginfod: the server
-            # and debuginfod-find. A name goes here only after its files are listed.
-            case $m in quirc | elfutils-debuginfod) continue ;; esac
             grep -qx -- "$m" "$W/installed" || { [ -f "$repo/$m-$v.apk" ] && echo "$m"; }
         done > "$W/nomain"
         if [ -s "$W/nomain" ]; then

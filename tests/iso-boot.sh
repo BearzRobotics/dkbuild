@@ -98,6 +98,8 @@ try "Rust (cargo)" sh -c 'cargo new --quiet --vcs none cg && cd cg && cargo run 
 try "Zig" sh -c 'zig build-exe z.zig && ./z'
 try "CMake" sh -c 'mkdir -p cm && cp h.c cm/ && cd cm && printf "cmake_minimum_required(VERSION 3.20)\nproject(h C)\nadd_executable(h h.c)\ntarget_link_libraries(h m)\n" > CMakeLists.txt && cmake -B b >/dev/null && cmake --build b >/dev/null && b/h'
 try "tree" tree --version
+printf '.text\n.globl _start\n_start:\n mov $60,%%eax\n xor %%edi,%%edi\n syscall\n' > a.s
+try "assemble with clang, link with plain ld" sh -c 'clang -c a.s -o a.o && ld a.o -o a.out && ./a.out'
 try "ldd" ldd /usr/bin/tree
 try "getent" getent passwd root
 try "getconf" getconf PAGE_SIZE

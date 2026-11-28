@@ -14,9 +14,11 @@
 # r4: llvm-devel depends on llvm-static: LLVM's CMake files name every static
 #     component library, so find_package(LLVM) failed without them (clang-tools-extra).
 # !libs-main (2026-11-27, SPEC.md 5.7): what is left in the main package is clang's scan-build tools and the module list for building, nothing the libraries load.
+# r9 (the user, 2026-11-28): /usr/bin/ld is a link to ld.lld, in llvm-lld: no package had a plain `ld`. GCC is not affected:
+# it is configured with --with-ld=/usr/bin/ld.bfd.
 name = "llvm"
 version = "23.1.5"
-release = 8
+release = 9
 summary = "LLVM libraries and tools"
 description = "LLVM with Clang, LLD, compiler-rt, libunwind, libc++abi and libc++ (X86 and AMDGPU targets)."
 license = "Apache-2.0 WITH LLVM-exception"
@@ -101,6 +103,8 @@ rm -f "$pkgdir/usr/bin/debuginfod" "$pkgdir/usr/bin/debuginfod-find"
 # clang is the system compiler: cc and c++ are what makefiles, rustc and cargo ask for
 ln -s clang "$pkgdir/usr/bin/cc"
 ln -s clang++ "$pkgdir/usr/bin/c++"
+# and lld is the system linker: what scripts that run the linker themselves ask for
+ln -s ld.lld "$pkgdir/usr/bin/ld"
 '''
 
 # What is left in `llvm` after these: libLLVM, libLTO, libRemarks and the
@@ -113,7 +117,7 @@ paths   = ["/usr/bin/clang*", "/usr/bin/cc", "/usr/bin/c++", "/usr/lib/libclang*
 
 [subpackages.lld]
 summary = "LLVM linker"
-paths   = ["/usr/bin/lld*", "/usr/bin/ld.lld", "/usr/bin/ld64.lld", "/usr/bin/wasm-ld", "/usr/lib/liblld*"]
+paths   = ["/usr/bin/lld*", "/usr/bin/ld", "/usr/bin/ld.lld", "/usr/bin/ld64.lld", "/usr/bin/wasm-ld", "/usr/lib/liblld*"]
 
 [subpackages.libcxx]
 summary = "LLVM C++ standard library and ABI library"
