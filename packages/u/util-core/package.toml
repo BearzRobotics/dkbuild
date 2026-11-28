@@ -8,24 +8,25 @@
 #                                      (/usr/lib/profile.d); remove it to go back to GNU.
 # Package builds never read profile.d, so recipes always use GNU.
 # Licence: GPL-2.0-or-later (upstream's LICENSE).
-# syntax-probe (a 1 MB developer tool upstream builds beside the commands) is not installed.
-# Source: the v0.2.0 tag; its one Zig dependency (regex-zig 0.4.0) is fetched on the host (zigdeps).
+# syntax-probe (a 1 MB developer tool) is not installed: upstream no longer installs it either (0.3.0).
+# Source: the release's vendored tarball (0.3.0, the user, 2026-11-28; checked against the .sha256 published with it). Its Zig
+# dependencies, regex and yaml, are in vendor/ as path dependencies: nothing is fetched beyond the tarball.
 name = "util-core"
-version = "0.2.0"
+version = "0.3.0"
 release = 1
 summary = "Core utilities in Zig (alternative to GNU coreutils)"
 license = "GPL-2.0-or-later"
 homepage = "https://github.com/BearzRobotics/util-core"
 hostdeps = ["zig"]
-options = ["zigdeps", "!check"]
+options = ["!check"]
 
 source = [
-    { url = "https://github.com/BearzRobotics/util-core/archive/refs/tags/v0.2.0.tar.gz", sha256 = "ec6e2a886691810c96869e846e1208e36a97bf55d705d0512ba9e1ed5362404d" },
+    { url = "https://github.com/BearzRobotics/util-core/releases/download/v0.3.0/util-core-0.3.0-vendored.tar.gz", sha256 = "fa9abeb93a53b679f55ff7d6da3347fa0f74b06903c65a9f6bd3f078af403f2a" },
 ]
 
 build = '''
 # %zig_build's command, into a staging directory (the multicall binary goes to /usr/bin and the rest to /opt below)
-zig build --release=safe --prefix /tmp/stage -Dcpu=$zig_cpu --system zig-pkg -j$jobs
+zig build --release=safe --prefix /tmp/stage -Dcpu=$zig_cpu -j$jobs
 '''
 install = '''
 install -Dm755 /tmp/stage/bin/util-core "$pkgdir/usr/bin/util-core"

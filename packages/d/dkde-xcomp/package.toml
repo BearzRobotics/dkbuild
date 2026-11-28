@@ -1,0 +1,33 @@
+# dkde-xcomp: DKDE's X11 compositing manager (XCB Composite, Damage and XFixes; EGL and GLES2): window opacity, fades, blur,
+# the desktop cube, colour filters and zoom for dkde-wm. It composes only while a setting needs it; `dkde-session --x11` starts
+# it. A separate Zig package inside the dkde tarball (src/xcomp), which dkde's top build does not build: built there against
+# the tarball's vendored toml-zig (zig-pkg/, offline: --system). It shares code with src/compositor. Same source and version
+# as dkde. In desktop-dkde, not desktop-dkde-core (the user, 2026-11-28: a rescue disc does not need it). Not built.
+name = "dkde-xcomp"
+version = "0.3.6"
+release = 1
+summary = "DKDE's X11 compositing manager (effects for dkde-wm)"
+license = "MIT"
+homepage = "https://github.com/BearzRobotics/dkde"
+archs = ["x86_64"]
+hostdeps = ["zig", "pkgconf"]
+builddeps = ["libxcb-devel", "libglvnd-devel"]
+rundeps = ["dkde", "dkde-wm", "mesa"]
+options = ["zigdeps", "!check"]
+
+source = [
+    { url = "https://github.com/BearzRobotics/dkde/releases/download/v0.3.6/dkde-v0.3.6.tar.gz", sha256 = "2f0e98e882c2f141f719cf25f4b3ede1f3a92f72287f225467df2c142e4aad2f" },
+]
+
+install = '''
+# as in dkde: dependencies must not be links into the package store
+for p in zig-pkg/*; do
+    [ -L "$p" ] || continue
+    t=$(readlink -f "$p"); rm "$p"; cp -a "$t" "$p"
+done
+srcdir=$PWD
+cd src/xcomp
+DESTDIR=$pkgdir zig build --release=safe --prefix /usr -Dcpu=$zig_cpu --system "$srcdir/zig-pkg" -j$jobs install
+cd ../..
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/dkde-xcomp/LICENSE"
+'''

@@ -10,9 +10,12 @@
 # RULE (user, 2026-11-15): the optional extras of dkde (a new optional dependency in its README table)
 # are added to this list, never to desktop-dkde-core: the rescue disk uses the core and its space is
 # kept for its own tools.
+# r7 (the user, 2026-11-28): dkde-xcomp, the X11 compositing manager.
+# r8 (the user, 2026-11-28): the Qt theme tools (qt6ct, kvantum) are desktop-dkde-qt, which apk installs by itself when this
+# package and Qt's libraries are both installed. So this package no longer brings Qt in; any Qt program brings the theming with it.
 name = "desktop-dkde"
 version = "1"
-release = 6
+release = 8
 summary = "DKDE desktop for FenrirOS (the default)"
 license = "MIT"
 homepage = "https://github.com/BearzRobotics/dkbuild"
@@ -21,9 +24,17 @@ rundeps = [
     "desktop-dkde-core",
     # printing (dkde's print dialogs), OCR (the PDF reader and image viewer), online accounts (Settings, calendars)
     "cups", "cups-filters", "ocrmypdf", "gnome-online-accounts-gtk",
-    # Bluetooth, screen lock, the Qt theme plugins, WebP images, MTP (phones, cameras), clock sync
-    "bluez", "swaylock", "qt6ct", "kvantum", "webp-pixbuf-loader", "libmtp", "chrony",
+    # Bluetooth, screen lock, WebP images, MTP (phones, cameras), clock sync
+    "bluez", "swaylock", "webp-pixbuf-loader", "libmtp", "chrony",
     # r6: a real X server (xwayland, in desktop-dkde-core, only runs X11 apps inside the Wayland session): the Xorg server with the libinput input driver
     # (modesetting is built in), startx (xinit) and the usual X utilities; dkde-wm needs an X server. Requested 2026-11-16.
     "xserver-xorg", "xserver-xorg-input-libinput", "xinit", "xrandr", "xset", "xsetroot", "xrdb", "xmodmap", "xkbcomp",
+    # r7: effects for the X11 session (dkde-wm)
+    "dkde-xcomp",
 ]
+
+[subpackages.qt]
+summary = "Qt programs in the DKDE theme (installed automatically with Qt)"
+empty = true
+depends = ["qt6ct", "kvantum"]
+install_if = ["desktop-dkde", "qt6-qtbase-libs"]

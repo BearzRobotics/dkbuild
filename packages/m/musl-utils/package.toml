@@ -1,0 +1,33 @@
+# The commands musl's own install lacks: ldd, getconf, getent, iconv and ldconfig, as in Alpine's musl-utils
+# (the user, 2026-11-28: "Should we adopt Alpine musl-utils? Yes"; the images had none of the five). A recipe of its own, not a
+# subpackage of musl: libc is not rebuilt for it, and a program in musl's tree would make dkbuild split libc.so into a -libs.
+# files/getconf.c, getent.c, iconv.c and ldconfig are Alpine's, unchanged, from aports main/musl at commit
+# 6a9a5fe7d82a10358a59391e4117cc9aeefcb690; each matched the sha512 in that APKBUILD. getconf and getent are NetBSD's
+# (BSD-2-Clause), iconv is Rich Felker's (GPL-2.0-or-later). ldconfig only makes soname links in directories it is given,
+# outside the standard ones, with scanelf. files/ldd is ours: the same one line as Alpine's, with our loader's path.
+name = "musl-utils"
+version = "1.2.6"
+release = 1
+summary = "ldd, getconf, getent, iconv and ldconfig for musl"
+license = "MIT AND BSD-2-Clause AND GPL-2.0-or-later"
+homepage = "https://gitlab.alpinelinux.org/alpine/aports/-/tree/master/main/musl"
+builddeps = ["linux-headers"]
+rundeps = ["pax-utils"]
+
+build = '''
+for i in getconf getent iconv; do
+    $CC $CPPFLAGS $CFLAGS $LDFLAGS "$pkgfiles/$i.c" -o $i
+done
+'''
+check = '''
+./getconf PAGE_SIZE | grep -qx '[0-9]*'
+./getent passwd root | grep -q '^root:'
+test "$(printf 'a' | ./iconv -f UTF-8 -t UTF-16LE | wc -c)" -eq 2
+'''
+install = '''
+for i in getconf getent iconv; do
+    install -Dm755 $i "$pkgdir/usr/bin/$i"
+done
+install -Dm755 "$pkgfiles/ldd" "$pkgdir/usr/bin/ldd"
+install -Dm755 "$pkgfiles/ldconfig" "$pkgdir/usr/sbin/ldconfig"
+'''

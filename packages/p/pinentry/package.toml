@@ -2,9 +2,13 @@
 # cports is BSD-2-Clause, Copyright (c) Chimera Linux contributors.
 # DRAFT, made by `dkbuild import-cbuild`: review every "TODO(cbuild)" and the
 # dependency names (they are Chimera's) before building.
+# r3 (2026-11-28; the user: GUIs in one source are built as separate packages): pinentry-qt and pinentry-gnome3 are their
+# own packages, installed by apk when their toolkit's libraries are (install_if), so gnupg no longer brings Qt in. pinentry
+# keeps curses and tty, and has /usr/bin/pinentry again (files/pinentry picks one): r2 removed upstream's link and put
+# nothing there, so gpg-agent's default program did not exist. Not built.
 name = "pinentry"
 version = "1.3.3"
-release = 2
+release = 3
 summary = "PIN or passphrase entry dialogs for GnuPG"
 license = "GPL-2.0-or-later"
 homepage = "https://www.gnupg.org/related_software/pinentry/index.html"
@@ -36,6 +40,19 @@ check = '''
 '''
 install = '''
 %make_install
-# wipe the default symlink, user-chosen (curses is default)
-rm -rf "$pkgdir/usr/bin/pinentry"
+# upstream's link names one fixed program; ours picks among those installed
+rm -f "$pkgdir/usr/bin/pinentry"
+install -Dm755 "$pkgfiles/pinentry" "$pkgdir/usr/bin/pinentry"
 '''
+
+[subpackages.qt]
+summary = "PIN entry dialog in Qt 6"
+paths   = ["/usr/bin/pinentry-qt", "/usr/share/applications/org.gnupg.pinentry-qt.desktop", "/usr/share/pixmaps/pinentry.png"]
+depends = ["pinentry"]
+install_if = ["pinentry", "qt6-qtbase-libs"]
+
+[subpackages.gnome3]
+summary = "PIN entry dialog for GNOME's prompter (gcr)"
+paths   = ["/usr/bin/pinentry-gnome3"]
+depends = ["pinentry"]
+install_if = ["pinentry", "gcr-libs"]
