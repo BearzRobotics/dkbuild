@@ -250,6 +250,10 @@ if [ -d "$repo" ]; then
         sed -n 's/^P://p' "$db" | sort > "$W/installed"
         awk '/^P:/ { p = substr($0, 3) } /^V:/ { v = substr($0, 3); if (p ~ /-libs$/) print p, v }' "$db" | while read -r p v; do
             m=${p%-libs}
+            # main packages that hold only programs, their manuals and the licence (listed 2026-11-28): nothing the library
+            # reads, so, as in SPEC.md 5.7, -libs does not need them. quirc: quirc-scanner. elfutils-debuginfod: the server
+            # and debuginfod-find. A name goes here only after its files are listed.
+            case $m in quirc | elfutils-debuginfod) continue ;; esac
             grep -qx -- "$m" "$W/installed" || { [ -f "$repo/$m-$v.apk" ] && echo "$m"; }
         done > "$W/nomain"
         if [ -s "$W/nomain" ]; then
