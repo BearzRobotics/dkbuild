@@ -3,9 +3,12 @@
 # DRAFT, made by `dkbuild import-cbuild`: review every "TODO(cbuild)" and the
 # dependency names (they are Chimera's) before building.
 # r2: static libraries too (in acl-static), for fully static programs on musl.
+# r3: useradd -m works in a chroot without /proc again. musl 1.2.6's system call list ends before getxattrat (464)
+# and its three relatives, so acl's own wrappers for them were compiled to "not implemented" and libacl always took
+# its fallback through /proc/self/fd. The setup step makes the wrappers take the numbers from the kernel headers too.
 name = "acl"
 version = "2.4.0"
-release = 2
+release = 3
 summary = "Access Control List filesystem support"
 license = "LGPL-2.1-or-later"
 homepage = "https://savannah.nongnu.org/projects/acl"
@@ -20,6 +23,9 @@ source = [
 ]
 
 setup = '''
+# the numbers of the *xattrat calls, which musl's <sys/syscall.h> does not have yet (see r3 above)
+sed -i 's|^#include <sys/syscall.h>$|#include <sys/syscall.h>\n#include <asm/unistd.h>|' libmisc/xattrat.c
+grep -qx '#include <asm/unistd.h>' libmisc/xattrat.c
 %configure
 '''
 build = '''
