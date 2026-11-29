@@ -1,8 +1,12 @@
 # Recovery service. Dinit will offer to start this service if boot fails;
 # we'll run "sulogin" from util-linux, to prompt for root password and then
 # run a shell.
+# The early filesystems come first: after a failure so early that they were never mounted, sulogin showed no prompt.
+# waits-for, not depends-on: recovery must still be tried when mounting them is what failed.
 
 type = process
 command = /sbin/sulogin
 options = runs-on-console
 restart = false
+
+waits-for: early-filesystems

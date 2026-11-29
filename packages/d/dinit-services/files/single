@@ -1,10 +1,15 @@
-# Single-user mode. This just starts a shell on the console; other services
-# can be started by issuing dinitctl commands. On exit, "boot" resumes.
+# Single-user mode ("single" on the kernel command line): asks for the root password, then a root shell on the
+# console; other services can be started with dinitctl. On leaving the shell (or Control-D at the password prompt),
+# "boot" resumes. A password here does not stop someone who can edit the kernel command line (init=/bin/sh): that
+# takes a boot loader password.
 
 type = process
-command = /bin/sh
+command = /sbin/sulogin
 restart = false
 
 chain-to = boot
 
-options: shares-console
+# always-chain: boot resumes however the shell ends, also when its last command failed
+options: runs-on-console always-chain
+
+waits-for: early-filesystems

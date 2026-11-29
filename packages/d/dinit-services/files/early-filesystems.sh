@@ -6,6 +6,15 @@ if [ "$1" = start ]; then
 
     PATH=/usr/bin:/usr/sbin:/bin:/sbin
 
+    # If this fails, /proc still has to be there: sulogin shows no prompt without it, and recovery and single-user
+    # mode start with it. mount(8) needs the shared C library; this shell and busybox are static.
+    rescue_proc() {
+        status=$?
+        [ "$status" = 0 ] || [ -e /proc/self ] || /usr/bin/busybox mount -t proc -o nosuid,nodev,noexec proc /proc
+        exit "$status"
+    }
+    trap rescue_proc EXIT
+
     # Each is mounted only if nothing is there yet: the kernel mounts /dev itself on a system without an initramfs
     # (CONFIG_DEVTMPFS_MOUNT), and a live system's initramfs moves its /proc, /sys, /dev and /run over. Mounting
     # again stacks a second one on top, hiding what is below. The source names are /etc/fstab's, so that the later
