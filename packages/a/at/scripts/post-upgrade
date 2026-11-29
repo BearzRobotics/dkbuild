@@ -1,0 +1,16 @@
+#!/bin/sh
+# at runs as the daemon user (see the recipe). Always the owner first, then the mode: chown clears set-id bits.
+set -e
+chown daemon:daemon /var/spool/atd/jobs /var/spool/atd/spool
+chmod 1770 /var/spool/atd/jobs /var/spool/atd/spool
+if [ ! -e /var/spool/atd/jobs/.SEQ ]; then
+    : >/var/spool/atd/jobs/.SEQ
+fi
+chown daemon:daemon /var/spool/atd/jobs/.SEQ
+chmod 600 /var/spool/atd/jobs/.SEQ
+if [ -f /etc/at.deny ]; then
+    chown root:daemon /etc/at.deny
+    chmod 640 /etc/at.deny
+fi
+chown daemon:daemon /usr/bin/at
+chmod 6755 /usr/bin/at

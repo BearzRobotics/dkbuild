@@ -1,0 +1,51 @@
+# at, batch, atq, atrm and the daemon atd: run a command once, at a later time. Added 2026-11-29 (the user gave
+# https://salsa.debian.org/debian/at.git). Debian is the upstream: its copyright file says there is no other source.
+# The orig tarball's sha256 is the one in Debian's at_3.2.5-2.2.dsc; Debian carries no patches against it.
+# With PAM. atd is a dinit service that is not enabled (`dinitctl enable atd`). Mail with a job's output needs a
+# sendmail at /usr/sbin/sendmail; without one the output is not delivered.
+# Owners and modes: at, atd's job directories and at.deny belong to the daemon user, which packaging (a user namespace
+# that maps only root) cannot give them. The package holds them as root's, with no set-id bits; scripts/post-install
+# changes the owner first and sets the mode after, so a script that fails leaves no set-id root program.
+name = "at"
+version = "3.2.5"
+release = 2
+summary = "Run commands at a later time (at, batch, atd)"
+license = "GPL-2.0-or-later"
+homepage = "https://salsa.debian.org/debian/at"
+hostdeps = ["bison", "flex"]
+builddeps = ["linux-pam-devel"]
+rundeps = ["linux-pam", "linux-pam-base"]
+options = ["!check"]  # upstream's test compares parsed times and needs Perl's test modules
+
+source = [
+    { url = "https://deb.debian.org/debian/pool/main/a/at/at_3.2.5.orig.tar.gz", sha256 = "bb066b389d7c9bb9d84a35738032b85c30cba7d949f758192adc72c9477fd3b8" },
+]
+
+environment = '''
+# a set-id program (SPEC.md 5.4: the profile has no hardening flags yet)
+export CFLAGS="${CFLAGS} -fstack-protector-strong"
+export LDFLAGS="${LDFLAGS} -Wl,-z,relro,-z,now"
+'''
+setup = '''
+SENDMAIL=/usr/sbin/sendmail %configure --with-jobdir=/var/spool/atd/jobs --with-atspool=/var/spool/atd/spool \
+    --with-loadavg_mx=1.5 --with-daemon_username=daemon --with-daemon_groupname=daemon --without-selinux \
+    --with-systemdsystemunitdir=no
+grep -q 'HAVE_PAM 1' config.h
+'''
+# LEXLIB empty: parsetime.l has its own yywrap(), so libfl is not needed, yet the makefile links -lfl. Our flex ships no
+# shared libfl; -lfl found the stage 0 image's libfl.so.2, and the package depended on a library nothing provides.
+build = '''
+make -j1 LEXLIB=
+'''
+install = '''
+# root's here; scripts/post-install gives them to daemon (see above)
+make install LEXLIB= DESTDIR="$pkgdir" docdir=/usr/share/doc DAEMON_USERNAME=root DAEMON_GROUPNAME=root
+chmod 0755 "$pkgdir/usr/bin/at"
+# the job counter: made by scripts/post-install, so that an upgrade does not reset it
+rm "$pkgdir/var/spool/atd/jobs/.SEQ"
+# atrun is for systems without atd (Debian drops it too)
+rm "$pkgdir"/usr/sbin/atrun "$pkgdir"/usr/share/man/man8/atrun.8
+install -Dm644 $pkgfiles/atd "$pkgdir/etc/dinit.d/atd"
+install -Dm644 $pkgfiles/atd.pam "$pkgdir/usr/lib/pam.d/atd"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/at/COPYING"
+'''
