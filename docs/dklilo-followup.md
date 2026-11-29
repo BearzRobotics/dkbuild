@@ -17,8 +17,8 @@ short. One boot left running longer printed all four attempts and gave up.
 - QEMU 10.2.1 (Ubuntu), KVM, OVMF 2025.11-3ubuntu7.3, `OVMF_CODE_4M.fd`, Secure Boot off, a fresh variable store for
   every boot, 4 GiB, 4 CPUs, serial log, old and new in turn, 20 each. A boot passes when `login:` appears in 120 s.
 - **A flaw:** the old ISO was on a hard disk that was having I/O stalls and the new one on an NVMe disk, so the two
-  did not have equal conditions. Other work was running on the host. An IDE-only rerun with both on one disk is
-  under way.
+  did not have equal conditions. Other work was running on the host. The IDE CD was therefore run again with both on one
+  disk (below).
 
 ### Results
 
@@ -36,6 +36,21 @@ dklilo had started, and they may come from the test setup. Leaving them out, eve
 with either loader, and **all the loader failures seen were on the IDE CD**: 0.0.5 failed 9 of 16, 0.0.6-rc.1 had
 not succeeded in any of 17 (all of which showed a read message).
 
+### The IDE CD again, both ISOs on one disk
+
+Same settings, `pc` IDE CD only, old and new in turn, 20 each. **Use these figures rather than the IDE rows above.**
+
+| loader | reached login | `IoError` | timed out after a read message | timed out with no firmware or loader text |
+|---|---|---|---|---|
+| 0.0.5 | 11/20 | 8 | none | 1 |
+| 0.0.6-rc.1 | 2/20 | none within 120 s | 15 | 3 |
+
+Leaving out the boots with no text: 0.0.5 reached login in 11 of 19, 0.0.6-rc.1 in 2 of 17. Neither of those 2
+printed a read message, and none of the 15 that did reached login within 120 s. So 0.0.6-rc.1 also printed a first
+read error in more boots (15 of 17) than 0.0.5 failed with `IoError` (8 of 19). **We infer, but have not shown, that
+its way of reading meets the error more often**; please compare the two read patterns. The unequal disks do not
+explain the gap between the loaders.
+
 ### The boot that was left running
 
     (about 78 s)  disk 0: reading 512 sectors of 2048 bytes at LBA 5177: device_error (status 0x8000000000000007), attempt 1 of 4, trying again
@@ -46,7 +61,7 @@ not succeeded in any of 17 (all of which showed a read message).
 
 Times are from the start of QEMU. This is **one** boot. In it, each retry took about 102 s to fail, on the same 1 MiB
 piece, and none succeeded. The new reporting did its job. In the 17 other boots only the first message had appeared
-by 120 s, which fits this, but they were not left running. The LBA of the first failure varied from boot to boot.
+by 120 s, which fits this, but they were not left running. (It is from the first run.) The LBA of the first failure varied from boot to boot.
 
 It is not known whether the fault is in dklilo, OVMF's ATAPI driver or QEMU's IDE CD. We have not tried this loader
 on real hardware.
