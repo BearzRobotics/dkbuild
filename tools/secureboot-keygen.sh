@@ -46,23 +46,35 @@ subjectKeyIdentifier = hash
 authorityKeyIdentifier = keyid:always
 CNF
 
+# a mistyped passphrase asks again for that step, up to five times, instead of starting over
+retry() {
+    n=1
+    until "$@"; do
+        if [ "$n" -ge 5 ]; then echo "giving up after $n tries: nothing was saved" >&2; exit 1; fi
+        n=$((n + 1))
+        echo
+        echo "That did not work (the entries differ, are shorter than 4 characters, or the passphrase is wrong)."
+        echo "Try this step again, or press Ctrl+C to stop."
+    done
+}
+
 newkey() { openssl genpkey -quiet -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -aes-256-cbc -out "$1"; }
 
 echo
 echo "1 of 4: choose a passphrase for the CA key (asked twice). Keep it somewhere safe: it cannot be recovered."
-newkey "$work/secureboot-ca.key"
+retry newkey "$work/secureboot-ca.key"
 echo
 echo "2 of 4: enter the CA passphrase again, to make the CA certificate."
-openssl req -new -x509 -sha256 -days "$ca_days" -config "$work/openssl.cnf" -extensions ca -subj "/CN=$ca_name" \
+retry openssl req -new -x509 -sha256 -days "$ca_days" -config "$work/openssl.cnf" -extensions ca -subj "/CN=$ca_name" \
     -key "$work/secureboot-ca.key" -out "$work/secureboot-ca.crt"
 echo
 echo "3 of 4: choose a DIFFERENT passphrase for the signing key (asked twice, then once more)."
-newkey "$work/secureboot-signing.key"
-openssl req -new -sha256 -config "$work/openssl.cnf" -subj "/CN=$sign_name" \
+retry newkey "$work/secureboot-signing.key"
+retry openssl req -new -sha256 -config "$work/openssl.cnf" -subj "/CN=$sign_name" \
     -key "$work/secureboot-signing.key" -out "$work/signing.csr"
 echo
 echo "4 of 4: enter the CA passphrase, to issue the signing certificate."
-openssl x509 -req -sha256 -days "$sign_days" -in "$work/signing.csr" -CA "$work/secureboot-ca.crt" \
+retry openssl x509 -req -sha256 -days "$sign_days" -in "$work/signing.csr" -CA "$work/secureboot-ca.crt" \
     -CAkey "$work/secureboot-ca.key" -set_serial "0x$(openssl rand -hex 16)" \
     -extfile "$work/openssl.cnf" -extensions signing -out "$work/secureboot-signing.crt"
 
