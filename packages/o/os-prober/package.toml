@@ -1,9 +1,15 @@
 # needed by: grub (grub-mkconfig lists other installed systems).
 # r2 (2026-11-29): /var/lib/os-prober, where os-prober mounts the partitions it looks into (Debian's package makes it).
 # Without it nothing was found, Windows included.
+# r3 (2026-11-29): the tests in os-probes/mounted/x86/efi, which 05efi runs on the EFI System Partition. The loop
+# below copies plain files only, so that folder was left out and no UEFI system (Windows) was ever listed. As in
+# Debian's debian/rules, 20macosx from the powerpc folder is installed on x86 too.
+# r4: without an initramfs /proc/mounts calls the root filesystem /dev/root, which is no device node, so the running
+# system did not recognise its own partition and listed itself as another system. The sed in `build` has
+# parse_proc_mounts put the real device in its place.
 name = "os-prober"
 version = "1.83"
-release = 2
+release = 4
 summary = "Finds other operating systems for boot menus"
 license = "GPL-2.0-or-later"
 homepage = "https://salsa.debian.org/installer-team/os-prober"
@@ -14,6 +20,8 @@ source = [
 ]
 
 build = '''
+sed -i '/^parse_proc_mounts () {$/,/^}$/ s,^\(\t*\)set +f$,&\n\1[ "$1" != /dev/root ] || set -- "$(readlink -f "/dev/block/$(mountpoint -d "$2")")" "$2" "$3",' common.sh
+grep -q 'mountpoint -d' common.sh
 %make newns
 '''
 install = '''
@@ -26,6 +34,10 @@ for d in os-probes os-probes/mounted os-probes/init linux-boot-probes linux-boot
     for f in $d/common/*; do [ -f "$f" ] && install -m755 "$f" "$pkgdir/usr/lib/$d/"; done
     for f in $d/x86/*; do [ -f "$f" ] && install -m755 "$f" "$pkgdir/usr/lib/$d/"; done
 done
+install -dm755 "$pkgdir/usr/lib/os-probes/mounted/efi"
+install -m755 os-probes/mounted/x86/efi/* "$pkgdir/usr/lib/os-probes/mounted/efi/"
+install -m755 os-probes/mounted/powerpc/20macosx "$pkgdir/usr/lib/os-probes/mounted/"
+test -x "$pkgdir/usr/lib/os-probes/mounted/efi/20microsoft"
 install -dm755 "$pkgdir/var/lib/os-prober"
 install -Dm644 debian/copyright "$pkgdir/usr/share/licenses/os-prober/copyright"
 '''
