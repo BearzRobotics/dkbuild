@@ -2,9 +2,12 @@
 # cports is BSD-2-Clause, Copyright (c) Chimera Linux contributors.
 # DRAFT, made by `dkbuild import-cbuild`: review every "TODO(cbuild)" and the
 # dependency names (they are Chimera's) before building.
+# 4.2 builds PPMd from 7-Zip's source, which its CMake would git clone. We give
+# it the same pinned tarball as the 7zip recipe (only C/Ppmd8*.c and headers are
+# compiled; that code is public domain).
 name = "minizip-ng"
 version = "4.2.2"
-release = 1
+release = 2
 summary = "Fork of the popular zip manipulation library"
 license = "Zlib"
 homepage = "https://github.com/zlib-ng/minizip-ng"
@@ -13,10 +16,14 @@ builddeps = ["bzip2-devel", "openssl-devel", "xz-devel", "zlib-ng-compat-devel",
 
 source = [
     { url = "https://github.com/zlib-ng/minizip-ng/archive/refs/tags/4.2.2.tar.gz", sha256 = "71af7b9799856d8b03619df3949e9c1be9703f8de0795af71399ba283cb27aac" },
+    { url = "https://7-zip.org/a/7z2604-src.tar.xz", sha256 = "9691944c0fe0d01bb49373a704fb983fd33bc98b1738695179dfbf99ac1734f6", unpack = false },
 ]
 
 setup = '''
+mkdir ../7zip-ppmd
+tar -C ../7zip-ppmd -xf ../sources/7z2604-src.tar.xz C
 %cmake \
+    -DFETCHCONTENT_SOURCE_DIR_PPMD="$(cd ../7zip-ppmd && pwd)" \
     -DBUILD_SHARED_LIBS=ON \
     -DMZ_LIB_SUFFIX=-ng
 '''
