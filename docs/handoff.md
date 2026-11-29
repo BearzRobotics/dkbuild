@@ -269,6 +269,11 @@ first), and the temporary lines in both dkde-devel image files go (`rust-libs` w
   the 11-27 10:52 cli ISO: boot files, mount helpers, nologin. **Still to write, after the build:** the boot stage
   (BIOS boot and menu keys, services, mounts, hwclock, lsmod, NTFS/ext2/ext4 virtual disks, compiling, desktop vs
   console); the scripts to start from are in `/mnt/dkbuild/stage2-tree/qemu`.
+- [ ] **`python3 -I tests/iso-install.py <iso>` passes** (new 2026-11-29): installs in QEMU (BIOS + dklilo on a blank
+  disk; UEFI + GRUB beside a stand-in Windows) and checks the first boot: home folder, services, logs, the eth0 rule,
+  the Windows partitions unchanged and listed by GRUB. Run on dkde-devel-20261128-1213 it fails on that ISO's known
+  bugs (BIOS with its own installer; dual only with `INSTALLER=` 0.0.9-rc.1, its own cannot use free space). **Not yet
+  seen to pass in full**: that needs a new ISO.
 - [ ] Login text: commands and headings are coloured (agetty `\e{...}`; rendered with agetty, not booted). The
   uncle saw it "all on one line": the image files and agetty keep the lines, where he saw it is not known.
 
