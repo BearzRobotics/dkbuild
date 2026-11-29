@@ -84,19 +84,22 @@ pub const Profile = struct {
     }
 
     /// The `export` lines run before every step (5.5 "Default flags").
-    /// `cross` selects `--sysroot`; `static` adds `-static`.
-    pub fn buildEnv(p: Profile, arena: Allocator, cross: bool, static: bool) Allocator.Error![]const u8 {
+    /// `cross` selects `--sysroot`; `static` adds `-static`; `hardening` adds the
+    /// stack protector and full RELRO.
+    pub fn buildEnv(p: Profile, arena: Allocator, cross: bool, static: bool, hardening: bool) Allocator.Error![]const u8 {
+        const hc: []const u8 = if (hardening) " " ++ hardening_cflags else "";
+        const hl: []const u8 = if (hardening) " " ++ hardening_ldflags else "";
         const sys: []const u8 = if (cross) " --sysroot=" ++ sysroot else "";
         const st: []const u8 = if (static) " -static" else "";
         return std.fmt.allocPrint(arena,
             \\export CC="clang --target={[t]s}{[sys]s}"
             \\export CXX="clang++ --target={[t]s}{[sys]s}"
             \\export FORCE_UNSAFE_CONFIGURE=1
-            \\export CFLAGS="-O2 -march={[c]s}"
-            \\export CXXFLAGS="-O2 -march={[c]s}"
-            \\export LDFLAGS="-fuse-ld=lld -Wl,--undefined-version{[st]s}"
+            \\export CFLAGS="-O2 -march={[c]s}{[hc]s}"
+            \\export CXXFLAGS="-O2 -march={[c]s}{[hc]s}"
+            \\export LDFLAGS="-fuse-ld=lld -Wl,--undefined-version{[hl]s}{[st]s}"
             \\
-        , .{ .t = p.triple, .sys = sys, .c = p.cpu, .st = st });
+        , .{ .t = p.triple, .sys = sys, .c = p.cpu, .st = st, .hc = hc, .hl = hl });
     }
 
     /// The default RUSTFLAGS, for a recipe that builds with the rust package (`rust` in its
@@ -113,6 +116,10 @@ pub const Profile = struct {
     }
 };
 
+/// The default hardening flags (the user, 2026-11-29); a recipe's `!hardening` leaves them out.
+pub const hardening_cflags = "-fstack-protector-strong";
+pub const hardening_ldflags = "-Wl,-z,relro,-z,now";
+
 /// The prefix GCC is installed under (packages/g/gcc).
 pub const gcc_prefix = "/usr/lib/gcc16";
 
@@ -123,16 +130,18 @@ pub const gcc_prefix = "/usr/lib/gcc16";
 /// `--target` and `-fuse-ld=lld` do not exist in it. Programs built this way may
 /// need GCC's runtime, so they find it through an rpath. A recipe's own
 /// `environment` runs after this and can change any of it.
-pub fn gccEnv(p: Profile, arena: Allocator, static: bool) Allocator.Error![]const u8 {
+pub fn gccEnv(p: Profile, arena: Allocator, static: bool, hardening: bool) Allocator.Error![]const u8 {
+    const hc: []const u8 = if (hardening) " " ++ hardening_cflags else "";
+    const hl: []const u8 = if (hardening) "," ++ "-z,relro,-z,now" else "";
     return std.fmt.allocPrint(arena,
         \\mkdir -p /tmp/gnu-bin
         \\for t in as ar nm ranlib objcopy objdump strip readelf; do if [ -e /usr/bin/g$t ]; then ln -sf /usr/bin/g$t /tmp/gnu-bin/$t; fi; done
         \\if [ -e /usr/bin/ld.bfd ]; then ln -sf /usr/bin/ld.bfd /tmp/gnu-bin/ld; fi
         \\export PATH="/tmp/gnu-bin:{[g]s}/bin:$PATH"
         \\export CC={[g]s}/bin/gcc CXX={[g]s}/bin/g++ CPP={[g]s}/bin/cpp AR=ar RANLIB=ranlib NM=nm
-        \\export CFLAGS="-O2 -march={[c]s}" CXXFLAGS="-O2 -march={[c]s}" LDFLAGS="-Wl,-rpath,{[g]s}/lib{[s]s}"
+        \\export CFLAGS="-O2 -march={[c]s}{[hc]s}" CXXFLAGS="-O2 -march={[c]s}{[hc]s}" LDFLAGS="-Wl,-rpath,{[g]s}/lib{[hl]s}{[s]s}"
         \\
-    , .{ .g = gcc_prefix, .c = p.cpu, .s = if (static) " -static" else "" });
+    , .{ .g = gcc_prefix, .c = p.cpu, .s = if (static) " -static" else "", .hc = hc, .hl = hl });
 }
 
 pub fn parse(arena: Allocator, text: []const u8, diag: *Diagnostic) (error{InvalidProfile} || Allocator.Error)!Profile {
@@ -185,9 +194,12 @@ test "profile parses and generates cross files" {
     try std.testing.expect(std.mem.indexOf(u8, cmake, "CMAKE_SYSTEM_PROCESSOR aarch64") != null);
     try std.testing.expect(std.mem.indexOf(u8, cmake, "CMAKE_SYSROOT /sysroot") != null);
 
-    const env = try p.buildEnv(a, true, true);
+    const env = try p.buildEnv(a, true, true, true);
+        try std.testing.expect(std.mem.indexOf(u8, env, "-fstack-protector-strong") != null);
+        try std.testing.expect(std.mem.indexOf(u8, env, "-Wl,-z,relro,-z,now") != null);
+        try std.testing.expect(std.mem.indexOf(u8, try p.buildEnv(a, false, false, false), "relro") == null);
     try std.testing.expect(std.mem.indexOf(u8, env, "--sysroot=/sysroot") != null);
-    try std.testing.expect(std.mem.indexOf(u8, env, "-Wl,--undefined-version -static") != null);
+    try std.testing.expect(std.mem.indexOf(u8, env, "-Wl,--undefined-version -Wl,-z,relro,-z,now -static") != null);
     // Rust: dynamic against the system's musl, static only for a static recipe
     try std.testing.expect(std.mem.indexOf(u8, env, "RUSTFLAGS") == null);
     try std.testing.expect(std.mem.indexOf(u8, Profile.rustEnv(true), "+crt-static") != null);
@@ -237,10 +249,10 @@ test "gccEnv uses GCC's compilers and flags, not clang's" {
     defer arena_state.deinit();
     const a = arena_state.allocator();
     const p: Profile = .{ .arch = "x86_64", .triple = "x86_64-fenriros-linux-musl", .cpu = "x86-64", .zig_target = "x86_64-linux-musl", .zig_cpu = "baseline", .kernel_arch = "x86" };
-    const e = try gccEnv(p, a, false);
+    const e = try gccEnv(p, a, false, true);
     try std.testing.expect(std.mem.indexOf(u8, e, "-static") == null);
     // `options = ["gcc", "static"]` links statically too (SS-25): these LDFLAGS replace the ones that said so
-    try std.testing.expect(std.mem.indexOf(u8, try gccEnv(p, a, true), "lib -static\"\n") != null);
+    try std.testing.expect(std.mem.indexOf(u8, try gccEnv(p, a, true, false), "lib -static\"\n") != null);
     try std.testing.expect(std.mem.indexOf(u8, e, "export CC=/usr/lib/gcc16/bin/gcc ") != null);
     try std.testing.expect(std.mem.indexOf(u8, e, "-march=x86-64") != null);
     try std.testing.expect(std.mem.indexOf(u8, e, "--target") == null);

@@ -11,6 +11,8 @@ pub const Context = struct {
     host: Profile,
     /// The recipe has the `static` option.
     static: bool = false,
+    /// The default hardening flags (SPEC 5.5); `options = ["!hardening"]` turns them off.
+    hardening: bool = true,
 };
 
 pub const Error = error{UnknownMacro} || Allocator.Error;

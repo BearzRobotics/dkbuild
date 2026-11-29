@@ -173,12 +173,12 @@ pub fn script(arena: Allocator, r: recipe.Recipe, ctx: macro.Context, srcdir: []
     try w.add(arena, &s, "export name='{s}'\nexport version='{s}'\nexport release={d}\n", .{ r.name, r.version, r.release });
     // The variables SPEC 5.5 lists besides jobs/srcdir/pkgdir/CC/CFLAGS.
     try w.add(arena, &s, "export target='{s}'\nexport arch='{s}'\nexport zig_target='{s}'\nexport zig_cpu='{s}'\n", .{ ctx.target.triple, ctx.target.arch, ctx.target.zig_target, ctx.target.zig_cpu });
-    try s.appendSlice(arena, try ctx.target.buildEnv(arena, ctx.target.isCross(ctx.host), ctx.static));
+    try s.appendSlice(arena, try ctx.target.buildEnv(arena, ctx.target.isCross(ctx.host), ctx.static, ctx.hardening));
     // The default RUSTFLAGS (profile.Profile.rustEnv) only for a recipe built with the rust
     // package: the line is part of the script hash, so on every recipe it would rebuild the tree.
     // (The rust recipe itself has no rust in its hostdeps and manages its own flags.)
     if (contains(r.hostdeps, "rust")) try s.appendSlice(arena, profile.Profile.rustEnv(contains(r.options, "static")));
-    if (contains(r.options, "gcc")) try s.appendSlice(arena, try profile.gccEnv(ctx.target, arena, ctx.static));
+    if (contains(r.options, "gcc")) try s.appendSlice(arena, try profile.gccEnv(ctx.target, arena, ctx.static, ctx.hardening));
     // Go builds offline from the shared module cache (fetch.zig), checked
     // against go.sum when it was filled.
     // npm installs offline from the shared store (npmdeps.zig): npm-offline.js
@@ -302,7 +302,7 @@ pub fn scriptHash(arena: Allocator, io: std.Io, r: recipe.Recipe, opts: Options)
     const prof_text = try Dir.cwd().readFileAlloc(io, prof_path, arena, .limited(1 << 16));
     var pdiag: profile.Diagnostic = .{};
     const prof = try profile.parse(arena, prof_text, &pdiag);
-    const ctx: macro.Context = .{ .target = prof, .host = prof, .static = contains(r.options, "static") };
+    const ctx: macro.Context = .{ .target = prof, .host = prof, .static = contains(r.options, "static"), .hardening = !contains(r.options, "!hardening") };
     var fixed = opts;
     fixed.jobs = 1;
     // a way of running a build, not a change to it: records keep the hash of the script with its check
@@ -970,7 +970,7 @@ pub fn buildOne(arena: Allocator, io: std.Io, r_in: recipe.Recipe, opts: Options
         },
         error.OutOfMemory => return error.OutOfMemory,
     };
-    const ctx: macro.Context = .{ .target = prof, .host = prof, .static = contains(r.options, "static") };
+    const ctx: macro.Context = .{ .target = prof, .host = prof, .static = contains(r.options, "static"), .hardening = !contains(r.options, "!hardening") };
 
     // 1. Sources
     const cache = try std.fs.path.join(arena, &.{ opts.root, "cache" });

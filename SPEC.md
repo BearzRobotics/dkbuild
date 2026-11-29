@@ -300,6 +300,7 @@ release, or a `snapshot:git` source (below), which is a checksummed tarball.
 | `!check` | Don't run `check` (tests that need hardware or network) |
 | `!cross` | Can't be cross-compiled; built only natively (6.3). **Inert:** accepted, never read: there are no cross builds yet (6.2) |
 | `!strip` | Don't strip binaries |
+| `!hardening` | Leave out the default hardening flags, `-fstack-protector-strong` and `-Wl,-z,relro,-z,now` (clang and GCC builds). Say why in the recipe. Builds that set their own flags (kernel, firmware, Go, Zig) are not affected by either setting |
 | `!lto` | Turn off link-time optimization (when it's on by default). **Reserved, no effect yet:** accepted and never read, because no build turns LTO on (about 95 recipes already carry it, marking where LTO breaks). It is kept on purpose: LTO and other optimization and hardening flags (CFI, stack protection, `_FORTIFY_SOURCE`, PIE, RELRO) are planned as profile-level defaults that `!lto` and similar `!`-options opt a recipe out of; `lto` itself is accepted the same way |
 | `static` | Link programs statically (rescue-critical tools): adds `-static` to `LDFLAGS`. Never on a recipe that ships a shared library: `-shared -static` links without a warning and gives a library that crashes its users (zstd 1.5.7-r1 crashed lld that way) |
 | `bootstrap` | Part of the bootstrap set (9); built in stage 0. **Inert:** accepted, never read (about 24 recipes carry it); stage 1 builds whatever the tree asks for (7.3) |
