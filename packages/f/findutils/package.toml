@@ -2,12 +2,15 @@
 # cports is BSD-2-Clause, Copyright (c) Chimera Linux contributors.
 # Imported draft, untested: dependency names are Chimera's and resolve from the stage 0 image until they are recipes.
 # r3: 2026-11-15: installed under its plain name. Chimera prefixes GNU tools with g because its base tools are BSD; this system has no BSD tools, so the base image had no find or xargs at all (a live ISO boot found `grep: command not found`). gfind and gxargs stay as links.
+# r2 (2026-11-29, the user: the foundational repair tools are static where it makes sense): linked statically. Not built yet.
 name = "findutils"
 version = "4.11.0"
-release = 1
+release = 2
 summary = "GNU find utilities"
 license = "GPL-3.0-or-later"
 homepage = "http://www.gnu.org/software/findutils"
+options = ["static"]
+builddeps = ["musl-devel", "musl-static"]
 patches = ["tests.patch"]
 hostdeps = ["automake", "gettext-devel", "texinfo"]
 checkdeps = ["musl-bsd-headers"]
@@ -41,4 +44,9 @@ rm -rf "$pkgdir/usr/share/man/man5"
 ln -sf find "$pkgdir/usr/bin/gfind"
 ln -sf xargs "$pkgdir/usr/bin/gxargs"
 test -x "$pkgdir/usr/bin/find"
+# these are repair tools: no shared library or loader may be needed (the package is not made otherwise)
+for f in "$pkgdir"/usr/bin/* "$pkgdir"/usr/sbin/*; do
+    [ -f "$f" ] && [ ! -L "$f" ] && [ "$(head -c 4 "$f" | tail -c 3)" = ELF ] || continue
+    if llvm-readelf -l "$f" | grep -q INTERP; then echo "$f is not static" >&2; exit 1; fi
+done
 '''

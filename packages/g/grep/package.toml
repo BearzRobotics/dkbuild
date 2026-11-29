@@ -3,14 +3,16 @@
 # Imported draft, untested: dependency names are Chimera's and resolve from the stage 0 image until they are recipes.
 # r2: static libraries too (in grep-static), for fully static programs on musl.
 # r3: 2026-11-15: installed under its plain name. Chimera prefixes GNU tools with g because its base tools are BSD; this system has no BSD tools, so the base image had no grep at all (a live ISO boot found `grep: command not found`). The g-prefix is gone: grep, egrep, fgrep.
+# r7 (2026-11-29, the user: the foundational repair tools are static where it makes sense): linked statically. Not built yet.
 name = "grep"
 version = "3.12"
-release = 6
+release = 7
 summary = "GNU grep"
 license = "GPL-3.0-or-later"
 homepage = "https://www.gnu.org/software/grep"
+options = ["static"]
 hostdeps = ["pkgconf"]
-builddeps = ["pcre2-devel"]
+builddeps = ["pcre2-devel", "musl-devel", "musl-static"]
 checkdeps = ["perl"]
 
 source = [
@@ -31,4 +33,9 @@ check = '''
 '''
 install = '''
 %make_install
+# these are repair tools: no shared library or loader may be needed (the package is not made otherwise)
+for f in "$pkgdir"/usr/bin/* "$pkgdir"/usr/sbin/*; do
+    [ -f "$f" ] && [ ! -L "$f" ] && [ "$(head -c 4 "$f" | tail -c 3)" = ELF ] || continue
+    if llvm-readelf -l "$f" | grep -q INTERP; then echo "$f is not static" >&2; exit 1; fi
+done
 '''

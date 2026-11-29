@@ -2,15 +2,17 @@
 # cports is BSD-2-Clause, Copyright (c) Chimera Linux contributors.
 # Imported draft, untested: dependency names are Chimera's and resolve from the stage 0 image until they are recipes.
 # r3: static libraries too (in tar-static), for fully static programs on musl.
+# r7 (2026-11-29, the user: the foundational repair tools are static where it makes sense): linked statically. Not built yet.
 name = "tar"
 version = "1.35"
-release = 6
+release = 7
 summary = "GNU tape archiver"
 license = "GPL-3.0-or-later"
 homepage = "http://www.gnu.org/software/tar"
+options = ["static"]
 patches = ["tests.patch"]
 hostdeps = ["texinfo"]
-builddeps = ["acl-devel", "linux-headers"]
+builddeps = ["acl-devel", "linux-headers", "musl-devel", "musl-static"]
 
 source = [
     { url = "https://ftp.gnu.org/gnu/tar/tar-1.35.tar.xz", sha256 = "4d62ff37342ec7aed748535323930c7cf94acf71c3591882b26a7ea50f3edc16" },
@@ -32,4 +34,9 @@ check = '''
 '''
 install = '''
 %make_install
+# these are repair tools: no shared library or loader may be needed (the package is not made otherwise)
+for f in "$pkgdir"/usr/bin/* "$pkgdir"/usr/sbin/*; do
+    [ -f "$f" ] && [ ! -L "$f" ] && [ "$(head -c 4 "$f" | tail -c 3)" = ELF ] || continue
+    if llvm-readelf -l "$f" | grep -q INTERP; then echo "$f is not static" >&2; exit 1; fi
+done
 '''

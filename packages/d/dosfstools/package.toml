@@ -3,14 +3,16 @@
 # Imported draft, untested: dependency names are Chimera's and resolve from the stage 0 image until they are recipes.
 # r2: dependencies on this tree's packages, not Chimera's names (built against the image's copies before).
 # r3: static libraries too (in dosfstools-static), for fully static programs on musl.
+# r5 (2026-11-29, the user: the foundational repair tools are static where it makes sense): linked statically. Not built yet.
 name = "dosfstools"
 version = "4.2"
-release = 4
+release = 5
 summary = "DOS filesystem tools"
 license = "GPL-3.0-or-later"
 homepage = "https://github.com/dosfstools/dosfstools"
+options = ["static"]
 hostdeps = ["automake", "gettext-devel", "pkgconf"]
-builddeps = ["eudev-devel", "linux-headers"]
+builddeps = ["eudev-devel", "linux-headers", "musl-devel", "musl-static"]
 
 source = [
     { url = "https://github.com/dosfstools/dosfstools/releases/download/v4.2/dosfstools-4.2.tar.gz", sha256 = "64926eebf90092dca21b14259a5301b7b98e7b1943e8a201c7d726084809b527" },
@@ -30,4 +32,9 @@ check = '''
 install = '''
 %make_install
 rm -rf "$pkgdir/usr/share/doc"
+# these are repair tools: no shared library or loader may be needed (the package is not made otherwise)
+for f in "$pkgdir"/usr/bin/* "$pkgdir"/usr/sbin/*; do
+    [ -f "$f" ] && [ ! -L "$f" ] && [ "$(head -c 4 "$f" | tail -c 3)" = ELF ] || continue
+    if llvm-readelf -l "$f" | grep -q INTERP; then echo "$f is not static" >&2; exit 1; fi
+done
 '''

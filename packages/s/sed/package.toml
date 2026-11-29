@@ -3,16 +3,17 @@
 # Imported draft, untested: dependency names are Chimera's and resolve from the stage 0 image until they are recipes.
 # r2: static libraries too (in sed-static), for fully static programs on musl.
 # r4: 2026-11-15: installed under its plain name. Chimera prefixes GNU tools with g because its base tools are BSD; this system has no BSD tools, so the base image had no sed at all (a live ISO boot found `grep: command not found`). gsed stays as a link to sed.
+# r6 (2026-11-29, the user: the foundational repair tools are static where it makes sense): linked statically. Not built yet.
 name = "sed"
 version = "4.9"
-release = 5
+release = 6
 summary = "GNU stream editor"
 license = "GPL-3.0-or-later"
 homepage = "http://www.gnu.org/software/sed"
 hostdeps = ["automake", "gettext-devel", "texinfo"]
-builddeps = ["acl-devel"]
+builddeps = ["acl-devel", "musl-devel", "musl-static"]
 checkdeps = ["perl", "bash"]
-options = ["!check"]
+options = ["static", "!check"]
 
 source = [
     { url = "https://ftp.gnu.org/gnu/sed/sed-4.9.tar.xz", sha256 = "6e226b732e1cd739464ad6862bd1a1aba42d7982922da7a53519631d24975181" },
@@ -33,4 +34,9 @@ install = '''
 %make_install
 # compatibility: recipes and patches written for Chimera (gdb, git, v4l-utils) call it gsed
 ln -sf sed "$pkgdir/usr/bin/gsed"
+# these are repair tools: no shared library or loader may be needed (the package is not made otherwise)
+for f in "$pkgdir"/usr/bin/* "$pkgdir"/usr/sbin/*; do
+    [ -f "$f" ] && [ ! -L "$f" ] && [ "$(head -c 4 "$f" | tail -c 3)" = ELF ] || continue
+    if llvm-readelf -l "$f" | grep -q INTERP; then echo "$f is not static" >&2; exit 1; fi
+done
 '''

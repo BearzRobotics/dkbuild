@@ -6,13 +6,15 @@
 # a shared library (or the dynamic loader) is what broke. root's shell, bash, is static already.
 # musl-devel with musl-static: the static library brings this tree's musl into the build root, and the headers have to
 # be the same musl's (with the stage 0 image's, configure found renameat2 but nothing declared it).
+# r3: mount, umount, blkid, fdisk, sfdisk, fsck and losetup are static too. Not built yet.
+# r4 (2026-11-29): static readline and ncurses declared, for the static fdisk and sfdisk.
 name = "util-linux"
 version = "2.42.4"
-release = 2
+release = 4
 summary = "Miscellaneous system utilities"
 license = "GPL-2.0-or-later"
 homepage = "https://github.com/util-linux/util-linux"
-builddeps = ["ncurses-devel", "zlib-ng-compat-devel", "linux-headers", "musl-devel", "musl-static"]
+builddeps = ["ncurses-devel", "zlib-ng-compat-devel", "linux-headers", "musl-devel", "musl-static", "ncurses-static", "readline-devel", "readline-static"]
 options = ["!check"]
 
 source = [
@@ -48,10 +50,13 @@ setup = '''
 '''
 build = '''
 %make
-# sulogin once more, fully static (libtool's -all-static); the package is not made if it still wants a loader
-rm -f sulogin
-make LDFLAGS="${LDFLAGS} -all-static" sulogin
-if llvm-readelf -l sulogin | grep -q INTERP; then echo "sulogin is not static" >&2; exit 1; fi
+# the repair programs once more, fully static (libtool's -all-static); the package is not made if one still wants a loader
+repair="sulogin mount umount blkid fdisk sfdisk fsck losetup"
+rm -f $repair
+make LDFLAGS="${LDFLAGS} -all-static" $repair
+for p in $repair; do
+    if llvm-readelf -l $p | grep -q INTERP; then echo "$p is not static" >&2; exit 1; fi
+done
 '''
 install = '''
 %make_install
