@@ -1,0 +1,227 @@
+#!/bin/sh
+# dinit-tree: draw what a dinit service needs, as an ASCII tree, from the service files. For finding out why a boot
+# fails. It uses nothing but the shell's own commands, so it runs under the static dash when the C library or other
+# programs are broken, and it reads files only: it starts nothing and needs no running dinit.
+# `-s` is the exception: it asks a running dinit, through dinitctl (static too), what state each service is in.
+# shellcheck disable=SC3043  # local: dash has it
+
+usage() {
+    printf '%s\n' \
+        "usage: dinit-tree [-s] [-d DIR]... [SERVICE]     what SERVICE (default: boot) needs" \
+        "       dinit-tree -r [-d DIR]... SERVICE         which services name SERVICE" \
+        "  -d DIR  look for service files here (default: dinit's system directories). For another system's, as from" \
+        "          a live disc: -d /mnt/etc/dinit.d" \
+        "  -s      add each service's state, from the running dinit" \
+        "The words before a name say how it is needed:" \
+        "  depends-on  must start first; if it fails or stops, so does the service above" \
+        "  depends-ms  must start first; once both are up, it may stop without taking the other down" \
+        "  waits-for   waited for; the service above starts also if it fails" \
+        "  chain-to    started after the service above has ended" \
+        "  before, after  order only: neither one starts the other" \
+        "(from DIR/) after a name: it is needed because it is listed in that directory (depends-on.d and the like)." \
+        "Exit status: 0; 1 if a needed service has no file or the services depend on each other in a circle; 2 usage."
+}
+
+dirs='' reverse='' states=''
+while getopts d:rsh opt; do
+    case $opt in
+        d) dirs="$dirs ${OPTARG%/}" ;;
+        r) reverse=1 ;;
+        s) states=1 ;;
+        h) usage; exit 0 ;;
+        *) usage >&2; exit 2 ;;
+    esac
+done
+shift $((OPTIND - 1))
+[ $# -le 1 ] || { usage >&2; exit 2; }
+[ -n "$dirs" ] || dirs='/etc/dinit.d /run/dinit.d /usr/local/lib/dinit.d /lib/dinit.d /usr/lib/dinit.d'
+
+# find_service NAME: sets file to the service's description, or '' (name@argument uses the file called name)
+find_service() {
+    file=''
+    for d in $dirs; do
+        for candidate in "$d/$1" "$d/${1%%@*}"; do
+            if [ -f "$candidate" ]; then
+                file=$candidate
+                return 0
+            fi
+        done
+    done
+    return 1
+}
+
+# needs FILE DEPTH: prints "KIND NAME [DIRECTORY]" for every other service the file names
+needs() {
+    local line key value dir entry base
+    [ "$2" -lt 5 ] || return 0
+    base=${1%/*}
+    # the last line counts also without a newline after it
+    while IFS= read -r line || [ -n "$line" ]; do
+        line=${line#"${line%%[![:space:]]*}"}
+        case $line in
+            '' | '#'*) continue ;;
+            '@include '* | '@include-opt '*)
+                value=${line#* }
+                case $value in /*) ;; *) value=$base/$value ;; esac
+                [ ! -f "$value" ] || needs "$value" $(($2 + 1))
+                continue
+                ;;
+        esac
+        key=${line%%[=:+[:space:]]*}
+        value=${line#"$key"}
+        value=${value#"${value%%[![:space:]]*}"}
+        case $value in
+            '+='*) value=${value#??} ;;
+            '='* | ':'*) value=${value#?} ;;
+        esac
+        value=${value#"${value%%[![:space:]]*}"}
+        value=${value%%[[:space:]]#*}
+        value=${value%"${value##*[![:space:]]}"}
+        value=${value#\"}
+        value=${value%\"}
+        case $key in
+            depends-on | depends-ms | waits-for | chain-to | before | after) printf '%s %s\n' "$key" "$value" ;;
+            depends-on.d | depends-ms.d | waits-for.d)
+                case $value in /*) dir=$value ;; *) dir=$base/$value ;; esac
+                for entry in "$dir"/*; do
+                    # a dangling link still names a service
+                    [ -e "$entry" ] || [ -L "$entry" ] || continue
+                    printf '%s %s %s\n' "${key%.d}" "${entry##*/}" "${value%/}"
+                done
+                ;;
+        esac
+    done <"$1"
+}
+
+nl='
+'
+state_list=''
+if [ -n "$states" ]; then
+    state_list=$(dinitctl list 2>/dev/null) || {
+        echo "dinit-tree: dinitctl cannot reach dinit (not root, or it is not running): states left out" >&2
+        states=''
+    }
+fi
+# state_of NAME: sets state. dinitctl list prints "[[+]     ] name (...)": + up, - down, X failed
+state_of() {
+    local rest line
+    state=''
+    [ -n "$states" ] || return 0
+    state='  <not loaded>'
+    rest=$state_list$nl
+    while [ -n "$rest" ]; do
+        line=${rest%%"$nl"*}
+        rest=${rest#*"$nl"}
+        case "$line " in
+            *"] $1 "*)
+                case ${line%%"] $1"*} in
+                    *X*) state='  <FAILED>' ;;
+                    *'<<'*) state='  <starting>' ;;
+                    *'>>'*) state='  <stopping>' ;;
+                    *'[+]'* | *'{+}'*) state='  <up>' ;;
+                    *) state='  <down>' ;;
+                esac
+                return 0
+                ;;
+        esac
+    done
+}
+
+problems=0 missing='' loops=''
+shown=' '
+# tree NAME PREFIX PATH: the lines under NAME. PATH is the chain of names that led here, for finding circles.
+tree() {
+    local list count i entry kind name from branch next note rest
+    find_service "$1" || return 0
+    list=$(needs "$file" 0)
+    [ -n "$list" ] || return 0
+    count=0
+    rest=$list$nl
+    while [ -n "$rest" ]; do
+        rest=${rest#*"$nl"}
+        count=$((count + 1))
+    done
+    i=0
+    rest=$list$nl
+    while [ -n "$rest" ]; do
+        entry=${rest%%"$nl"*}
+        rest=${rest#*"$nl"}
+        i=$((i + 1))
+        kind=${entry%% *}
+        name=${entry#* }
+        from=''
+        case $name in *' '*) from=" (from ${name#* }/)" name=${name%% *} ;; esac
+        if [ "$i" -eq "$count" ]; then branch='`--' next="$2    "; else branch='|--' next="$2|   "; fi
+        state_of "$name"
+        note=''
+        if ! find_service "$name"; then
+            note='  !! NO SERVICE FILE'
+            case $kind in depends-on | depends-ms) problems=1 missing="$missing $name" ;; esac
+        fi
+        case $kind in
+            # these start nothing: shown, not followed
+            before | after | chain-to) printf '%s%s %s %s%s%s%s\n' "$2" "$branch" "$kind" "$name" "$from" "$state" "$note"; continue ;;
+        esac
+        case " $3 " in
+            *" $name "*)
+                printf '%s%s %s %s%s%s  !! CIRCLE\n' "$2" "$branch" "$kind" "$name" "$from" "$state"
+                problems=1 loops="$loops $name"
+                continue
+                ;;
+        esac
+        case $shown in
+            *" $name "*)
+                # its subtree is drawn once
+                printf '%s%s %s %s%s%s%s  (see above)\n' "$2" "$branch" "$kind" "$name" "$from" "$state" "$note"
+                continue
+                ;;
+        esac
+        printf '%s%s %s %s%s%s%s\n' "$2" "$branch" "$kind" "$name" "$from" "$state" "$note"
+        [ -n "$note" ] || {
+            tree "$name" "$next" "$3 $name"
+            shown="$shown$name "
+        }
+    done
+}
+
+if [ -n "$reverse" ]; then
+    [ $# -eq 1 ] || { usage >&2; exit 2; }
+    target=$1 found=0 seen=' '
+    for d in $dirs; do
+        for f in "$d"/*; do
+            [ -f "$f" ] || continue
+            name=${f##*/}
+            case $seen in *" $name "*) continue ;; esac
+            seen="$seen$name "
+            # the scripts that sit beside the service files are not descriptions
+            case $name in *.sh | *.md | *.apk-new) continue ;; esac
+            list=$(needs "$f" 0)
+            rest=$list$nl
+            while [ -n "$rest" ]; do
+                entry=${rest%%"$nl"*}
+                rest=${rest#*"$nl"}
+                n=${entry#* }
+                [ "${n%% *}" = "$target" ] || continue
+                printf '%s %s %s\n' "$name" "${entry%% *}" "$target"
+                found=1
+            done
+        done
+    done
+    [ "$found" = 1 ] || echo "no service file names $target (looked in:$dirs)"
+    exit 0
+fi
+
+root=${1:-boot}
+if ! find_service "$root"; then
+    echo "dinit-tree: no service file for $root in:$dirs" >&2
+    exit 1
+fi
+state_of "$root"
+printf '%s%s\n' "$root" "$state"
+tree "$root" '' "$root"
+if [ "$problems" = 1 ]; then
+    echo
+    [ -z "$missing" ] || echo "needed, but with no service file:$missing"
+    [ -z "$loops" ] || echo "depending on each other in a circle, through:$loops"
+fi
+exit "$problems"
