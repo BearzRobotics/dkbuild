@@ -3,7 +3,10 @@
 A request to dklilo from the FenrirOS side (dkbuild), written 2026-11-29. It follows `docs/dklilo-secure-boot.md`.
 Part 1 comes first.
 
-## Part 1: under OVMF with an IDE CD, 0.0.6-rc.1 hangs where 0.0.5 gave IoError
+## Part 1: under OVMF with an IDE CD, retrying does not recover a failed read
+
+**Corrected 2026-11-29.** An earlier version of this file said 0.0.6-rc.1 hung. It does not: our 120 s limit was too
+short. One boot left running longer printed all four attempts and gave up.
 
 ### How it was tested
 
@@ -12,54 +15,54 @@ Part 1 comes first.
   0.0.6-rc.1 `mkiso-images`, the same `xorriso` command, then `isohybrid`.
 - The loader was built from the release tarball with Zig 0.17.1, `--release=safe -Dcpu=baseline`.
 - QEMU 10.2.1 (Ubuntu), KVM, OVMF 2025.11-3ubuntu7.3, `OVMF_CODE_4M.fd`, Secure Boot off, a fresh variable store for
-  every boot, 4 GiB, 4 CPUs, default `pc` machine, `-cdrom`, serial log. Old and new boot in turn. A boot passes when
-  `login:` appears within 120 s. Other work was running on the host.
+  every boot, 4 GiB, 4 CPUs, serial log, old and new in turn, 20 each. A boot passes when `login:` appears in 120 s.
+- **A flaw:** the old ISO was on a hard disk that was having I/O stalls and the new one on an NVMe disk, so the two
+  did not have equal conditions. Other work was running on the host. An IDE-only rerun with both on one disk is
+  under way.
 
-### Results so far (the run is not finished)
+### Results
 
-| loader | boots | reached login | `/boot/vmlinuz: IoError` | nothing within 120 s |
-|---|---|---|---|---|
-| 0.0.5 | first 7 | 2 | 4 | 1 |
-| 0.0.6-rc.1 | first 6 | 0 | 0 | 6 |
+| drive | loader | reached login | `IoError` seen | timed out after a read message | timed out with no firmware or loader text |
+|---|---|---|---|---|---|
+| `pc` IDE CD | 0.0.5 | 7/20 | 9 | none | 4 |
+| `pc` IDE CD | 0.0.6-rc.1 | 0/20 | none within 120 s | 17 | 3 |
+| `q35` SATA CD | 0.0.5 | 15/20 | none | none | 5 |
+| `q35` SATA CD | 0.0.6-rc.1 | 18/20 | none | none | 2 |
+| USB stick (xhci) | 0.0.5 | 18/20 | none | none | 2 |
+| USB stick (xhci) | 0.0.6-rc.1 | 19/20 | none | none | 1 |
 
-SATA CD and USB stick runs come later in the same test and have **no results yet**.
+The boots with **no text at all** (not even the firmware's boot lines) happened with both loaders; nothing shows that
+dklilo had started, and they may come from the test setup. Leaving them out, every SATA and USB boot reached login
+with either loader, and **all the loader failures seen were on the IDE CD**: 0.0.5 failed 9 of 16, 0.0.6-rc.1 had
+not succeeded in any of 17 (all of which showed a read message).
 
-The one 0.0.5 timeout is different: its log holds only a screen control sequence, not even the firmware's boot lines.
+### The boot that was left running
 
-### What the new loader printed
+    (about 78 s)  disk 0: reading 512 sectors of 2048 bytes at LBA 5177: device_error (status 0x8000000000000007), attempt 1 of 4, trying again
+    (about 180 s) ... same LBA ..., attempt 2 of 4, trying again
+    (about 282 s) ... same LBA ..., attempt 3 of 4, trying again
+    (about 386 s) ... same LBA ..., attempt 4 of 4, giving up
+                  /boot/vmlinuz: IoError
 
-All six logs show `Loading /boot/vmlinuz...`, then **one** read message as the last line, and nothing after it. The
-LBAs were 5177, 4153, 8249, 9273, 4153 and 6201; otherwise the messages read like this one:
+Times are from the start of QEMU. This is **one** boot. In it, each retry took about 102 s to fail, on the same 1 MiB
+piece, and none succeeded. The new reporting did its job. In the 17 other boots only the first message had appeared
+by 120 s, which fits this, but they were not left running. The LBA of the first failure varied from boot to boot.
 
-    disk 0: reading 512 sectors of 2048 bytes at LBA 4153: device_error (status 0x8000000000000007), attempt 1 of 4, trying again
-
-So the new reporting works, and shows `EFI_DEVICE_ERROR` on a 1 MiB read, at different places from boot to boot.
-
-### What is NOT known
-
-A retry that succeeds prints nothing (`readPiece` in `src/common/firmwareread.zig` only reports failures). So the log
-cannot tell these apart:
-
-1. the second `ReadBlocks` call never returned;
-2. it succeeded, and a later `ReadBlocks` call never returned;
-3. the boot was still making progress, very slowly, at 120 s;
-4. something after the read stopped without printing.
-
-No timed-out boot has been left running longer yet. It is also not known whether the fault is in dklilo, OVMF's
-ATAPI driver or QEMU's IDE CD. The same loader has not been tried on real hardware by us.
+It is not known whether the fault is in dklilo, OVMF's ATAPI driver or QEMU's IDE CD. We have not tried this loader
+on real hardware.
 
 ### Asked
 
-1. Say when a retry **succeeds** (disk, LBA, attempt, time taken), so a hang can be placed.
-2. A diagnostic build or option that prints before and after each `ReadBlocks` call (LBA, length, status).
-3. Find out whether a `ReadBlocks` call after `EFI_DEVICE_ERROR` returns at all here. If the device needs to be
-   recovered first, try `BlockIo->Reset` before the retry. This is an idea to test, not a known fix. The status
-   alone does not say what state the device is in, and a call that never returns cannot be retried.
-4. Try smaller pieces (for example 64 KiB) and report whether the error rate changes. Not tried by us.
-5. Reproduce with `-cdrom` on the `pc` machine. `tests/qemu/l7-uefi-repeat.sh` defaults to 5 repeats and the release
-   notes report 3 of each of SATA CD, USB stick and USB CD: add the IDE CD, run **at least 20** of each, and report
-   passes, errors and hangs separately.
-6. Until this is understood, do not describe the read changes as fixing the boot failures.
+1. After `EFI_DEVICE_ERROR`, try to recover the device before retrying, for example with `BlockIo->Reset`, and see
+   whether a later attempt can succeed. This is an idea to test, not a known fix.
+2. Try smaller pieces (for example 64 KiB, or smaller after a failure) and report whether errors still occur. Not
+   tried by us.
+3. Say when a retry succeeds, and show that something is happening during a long wait: for some six minutes the
+   screen showed one line per 100 s, and the first only after over a minute.
+4. Reproduce with `-cdrom` on the `pc` machine. `tests/qemu/l7-uefi-repeat.sh` defaults to 5 repeats and the release
+   notes report 3 of each of SATA CD, USB stick and USB CD: add the IDE CD, run **at least 20** of each, with a time
+   limit long enough for the retries, and report passes, errors and timeouts separately.
+5. Until this is understood, do not describe the read changes as fixing the boot failures.
 
 ## Part 2: Secure Boot, before FenrirOS can release signed files
 
