@@ -1,8 +1,17 @@
 # Follows the DKRescue post's build of eudev 3.2.14.
 # r2: static libraries too (in eudev-static), for fully static programs on musl.
+# 3.3.0 (2026-11-29, the user). Network interfaces keep the old names (eth0, wlan0), each tied to its MAC address by the
+# rule generator (--enable-rule-generator), as the user did by hand in LFS: it writes
+# /etc/udev/rules.d/70-persistent-net.rules and replaces the predictable names (80-net-name-slot.rules). It records
+# nothing for virtual machines, whose kernel names are stable. While / is still read-only it writes under /run;
+# dinit-services' udev-persist-net moves that to /etc. The rules' groups come from base-files ("clock" is new in r8);
+# the nobody group here is "nogroup".
+# hwdb.bin is now made: the 3.2.14 package never had one, so no hardware database lookups worked. It is made here and
+# again by scripts/trigger when a package changes a hwdb.d directory.
 name = "eudev"
-version = "3.2.14"
-release = 2
+version = "3.3.0"
+release = 1
+triggers = ["/usr/lib/udev/hwdb.d", "/etc/udev/hwdb.d"]
 summary = "Device manager (udev)"
 license = "GPL-2.0-or-later"
 homepage = "https://github.com/eudev-project/eudev"
@@ -10,15 +19,18 @@ builddeps = ["hwdata"]
 options = ["!check"]
 
 source = [
-    { url = "https://github.com/eudev-project/eudev/releases/download/v3.2.14/eudev-3.2.14.tar.gz", sha256 = "8da4319102f24abbf7fff5ce9c416af848df163b29590e666d334cc1927f006f" },
+    { url = "https://github.com/eudev-project/eudev/releases/download/v3.3.0/eudev-3.3.0.tar.gz", sha256 = "8fba6e4f49ea4b1938828a3c2e7cc48874816c68621386e527076b6477f5d6ef" },
 ]
 
 setup = '''
-%configure --bindir=/usr/bin --sbindir=/usr/sbin --libdir=/usr/lib --libexecdir=/usr/lib --with-rootprefix=/usr --disable-manpages
+%configure --bindir=/usr/bin --sbindir=/usr/sbin --libdir=/usr/lib --libexecdir=/usr/lib --with-rootprefix=/usr --disable-manpages \
+    --enable-rule-generator --with-nobody-group=nogroup
 '''
 build = '''
 %make
 '''
 install = '''
 %make_install
+LD_LIBRARY_PATH="$pkgdir/usr/lib" "$pkgdir/usr/bin/udevadm" hwdb --update --root="$pkgdir"
+test -s "$pkgdir/etc/udev/hwdb.bin"
 '''

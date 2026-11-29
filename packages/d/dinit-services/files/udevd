@@ -1,13 +1,11 @@
-# eudev installs udevadm in /usr/bin, not /usr/sbin.
-# We use a scripted service for udev since (at least with eudev-3.1.2)
-# there is no other way to get notification when the control socket is
-# ready. (The downside is that we cannot properly supervise the process
-# and restart it if it crashes).
+# The device manager, in the foreground under dinit, as eudev's own dinit example has it: udevd says on descriptor 3
+# when it is ready (its control socket included), so what depends on it waits for that, and dinit can restart it.
 
-type = scripted
-command = /sbin/udevd --daemon
-stop-command = /usr/bin/udevadm control -e
+type = process
+command = /sbin/udevd --ready-notify=3
+ready-notification = pipefd:3
+restart = true
+smooth-recovery = true
 log-type = buffer
-restart = false
 
 depends-on: early-filesystems
