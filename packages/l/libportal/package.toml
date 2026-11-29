@@ -1,8 +1,11 @@
 # Imported from Chimera Linux cports: main/libportal/template.py
 # cports is BSD-2-Clause, Copyright (c) Chimera Linux contributors.
+# r13 (2026-11-29): one subpackage per graphical toolkit, so that one toolkit does not bring in the others. Each is
+# installed by itself when libportal and its toolkit are both there (install_if: typelib and plugin users name no library),
+# and builds against libportal get all of them (with_main). Not built yet.
 name = "libportal"
 version = "0.9.1"
-release = 12
+release = 13
 summary = "Flatpak portal library"
 license = "LGPL-3.0-only"
 homepage = "https://github.com/flatpak/libportal"
@@ -27,3 +30,24 @@ build = '''
 install = '''
 %meson_install
 '''
+
+[subpackages.gtk3]
+summary = "libportal helpers for GTK 3"
+paths = ["/usr/lib/libportal-gtk3.so.*", "/usr/lib/girepository-1.0/XdpGtk3-1.0.typelib"]
+depends = ["libportal"]
+install_if = ["libportal", "gtk+3-libs"]
+with_main = true
+
+[subpackages.gtk4]
+summary = "libportal helpers for GTK 4"
+paths = ["/usr/lib/libportal-gtk4.so.*", "/usr/lib/girepository-1.0/XdpGtk4-1.0.typelib"]
+depends = ["libportal"]
+install_if = ["libportal", "gtk4-libs"]
+with_main = true
+
+[subpackages.qt6]
+summary = "libportal helpers for Qt 6"
+paths = ["/usr/lib/libportal-qt6.so.*"]
+depends = ["libportal"]
+install_if = ["libportal", "qt6-qtbase-libs"]
+with_main = true

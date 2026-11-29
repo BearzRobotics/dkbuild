@@ -812,6 +812,15 @@ fn inTreeFiles(arena: Allocator, io: std.Io, opts: Options, r: recipe.Recipe, re
             }
             try files.append(arena, file);
         }
+        // The subpackages that are part of what the package is to a build (`with_main`).
+        for (pr.subpackages) |sp| {
+            if (!sp.with_main) continue;
+            const file = try std.fmt.allocPrint(arena, "{s}-{s}-{s}-r{d}.apk", .{ pr.name, sp.name, pr.version, pr.release });
+            if (contains(files.items, file)) continue;
+            const ra = repo_abs orelse continue;
+            const path = try std.fs.path.join(arena, &.{ ra, file });
+            if (Dir.cwd().access(io, path, .{})) |_| try files.append(arena, file) else |_| {}
+        }
         // A -static that came along may keep part of its libraries in another package it depends on (llvm-static:
         // libunwind.a is in llvm-libcxx-static). Without that, a static link would find the image's copy.
         if (std.mem.endsWith(u8, static_name, "-static")) {
@@ -1733,6 +1742,12 @@ pub fn buildOne(arena: Allocator, io: std.Io, r_in: recipe.Recipe, opts: Options
             out("    {s}-libs depends on {s} (for /{s}, among others)\n", .{ r.name, r.name, because });
         };
         for (sp_depends) |dep| try declared.append(arena, try builtDep(arena, dep, root_files));
+        // -devel's links lead into the `with_main` subpackages: it needs them, at this version.
+        if (std.mem.eql(u8, m.name, "devel")) for (r.subpackages) |sp| {
+            if (!sp.with_main) continue;
+            for (moved) |other| if (std.mem.eql(u8, other.name, sp.name))
+                try declared.append(arena, try std.fmt.allocPrint(arena, "{s}-{s}={s}", .{ r.name, sp.name, ver }));
+        };
         var sub = try withScan(arena, io, try std.fs.path.join(arena, &.{ subs_abs, m.name }), declared.items, r.noscan);
         sub.name = try std.fmt.allocPrint(arena, "{s}-{s}", .{ r.name, m.name });
         sub.summary = summary;

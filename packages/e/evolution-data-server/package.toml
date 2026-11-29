@@ -16,9 +16,12 @@
 # - systemd user units (no systemd); the services are D-Bus activated.
 # - Static libraries: the CMake build makes only shared libraries (its
 #   backends and modules are loaded at run time).
+# r2 (2026-11-29): one subpackage per graphical toolkit, so that one toolkit does not bring in the others. Each is
+# installed by itself when evolution-data-server and its toolkit are both there (install_if: typelib and plugin users name no library),
+# and builds against evolution-data-server get all of them (with_main). Not built yet.
 name = "evolution-data-server"
 version = "3.62.2"
-release = 1
+release = 2
 summary = "Centralized access to appointments and contacts"
 license = "LGPL-2.0-or-later"
 homepage = "https://gitlab.gnome.org/GNOME/evolution-data-server"
@@ -72,3 +75,17 @@ ctest --test-dir build -j1 -E 'test-camel-hostname|test-camel-folder-body-search
 install = '''
 %cmake_install
 '''
+
+[subpackages.gtk3]
+summary = "Evolution Data Server's GTK 3 windows (trust and alarm prompts)"
+paths = ["/usr/lib/libedataserverui-1.2.so.*", "/usr/lib/girepository-1.0/EDataServerUI-1.2.typelib", "/usr/lib/evolution-user-prompter", "/usr/lib/evolution-data-server/evolution-alarm-notify", "/usr/lib/evolution-data-server/registry-modules/module-trust-prompt.so"]
+depends = ["evolution-data-server"]
+install_if = ["evolution-data-server", "gtk+3-libs"]
+with_main = true
+
+[subpackages.gtk4]
+summary = "Evolution Data Server's GTK 4 library"
+paths = ["/usr/lib/libedataserverui4-1.0.so.*", "/usr/lib/girepository-1.0/EDataServerUI4-1.0.typelib"]
+depends = ["evolution-data-server"]
+install_if = ["evolution-data-server", "gtk4-libs"]
+with_main = true

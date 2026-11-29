@@ -2,9 +2,12 @@
 # cports is BSD-2-Clause, Copyright (c) Chimera Linux contributors.
 # DRAFT, made by `dkbuild import-cbuild`: review every "TODO(cbuild)" and the
 # dependency names (they are Chimera's) before building.
+# r2 (2026-11-29): one subpackage per graphical toolkit, so that one toolkit does not bring in the others. Each is
+# installed by itself when vte and its toolkit are both there (install_if: typelib and plugin users name no library),
+# and builds against vte get all of them (with_main). Not built yet.
 name = "vte"
 version = "0.84.1"
-release = 1
+release = 2
 summary = "Gtk terminal widget"
 license = "LGPL-2.0-or-later"
 homepage = "https://wiki.gnome.org/Apps/Terminal/VTE"
@@ -34,3 +37,17 @@ build = '''
 install = '''
 %meson_install
 '''
+
+[subpackages.gtk3]
+summary = "VTE terminal widget for GTK 3"
+paths = ["/usr/lib/libvte-2.91.so.*", "/usr/lib/girepository-1.0/Vte-2.91.typelib", "/usr/bin/vte-2.91", "/usr/share/applications/org.gnome.Vte.App.Gtk3.desktop", "/usr/share/xdg-terminals/org.gnome.Vte.App.Gtk3.desktop"]
+depends = ["vte"]
+install_if = ["vte", "gtk+3-libs"]
+with_main = true
+
+[subpackages.gtk4]
+summary = "VTE terminal widget for GTK 4"
+paths = ["/usr/lib/libvte-2.91-gtk4.so.*", "/usr/lib/girepository-1.0/Vte-3.91.typelib", "/usr/bin/vte-2.91-gtk4", "/usr/share/applications/org.gnome.Vte.App.Gtk4.desktop", "/usr/share/xdg-terminals/org.gnome.Vte.App.Gtk4.desktop"]
+depends = ["vte"]
+install_if = ["vte", "gtk4-libs"]
+with_main = true

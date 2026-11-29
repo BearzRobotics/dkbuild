@@ -503,6 +503,13 @@ firmware it names, or a whole group. A `*.so` pattern matches only symlinks (the
 Directories that the split leaves empty are removed; empty directories the
 package installed itself stay.
 
+`with_main = true` marks a subpackage that is part of what the package is to those
+who build against it, split out only so that installed systems can do without it
+(one library per graphical toolkit): a build root that takes the package takes it
+too, and `<name>-devel` depends on it. Programs find it through the library
+names the scan records; a program that loads it another way (a GObject
+introspection typelib) has to name it in `rundeps`.
+
 An entry of a subpackage's `depends` written `<name>=@built` is replaced with
 `<name>=<version>-r<release>`, the version of `<name>` (or of `<name>-devel`)
 that was in the build root; the build fails if neither was. zfs uses it to pin

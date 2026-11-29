@@ -27,6 +27,9 @@ pub const Subpackage = struct {
     install_if: []const []const u8 = &.{},
     /// Made even when no file matches `paths` (a group that only depends).
     empty: bool = false,
+    /// A part of what the package is to those who build against it (one library per toolkit, split out for installed
+    /// systems): a build root that takes the package takes this too, and -devel depends on it (SPEC 5.7).
+    with_main: bool = false,
 };
 
 pub const Recipe = struct {
@@ -278,10 +281,14 @@ fn parseSubpackages(arena: Allocator, diag: *Diagnostic, root: *const toml.Table
             .table => |t| t,
             else => return cfg.fail(arena, diag, "subpackage '{s}' must be a table", .{k}),
         };
-        try cfg.onlyKeys(arena, diag, sm, &.{ "summary", "paths", "depends", "install_if", "empty" }, try std.fmt.allocPrint(arena, "subpackage '{s}'", .{k}));
+        try cfg.onlyKeys(arena, diag, sm, &.{ "summary", "paths", "depends", "install_if", "empty", "with_main" }, try std.fmt.allocPrint(arena, "subpackage '{s}'", .{k}));
         const empty = if (sm.get("empty")) |e| switch (e) {
             .boolean => |b| b,
             else => return cfg.fail(arena, diag, "subpackage '{s}': 'empty' must be true or false", .{k}),
+        } else false;
+        const with_main = if (sm.get("with_main")) |w| switch (w) {
+            .boolean => |b| b,
+            else => return cfg.fail(arena, diag, "subpackage '{s}': 'with_main' must be true or false", .{k}),
         } else false;
         dst.* = .{
             .name = try arena.dupe(u8, k),
@@ -290,6 +297,7 @@ fn parseSubpackages(arena: Allocator, diag: *Diagnostic, root: *const toml.Table
             .depends = try cfg.optStrings(arena, diag, sm, "depends"),
             .install_if = try cfg.optStrings(arena, diag, sm, "install_if"),
             .empty = empty,
+            .with_main = with_main,
         };
     }
     return out;

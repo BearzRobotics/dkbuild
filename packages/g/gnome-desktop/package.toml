@@ -6,9 +6,12 @@
 # the qrcodegen copy the release tarball carries in subprojects/), introspection, udev, desktop help documents. Based on Chimera's
 # main/gnome-desktop. systemd integration off (no systemd in FenrirOS); no
 # gtk-doc reference.
+# r2 (2026-11-29): one subpackage per graphical toolkit, so that one toolkit does not bring in the others. Each is
+# installed by itself when gnome-desktop and its toolkit are both there (install_if: typelib and plugin users name no library),
+# and builds against gnome-desktop get all of them (with_main). Not built yet.
 name = "gnome-desktop"
 version = "51.0"
-release = 1
+release = 2
 summary = "GNOME desktop management utilities"
 license = "GPL-2.0-or-later AND LGPL-2.1-or-later"
 homepage = "https://gitlab.gnome.org/GNOME/gnome-desktop"
@@ -42,3 +45,17 @@ build = '''
 install = '''
 %meson_install
 '''
+
+[subpackages.gtk3]
+summary = "gnome-desktop's GTK 3 library"
+paths = ["/usr/lib/libgnome-desktop-3.so.*", "/usr/lib/girepository-1.0/GnomeDesktop-3.0.typelib", "/usr/libexec/gnome-desktop-debug/test-idle-monitor"]
+depends = ["gnome-desktop"]
+install_if = ["gnome-desktop", "gtk+3-libs"]
+with_main = true
+
+[subpackages.gtk4]
+summary = "gnome-desktop's GTK 4 libraries"
+paths = ["/usr/lib/libgnome-bg-4.so.*", "/usr/lib/libgnome-qr-gtk-4.so.*", "/usr/lib/girepository-1.0/GnomeBG-4.0.typelib", "/usr/lib/girepository-1.0/GnomeQRGtk-4.0.typelib"]
+depends = ["gnome-desktop"]
+install_if = ["gnome-desktop", "gtk4-libs"]
+with_main = true

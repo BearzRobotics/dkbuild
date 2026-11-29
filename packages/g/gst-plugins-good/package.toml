@@ -2,9 +2,12 @@
 # cports is BSD-2-Clause, Copyright (c) Chimera Linux contributors.
 # DRAFT, made by `dkbuild import-cbuild`: review every "TODO(cbuild)" and the
 # dependency names (they are Chimera's) before building.
+# r2 (2026-11-29): one subpackage per graphical toolkit, so that one toolkit does not bring in the others. Each is
+# installed by itself when gst-plugins-good and its toolkit are both there (install_if: typelib and plugin users name no library),
+# and builds against gst-plugins-good get all of them (with_main). Not built yet.
 name = "gst-plugins-good"
 version = "1.28.9"
-release = 1
+release = 2
 summary = "GStreamer good plugins"
 license = "LGPL-2.1-or-later"
 homepage = "https://gstreamer.freedesktop.org"
@@ -48,3 +51,17 @@ build = '''
 install = '''
 %meson_install
 '''
+
+[subpackages.gtk3]
+summary = "GStreamer video sink for GTK 3"
+paths = ["/usr/lib/gstreamer-1.0/libgstgtk.so"]
+depends = ["gst-plugins-good"]
+install_if = ["gst-plugins-good", "gtk+3-libs"]
+with_main = true
+
+[subpackages.qt6]
+summary = "GStreamer video sink for Qt 6 (QML)"
+paths = ["/usr/lib/gstreamer-1.0/libgstqml6.so"]
+depends = ["gst-plugins-good"]
+install_if = ["gst-plugins-good", "qt6-qtdeclarative-libs"]
+with_main = true
