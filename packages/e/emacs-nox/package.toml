@@ -1,0 +1,73 @@
+# emacs-nox: Emacs for the terminal, without any graphical toolkit (2026-11-29). The same release and options as the
+# emacs recipe (read its notes, on native compilation above all) without X, GTK, images and sound. Only the binary, its
+# dump, helpers, natively compiled Lisp and etc/DOC are packaged; the Lisp and data are emacs-common, from the emacs
+# recipe: keep the two versions the same. Conflicts with emacs. Not built yet.
+name = "emacs-nox"
+version = "31.1"
+release = 1
+summary = "Emacs for the terminal: no graphical toolkit"
+license = "GPL-3.0-or-later"
+homepage = "https://www.gnu.org/software/emacs/"
+hostdeps = ["gawk", "pkgconf", "texinfo", "gcc", "gcc-jit", "binutils"]
+builddeps = ["acl-devel", "dbus-devel", "gcc", "gcc-jit", "glib-devel", "gmp-devel", "gnutls-devel", "gpm-devel", "lcms2-devel", "libxml2-devel", "linux-headers", "ncurses-devel", "sqlite-devel", "tree-sitter-devel", "zlib-ng-compat-devel"]
+rundeps = ["emacs-common", "gcc", "gcc-jit", "binutils", "!emacs"]
+options = ["!check"]
+
+source = [
+    { url = "https://ftp.gnu.org/gnu/emacs/emacs-31.1.tar.xz", sha256 = "1da5790d9580c81932b5bf700633114468da7b3412d69faa767daebf974f4586" },
+]
+
+environment = '''
+# libgccjit and its driver (see the header)
+mkdir -p /tmp/gccbin
+ln -sf /usr/lib/gcc16/bin/gcc /tmp/gccbin/gcc
+# libgccjit's test program (and the AOT compilation of Emacs's Lisp) assembles and links through the GCC driver, which looks for GNU as and ld
+# under those names ("The installed libgccjit failed to compile and run a test program"); here they are gas and ld.bfd (the GNU binutils
+# package), linked as as/ld in a directory the driver's PATH has, as the `gcc` option does for the recipes that use it
+mkdir -p /tmp/gnu-bin
+ln -sf /usr/bin/gas /tmp/gnu-bin/as
+ln -sf /usr/bin/ld.bfd /tmp/gnu-bin/ld
+export PATH="/tmp/gccbin:/tmp/gnu-bin:$PATH"
+export CFLAGS="$CFLAGS -I/usr/lib/gcc16/include"
+export LDFLAGS="$LDFLAGS -L/usr/lib/gcc16/lib -Wl,-rpath,/usr/lib/gcc16/lib"
+'''
+# diagnostics: if configure fails, config.log's tail (which holds the libgccjit test's compiler and run output) goes to the build log; the kept
+# build root has no reason to exist for a failure that only config.log explains
+setup = '''
+trap 'rc=$?; [ $rc -eq 0 ] || { echo "=== config.log (tail) ===" >&2; grep -n -B5 -A60 -m1 "checking.*libgccjit\|gcc_jit_context_acquire" config.log >&2; grep -n -B2 -A12 "gccjit.*rror\|rror.*gccjit\|^libgccjit\|error invoking" config.log | head -80 >&2; }' EXIT
+%configure \
+    --without-x \
+    --without-pgtk \
+    --without-sound \
+    --with-native-compilation=aot \
+    --with-tree-sitter \
+    --with-gnutls \
+    --with-sqlite3 \
+    --with-lcms2 \
+    --with-dbus \
+    --with-gpm \
+    --with-xml2 \
+    --with-modules \
+    --with-threads \
+    --with-small-ja-dic \
+    --with-gameuser=:root \
+    --without-libsystemd
+'''
+build = '''
+%make NATIVE_FULL_AOT=1
+'''
+install = '''
+%make_install
+# only what belongs to this binary: the rest is emacs-common's, built by the emacs recipe
+mkdir -p /tmp/keep/bin /tmp/keep/lib
+mv "$pkgdir/usr/bin/emacs" "$pkgdir/usr/bin/emacs-$version" /tmp/keep/bin/
+mv "$pkgdir/usr/lib/emacs" /tmp/keep/lib/
+mv "$pkgdir/usr/share/emacs/$version/etc/DOC" /tmp/keep/DOC
+rm -rf "$pkgdir"/*
+mkdir -p "$pkgdir/usr/bin" "$pkgdir/usr/lib"
+mv /tmp/keep/bin/* "$pkgdir/usr/bin/"
+mv /tmp/keep/lib/emacs "$pkgdir/usr/lib/emacs"
+mv /tmp/keep/DOC "$pkgdir/usr/lib/emacs/$version/DOC"
+chmod 755 "$pkgdir"/usr/lib/emacs/$version/*/update-game-score 2>/dev/null || true
+test -x "$pkgdir/usr/bin/emacs"
+'''
