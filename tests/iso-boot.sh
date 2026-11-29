@@ -8,14 +8,17 @@
 #
 # Boot 1: BIOS, the default entry, with a blank NTFS, ext2 and ext4 disk; the guest script below prints one
 # "CHECK ok|FAIL|info" line per check. Boot 2: BIOS, the -toram entry, chosen with the keyboard at the boot menu.
-# UEFI (required since 2026-11-28): the default entry UEFI_TRIES times (5), because on 2026-11-27 the loader failed to
-# read the ISO in some boots and not others; every one has to reach a login prompt, and the first is asked more.
+# UEFI (required since 2026-11-28): the default entry UEFI_TRIES times (5) from a SATA CD (-machine q35) and as often
+# from a USB stick; every one has to reach a login prompt, and the first is asked more. Then IDE_TRIES times (3) from
+# QEMU's IDE CD (-machine pc), reported only: booting UEFI from it is unreliable with dklilo, GRUB and systemd-boot
+# alike (2026-11-29), so a failure there alone does not mean the ISO was built wrong.
 # Logs and screenshots: work/iso-boot/<iso name>/. The report goes beside the ISO as <iso>.boot.txt.
 # Exit status: 0 every check passed, 1 a check failed, 2 the test could not run.
 set -u
 cd "$(dirname "$0")/.." || exit 2
 iso=${1:?usage: tests/iso-boot.sh ISO}
 tries=${UEFI_TRIES:-5}
+ide_tries=${IDE_TRIES:-3}
 ovmf_code=/usr/share/OVMF/OVMF_CODE_4M.fd
 ovmf_vars=/usr/share/OVMF/OVMF_VARS_4M.fd
 [ -f "$iso" ] || { echo "no ISO at $iso" >&2; exit 2; }
@@ -160,6 +163,8 @@ truncate -s 64M "$O/ntfs.img" "$O/ext2.img" "$O/ext4.img"
 mkntfs -F -Q -q "$O/ntfs.img" >/dev/null 2>&1 && mke2fs -q -F -t ext2 "$O/ext2.img" && mke2fs -q -F -t ext4 "$O/ext4.img" \
     || { echo "cannot make the test disks" >&2; exit 2; }
 
+# how the ISO is attached: media=cd (QEMU's default CD drive, -machine pc unless the arguments say otherwise) or usb
+media='cd'
 # start LOG [qemu arguments...]
 start() {
     log=$1; shift
@@ -168,7 +173,13 @@ start() {
     mkfifo "$O/serial.in" "$O/serial.out" || exit 2
     cat "$O/serial.out" >> "$log" & reader=$!
     exec 3<>"$O/serial.in"
-    qemu-system-x86_64 -name dkbuild-boot-test -accel kvm -cpu host -m 4096 -smp 4 -cdrom "$iso" -boot d -nic none \
+    if [ "$media" = usb ]; then
+        set -- -device qemu-xhci -drive "if=none,id=usbiso,readonly=on,format=raw,file=$iso" \
+            -device usb-storage,drive=usbiso,bootindex=0 "$@"
+    else
+        set -- -cdrom "$iso" -boot d "$@"
+    fi
+    qemu-system-x86_64 -name dkbuild-boot-test -accel kvm -cpu host -m 4096 -smp 4 -nic none \
         -vga virtio -display none -serial "pipe:$O/serial" -monitor "unix:$O/mon,server,nowait" -no-reboot "$@" & pid=$!
 }
 stop() {
@@ -260,37 +271,52 @@ else
 fi
 
 say ""
-say "== UEFI (OVMF, Secure Boot off): the default entry, $tries boots"
-good=0
-n=1
-while [ "$n" -le "$tries" ]; do
-    cp "$ovmf_vars" "$O/vars.fd" || exit 2
-    start "$O/uefi$n.log" -drive "if=pflash,format=raw,readonly=on,file=$ovmf_code" -drive "if=pflash,format=raw,file=$O/vars.fd"
-    if wait_for 'login:' 150; then
-        good=$((good + 1))
-        if [ "$n" = 1 ]; then
-            login
-            sleep 25
-            printf '%s\r' 'test -d /sys/firmware/efi && echo UEFI-''"''"''YES; echo "FAILED-SERVICES $(sudo dinitctl list | grep -cE "^\[ *[{(]? *X")"; echo "GFX $(ps -e -o comm= | grep -cE "^dkde-compositor|^labwc")"; echo THREE-''"''"''END' >&3
-            wait_for '^THREE-END' 60
-            monitor "screendump $O/uefi.png -f png"
+say "== UEFI (OVMF, Secure Boot off): the default entry"
+# uefi_boots NAME COUNT [qemu arguments...]: sets good; the first SATA boot is asked more (log uefi-sata1)
+uefi_boots() {
+    name=$1; count=$2; shift 2
+    good=0
+    n=1
+    while [ "$n" -le "$count" ]; do
+        cp "$ovmf_vars" "$O/vars.fd" || exit 2
+        start "$O/uefi-$name$n.log" -drive "if=pflash,format=raw,readonly=on,file=$ovmf_code" -drive "if=pflash,format=raw,file=$O/vars.fd" "$@"
+        if wait_for 'login:' 150; then
+            good=$((good + 1))
+            if [ "$name$n" = sata1 ]; then
+                login
+                sleep 25
+                printf '%s\r' 'test -d /sys/firmware/efi && echo UEFI-''"''"''YES; echo "FAILED-SERVICES $(sudo dinitctl list | grep -cE "^\[ *[{(]? *X")"; echo "GFX $(ps -e -o comm= | grep -cE "^dkde-compositor|^labwc")"; echo THREE-''"''"''END' >&3
+                wait_for '^THREE-END' 60
+                monitor "screendump $O/uefi.png -f png"
+            fi
+        else
+            monitor "screendump $O/uefi-$name$n-failed.png -f png"
+            why=$(grep -a -o '[^ ]*: IoError' "$log" | head -1)
+            say "CHECK info UEFI $name boot $n: no login prompt${why:+ ($why)}"
         fi
-    else
-        monitor "screendump $O/uefi$n-failed.png -f png"
-        why=$(grep -a -o '[^ ]*: IoError' "$log" | head -1)
-        say "CHECK info UEFI boot $n: no login prompt${why:+ ($why)}"
-    fi
-    stop
-    plain "$O/uefi$n.log"
-    n=$((n + 1))
-done
-if [ "$good" = "$tries" ]; then say "CHECK ok   UEFI: all $tries boots reached a login prompt"
-else say "CHECK FAIL UEFI: only $good of $tries boots reached a login prompt"; fi
-if grep -a -q '^UEFI-YES' "$O/uefi1.log.txt"; then
+        stop
+        plain "$O/uefi-$name$n.log"
+        n=$((n + 1))
+    done
+}
+media='cd'
+uefi_boots sata "$tries" -machine q35
+if [ "$good" = "$tries" ]; then say "CHECK ok   UEFI, SATA CD: all $tries boots reached a login prompt"
+else say "CHECK FAIL UEFI, SATA CD: only $good of $tries boots reached a login prompt"; fi
+media=usb
+uefi_boots usb "$tries" -machine q35
+if [ "$good" = "$tries" ]; then say "CHECK ok   UEFI, USB stick: all $tries boots reached a login prompt"
+else say "CHECK FAIL UEFI, USB stick: only $good of $tries boots reached a login prompt"; fi
+media='cd'
+if [ "$ide_tries" -gt 0 ]; then
+    uefi_boots ide "$ide_tries" -machine pc
+    say "CHECK info UEFI, IDE CD (does not count): $good of $ide_tries boots reached a login prompt"
+fi
+if grep -a -q '^UEFI-YES' "$O/uefi-sata1.log.txt"; then
     say "CHECK ok   UEFI: the system sees the EFI firmware"
-    if grep -a -q '^FAILED-SERVICES 0' "$O/uefi1.log.txt"; then say "CHECK ok   UEFI: no service is marked failed"
+    if grep -a -q '^FAILED-SERVICES 0' "$O/uefi-sata1.log.txt"; then say "CHECK ok   UEFI: no service is marked failed"
     else say "CHECK FAIL UEFI: a service failed, or no answer"; fi
-    say "CHECK info UEFI: running compositors: $(sed -n 's/^GFX //p' "$O/uefi1.log.txt" | tail -1)"
+    say "CHECK info UEFI: running compositors: $(sed -n 's/^GFX //p' "$O/uefi-sata1.log.txt" | tail -1)"
 else
     say "CHECK FAIL UEFI: the first boot did not show a UEFI system"
 fi
