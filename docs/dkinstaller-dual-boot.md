@@ -8,6 +8,28 @@ disks, used with Linux mainly for programming.
 
 BIOS dual boot is welcome where it costs little, but UEFI is the case that has to work.
 
+## Bug in 0.0.8, fix first: under UEFI it always says `efivars writable: false`
+
+Seen 2026-11-28, QEMU with OVMF, `dkde-devel-20261128-1213`, `bootloader = "grub"`: `firmware: UEFI   efivars
+writable: false`, then only `grub-install ... --removable`, so **no firmware boot entry**. On the same ISO's live
+system `/proc/self/mounts` lists `efivarfs /sys/firmware/efi/efivars efivarfs rw,...` with 25 variables in it. By the
+plan code, on an ESP that already has `\EFI\BOOT\BOOTX64.EFI` the install is then **refused**, which stops dual boot
+on such a disk (`planDklilo`, `planGrub` and `planSystemdBoot` all use the flag; only GRUB was run).
+
+**Cause, reproduced with Zig 0.17.1:** `Io.Dir.cwd().readFileAlloc(io, "/proc/self/mounts", ...)` returns **0 bytes and
+no error** (the file had 87 lines). `file.readerStreaming(io, &buf)` followed by `interface.allocRemaining` returned all
+7887 bytes. `/proc/cmdline` did read correctly with `readFileAlloc`.
+
+The same read is used by:
+
+- `probe.zig`, through `readSmall`: `efivars_rw`, and **`live_medium_source`, so it is always null** and
+  `holdsLiveMedium` always false. (A mounted live medium should still be refused as `mounted`; `repoCandidates` relies
+  on the missing value too. Neither was tested.)
+- `execute.zig` `isMountPoint`: by the code, always false.
+
+Please read every `/proc` file by streaming (check the `/sys` reads through `readSmall` too), and test the real probe on
+a live system: the fixtures set these values directly, so the unit tests cannot see this.
+
 ## What 0.0.8 does now
 
 Read from the 0.0.8 release source and from dklilo 0.0.5. Nothing here was run.
@@ -97,6 +119,14 @@ Before any choice that writes, show what was found:
 FenrirOS cannot boot with Secure Boot on yet, and dklilo does not support it. If it is on, say so before anything is
 written, and say that it has to be turned off (BitLocker key first). FenrirOS is going to add Secure Boot support
 (see below); until that has a design, the installer should only detect it and refuse or warn.
+
+**A dklilo password step.** Nothing sets one today. dklilo's `password` is optional, is never asked for a normal boot
+(so the machine still boots unattended), and guards booting by hand and editing the command line of `restricted`
+entries. Offer an optional screen when dklilo is chosen, recommended when Secure Boot is on (once supported): ask
+twice, make the line with `dklilo password` (password on standard input, never in a command's arguments or the log),
+write `password` and `restricted` into `dklilo.conf`. In an answers file take only a hash. Do not default it to the
+root or user password. Say that it does not stop someone who can change `dklilo.conf` on the disk. This works with
+dklilo 0.0.5 already; the Secure Boot request to dklilo asks for editing to be locked when no password is set.
 
 ## Tests asked for
 
