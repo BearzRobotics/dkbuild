@@ -1,0 +1,35 @@
+# Headers, startup objects and libraries for writing UEFI programs. Added 2026-11-28 for Secure Boot: sbsigntools and
+# efitools need its headers. Built with clang and the LLVM tools; the sample applications (apps/) are not built.
+# The commands follow Alpine's APKBUILD (main/gnu-efi 4.0.4).
+# Source edit: "apps" taken out of the top Makefile's SUBDIRS. (SUBDIRS on make's command line does not work: it also
+# replaces lib/Makefile's list of output folders, and runtime/ is then never made.)
+name = "gnu-efi"
+version = "4.0.4"
+release = 1
+summary = "Development libraries and headers for UEFI programs"
+license = "BSD-2-Clause AND BSD-3-Clause"
+homepage = "https://github.com/ncroxon/gnu-efi"
+archs = ["x86_64"]
+options = ["!check", "!strip"]
+
+source = [
+    { url = "https://github.com/ncroxon/gnu-efi/archive/refs/tags/4.0.4.tar.gz", sha256 = "40b61e842a4efcbf80f3e53b2f220c044e8cfe46eb4dd6396c83b751240b1c0d" },
+]
+
+# These are free-standing firmware objects with the makefiles' own flags: ours (and LDFLAGS written for the compiler
+# driver, which these makefiles hand straight to ld) must not reach them. -j1 as in Alpine.
+setup = '''
+sed -i '/^SUBDIRS *= lib inc apps$/s/ apps$//' Makefile
+grep -qx 'SUBDIRS *= lib inc' Makefile
+'''
+build = '''
+unset CFLAGS CXXFLAGS LDFLAGS
+make -j1 CC=clang HOSTCC=clang AR=llvm-ar LD=ld.lld OBJCOPY=llvm-objcopy PREFIX=/usr
+'''
+install = '''
+unset CFLAGS CXXFLAGS LDFLAGS
+make -j1 CC=clang HOSTCC=clang AR=llvm-ar LD=ld.lld OBJCOPY=llvm-objcopy PREFIX=/usr \
+    INSTALLROOT="$pkgdir" install
+# the licence texts are in the files' headers and README
+install -Dm644 README.md "$pkgdir/usr/share/licenses/gnu-efi/README.md"
+'''

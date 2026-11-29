@@ -1,0 +1,52 @@
+# sbsign, sbverify, sbattach, sbsiglist, sbvarsign, sbkeysync: signing for UEFI Secure Boot. Added 2026-11-28.
+# Follows Alpine's APKBUILD (main/sbsigntool 0.9.5): the release lacks its ccan submodule, so ccan is the second source,
+# at the commit Alpine pins. gnu-efi is needed for the UEFI headers and because configure looks for its startup object.
+# bfd.h: the sources and configure want it, but use only the type names bfd_vma and bfd_byte and, from the ansidecl.h it
+# includes, ATTRIBUTE_PACKED (libbfd is not linked). Our binutils ships no headers (LLVM first), so setup writes a
+# bfd.h with just those three.
+# Source edits, as Alpine makes them:
+#  - ccan/opt/usage.c: <sys/unistd.h> -> <unistd.h> (musl);
+#  - create-ccan-tree: --git-only dropped (the tarball is no git checkout);
+#  - autogen.sh: the steps that write AUTHORS and ChangeLog from git are removed (empty files stand in for them).
+name = "sbsigntools"
+version = "0.9.5"
+release = 1
+summary = "Signing tools for UEFI Secure Boot"
+license = "GPL-3.0-or-later WITH cryptsetup-OpenSSL-exception"
+homepage = "https://git.kernel.org/pub/scm/linux/kernel/git/jejb/sbsigntools.git"
+archs = ["x86_64"]
+hostdeps = ["autoconf", "automake", "bash", "help2man", "pkgconf"]
+builddeps = ["gnu-efi-devel", "gnu-efi", "openssl-devel", "util-linux-devel"]
+options = ["!check"]
+
+source = [
+    { url = "https://git.kernel.org/pub/scm/linux/kernel/git/jejb/sbsigntools.git/snapshot/sbsigntools-0.9.5.tar.gz", sha256 = "a2323e54be6d17f50ceb3253ca6ed063171a5bcb7079bfa594008cd2aeb7fdea" },
+    { url = "https://git.ozlabs.org/?p=ccan;a=snapshot;h=b1f28e17227f2320d07fe052a8a48942fe17caa5;sf=tgz", sha256 = "79f709f16f6223c6d464fe17ea0dc4432ee67abaad575ed35b000a85b998f4f7", name = "ccan-b1f28e1.tar.gz" },
+]
+
+setup = '''
+rm -rf lib/ccan.git lib/ccan
+# the second source has a name, so it is copied to ../sources/ and not unpacked
+tar -xzf ../sources/ccan-b1f28e1.tar.gz -C lib
+mv lib/ccan-b1f28e1 lib/ccan.git
+sed -i 's,sys/unistd.h,unistd.h,g' lib/ccan.git/ccan/opt/usage.c
+sed -i 's,--git-only "$module_dir","$module_srcdir",g' lib/ccan.git/tools/create-ccan-tree
+sed -i '/^# Create generatable docs from git/,/^# automagic/{/^# automagic/!d;}' autogen.sh
+touch AUTHORS ChangeLog
+# autogen.sh does not ask for the list module, so ccan is set up here
+lib/ccan.git/tools/create-ccan-tree --build-type=automake lib/ccan \
+    "talloc read_write_all build_assert array_size endian list"
+./autogen.sh
+mkdir dkshim
+printf '%s\n' '/* only what sbsigntools uses of binutils bfd.h (x86_64) */' '#include <stdint.h>' \
+    '#define ATTRIBUTE_PACKED __attribute__ ((packed))' \
+    'typedef uint64_t bfd_vma;' 'typedef unsigned char bfd_byte;' > dkshim/bfd.h
+CPPFLAGS="$CPPFLAGS -I$PWD/dkshim" CFLAGS="$CFLAGS -Wno-error" %configure
+'''
+build = '''
+%make
+'''
+install = '''
+%make_install
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/sbsigntools/COPYING"
+'''

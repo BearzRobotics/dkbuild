@@ -1,0 +1,43 @@
+# Secure Boot key manager for a machine's own keys: creates them, enrolls them (keeping Microsoft's with `-m`), signs
+# files and re-signs the ones it has a list of. Added 2026-11-28. Follows Alpine's APKBUILD (community/sbctl 0.18);
+# cgo for its smart-card (PIV) support through pcsc-lite. lsblk (util-linux) finds the EFI System Partition.
+# `sbctl bundle` alone also runs GNU objcopy: binutils is deliberately not a dependency. Upstream's kernel-install and
+# installkernel hooks are not installed (re-signing on kernel updates is a later step). Not built yet when written.
+name = "sbctl"
+version = "0.18"
+release = 1
+summary = "Secure Boot key manager"
+license = "MIT"
+homepage = "https://github.com/Foxboron/sbctl"
+archs = ["x86_64"]
+hostdeps = ["asciidoc", "docbook-xsl-nons", "go", "libxslt", "pkgconf"]
+builddeps = ["pcsc-lite-devel"]
+rundeps = ["util-linux"]
+options = ["!check", "godeps"]
+
+source = [
+    { url = "https://github.com/Foxboron/sbctl/archive/refs/tags/0.18.tar.gz", sha256 = "7aa2af7b50d42abe39eb4875069ae5cd3fb8406d067d7a58b029c8270bacd14d" },
+]
+
+environment = '''
+export GOFLAGS="-mod=mod -buildmode=pie -trimpath -buildvcs=false" GOTOOLCHAIN=local GOPROXY=off
+export GOCACHE=/tmp/go-cache GOPATH=/tmp/go CGO_ENABLED=1
+'''
+build = '''
+go build -ldflags="-X github.com/foxboron/sbctl.Version=0.18" -o sbctl ./cmd/sbctl
+for page in docs/sbctl.8 docs/sbctl.conf.5; do
+    a2x --no-xmllint --asciidoc-opts="-f docs/asciidoc.conf" -d manpage -f manpage -D docs "$page.txt"
+done
+./sbctl completion bash > sbctl.bash
+./sbctl completion zsh > sbctl.zsh
+./sbctl completion fish > sbctl.fish
+'''
+install = '''
+install -Dm755 sbctl "$pkgdir/usr/bin/sbctl"
+install -Dm644 docs/sbctl.8 "$pkgdir/usr/share/man/man8/sbctl.8"
+install -Dm644 docs/sbctl.conf.5 "$pkgdir/usr/share/man/man5/sbctl.conf.5"
+install -Dm644 sbctl.bash "$pkgdir/usr/share/bash-completion/completions/sbctl"
+install -Dm644 sbctl.zsh "$pkgdir/usr/share/zsh/site-functions/_sbctl"
+install -Dm644 sbctl.fish "$pkgdir/usr/share/fish/vendor_completions.d/sbctl.fish"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/sbctl/LICENSE"
+'''

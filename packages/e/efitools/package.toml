@@ -1,0 +1,35 @@
+# Tools for UEFI Secure Boot variables and signature lists (cert-to-efi-sig-list, sign-efi-sig-list, efi-readvar,
+# efi-updatevar, ...). Added 2026-11-28. Only the programs that run under Linux are built. Left out: the UEFI
+# applications (KeyTool.efi, HashTool.efi, LockDown.efi ...), which the makefile links into PE files with GNU objcopy
+# (--target=efi-app, which llvm-objcopy does not offer), and the default targets that go with them, which make
+# throw-away private keys during the build. The makefile's own CFLAGS are kept (it needs -fshort-wchar).
+# Not built yet when written.
+name = "efitools"
+version = "1.9.2"
+release = 1
+summary = "Tools for UEFI Secure Boot keys and signature lists"
+license = "GPL-2.0-only AND LGPL-2.1-only"
+homepage = "https://git.kernel.org/pub/scm/linux/kernel/git/jejb/efitools.git"
+archs = ["x86_64"]
+hostdeps = ["help2man"]
+builddeps = ["gnu-efi-devel", "gnu-efi", "openssl-devel", "linux-headers"]
+options = ["!check"]
+
+source = [
+    { url = "https://git.kernel.org/pub/scm/linux/kernel/git/jejb/efitools.git/snapshot/efitools-1.9.2.tar.gz", sha256 = "0f315b36e7d1ba74bfc97ab9f304f0a3072c47578bbe5e42594acae381f9acfe" },
+]
+
+build = '''
+progs="cert-to-efi-sig-list sig-list-to-certs sign-efi-sig-list hash-to-efi-sig-list cert-to-efi-hash-list \
+    efi-readvar efi-updatevar"
+make -j1 CC=cc $progs
+for p in $progs; do make CC=cc "doc/$p.1"; done
+'''
+install = '''
+for p in cert-to-efi-sig-list sig-list-to-certs sign-efi-sig-list hash-to-efi-sig-list cert-to-efi-hash-list \
+    efi-readvar efi-updatevar; do
+    install -Dm755 "$p" "$pkgdir/usr/bin/$p"
+    install -Dm644 "doc/$p.1" "$pkgdir/usr/share/man/man1/$p.1"
+done
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/efitools/COPYING"
+'''
