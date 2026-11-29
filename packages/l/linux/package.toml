@@ -19,9 +19,12 @@
 # r10: linux-devel, the build tree out-of-tree modules (ZFS) are built against:
 # /usr/src/linux-<release>, linked from /usr/lib/modules/<release>/build.
 # r2: the kernel's local version is -FenrirOS (was -dkrescue); files/config sets it and the /boot names follow it.
+# release 3 (2026-11-29, the user): RTC_HCTOSYS and LP_CONSOLE on, with PARPORT, PARPORT_PC and PRINTER built in; the
+# default CPU governor is schedutil (it was userspace); lockup and hung-task reports, pstore, ACPI APEI error reports,
+# dynamic debug; FORTIFY_SOURCE, hardened usercopy and slab free lists.
 name = "linux"
 version = "7.3.6"
-release = 2
+release = 3
 summary = "The Linux kernel and its modules"
 license = "GPL-2.0-only WITH Linux-syscall-note"
 homepage = "https://kernel.org"
@@ -48,6 +51,12 @@ sh scripts/kconfig/merge_config.sh -m .config $pkgfiles/hardware.config
 make LLVM=1 olddefconfig
 for o in I2C_DESIGNWARE_PLATFORM PINCTRL_AMD PINCTRL_ALDERLAKE I2C_HID_ACPI HID_MULTITOUCH HID_ASUS MFD_INTEL_LPSS_PCI BT_HCIBTUSB SND_HDA_CODEC_REALTEK ASUS_WMI USB_VIDEO_CLASS MICROCODE DRM_AMDGPU HSA_AMD X86_AMD_PSTATE SENSORS_K10TEMP AMD_PMC DRM_NOUVEAU DRM_I915 DRM_XE HID_LOGITECH HID_PLAYSTATION ZRAM WIREGUARD USB4 NFT_LOG NFT_LIMIT NFT_REDIR NFT_QUOTA NFT_FLOW_OFFLOAD; do
     grep -Eq "^CONFIG_$o=[ym]$" .config || { echo "kernel config: CONFIG_$o was not enabled (hardware.config)"; exit 1; }
+done
+# these have to be built in
+for o in RTC_HCTOSYS LP_CONSOLE PRINTER PARPORT PARPORT_PC CPU_FREQ_DEFAULT_GOV_SCHEDUTIL DETECT_HUNG_TASK \
+    SOFTLOCKUP_DETECTOR HARDLOCKUP_DETECTOR PSTORE EFI_VARS_PSTORE ACPI_APEI ACPI_APEI_GHES DYNAMIC_DEBUG \
+    FORTIFY_SOURCE HARDENED_USERCOPY SLAB_FREELIST_HARDENED SLAB_FREELIST_RANDOM; do
+    grep -qx "CONFIG_$o=y" .config || { echo "kernel config: CONFIG_$o is not built in (hardware.config)"; exit 1; }
 done
 '''
 build = '''
