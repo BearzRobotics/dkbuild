@@ -2,13 +2,17 @@
 # Chimera's meson recipe, which disables much of what the ISO ships. No login/su/
 # chfn: shadow provides those. The mount programs are installed setuid.
 # r2: static libraries too (in util-linux-static), for fully static programs on musl.
+# r2 (2026-11-29, the user): sulogin is static. It starts the recovery and single-user shells, which have to come up when
+# a shared library (or the dynamic loader) is what broke. root's shell, bash, is static already.
+# musl-devel with musl-static: the static library brings this tree's musl into the build root, and the headers have to
+# be the same musl's (with the stage 0 image's, configure found renameat2 but nothing declared it).
 name = "util-linux"
 version = "2.42.4"
-release = 1
+release = 2
 summary = "Miscellaneous system utilities"
 license = "GPL-2.0-or-later"
 homepage = "https://github.com/util-linux/util-linux"
-builddeps = ["ncurses-devel", "zlib-ng-compat-devel", "linux-headers"]
+builddeps = ["ncurses-devel", "zlib-ng-compat-devel", "linux-headers", "musl-devel", "musl-static"]
 options = ["!check"]
 
 source = [
@@ -44,6 +48,10 @@ setup = '''
 '''
 build = '''
 %make
+# sulogin once more, fully static (libtool's -all-static); the package is not made if it still wants a loader
+rm -f sulogin
+make LDFLAGS="${LDFLAGS} -all-static" sulogin
+if llvm-readelf -l sulogin | grep -q INTERP; then echo "sulogin is not static" >&2; exit 1; fi
 '''
 install = '''
 %make_install
