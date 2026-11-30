@@ -1,12 +1,15 @@
 # Follows the DKRescue post's build of python 3.14.3; the importer's draft of
 # Chimera's recipe was not used.
+# util-linux-bootstrap: libuuid from the starting root (python -> util-linux -> eudev -> kmod -> ... -> python).
+# util-linux-devel, zstd-devel declared: the old build image had what the build uses; without it the feature was left out
+# silently (2026-11-30, comparing the rebuild's packages with the old ones).
 name = "python"
 version = "3.14.10"
-release = 4
+release = 5
 summary = "Python programming language"
 license = "Python-2.0.1"
 homepage = "https://www.python.org"
-builddeps = ["libffi-devel", "libexpat-devel", "openssl-devel", "sqlite-devel", "ncurses-devel", "readline-devel", "zlib-ng-compat-devel", "bzip2-devel", "xz-devel"]
+builddeps = ["libffi-devel", "libexpat-devel", "openssl-devel", "sqlite-devel", "ncurses-devel", "readline-devel", "zlib-ng-compat-devel", "bzip2-devel", "xz-devel", "util-linux-bootstrap", "zstd-devel"]
 options = ["bootstrap", "!check"]
 
 source = [
@@ -19,6 +22,11 @@ setup = '''
 build = '''
 %make
 '''
+# pip into the package from Python's own bundled wheel. make install's ensurepip does nothing when the build root
+# already has a pip (one made from the tree does): it found it "already satisfied", and the package had no pip3.
 install = '''
 %make_install
+LD_LIBRARY_PATH="$PWD" ./python -m pip install --ignore-installed --no-deps --no-index --no-compile \
+    --root "$pkgdir" --prefix /usr Lib/ensurepip/_bundled/pip-*.whl
+[ -x "$pkgdir/usr/bin/pip3" ]
 '''

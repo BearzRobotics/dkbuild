@@ -5,9 +5,11 @@
 # 4.2 builds PPMd from 7-Zip's source, which its CMake would git clone. We give
 # it the same pinned tarball as the 7zip recipe (only C/Ppmd8*.c and headers are
 # compiled; that code is public domain).
+# r3: zstd support again. 4.2 looks only for zstd's CMake package, which this tree's zstd (not built with CMake) does not
+# install, and left zstd out without an error: found here by hand and linked by name.
 name = "minizip-ng"
 version = "4.2.2"
-release = 2
+release = 4
 summary = "Fork of the popular zip manipulation library"
 license = "Zlib"
 homepage = "https://github.com/zlib-ng/minizip-ng"
@@ -20,6 +22,9 @@ source = [
 ]
 
 setup = '''
+sed -i -e 's/^\( *\)find_package(zstd QUIET CONFIG)$/\1set(zstd_FOUND TRUE)/' \
+    -e 's/zstd::libzstd_shared/zstd/' -e '/^ *list(APPEND MINIZIP_DEP_PKG zstd)$/d' CMakeLists.txt
+grep -q 'set(zstd_FOUND TRUE)' CMakeLists.txt
 mkdir ../7zip-ppmd
 tar -C ../7zip-ppmd -xf ../sources/7z2604-src.tar.xz C
 %cmake \
@@ -32,4 +37,6 @@ build = '''
 '''
 install = '''
 %cmake_install
+# zstd must be in the library (it was dropped without an error once)
+llvm-readelf -d "$pkgdir"/usr/lib/libminizip-ng.so | grep -q 'libzstd\.so'
 '''
