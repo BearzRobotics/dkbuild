@@ -3,11 +3,12 @@
 # release; the main tree was being rebuilt).
 # Staged the way upstream's docs/installation.md says: build with -Dinstall-prefix=/usr into a separate directory, then
 # scripts/install-session-root.sh with DESTDIR (it only copies files when DESTDIR is set).
-# rediwm-dm, upstream's own login screen, is left out (-Ddisplay-manager=false): its service files are for systemd only,
-# and this system has dkconsole and greetd.
+# rediwm-dm, upstream's own login screen, is in the rediwm-dm package. Upstream's service files are for systemd, so its
+# dinit service, PAM policies (elogind in place of pam_systemd; no empty passwords), user and directories are ours, in
+# files/. install-session-root.sh is run without its display-manager part, and the service is not enabled.
+# The lock screen uses the system's `login` PAM service (or /etc/pam.d/rediwm if an administrator writes one).
 # Upstream has an optional wlroots patch (patches/wlroots: repairs window titles that are not UTF-8 instead of
 # disconnecting the program). Not applied: the tree's wlroots0.20 is unchanged.
-# Not packaged yet: xdg-desktop-portal-wlr, the screen-sharing portal backend its portal file names.
 name = "rediwm"
 version = "0.2.0"
 release = 1
@@ -19,7 +20,7 @@ archs = ["x86_64"]
 hostdeps = ["zig", "pkgconf", "wayland", "gettext", "python"]
 builddeps = ["wlroots0.20-devel", "wayland-devel", "wayland-protocols", "libxkbcommon-devel", "pixman-devel", "cairo-devel", "freetype-devel", "harfbuzz-devel", "fontconfig-devel", "librsvg-devel", "gdk-pixbuf-devel", "pango-devel", "glib-devel", "libinput-devel", "eudev-devel", "libpng-devel", "libjpeg-turbo-devel", "libwebp-devel", "libpulse-devel", "pipewire-devel", "linux-pam-devel", "libxcb-devel", "libdrm-devel", "libglvnd-devel", "cups-devel", "poppler-devel", "libarchive-devel", "readline-devel", "libtorrent-rasterbar-devel", "boost-devel", "openssl-devel", "json-glib-devel"]
 # what it starts or talks to at run time
-rundeps = ["seatd", "dbus", "polkit", "xwayland", "xdg-utils", "xdg-desktop-portal", "hicolor-icon-theme", "shared-mime-info", "fonts-dejavu", "pipewire", "wireplumber", "foot", "brightnessctl"]
+rundeps = ["seatd", "dbus", "polkit", "xwayland", "xdg-utils", "xdg-desktop-portal", "xdg-desktop-portal-gtk", "xdg-desktop-portal-wlr", "hicolor-icon-theme", "shared-mime-info", "fonts-dejavu", "pipewire", "wireplumber", "foot", "brightnessctl"]
 options = ["zigdeps", "!check"]
 
 source = [
@@ -27,9 +28,26 @@ source = [
 ]
 
 install = '''
-DESTDIR= zig build --release=safe --prefix "$PWD/zig-out/package" -Dcpu=$zig_cpu --system zig-pkg -j$jobs \
-    -Dinstall-prefix=/usr -Ddisplay-manager=false
+DESTDIR='' zig build --release=safe --prefix "$PWD/zig-out/package" -Dcpu=$zig_cpu --system zig-pkg -j$jobs \
+    -Dinstall-prefix=/usr
 DESTDIR="$pkgdir" sh scripts/install-session-root.sh "$PWD" "$PWD/zig-out/package" no
 install -Dm644 LICENSE-MIT "$pkgdir/usr/share/licenses/rediwm/LICENSE-MIT"
 install -Dm644 LICENSE-APACHE "$pkgdir/usr/share/licenses/rediwm/LICENSE-APACHE"
+
+# the login screen (rediwm-dm)
+install -Dm644 $pkgfiles/rediwm-dm "$pkgdir/etc/dinit.d/rediwm-dm"
+for f in rediwm-dm rediwm-dm-autologin rediwm-greeter; do
+    install -Dm644 "$pkgfiles/$f.pam" "$pkgdir/usr/lib/pam.d/$f"
+done
+install -Dm644 $pkgfiles/sysusers.conf "$pkgdir/usr/lib/sysusers.d/rediwm-dm.conf"
+install -Dm644 $pkgfiles/tmpfiles.conf "$pkgdir/usr/lib/tmpfiles.d/rediwm-dm.conf"
+# upstream's generated configuration, with the terminal no getty uses
+conf=zig-out/package/share/rediwm/rediwm-dm.conf
+grep -q '^# vt = 1$' "$conf"
+sed 's/^# vt = 1$/vt = 7/' "$conf" | install -Dm644 /dev/stdin "$pkgdir/etc/rediwm/dm.conf"
 '''
+
+[subpackages.dm]
+summary = "RediWM's login screen (rediwm-dm), with its dinit service"
+paths = ["/usr/bin/rediwm-dm", "/etc/dinit.d/rediwm-dm", "/etc/rediwm/dm.conf", "/usr/lib/pam.d/rediwm-*", "/usr/lib/sysusers.d/rediwm-dm.conf", "/usr/lib/tmpfiles.d/rediwm-dm.conf"]
+depends = ["rediwm", "linux-pam", "seatd", "elogind", "dbus", "dinit-services"]

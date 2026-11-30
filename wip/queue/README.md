@@ -47,6 +47,9 @@ Not in desktop-dkde or desktop-dkde-core. Needs a Secret Service (gnome-keyring/
 `pass` at run time; nothing enabled. UNVERIFIED; godeps fetch on first `fetch`.
 
 ## RediWM 0.2.0 (written 2026-11-29, the user gave the release)
-rediwm: checked and fetched (source and Zig dependencies), not built. Move to packages/ after the rebuild. Left out:
-upstream's own login screen (systemd only) and its optional wlroots title patch. Missing: xdg-desktop-portal-wlr
-(screen sharing through the portal).
+rediwm and xdg-desktop-portal-wlr 0.9.0: checked and fetched (sources and Zig dependencies), not built. The user:
+package the login screen with our own dinit service (done: rediwm-dm package, not enabled) and the portal backend; keep
+both here until the current problems are done. To try when built: the login screen on vt 7 with elogind and seatd, the
+screen lock (PAM `login`), screen sharing through the portal. Left out: upstream's optional wlroots title patch.
+Long term (the user): RediWM gets its own ISO; ideally dkde, LXQt, KDE and RediWM each ship their own flavour of the
+base ISO.
