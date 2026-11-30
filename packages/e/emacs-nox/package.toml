@@ -4,7 +4,7 @@
 # recipe: keep the two versions the same. Conflicts with emacs. Not built yet.
 name = "emacs-nox"
 version = "31.1"
-release = 1
+release = 2
 summary = "Emacs for the terminal: no graphical toolkit"
 license = "GPL-3.0-or-later"
 homepage = "https://www.gnu.org/software/emacs/"
@@ -19,15 +19,14 @@ source = [
 
 environment = '''
 # libgccjit and its driver (see the header)
-mkdir -p /tmp/gccbin
-ln -sf /usr/lib/gcc16/bin/gcc /tmp/gccbin/gcc
 # libgccjit's test program (and the AOT compilation of Emacs's Lisp) assembles and links through the GCC driver, which looks for GNU as and ld
 # under those names ("The installed libgccjit failed to compile and run a test program"); here they are gas and ld.bfd (the GNU binutils
 # package), linked as as/ld in a directory the driver's PATH has, as the `gcc` option does for the recipes that use it
 mkdir -p /tmp/gnu-bin
 ln -sf /usr/bin/gas /tmp/gnu-bin/as
 ln -sf /usr/bin/ld.bfd /tmp/gnu-bin/ld
-export PATH="/tmp/gccbin:/tmp/gnu-bin:$PATH"
+# GCC's own program directory, not a link to gcc elsewhere: libgccjit's driver finds crtbeginS.o and libgcc from where it was run
+export PATH="/usr/lib/gcc16/bin:/tmp/gnu-bin:$PATH"
 export CFLAGS="$CFLAGS -I/usr/lib/gcc16/include"
 export LDFLAGS="$LDFLAGS -L/usr/lib/gcc16/lib -Wl,-rpath,/usr/lib/gcc16/lib"
 '''

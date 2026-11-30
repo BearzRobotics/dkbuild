@@ -1,6 +1,7 @@
+# r2: declare xz and lz4: the zstd command had silently lost .xz/.lzma and .lz4.
 name     = "zstd"
 version  = "1.6.0"
-release  = 1
+release  = 2
 summary  = "Fast lossless compression"
 license  = "BSD-3-Clause OR GPL-2.0-only"
 homepage = "https://facebook.github.io/zstd/"
@@ -11,6 +12,7 @@ source = [
 
 # TODO: drop !check (and add checkdeps = ["file"]) once the tree has GNU coreutils:
 # zstd's tests use `stat -c`, which the Chimera bootstrap root doesn't have.
+builddeps = ["lz4-devel", "xz-devel"]
 options = ["!check"]
 
 build = '''
@@ -21,4 +23,7 @@ check = '''
 '''
 install = '''
 %make_install PREFIX=/usr
+# the Makefile leaves .xz and .lz4 support out without an error when the libraries are missing
+llvm-readelf -d "$pkgdir/usr/bin/zstd" > needed
+grep -q 'liblzma' needed && grep -q 'liblz4' needed
 '''
