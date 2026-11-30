@@ -1,0 +1,35 @@
+# RediWM: a wlroots Wayland compositor with its shell and apps (taskbar, start menu, settings, lock screen,
+# notifications, files, editor, image and PDF viewers) built in. Not built (queued, 2026-11-29: the user gave the
+# release; the main tree was being rebuilt).
+# Staged the way upstream's docs/installation.md says: build with -Dinstall-prefix=/usr into a separate directory, then
+# scripts/install-session-root.sh with DESTDIR (it only copies files when DESTDIR is set).
+# rediwm-dm, upstream's own login screen, is left out (-Ddisplay-manager=false): its service files are for systemd only,
+# and this system has dkconsole and greetd.
+# Upstream has an optional wlroots patch (patches/wlroots: repairs window titles that are not UTF-8 instead of
+# disconnecting the program). Not applied: the tree's wlroots0.20 is unchanged.
+# Not packaged yet: xdg-desktop-portal-wlr, the screen-sharing portal backend its portal file names.
+name = "rediwm"
+version = "0.2.0"
+release = 1
+summary = "Wayland compositor with its desktop shell and apps built in, written in Zig"
+# fonts: OFL-1.1; cursors (phinger-cursors): CC-BY-SA-4.0
+license = "(MIT OR Apache-2.0) AND OFL-1.1 AND CC-BY-SA-4.0"
+homepage = "https://github.com/oxydizer/rediwm"
+archs = ["x86_64"]
+hostdeps = ["zig", "pkgconf", "wayland", "gettext", "python"]
+builddeps = ["wlroots0.20-devel", "wayland-devel", "wayland-protocols", "libxkbcommon-devel", "pixman-devel", "cairo-devel", "freetype-devel", "harfbuzz-devel", "fontconfig-devel", "librsvg-devel", "gdk-pixbuf-devel", "pango-devel", "glib-devel", "libinput-devel", "eudev-devel", "libpng-devel", "libjpeg-turbo-devel", "libwebp-devel", "libpulse-devel", "pipewire-devel", "linux-pam-devel", "libxcb-devel", "libdrm-devel", "libglvnd-devel", "cups-devel", "poppler-devel", "libarchive-devel", "readline-devel", "libtorrent-rasterbar-devel", "boost-devel", "openssl-devel", "json-glib-devel"]
+# what it starts or talks to at run time
+rundeps = ["seatd", "dbus", "polkit", "xwayland", "xdg-utils", "xdg-desktop-portal", "hicolor-icon-theme", "shared-mime-info", "fonts-dejavu", "pipewire", "wireplumber", "foot", "brightnessctl"]
+options = ["zigdeps", "!check"]
+
+source = [
+    { url = "https://github.com/oxydizer/rediwm/archive/refs/tags/v0.2.0.tar.gz", sha256 = "fc7a05e1df5651a9f643626a6b9cb8d404fbeec555f1e9d5ce33a79f962fcbf5" },
+]
+
+install = '''
+DESTDIR= zig build --release=safe --prefix "$PWD/zig-out/package" -Dcpu=$zig_cpu --system zig-pkg -j$jobs \
+    -Dinstall-prefix=/usr -Ddisplay-manager=false
+DESTDIR="$pkgdir" sh scripts/install-session-root.sh "$PWD" "$PWD/zig-out/package" no
+install -Dm644 LICENSE-MIT "$pkgdir/usr/share/licenses/rediwm/LICENSE-MIT"
+install -Dm644 LICENSE-APACHE "$pkgdir/usr/share/licenses/rediwm/LICENSE-APACHE"
+'''

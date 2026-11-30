@@ -45,3 +45,8 @@ Two separate packages (user): proton-bridge (Go core, CLI/noninteractive, `proto
 and proton-bridge-gui (Qt 6 window; needs new grpc, sentry-native). Also new: libfido2.
 Not in desktop-dkde or desktop-dkde-core. Needs a Secret Service (gnome-keyring/KWallet) or
 `pass` at run time; nothing enabled. UNVERIFIED; godeps fetch on first `fetch`.
+
+## RediWM 0.2.0 (written 2026-11-29, the user gave the release)
+rediwm: checked and fetched (source and Zig dependencies), not built. Move to packages/ after the rebuild. Left out:
+upstream's own login screen (systemd only) and its optional wlroots title patch. Missing: xdg-desktop-portal-wlr
+(screen sharing through the portal).
