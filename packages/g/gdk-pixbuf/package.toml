@@ -4,15 +4,18 @@
 # r2: static libraries too (in gdk-pixbuf-static), for fully static programs on musl.
 # 2026-11-11: GObject introspection on (gspell, libpeas, PyGObject apps need
 # the .gir files), with the options its dependencies now allow.
+# r6: libpng, libjpeg-turbo and libtiff declared (the old build image had them; without them the JPEG and TIFF loaders
+# are left out without an error), and the file type database is made for the build: gdk-pixbuf asks it what a file is,
+# and a build root's packages are unpacked without the scripts that make it.
 name = "gdk-pixbuf"
 version = "2.44.8"
-release = 5
+release = 6
 summary = "Image loading library for GTK"
 license = "LGPL-2.1-or-later"
 homepage = "https://wiki.gnome.org/Projects/GdkPixbuf"
 patches = ["glycin-no-alpha.patch", "no-pixbuf-fail.patch", "pixbuf-randomly-modified-test.patch", "xpm.patch"]
 hostdeps = ["gettext", "glib-devel", "gobject-introspection", "meson", "pkgconf", "python-docutils"]
-builddeps = ["glib-devel", "shared-mime-info"]
+builddeps = ["glib-devel", "shared-mime-info", "libpng-devel", "libjpeg-turbo-devel", "libtiff-devel"]
 rundeps = ["shared-mime-info"]
 options = ["!cross"]
 
@@ -20,6 +23,14 @@ source = [
     { url = "https://download.gnome.org/sources/gdk-pixbuf/2.44/gdk-pixbuf-2.44.8.tar.xz", sha256 = "919f529512961a12e81cd4b4b466a48c3933469e7f9a310c6513cd4fb252ba3c" },
 ]
 
+environment = '''
+if [ ! -f /tmp/dkmime/mime/mime.cache ]; then
+    mkdir -p /tmp/dkmime/mime
+    cp -r /usr/share/mime/packages /tmp/dkmime/mime/
+    update-mime-database /tmp/dkmime/mime
+fi
+export XDG_DATA_DIRS=/tmp/dkmime:/usr/local/share:/usr/share
+'''
 setup = '''
 %meson \
     -Dintrospection=enabled \
