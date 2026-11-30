@@ -527,7 +527,7 @@ pub fn main(init: std.process.Init) !void {
                 continue;
             }
             const path = try std.fmt.allocPrint(arena, "{s}/package.toml", .{try recipe.dirPath(arena, root, r.name)});
-            sched.setRelease(arena, init.io, path, r.release, r.release + 1) catch |err| {
+            sched.setRelease(arena, init.io, path, r.release - r.release_extra, r.release - r.release_extra + 1) catch |err| {
                 std.debug.print("{s}: changed at r{d}, but its release line could not be changed ({s}); bump it by hand\n", .{ r.name, r.release, @errorName(err) });
                 continue;
             };

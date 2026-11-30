@@ -14,20 +14,28 @@ those two only (riscv64 has a profile already).
 
 - **True for the whole architecture** (triple, baseline CPU, Zig target, kernel ARCH): `profiles/<arch>.toml`.
   x86_64 has one like every other architecture; it is not a built-in default.
-- **One package needs something on one architecture**: in that package's recipe. Today a script can use `$arch`, and
-  `archs` limits where it is built. Proposed (step 2), for what a script cannot say:
+- **One package needs something on one architecture**: in that package's recipe, the same package.toml. A script can
+  use `$arch`, `archs` limits where it is built, and for what a script cannot say there are tables:
 
+      release = 3
       [arch.x86_64]
       builddeps = ["nasm"]
       [arch.aarch64]
+      release_extra = 1          # aarch64 builds r4; x86_64 stays at r3
       patches = ["neon.patch"]
 
   The table's lists are added to the recipe's: hostdeps, builddeps, checkdeps, rundeps, patches, options;
-  `environment` is appended to the recipe's. No key replaces or removes.
+  `environment` is appended. No key replaces or removes. In a cross build a table is the target's.
 
-  To solve with it: a recipe's own hash covers the whole package.toml, so adding an aarch64 table would ask for a new
-  release on x86_64 too. The hash has to cover what the target architecture sees, **without changing the hash of any
-  recipe that has no such table** (or merging this rebuilds everything).
+  What a change touches: an architecture's hash covers package.toml without the other architectures' tables, and the
+  patches except those only other tables list. So a table edit or its own patch is that architecture's alone, and
+  `release_extra` is how its release is raised for it (never lower or remove it). A change to anything shared (a
+  top-level key, a script, a shared patch, anything in files/ or scripts/) is every architecture's. Put a table after
+  the top-level keys; comment lines right above its header belong to it.
+
+  **Open, before the first second-architecture build:** an automatic bump (a rebuild whose output differs) raises the
+  file's top-level `release`, which every architecture sees: a bump made by one would ask the others to build again.
+  It has to raise only the number of the architecture that built.
 
 ## Rule for every step
 
@@ -38,7 +46,9 @@ x86_64 build hashes (recipe, script) do not change.
 1. **Done on this branch:** host and target profiles kept apart; `--arch`; `archs` enforced; cross builds refused
    with a message before anything is locked or written. 135 unit tests pass. Not shown: that no hash changed on the
    real tree (compare `dkbuild outdated` and the script hashes in repo records before merging).
-2. Per-architecture recipe tables (above).
+2. **Done on this branch:** per-architecture tables and `release_extra` (above), with tests over real recipe files:
+   140 unit tests pass. The automatic bump keeps release_extra right but still writes the top-level number (open,
+   above).
 3. Two roots (SPEC 6.2): the build root for the host, /sysroot for the target. hostdeps from repo/<host>, builddeps
    from repo/<target> (`apk --root /sysroot --arch`), cross files written into the root, checks skipped (as Chimera's
    cbuild does: its Usage.md, "Cross Compiling"), a package's records and logs per target.

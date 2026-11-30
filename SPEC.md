@@ -214,6 +214,7 @@ guide to the rest of the syntax.
 | `homepage` | no | URL |
 | `source` | no | Array of inline tables, `{ url, sha256 }` (with the optional `unpack`, `name`) or `{ git, tag \| commit }` (5.3: git entries parse but cannot be fetched yet). Left out, the recipe's own `files/` are everything (base-files); a `meta` package has none |
 | `patches` | no | Files in `patches/`, applied in order with `patch -Np1` (a patch already applied, as when it touches a file dkbuild laid, is accepted if it reverses cleanly) |
+| `arch` | no | `[arch.<name>]` tables: `hostdeps`, `builddeps`, `checkdeps`, `rundeps`, `patches`, `options` and `environment` added for that architecture only, and `release_extra`, added to `release` for it. An architecture's hash leaves out the others' tables and the patches only they list (docs/cross-compile.md) |
 | `archs` | no | Architectures this builds for; default all. `!riscv64` excludes one. `dkbuild pkg` refuses a package whose list leaves the target out (named or needed); `world` passes over it |
 | `hostdeps` | no | Packages run during the build (compilers, meson, perl): installed for the **build machine's** architecture |
 | `builddeps` | no | Libraries and headers linked against: installed for the **target** architecture |

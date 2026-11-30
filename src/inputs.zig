@@ -709,3 +709,44 @@ test "a symbol's version is part of a library's interface (BC-22)" {
     try std.testing.expect(!std.mem.eql(u8, v1, v2)); // the same name under another version is another interface
     try std.testing.expect(!std.mem.eql(u8, v1, plain));
 }
+
+test "an aarch64-only patch and release_extra change aarch64's hash and number, not x86_64's" {
+    var st = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer st.deinit();
+    const a = st.allocator();
+    const io = std.testing.io;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.createDirPath(io, "profiles");
+    try tmp.dir.createDirPath(io, "packages/x/x/patches");
+    try tmp.dir.writeFile(io, .{ .sub_path = "profiles/x86_64.toml", .data = "p" });
+    try tmp.dir.writeFile(io, .{ .sub_path = "profiles/aarch64.toml", .data = "q" });
+    try tmp.dir.writeFile(io, .{ .sub_path = "packages/x/x/patches/all.patch", .data = "shared" });
+    const plain = "name = \"x\"\nversion = \"1\"\nrelease = 3\nsummary = \"s\"\nlicense = \"MIT\"\npatches = [\"all.patch\"]\nsource = [{ url = \"u\", sha256 = \"0000000000000000000000000000000000000000000000000000000000000000\" }]\ninstall = \"true\"\n\n[subpackages.y]\nsummary = \"s\"\n";
+    try tmp.dir.writeFile(io, .{ .sub_path = "packages/x/x/package.toml", .data = plain });
+    const root = try tmp.dir.realPathFileAlloc(io, ".", a);
+    const x_before = try ownHash(a, io, root, "x", "x86_64");
+    const arm_before = try ownHash(a, io, root, "x", "aarch64");
+
+    // an ARM fix: its patch, listed in its table, and its release_extra, all in the one package.toml
+    try tmp.dir.writeFile(io, .{ .sub_path = "packages/x/x/patches/arm.patch", .data = "fix 1" });
+    const fixed = plain ++ "\n[arch.aarch64]\nrelease_extra = 1\npatches = [\"arm.patch\"]\n";
+    try tmp.dir.writeFile(io, .{ .sub_path = "packages/x/x/package.toml", .data = fixed });
+    try std.testing.expectEqualSlices(u8, &x_before, &(try ownHash(a, io, root, "x", "x86_64")));
+    const arm_fixed = try ownHash(a, io, root, "x", "aarch64");
+    try std.testing.expect(!std.mem.eql(u8, &arm_before, &arm_fixed));
+    var diag: recipe.Diagnostic = .{};
+    try std.testing.expectEqual(@as(u32, 3), (try recipe.parseFor(a, fixed, "x86_64", &diag)).release);
+    try std.testing.expectEqual(@as(u32, 4), (try recipe.parseFor(a, fixed, "aarch64", &diag)).release);
+
+    // the ARM patch changes again: still nothing for x86_64
+    try tmp.dir.writeFile(io, .{ .sub_path = "packages/x/x/patches/arm.patch", .data = "fix 2" });
+    try std.testing.expectEqualSlices(u8, &x_before, &(try ownHash(a, io, root, "x", "x86_64")));
+    try std.testing.expect(!std.mem.eql(u8, &arm_fixed, &(try ownHash(a, io, root, "x", "aarch64"))));
+
+    // a shared patch still counts for both
+    const arm_now = try ownHash(a, io, root, "x", "aarch64");
+    try tmp.dir.writeFile(io, .{ .sub_path = "packages/x/x/patches/all.patch", .data = "shared, changed" });
+    try std.testing.expect(!std.mem.eql(u8, &x_before, &(try ownHash(a, io, root, "x", "x86_64"))));
+    try std.testing.expect(!std.mem.eql(u8, &arm_now, &(try ownHash(a, io, root, "x", "aarch64"))));
+}

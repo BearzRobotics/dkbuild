@@ -35,7 +35,11 @@ pub const Subpackage = struct {
 pub const Recipe = struct {
     name: []const u8,
     version: []const u8,
+    /// The release this architecture's packages get: the recipe's `release` plus its table's `release_extra`.
     release: u32,
+    /// The part of `release` from [arch.<arch>] release_extra (0 without one). Raised for a change to one
+    /// architecture, which must leave the others' numbers alone. Never lower or remove it: a number would repeat.
+    release_extra: u32 = 0,
     summary: []const u8,
     description: ?[]const u8 = null,
     license: []const u8,
@@ -124,6 +128,24 @@ test "[arch.x] adds to the recipe for x alone, and every table is checked" {
     try std.testing.expectEqualStrings("neon.patch", foreign[0]);
 }
 
+test "release_extra raises one architecture's release and nothing of another's" {
+    var st = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer st.deinit();
+    const a = st.allocator();
+    const text = "name = \"x\"\nversion = \"1\"\nrelease = 3\nsummary = \"s\"\nlicense = \"MIT\"\nsource = [{ url = \"u\", sha256 = \"0000000000000000000000000000000000000000000000000000000000000000\" }]\ninstall = \"true\"\n\n[arch.aarch64]\nrelease_extra = 2\n";
+    var diag: Diagnostic = .{};
+    const x = try parseFor(a, text, "x86_64", &diag);
+    try std.testing.expectEqual(@as(u32, 3), x.release);
+    try std.testing.expectEqual(@as(u32, 0), x.release_extra);
+    const arm = try parseFor(a, text, "aarch64", &diag);
+    try std.testing.expectEqual(@as(u32, 5), arm.release);
+    try std.testing.expectEqual(@as(u32, 2), arm.release_extra);
+    for ([_][]const u8{ "0", "-1", "\"1\"", "4294967295" }) |bad| {
+        const t = try std.mem.replaceOwned(u8, a, text, "release_extra = 2", try std.fmt.allocPrint(a, "release_extra = {s}", .{bad}));
+        try std.testing.expectError(error.InvalidRecipe, parseFor(a, t, "aarch64", &diag));
+    }
+}
+
 test "archs: none means all, names limit, ! excludes" {
     try std.testing.expect(supportsArch(&.{}, "aarch64"));
     try std.testing.expect(supportsArch(&.{ "x86_64", "aarch64" }, "aarch64"));
@@ -148,7 +170,7 @@ const known_keys = [_][]const u8{
 /// What an [arch.<name>] table may add to for that architecture (SPEC 6.1). Lists are added after the recipe's own;
 /// `environment` is added after the recipe's. Nothing replaces or removes.
 const arch_lists = [_][]const u8{ "hostdeps", "builddeps", "checkdeps", "rundeps", "patches", "options" };
-const arch_keys = arch_lists ++ [_][]const u8{"environment"};
+const arch_keys = arch_lists ++ [_][]const u8{ "environment", "release_extra" };
 
 const known_options = [_][]const u8{ "check", "cross", "strip", "lto", "static", "bootstrap", "zigdeps", "godeps", "cargodeps", "npmdeps", "yarnberry", "gradledeps", "mavendeps", "nugetdeps", "gemdeps", "pubdeps", "hackagedeps", "pydeps", "meta", "rootlayout", "repo-iso", "selfhost", "gcc", "libs-main", "hardening" };
 const known_archs = [_][]const u8{ "x86_64", "aarch64", "riscv64" };
@@ -243,6 +265,7 @@ fn archTable(arena: Allocator, diag: *Diagnostic, root: *const toml.Table, arch:
         try cfg.onlyKeys(arena, diag, t, &arch_keys, what);
         for (arch_lists) |key| _ = try cfg.optStrings(arena, diag, t, key);
         _ = try cfg.optString(arena, diag, t, "environment");
+        if (t.get("release_extra") != null) _ = try cfg.reqPositive(arena, diag, t, "release_extra", u32);
         if (std.mem.eql(u8, name, arch)) mine = t;
     }
     return mine;
@@ -262,6 +285,7 @@ fn parseChecked(arena: Allocator, text: []const u8, arch: []const u8, diag: *Dia
     if (!validName(r.name)) return cfg.fail(arena, diag, "name '{s}': only lowercase letters, digits, '-', '+', '.'", .{r.name});
     r.version = try cfg.reqString(arena, diag, root, "version");
     r.release = try cfg.reqPositive(arena, diag, root, "release", u32);
+    r.release_extra = 0;
     r.summary = try cfg.reqString(arena, diag, root, "summary");
     r.license = try cfg.reqString(arena, diag, root, "license");
     r.description = try cfg.optString(arena, diag, root, "description");
@@ -292,6 +316,11 @@ fn parseChecked(arena: Allocator, text: []const u8, arch: []const u8, diag: *Dia
         r.rundeps = try join(arena, r.rundeps, try cfg.optStrings(arena, diag, t, "rundeps"));
         r.patches = try join(arena, r.patches, try cfg.optStrings(arena, diag, t, "patches"));
         r.options = try join(arena, r.options, try cfg.optStrings(arena, diag, t, "options"));
+        if (t.get("release_extra") != null) {
+            r.release_extra = try cfg.reqPositive(arena, diag, t, "release_extra", u32);
+            r.release = std.math.add(u32, r.release, r.release_extra) catch
+                return cfg.fail(arena, diag, "[arch.{s}]: release plus release_extra is too large", .{arch});
+        }
         if (try cfg.optString(arena, diag, t, "environment")) |extra|
             r.environment = if (r.environment) |e| try std.mem.concat(arena, u8, &.{ e, "\n", extra }) else extra;
     }
