@@ -1,0 +1,20 @@
+FenrirOS: \x, \u and \U with no hex digit after them are not escapes. dash 0.5.13 wrote a NUL byte for them
+(echo 'a\x' printed a, NUL), which failed grep's spencer1 tests in a build root made from the tree.
+
+--- a/src/bltin/printf.c
++++ b/src/bltin/printf.c
+@@ -400,6 +400,14 @@
+ 			value += d;
+ 		} while (--ch);
+ 
++		if (ch == och) {
++			/* no hex digit: not an escape; the backslash and the
++			 * letter stay as they are */
++			value = '\\';
++			str--;
++			goto check_value;
++		}
++
+ 		if (och <= 2)
+ 			goto check_value;
+ 

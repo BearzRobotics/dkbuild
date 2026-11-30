@@ -3,13 +3,14 @@
 # r2: static libraries too (in dash-static), for fully static programs on musl.
 # r2 (2026-11-29): rundeps base-files, which makes the /bin -> usr/bin link. Without it /bin/sh did not exist until
 # base-files happened to be installed, and install scripts run before that failed in a root made from nothing.
+# r3: echo and printf leave \x, \u and \U alone when no hex digit follows (patches/escape-without-hex-digit.patch).
 name = "dash"
 # 0.5.13.6: the upstream server gave no HTTPS connection, so the tarball came over HTTP; its sha512 was the one in
 # Gentoo's app-shells/dash Manifest, fetched over HTTPS (2026-11-27).
 version = "0.5.13.6"
-release = 2
+release = 3
 # From Alpine (aports main/dash), a fix 0.5.13.6 does not have yet, added 2026-11-27: shell-Fix-unsigned-char-promotion-and-truncation.patch
-patches = ["shell-Fix-unsigned-char-promotion-and-truncation.patch"]
+patches = ["shell-Fix-unsigned-char-promotion-and-truncation.patch", "escape-without-hex-digit.patch"]
 summary = "POSIX shell (/bin/sh)"
 rundeps = ["base-files"]
 license = "BSD-3-Clause"
@@ -29,4 +30,7 @@ build = '''
 install = '''
 %make_install
 ln -sf dash "$pkgdir/usr/bin/sh"
+# the shell just built (the package is not made if it gets these wrong)
+got=$("$pkgdir/usr/bin/dash" -c 'echo "a\x"; printf "%b|\n" "b\u" "\x41"')
+[ "$got" = "$(printf '%s\n' 'a\x' 'b\u|' 'A|')" ] || { echo "dash: wrong escapes: $got" >&2; exit 1; }
 '''
