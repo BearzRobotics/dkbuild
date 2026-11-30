@@ -77,6 +77,35 @@ pub const Recipe = struct {
     subpackages: []const Subpackage = &.{},
 };
 
+/// Whether `arch` is an architecture dkbuild knows.
+pub fn known(arch: []const u8) bool {
+    return contains(&known_archs, arch);
+}
+
+/// Whether `archs` lets the package be built for `arch`: no list means every architecture; names list the only ones;
+/// "!name" excludes one (a list of exclusions alone allows all others).
+pub fn supportsArch(archs: []const []const u8, arch: []const u8) bool {
+    var named_any = false;
+    var named = false;
+    for (archs) |a| {
+        if (a.len > 0 and a[0] == '!') {
+            if (std.mem.eql(u8, a[1..], arch)) return false;
+            continue;
+        }
+        named_any = true;
+        if (std.mem.eql(u8, a, arch)) named = true;
+    }
+    return named or !named_any;
+}
+
+test "archs: none means all, names limit, ! excludes" {
+    try std.testing.expect(supportsArch(&.{}, "aarch64"));
+    try std.testing.expect(supportsArch(&.{ "x86_64", "aarch64" }, "aarch64"));
+    try std.testing.expect(!supportsArch(&.{"x86_64"}, "aarch64"));
+    try std.testing.expect(!supportsArch(&.{"!riscv64"}, "riscv64"));
+    try std.testing.expect(supportsArch(&.{"!riscv64"}, "aarch64"));
+}
+
 /// What went wrong, in words a recipe author can act on.
 pub const Diagnostic = cfg.Diagnostic;
 

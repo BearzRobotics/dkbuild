@@ -23,7 +23,7 @@ const usage =
     \\
     \\  check [name|file.toml]...   validate recipes (all of them if none given)
     \\  fetch [name]...            download sources into cache/sources and check them
-    \\  pkg [-j N] [-P N] [--key FILE] [--keep-root] [--no-check] [--keep-going] [--force] [--color=auto|always|never] <name>...
+    \\  pkg [-j N] [-P N] [--key FILE] [--keep-root] [--no-check] [--keep-going] [--force] [--color=auto|always|never] [--arch=ARCH] <name>...
     \\                             build packages and the dependencies in the tree
     \\  world [-j N] [-P N] [--key FILE] [--keep-root] [--no-check] [--keep-going] [--force] [--color=auto|always|never]
     \\                             build every recipe in the tree that is out of date
@@ -42,7 +42,8 @@ const usage =
     \\  prune [--dry-run] [--key FILE]
     \\                             remove packages from repo/ that their recipe no longer
     \\                             builds (older versions), and rebuild the index
-    \\  outdated [--bump]          recipes changed since their last build without a new release (--bump raises it)
+    \\  outdated [--bump] [--arch=ARCH]
+    \\                             recipes changed since their last build without a new release (--bump raises it)
     \\  hackage-lock <freeze file> [-o files/hackage.lock]
     \\                             write a hackagedeps lock (pinned Hackage tarballs and
     \\                             .cabal revisions) from a cabal freeze file
@@ -344,6 +345,8 @@ pub fn main(init: std.process.Init) !void {
                 opts.no_check = true;
             } else if (std.mem.eql(u8, rest[k], "--force")) {
                 force = true;
+            } else if (std.mem.startsWith(u8, rest[k], "--arch=")) {
+                opts.arch = rest[k]["--arch=".len..];
             } else if (std.mem.startsWith(u8, rest[k], "--color=")) {
                 color_mode = rest[k]["--color=".len..];
             } else try names.append(arena, rest[k]);
@@ -351,6 +354,15 @@ pub fn main(init: std.process.Init) !void {
         term.setup(init.io, color_mode, init.environ_map.get("NO_COLOR") != null);
         if (names.items.len == 0 and !is_world) return die(usage);
         if (names.items.len > 0 and is_world) return die(usage);
+        // Said before anything is locked, fetched or written.
+        if (!recipe.known(opts.arch)) {
+            std.debug.print("error: unknown architecture '{s}' (known: x86_64, aarch64, riscv64)\n", .{opts.arch});
+            std.process.exit(2);
+        }
+        if (!std.mem.eql(u8, opts.arch, opts.host_arch)) {
+            std.debug.print("error: building for {s} on {s}: cross builds are not implemented yet (SPEC.md 6.2)\n", .{ opts.arch, opts.host_arch });
+            std.process.exit(1);
+        }
         const tree_lock = try lockTree(arena, init.io, root);
         defer tree_lock.close(init.io);
         var t = try tree.load(arena, init.io, root, &problems);
@@ -403,6 +415,12 @@ pub fn main(init: std.process.Init) !void {
         }
         for (order) |idx| {
             const r = t.recipes[idx];
+            if (!recipe.supportsArch(r.archs, opts.arch)) {
+                // world passes over it; a package asked for (or needed) by name cannot be left out silently
+                if (is_world) continue;
+                std.debug.print("error: {s}: its archs list does not include {s}\n", .{ r.name, opts.arch });
+                std.process.exit(1);
+            }
             const ver = try std.fmt.allocPrint(arena, "{s}-r{d}", .{ r.version, r.release });
             const rec_path = try std.fmt.allocPrint(arena, "{s}/repo/{s}/{s}.dkhash", .{ root, opts.arch, r.name });
             const pkg_path = try std.fmt.allocPrint(arena, "{s}/repo/{s}/{s}-{s}.apk", .{ root, opts.arch, r.name, ver });
@@ -483,10 +501,14 @@ pub fn main(init: std.process.Init) !void {
         // at the same version-release: world would refuse them (SPEC.md 7.2).
         // Builds nothing; --bump raises `release` in each package.toml.
         var bump = false;
+        var arch: []const u8 = build.native_arch;
         for (rest) |a| {
-            if (std.mem.eql(u8, a, "--bump")) bump = true else return die(usage);
+            if (std.mem.eql(u8, a, "--bump")) {
+                bump = true;
+            } else if (std.mem.startsWith(u8, a, "--arch=") and recipe.known(a["--arch=".len..])) {
+                arch = a["--arch=".len..];
+            } else return die(usage);
         }
-        const arch = "x86_64";
         problems.clearRetainingCapacity();
         const t = try tree.load(arena, init.io, root, &problems);
         var n: usize = 0;
