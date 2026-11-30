@@ -98,6 +98,32 @@ pub fn supportsArch(archs: []const []const u8, arch: []const u8) bool {
     return named or !named_any;
 }
 
+test "[arch.x] adds to the recipe for x alone, and every table is checked" {
+    var st = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer st.deinit();
+    const a = st.allocator();
+    const head = "name = \"x\"\nversion = \"1\"\nrelease = 1\nsummary = \"s\"\nlicense = \"MIT\"\nbuilddeps = [\"zlib-devel\"]\npatches = [\"all.patch\"]\nsource = [{ url = \"u\", sha256 = \"0000000000000000000000000000000000000000000000000000000000000000\" }]\nenvironment = \"A=1\"\ninstall = \"true\"\n";
+    const text = head ++ "\n[arch.x86_64]\nhostdeps = [\"nasm\"]\n\n[arch.aarch64]\npatches = [\"neon.patch\"]\nenvironment = \"B=2\"\n";
+    var diag: Diagnostic = .{};
+    const x = try parseFor(a, text, "x86_64", &diag);
+    try std.testing.expectEqual(@as(usize, 1), x.hostdeps.len);
+    try std.testing.expectEqual(@as(usize, 1), x.patches.len);
+    try std.testing.expectEqualStrings("A=1", x.environment.?);
+    const arm = try parseFor(a, text, "aarch64", &diag);
+    try std.testing.expectEqual(@as(usize, 0), arm.hostdeps.len);
+    try std.testing.expectEqualStrings("neon.patch", arm.patches[1]);
+    try std.testing.expectEqualStrings("A=1\nB=2", arm.environment.?);
+    const none = try parseFor(a, text, "riscv64", &diag);
+    try std.testing.expectEqualStrings("zlib-devel", none.builddeps[0]);
+    try std.testing.expectEqual(@as(usize, 0), none.hostdeps.len);
+    // mistakes in another architecture's table are found too
+    for ([_][]const u8{ "[arch.arm]\n", "[arch.aarch64]\nversion = \"2\"\n", "[arch.aarch64]\noptions = [\"nonsense\"]\n", "[arch.aarch64]\npatches = [\"../x\"]\n" }) |bad|
+        try std.testing.expectError(error.InvalidRecipe, parseFor(a, try std.mem.concat(a, u8, &.{ head, bad }), "x86_64", &diag));
+    const foreign = try foreignPatches(a, text, "x86_64");
+    try std.testing.expectEqual(@as(usize, 1), foreign.len);
+    try std.testing.expectEqualStrings("neon.patch", foreign[0]);
+}
+
 test "archs: none means all, names limit, ! excludes" {
     try std.testing.expect(supportsArch(&.{}, "aarch64"));
     try std.testing.expect(supportsArch(&.{ "x86_64", "aarch64" }, "aarch64"));
@@ -116,8 +142,13 @@ const known_keys = [_][]const u8{
     "homepage",  "source",    "patches",     "archs",       "hostdeps",    "builddeps",
     "checkdeps", "rundeps",   "options",     "environment", "restore",     "setup",       "build",
     "check",     "install",   "subpackages", "provides",    "triggers",    "replaces",    "stage0deps",
-    "noscan",
+    "noscan",    "arch",
 };
+
+/// What an [arch.<name>] table may add to for that architecture (SPEC 6.1). Lists are added after the recipe's own;
+/// `environment` is added after the recipe's. Nothing replaces or removes.
+const arch_lists = [_][]const u8{ "hostdeps", "builddeps", "checkdeps", "rundeps", "patches", "options" };
+const arch_keys = arch_lists ++ [_][]const u8{"environment"};
 
 const known_options = [_][]const u8{ "check", "cross", "strip", "lto", "static", "bootstrap", "zigdeps", "godeps", "cargodeps", "npmdeps", "yarnberry", "gradledeps", "mavendeps", "nugetdeps", "gemdeps", "pubdeps", "hackagedeps", "pydeps", "meta", "rootlayout", "repo-iso", "selfhost", "gcc", "libs-main", "hardening" };
 const known_archs = [_][]const u8{ "x86_64", "aarch64", "riscv64" };
@@ -130,14 +161,99 @@ pub fn dirPath(arena: Allocator, root: []const u8, name: []const u8) ![]const u8
     return std.fs.path.join(arena, &.{ root, "packages", name[0..1], name });
 }
 
+/// The recipe as the machine dkbuild runs on sees it (parseFor).
 pub fn parse(arena: Allocator, text: []const u8, diag: *Diagnostic) Error!Recipe {
-    return parseChecked(arena, text, diag) catch |err| switch (err) {
+    return parseFor(arena, text, @tagName(@import("builtin").cpu.arch), diag);
+}
+
+/// The recipe as it is for `arch`: its own settings plus those of its [arch.<arch>] table. Every other
+/// architecture's table is checked too, so that a mistake in one is found on any machine.
+pub fn parseFor(arena: Allocator, text: []const u8, arch: []const u8, diag: *Diagnostic) Error!Recipe {
+    for (known_archs) |other| {
+        if (std.mem.eql(u8, other, arch) or !try hasArchTable(arena, text, other)) continue;
+        _ = parseChecked(arena, text, other, diag) catch |err| return mapError(err);
+    }
+    return parseChecked(arena, text, arch, diag) catch |err| mapError(err);
+}
+
+fn mapError(err: cfg.Error) Error {
+    return switch (err) {
         error.Invalid => error.InvalidRecipe,
-        error.OutOfMemory => |e| e,
+        error.OutOfMemory => error.OutOfMemory,
     };
 }
 
-fn parseChecked(arena: Allocator, text: []const u8, diag: *Diagnostic) cfg.Error!Recipe {
+/// Whether `text` has a table for `arch` (false for text that is not TOML: parsing it says why).
+fn hasArchTable(arena: Allocator, text: []const u8, arch: []const u8) Allocator.Error!bool {
+    var ignored: Diagnostic = .{};
+    const root = cfg.parse(arena, text, &ignored) catch |err| switch (err) {
+        error.Invalid => return false,
+        error.OutOfMemory => return error.OutOfMemory,
+    };
+    const v = root.get("arch") orelse return false;
+    return switch (v) {
+        .table => |t| t.get(arch) != null,
+        else => false,
+    };
+}
+
+/// The patches named only by the tables of other architectures than `arch`: not part of what `arch` builds, so not
+/// of its hash either (inputs.zig). Empty for text that does not parse.
+pub fn foreignPatches(arena: Allocator, text: []const u8, arch: []const u8) Allocator.Error![]const []const u8 {
+    var diag: Diagnostic = .{};
+    const root = cfg.parse(arena, text, &diag) catch |err| switch (err) {
+        error.Invalid => return &.{},
+        error.OutOfMemory => return error.OutOfMemory,
+    };
+    const tables = switch (root.get("arch") orelse return &.{}) {
+        .table => |t| t,
+        else => return &.{},
+    };
+    var mine: std.ArrayList([]const u8) = .empty;
+    var theirs: std.ArrayList([]const u8) = .empty;
+    mine.appendSlice(arena, cfg.optStrings(arena, &diag, root, "patches") catch return &.{}) catch return error.OutOfMemory;
+    for (tables.entries.keys(), tables.entries.values()) |name, v| {
+        const t = switch (v) {
+            .table => |x| x,
+            else => continue,
+        };
+        const list = cfg.optStrings(arena, &diag, t, "patches") catch continue;
+        try (if (std.mem.eql(u8, name, arch)) &mine else &theirs).appendSlice(arena, list);
+    }
+    var out: std.ArrayList([]const u8) = .empty;
+    for (theirs.items) |p| if (!contains(mine.items, p)) try out.append(arena, p);
+    return out.toOwnedSlice(arena);
+}
+
+/// The [arch.*] tables: checked as a whole, and the one for `arch` returned.
+fn archTable(arena: Allocator, diag: *Diagnostic, root: *const toml.Table, arch: []const u8) cfg.Error!?*const toml.Table {
+    const v = root.get("arch") orelse return null;
+    const tables = switch (v) {
+        .table => |t| t,
+        else => return cfg.fail(arena, diag, "'arch' must be tables: [arch.<name>]", .{}),
+    };
+    var mine: ?*const toml.Table = null;
+    for (tables.entries.keys(), tables.entries.values()) |name, val| {
+        if (!known(name)) return cfg.fail(arena, diag, "[arch.{s}]: unknown arch", .{name});
+        const t = switch (val) {
+            .table => |x| x,
+            else => return cfg.fail(arena, diag, "[arch.{s}] must be a table", .{name}),
+        };
+        const what = try std.fmt.allocPrint(arena, "[arch.{s}]", .{name});
+        try cfg.onlyKeys(arena, diag, t, &arch_keys, what);
+        for (arch_lists) |key| _ = try cfg.optStrings(arena, diag, t, key);
+        _ = try cfg.optString(arena, diag, t, "environment");
+        if (std.mem.eql(u8, name, arch)) mine = t;
+    }
+    return mine;
+}
+
+fn join(arena: Allocator, a: []const []const u8, b: []const []const u8) Allocator.Error![]const []const u8 {
+    if (b.len == 0) return a;
+    return std.mem.concat(arena, []const u8, &.{ a, b });
+}
+
+fn parseChecked(arena: Allocator, text: []const u8, arch: []const u8, diag: *Diagnostic) cfg.Error!Recipe {
     const root = try cfg.parse(arena, text, diag);
     try cfg.onlyKeys(arena, diag, root, &known_keys, "");
 
@@ -168,6 +284,17 @@ fn parseChecked(arena: Allocator, text: []const u8, diag: *Diagnostic) cfg.Error
     r.replaces = try cfg.optStrings(arena, diag, root, "replaces");
     r.triggers = try cfg.optStrings(arena, diag, root, "triggers");
     r.options = try cfg.optStrings(arena, diag, root, "options");
+    // Before anything below looks at these lists, so that a table's entries are checked like the recipe's own.
+    if (try archTable(arena, diag, root, arch)) |t| {
+        r.hostdeps = try join(arena, r.hostdeps, try cfg.optStrings(arena, diag, t, "hostdeps"));
+        r.builddeps = try join(arena, r.builddeps, try cfg.optStrings(arena, diag, t, "builddeps"));
+        r.checkdeps = try join(arena, r.checkdeps, try cfg.optStrings(arena, diag, t, "checkdeps"));
+        r.rundeps = try join(arena, r.rundeps, try cfg.optStrings(arena, diag, t, "rundeps"));
+        r.patches = try join(arena, r.patches, try cfg.optStrings(arena, diag, t, "patches"));
+        r.options = try join(arena, r.options, try cfg.optStrings(arena, diag, t, "options"));
+        if (try cfg.optString(arena, diag, t, "environment")) |extra|
+            r.environment = if (r.environment) |e| try std.mem.concat(arena, u8, &.{ e, "\n", extra }) else extra;
+    }
 
     for (r.archs) |a| {
         const bare = if (a.len > 0 and a[0] == '!') a[1..] else a;

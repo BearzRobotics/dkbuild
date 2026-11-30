@@ -99,6 +99,10 @@ fn hashFileInto(h: *Sha256, arena: Allocator, io: std.Io, path: []const u8, labe
         error.FileNotFound => return,
         else => return err,
     };
+    hashBytesInto(h, data, label);
+}
+
+fn hashBytesInto(h: *Sha256, data: []const u8, label: []const u8) void {
     // Label and length first, so moving bytes between files changes the hash.
     var len: [8]u8 = undefined;
     std.mem.writeInt(u64, &len, data.len, .little);
@@ -129,10 +133,91 @@ pub fn adopt(arena: Allocator, io: std.Io, root: []const u8, name: []const u8, a
     if (std.mem.eql(u8, &old, &rec.inputs)) rec.inputs = own;
 }
 
+const Line = struct { start: usize, end: usize, header: bool };
+
+/// `text` without the [arch.<other>] sections. A section is its header, what follows up to the next one, and the
+/// blank and comment lines right above the header; so a table added at the end or between two others leaves the rest
+/// as it was, byte for byte. Anything written another way (dotted keys) stays in, which only asks for a release
+/// that might not have been needed.
+pub fn archView(arena: Allocator, text: []const u8, arch: []const u8) Allocator.Error![]const u8 {
+    if (std.mem.indexOf(u8, text, "[arch.") == null) return text;
+    var lines: std.ArrayList(Line) = .empty;
+    var start: usize = 0;
+    var open: ?[]const u8 = null; // inside a multi-line string, closed by these quotes
+    while (start < text.len) {
+        const nl = std.mem.indexOfScalarPos(u8, text, start, '\n');
+        const end = if (nl) |n| n + 1 else text.len;
+        const line = text[start..end];
+        try lines.append(arena, .{ .start = start, .end = end, .header = open == null and line[0] == '[' });
+        var k: usize = 0;
+        while (k + 3 <= line.len) {
+            const q = line[k .. k + 3];
+            if (open) |o| {
+                if (std.mem.eql(u8, q, o)) {
+                    open = null;
+                    k += 3;
+                    continue;
+                }
+            } else if (std.mem.eql(u8, q, "\"\"\"") or std.mem.eql(u8, q, "'''")) {
+                open = q;
+                k += 3;
+                continue;
+            } else if (q[0] == '#') break;
+            k += 1;
+        }
+        start = end;
+    }
+    var out: std.ArrayList(u8) = .empty;
+    var kept_from: usize = 0;
+    var dropping = false;
+    for (lines.items, 0..) |l, i| {
+        if (!l.header) continue;
+        // where this section begins: the blank and comment lines above its header belong to it
+        var first = i;
+        while (first > 0) : (first -= 1) {
+            const above = lines.items[first - 1];
+            const body = std.mem.trim(u8, text[above.start..above.end], " \t\r\n");
+            if (above.header or (body.len > 0 and body[0] != '#')) break;
+        }
+        const at = lines.items[first].start;
+        const header = text[l.start..l.end];
+        const foreign = std.mem.startsWith(u8, header, "[arch.") and
+            !(std.mem.startsWith(u8, header["[arch.".len..], arch) and std.mem.startsWith(u8, header["[arch.".len + arch.len ..], "]"));
+        if (!dropping) try out.appendSlice(arena, text[kept_from..at]);
+        kept_from = at;
+        dropping = foreign;
+    }
+    if (!dropping) try out.appendSlice(arena, text[kept_from..]);
+    return out.toOwnedSlice(arena);
+}
+
+test "a recipe's hash text leaves out other architectures' tables, byte for byte" {
+    var st = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer st.deinit();
+    const a = st.allocator();
+    const base = "name = \"x\"\ninstall = '''\n[ -f a ] && true\n[arch.aarch64]\n'''\n";
+    const sub = "\n# split\n[subpackages.y]\nsummary = \"s\"\n";
+    const arm = "\n# for the Pi\n[arch.aarch64]\npatches = [\"neon.patch\"]\n";
+    const x86 = "\n[arch.x86_64]\nhostdeps = [\"nasm\"]\n";
+    const plain: []const u8 = base ++ sub;
+    try std.testing.expectEqualStrings(plain, try archView(a, plain, "x86_64"));
+    // added at the end, or between: x86_64 sees the old bytes
+    try std.testing.expectEqualStrings(plain, try archView(a, base ++ sub ++ arm, "x86_64"));
+    try std.testing.expectEqualStrings(plain, try archView(a, base ++ arm ++ sub, "x86_64"));
+    try std.testing.expectEqualStrings(base ++ x86 ++ sub, try archView(a, base ++ x86 ++ arm ++ sub, "x86_64"));
+    try std.testing.expectEqualStrings(base ++ arm ++ sub, try archView(a, base ++ x86 ++ arm ++ sub, "aarch64"));
+}
+
 fn ownHashAs(arena: Allocator, io: std.Io, root: []const u8, name: []const u8, arch: []const u8, with_modes: bool) !Hex {
     var h = Sha256.init(.{});
     const base = try recipe.dirPath(arena, root, name);
-    try hashFileInto(&h, arena, io, try std.fs.path.join(arena, &.{ base, "package.toml" }), "package.toml");
+    // package.toml as `arch` sees it: without the [arch.*] tables of other architectures, and without the patches
+    // only they name. A recipe with no such table is hashed byte for byte, as before.
+    var foreign: []const []const u8 = &.{};
+    if (Dir.cwd().readFileAlloc(io, try std.fs.path.join(arena, &.{ base, "package.toml" }), arena, .limited(64 << 20))) |text| {
+        hashBytesInto(&h, try archView(arena, text, arch), "package.toml");
+        foreign = try recipe.foreignPatches(arena, text, arch);
+    } else |err| if (err != error.FileNotFound) return err;
     try hashFileInto(&h, arena, io, try std.fmt.allocPrint(arena, "{s}/profiles/{s}.toml", .{ root, arch }), "profile");
 
     for ([_][]const u8{ "patches", "files", "scripts" }) |sub| {
@@ -169,6 +254,9 @@ fn ownHashAs(arena: Allocator, io: std.Io, root: []const u8, name: []const u8, a
             }
         }.lt);
         for (names.items) |n| {
+            if (std.mem.eql(u8, sub, "patches") and for (foreign) |p| {
+                if (std.mem.eql(u8, p, n)) break true;
+            } else false) continue;
             try hashFileInto(&h, arena, io, try std.fs.path.join(arena, &.{ dir_path, n }), try std.fmt.allocPrint(arena, "{s}/{s}", .{ sub, n }));
             if (with_modes and (try d.statFile(io, n, .{ .follow_symlinks = false })).permissions.toMode() & 0o111 != 0) {
                 for ([_][]const u8{ "executable", sub, n }) |part| {

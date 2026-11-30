@@ -365,7 +365,7 @@ pub fn main(init: std.process.Init) !void {
         }
         const tree_lock = try lockTree(arena, init.io, root);
         defer tree_lock.close(init.io);
-        var t = try tree.load(arena, init.io, root, &problems);
+        var t = try tree.loadFor(arena, init.io, root, opts.arch, &problems);
         t.allow_external = true;
         opts.tree = t;
         // `world` is every recipe in the tree; what is up to date is skipped below.
@@ -510,7 +510,7 @@ pub fn main(init: std.process.Init) !void {
             } else return die(usage);
         }
         problems.clearRetainingCapacity();
-        const t = try tree.load(arena, init.io, root, &problems);
+        const t = try tree.loadFor(arena, init.io, root, arch, &problems);
         var n: usize = 0;
         for (t.recipes) |r| {
             const ver = try std.fmt.allocPrint(arena, "{s}-r{d}", .{ r.version, r.release });

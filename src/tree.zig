@@ -189,6 +189,11 @@ pub const Tree = struct {
 /// directory named by its first letter (`recipe.dirPath`). Recipes that fail
 /// validation are reported in `problems` and left out of the tree.
 pub fn load(arena: Allocator, io: std.Io, root: []const u8, problems: *std.ArrayList(Problem)) !Tree {
+    return loadFor(arena, io, root, @tagName(@import("builtin").cpu.arch), problems);
+}
+
+/// The tree as its recipes are for `arch` (recipe.parseFor).
+pub fn loadFor(arena: Allocator, io: std.Io, root: []const u8, arch: []const u8, problems: *std.ArrayList(Problem)) !Tree {
     var list: std.ArrayList(Recipe) = .empty;
     const pkg_path = try std.fs.path.join(arena, &.{ root, "packages" });
     var dir = try std.Io.Dir.cwd().openDir(io, pkg_path, .{ .iterate = true });
@@ -219,7 +224,7 @@ pub fn load(arena: Allocator, io: std.Io, root: []const u8, problems: *std.Array
             continue;
         };
         var diag: recipe.Diagnostic = .{};
-        const r = recipe.parse(arena, text, &diag) catch |err| switch (err) {
+        const r = recipe.parseFor(arena, text, arch, &diag) catch |err| switch (err) {
             error.InvalidRecipe => {
                 try problems.append(arena, .{ .where = dirname, .message = diag.message });
                 continue;
