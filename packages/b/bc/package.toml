@@ -3,7 +3,7 @@
 # Reviewed by hand: renamed bc-gh to bc (the name on the ISO); configure.sh call written out.
 name = "bc"
 version = "7.1.0"
-release = 1
+release = 2
 summary = "Implementation of POSIX bc with GNU extensions"
 license = "BSD-2-Clause"
 homepage = "https://git.yzena.com/gavin/bc"
@@ -18,7 +18,10 @@ PREFIX=/usr HOSTCC=clang HOSTCFLAGS="$CFLAGS" ./configure.sh -GM -sbc.banner -sd
 build = '''
 %make
 '''
+# r2: the tests under a memory limit. One error test (bc/errors/33.txt, pi to an absurd number of places) expects bc to
+# report that it cannot have the memory; with the kernel granting it anyway, bc grew to 24 GB until the OOM killer.
 check = '''
+ulimit -v 4000000
 %make test
 '''
 install = '''
