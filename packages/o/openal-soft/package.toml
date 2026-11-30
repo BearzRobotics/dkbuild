@@ -4,8 +4,8 @@
 # dependency names (they are Chimera's) before building.
 # r6 (the user, 2026-11-28: "split it"): alsoft-config, the one program that needs Qt (checked with readelf on r5), is
 # openal-soft-config, so the audio library's package and its data no longer bring Qt in. openal-info and makemhr stay.
-# r7: no C++ `import std`: CMake 4.5 looked for the module sources in /share/libc++ (libc++.modules.json found through
-# /lib) and stopped (python-pikepdf too).
+# r7: CMake finds libc++.modules.json through /lib and then looks for the module sources in /share/libc++ (python-pikepdf
+# too): given its path under /usr/lib. openal-soft uses C++ modules itself, so scanning stays on.
 name = "openal-soft"
 version = "1.25.2"
 release = 7
@@ -26,8 +26,7 @@ setup = '''
 sed -i -E 's/&([A-Za-z_][A-Za-z0-9_:<>]*)::operator\*\)/[](auto const \&p_) -> decltype(auto) { return *p_; })/' alc/alc.cpp alc/backends/pipewire.cpp
 ! grep -q '::operator\*)' alc/alc.cpp alc/backends/pipewire.cpp
 %cmake \
-    -DCMAKE_CXX_MODULE_STD=OFF \
-    -DCMAKE_CXX_SCAN_FOR_MODULES=OFF \
+    -DCMAKE_CXX_STDLIB_MODULES_JSON=/usr/lib/libc++.modules.json \
     -DALSOFT_EXAMPLES=OFF
 '''
 build = '''
