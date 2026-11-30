@@ -1254,6 +1254,8 @@ pub fn buildOne(arena: Allocator, io: std.Io, r_in: recipe.Recipe, opts: Options
                     var count: usize = 0;
                     var only: []const u8 = "";
                     while (it.next(io) catch null) |e| {
+                        // an archive made on macOS can carry a "._<name>" metadata file beside the source directory
+                        if (e.kind == .file and std.mem.startsWith(u8, e.name, "._")) continue;
                         count += 1;
                         only = try arena.dupe(u8, e.name);
                     }
