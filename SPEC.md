@@ -753,8 +753,8 @@ and installed into the sysroot like any other dependency.
 expects GCC's file names (Codeberg ziglang/zig#36919). The plan is for the
 compiler-rt package to provide `crtbegin.o`, `crtbeginS.o`, `crtend.o` and
 `crtendS.o` as links to its `clang_rt.*` objects, as the DKRescue toolchain
-build did, until Zig fixes this. (Not checked in the tree: no recipe provides
-these names yet; the freebasic recipe links them for its own use.)
+build did, until Zig fixes this. The tree's `llvm` recipe does this since r11
+(compiler-rt is part of `llvm-clang`); cross sysroots are not checked.
 
 ### 6.3 Native builds for what won't cross
 

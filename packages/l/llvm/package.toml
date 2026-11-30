@@ -18,9 +18,11 @@
 # it is configured with --with-ld=/usr/bin/ld.bfd.
 # r10 (2026-11-29): __libunwind_config.h goes with unwind.h, which includes it, into llvm-libcxx-devel (it was in
 # llvm-devel: C++ code including unwind.h failed in a root without that, boost in the rebuild).
+# r11: compiler-rt's start-up objects also under GCC's names (crtbegin*.o, crtend*.o): Zig 0.17 asks the C compiler for
+# crtbeginS.o to find the C library (ziglang/zig#36919); without them native Zig builds fail. The old build image had them.
 name = "llvm"
 version = "23.1.5"
-release = 10
+release = 11
 summary = "LLVM libraries and tools"
 description = "LLVM with Clang, LLD, compiler-rt, libunwind, libc++abi and libc++ (X86 and AMDGPU targets)."
 license = "Apache-2.0 WITH LLVM-exception"
@@ -107,6 +109,14 @@ ln -s clang "$pkgdir/usr/bin/cc"
 ln -s clang++ "$pkgdir/usr/bin/c++"
 # and lld is the system linker: what scripts that run the linker themselves ask for
 ln -s ld.lld "$pkgdir/usr/bin/ld"
+# GCC's names for compiler-rt's start-up objects (see r11 above); the package is not made without them
+for rt in "$pkgdir"/usr/lib/clang/*/lib/linux; do
+    [ -f "$rt/clang_rt.crtbegin-x86_64.o" ] && [ -f "$rt/clang_rt.crtend-x86_64.o" ]
+    ln -s clang_rt.crtbegin-x86_64.o "$rt/crtbegin.o"
+    ln -s clang_rt.crtbegin-x86_64.o "$rt/crtbeginS.o"
+    ln -s clang_rt.crtend-x86_64.o "$rt/crtend.o"
+    ln -s clang_rt.crtend-x86_64.o "$rt/crtendS.o"
+done
 '''
 
 # What is left in `llvm` after these: libLLVM, libLTO, libRemarks and the

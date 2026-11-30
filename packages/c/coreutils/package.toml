@@ -3,9 +3,11 @@
 # r2 (2026-11-29, the user: the foundational repair tools are static where it makes sense): the programs are linked statically. stdbuf's preload library has to stay shared, so it is built first, with the usual flags, and the programs after it with -static. Not built yet.
 # r3 (2026-11-29): the libraries it links are declared (they came from the build image, which has no static libcrypto).
 # r4: libgmp linked by name in the static link.
+# r5: env stays dynamic. Programs read the loader path in /usr/bin/env to learn which C library the system uses: Zig took a
+# static one to mean glibc, and native builds failed (zig-0.17.1 in the rebuild). busybox env covers a broken C library.
 name = "coreutils"
 version = "9.12"
-release = 4
+release = 5
 summary = "GNU core utilities"
 license = "GPL-3.0-or-later"
 homepage = "https://www.gnu.org/software/coreutils"
@@ -24,6 +26,8 @@ build = '''
 %make src/libstdbuf.so
 # configure names the shared libgmp by its path, which a static link refuses: by name here
 %make LDFLAGS="${LDFLAGS} -static" LIBGMP=-lgmp
+rm src/env
+%make src/env
 '''
 install = '''
 %make_install
@@ -36,6 +40,8 @@ sed -i 's/"1"/"8"/' "$pkgdir/usr/share/man/man8/chroot.8"
 # these are repair tools: no shared library or loader may be needed (the package is not made otherwise)
 for f in "$pkgdir"/usr/bin/* "$pkgdir"/usr/sbin/*; do
     [ -f "$f" ] && [ ! -L "$f" ] && [ "$(head -c 4 "$f" | tail -c 3)" = ELF ] || continue
+    [ "$f" = "$pkgdir/usr/bin/env" ] && continue
     if llvm-readelf -l "$f" | grep -q INTERP; then echo "$f is not static" >&2; exit 1; fi
 done
+llvm-readelf -l "$pkgdir/usr/bin/env" | grep -q INTERP || { echo "env must stay dynamic (see r5 above)" >&2; exit 1; }
 '''
