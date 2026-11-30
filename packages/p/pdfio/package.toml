@@ -1,0 +1,30 @@
+# PDFio: libcupsfilters 2.2 reads and writes PDF files with it.
+name = "pdfio"
+version = "1.6.7"
+release = 1
+summary = "C library for reading and writing PDF files"
+license = "Apache-2.0 WITH LLVM-exception"
+homepage = "https://www.msweet.org/pdfio"
+hostdeps = ["pkgconf"]
+builddeps = ["libpng-devel", "zlib-ng-compat-devel"]
+
+source = [
+    { url = "https://github.com/michaelrsweet/pdfio/releases/download/v1.6.7/pdfio-1.6.7.tar.gz", sha256 = "4ca478ed8399ec0176b7cb849fd9c368305f357a985d44301d669170496e432a" },
+]
+
+setup = '''
+%configure --enable-shared --enable-static --enable-libpng
+'''
+build = '''
+%make
+'''
+check = '''
+%make test
+'''
+install = '''
+%make_install
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/pdfio/LICENSE"
+install -Dm644 NOTICE "$pkgdir/usr/share/licenses/pdfio/NOTICE"
+# libcupsfilters needs the shared library and its pkg-config file
+test -f "$pkgdir/usr/lib/pkgconfig/pdfio.pc" && ls "$pkgdir"/usr/lib/libpdfio.so.* "$pkgdir/usr/lib/libpdfio.a"
+'''
