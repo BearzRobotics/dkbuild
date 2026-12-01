@@ -31,6 +31,17 @@ The dklilo items are written as behaviour and tests only.
 4. (small) The installed `/etc/issue` is `Welcome (\l)`. It shows the console name once `util-linux` r6 is installed (before that, `agetty` printed no issue at all, file 12).
    It could say more: for example how to switch consoles (`Ctrl+Alt+F1..F6`, the desktop on 7).
 
+5. **No filesystem labels, and product names in the boot menu** (checked on the installed G3S, 2026-12-01). The installer labels the root filesystem
+   `dkrescue` and the boot partition `ESP`, and the generated boot menu entries are called `dkrescue` and `dkrescue-safe`. The user's view: the filesystems should
+   probably not be labelled at all; dklilo can find the root by `root=/dev/sdX` or by UUID for the ext family (the entries use `root=PARTUUID=...` today).
+   Nothing uses the labels: `/etc/fstab` mounts both by `UUID=`, `dklilo.conf` uses `root=PARTUUID=...`, and the `dkrescue` hits under `/etc/dinit.d` are the
+   installer's program name, not a label. So the labels can be dropped without changing anything else.
+   Change: do not label the root filesystem or the EFI system partition when making them (or leave them unlabelled when the tool allows it); write
+   the entries' `label =` as the product name (for example `FenrirOS` and `FenrirOS (safe mode)`), with `default =` matching; keep `root=` as a UUID (or PARTUUID), never
+   a name like `/dev/sda3`, which can change between boots.
+   Test: after an installation `lsblk -o NAME,LABEL` shows no labels; `/etc/fstab` and `dklilo.conf` are as before in everything but the entry labels; the boot menu
+   shows the product name; the system boots, also with the disk attached as another device name.
+
 ## dklilo (behaviour and tests only)
 
 1. **Start the kernel with the display at its native resolution** (files 01, 02, 03, 03b, 18, 20, 21). The kernel's text console takes its size from the
