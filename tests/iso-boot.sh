@@ -19,6 +19,11 @@ cd "$(dirname "$0")/.." || exit 2
 iso=${1:?usage: tests/iso-boot.sh ISO}
 tries=${UEFI_TRIES:-5}
 ide_tries=${IDE_TRIES:-3}
+# STALL_RETRIES=N (default 0, so a stall is a failed boot): a UEFI boot whose serial output ends before the firmware says
+# "BdsDxe: loading" never reached the ISO at all (2026-12-01: QEMU 10.2.1 on the test PC stalls so in a few percent of boots, with any
+# ISO; one monitor command wakes it). With N, such a boot is made again, up to N times for the whole run, and counted in the report.
+stall_retries=${STALL_RETRIES:-0}
+stalls=0
 ovmf_code=/usr/share/OVMF/OVMF_CODE_4M.fd
 ovmf_vars=/usr/share/OVMF/OVMF_VARS_4M.fd
 [ -f "$iso" ] || { echo "no ISO at $iso" >&2; exit 2; }
@@ -293,6 +298,11 @@ uefi_boots() {
                 wait_for '^THREE-END' 60
                 monitor "screendump $O/uefi.png -f png"
             fi
+        elif [ "$stalls" -lt "$stall_retries" ] && ! grep -a -q 'BdsDxe' "$log"; then
+            stalls=$((stalls + 1))
+            say "CHECK info UEFI $name boot $n: the firmware stalled before the boot entry (nothing of the ISO ran); made again ($stalls of $stall_retries allowed)"
+            stop
+            continue
         else
             monitor "screendump $O/uefi-$name$n-failed.png -f png"
             why=$(grep -a -o '[^ ]*: IoError' "$log" | head -1)
