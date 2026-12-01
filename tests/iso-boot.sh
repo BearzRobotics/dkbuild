@@ -1,7 +1,7 @@
 #!/bin/sh
 # The second stage of the ISO checks (the first is tests/iso-check.sh): boot a live ISO from `dkbuild image` in QEMU
 # with BIOS and with UEFI, through its own boot loader, and ask the booted system. Needs KVM, qemu-system-x86_64,
-# OVMF, xorriso, mkntfs, mke2fs and python3. About 4 GB of memory. Secure Boot, real hardware and installing are NOT
+# OVMF, xorriso, mkntfs, mke2fs and python3. About 4 GB of memory (6 GB for the -toram boot). Secure Boot, real hardware and installing are NOT
 # tested.
 #
 #   tests/iso-boot.sh out/archive/dkde-devel-cli-YYYYMMDD-HHMM.iso
@@ -179,7 +179,7 @@ start() {
     else
         set -- -cdrom "$iso" -boot d "$@"
     fi
-    qemu-system-x86_64 -name dkbuild-boot-test -accel kvm -cpu host -m 4096 -smp 4 -nic none \
+    qemu-system-x86_64 -name dkbuild-boot-test -accel kvm -cpu host -m "${mem:-4096}" -smp 4 -nic none \
         -vga virtio -display none -serial "pipe:$O/serial" -monitor "unix:$O/mon,server,nowait" -no-reboot "$@" & pid=$!
 }
 stop() {
@@ -245,6 +245,9 @@ pos=$(sed -n 's/^ *label *= *//p' "$O/dklilo.conf" | grep -n -- '-toram$' | cut 
 if [ -z "$pos" ]; then
     say "CHECK FAIL the boot menu has no -toram entry"
 else
+    # -toram copies the system into RAM only while 1 GiB would stay free, else it boots from the disc and says so. With
+    # an image of 2.7 GiB, 4 GiB was at that limit (2026-11-30: 3 boots of 5 copied), so this boot gets more.
+    mem=6144
     start "$O/boot2.log"
     if wait_for 'Booting in' 60; then
         i=1
@@ -263,6 +266,7 @@ else
         say "CHECK FAIL no boot menu on the serial console"
     fi
     stop
+    mem=''
     plain "$O/boot2.log"
     if grep -a -q '^CMDLINE .* toram ' "$O/boot2.log.txt"; then say "CHECK ok   the keyboard works at the boot menu: the -toram entry booted"
     else say "CHECK FAIL the booted system is not the -toram entry (keyboard at the boot menu?)"; fi
