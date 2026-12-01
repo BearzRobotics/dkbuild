@@ -22,7 +22,7 @@
 # r5: rewritten (the import lost the waf configure), split client/libs/python.
 name = "samba"
 version = "4.23.13"
-release = 10
+release = 12
 summary = "SMB/CIFS file, print, and login server for Unix"
 license = "GPL-3.0-or-later"
 homepage = "https://www.samba.org"
@@ -92,6 +92,12 @@ install -dm755 "$pkgdir/usr/lib/cups/backend"
 ln -sf ../../../bin/smbspool "$pkgdir/usr/lib/cups/backend/smb"
 install -dm755 "$pkgdir/var/log/samba" "$pkgdir/var/cache/samba" "$pkgdir/var/lib/samba"
 install -dm700 "$pkgdir/var/lib/samba/private"
+# ctdb's default event links. waf leaves one out when it already exists on the build system, and samba's build root
+# holds the previous samba (through ffmpeg and others): every second build lacked these five (2026-12-01).
+for s in 00.ctdb 01.reclock 05.system 10.interface 95.database; do
+    test -e "$pkgdir/usr/share/ctdb/events/legacy/$s.script"
+    ln -sfn "/usr/share/ctdb/events/legacy/$s.script" "$pkgdir/etc/ctdb/events/legacy/$s.script"
+done
 '''
 
 # The client programs: smbclient, smbget, smbtree, rpcclient, smbspool, ...
