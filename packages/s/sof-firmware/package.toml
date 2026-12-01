@@ -1,0 +1,35 @@
+# Sound Open Firmware: the firmware and topology files for the audio DSPs of Intel machines (Alder Lake and newer, Tiger Lake, Meteor
+# Lake, ...), from the project's release tarball (thesofproject/sof-bin). Prebuilt binaries, redistributable under LICENCE.Intel.
+# Added 2026-12-01 after a GMKtec G3S (Intel N95, Alder Lake-N) booted with the kernel's SOF modules loaded and no firmware: snd_hda_intel
+# said "Cannot probe codecs, giving up" and the only sound card was a USB one, so the TV had no HDMI audio. The kernel (7.3.6) has
+# CONFIG_SND_SOC_SOF_ALDERLAKE=m and reads firmware from /lib/firmware/intel/sof*, which was not there.
+# Installed as the release lays them out (sof, sof-tplg, sof-ipc4, sof-ipc4-lib, sof-ipc4-tplg and the sof-ace-tplg link), not compressed
+# (the sizes are about 57 MB; the kernel can read .zst, which firmware-linux uses). Left out: the *.ldc logger dictionaries and the
+# tools/ directory (prebuilt programs for glibc, which this system does not have).
+name = "sof-firmware"
+version = "2026.09.2"
+release = 1
+summary = "Sound Open Firmware: firmware and topologies for Intel audio DSPs"
+license = "custom:sof-firmware"
+homepage = "https://github.com/thesofproject/sof-bin"
+archs = ["x86_64"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/thesofproject/sof-bin/releases/download/v2026.09.2/sof-bin-2026.09.2.tar.gz", sha256 = "5f7bc30b2b5c1e6b0da55a33fc44e2b7f56ae9b06952edcde614f51ef6b943e1" },
+]
+
+install = '''
+fw="$pkgdir/usr/lib/firmware/intel"
+mkdir -p "$fw"
+for d in sof sof-tplg sof-ipc4 sof-ipc4-lib sof-ipc4-tplg; do
+    cp -a "$d" "$fw/$d"
+done
+# the release's own link for the ACE topologies
+ln -s sof-ipc4-tplg "$fw/sof-ace-tplg"
+find "$fw" -name '*.ldc' -delete
+install -Dm644 LICENCE.Intel "$pkgdir/usr/share/licenses/sof-firmware/LICENCE.Intel"
+install -Dm644 LICENCE.NXP "$pkgdir/usr/share/licenses/sof-firmware/LICENCE.NXP"
+install -Dm644 Notice.NXP "$pkgdir/usr/share/licenses/sof-firmware/Notice.NXP"
+install -Dm644 README.Intel "$pkgdir/usr/share/doc/sof-firmware/README.Intel"
+'''

@@ -11,7 +11,7 @@ tree is held by the running `gcc` rebuild.
 | # | Symptom | Verdict | Owner | Data |
 |---|---|---|---|---|
 | 1 | The text console is larger than the screen; the installer shows only a corner | **Proved.** Console framebuffer 1920x1080, display scanning out 1360x768, the top-left part shown | kernel DRM/i915 fbdev with the firmware's handoff mode; maybe dklilo | 01, 02, 03 |
-| 2 | `edit` does not render right at the tty | **Same cause as 1.** It draws correctly on the whole 240x67 console; the status bar (row 67) is off the visible 48 rows | follows from 1 | below |
+| 2 | `edit` does not render right at the tty | **Two causes.** (a) The console is bigger than the screen, so the status bar (row 67) is off the visible 48 rows (fixed by `video=HDMI-A-1:1920x1080`; you confirmed it fits and is usable). (b) The menu bar has no colour: `edit` uses 24-bit colour, the Linux console turns its dark blue and grey backgrounds into black. **Ubuntu's `edit` looks the same at a tty (the user checked), so (b) is not a FenrirOS bug** | (a) as 1; (b) none: how the editor and the Linux console behave | 22, below |
 | 3 | I can switch to a tty but not back or to another | **Cause found.** On the console **Right Alt is AltGr**, so Right Ctrl + Right Alt + Fn is bound to nothing. The compositor accepts either Alt. Left Alt works (recorded). A fix is verified on the running machine | our console keymap setup; dkinstaller writes the `keymap` service | 04, 05, 10, 11, 16 |
 | 4 | The issue file never printed on the live ISO | **Cause found.** util-linux 2.42 `agetty` reads the default issue files only if the build has `scandirat`, which musl lacks. Fix written | our `util-linux` recipe (upstream behaviour on musl) | 12, 13 |
 | 5 | `dkinstall-auto` stays enabled on the installed system and never starts, so `boot` never completes | **Bug** | dkinstaller and the image files | 07 |
@@ -64,8 +64,15 @@ the 1920x1080 may be the firmware's own default. A question for dklilo's owner.
 `edit` is `msedit` 2.0.0 (git 20261102). Run on the unused console tty2 with `TERM=linux`, with the console's text buffer read through
 `/dev/vcsu2` (the kernel's own console emulation): a correct editor, menu `File Edit View Help` on row 1, the text area with its `│`
 margin, and the status bar `[Plain Text] [LF] [UTF-8] [Spaces:4] 1:1` on **row 67**. With 48 visible rows, rows 49 to 67 are not on the
-screen, nor are the right 70 columns. The same program in `dkde-term` is right because the terminal there matches its window. Colours
-were not compared.
+screen, nor are the right 70 columns. The same program in `dkde-term` is right because the terminal there matches its window.
+
+With `video=HDMI-A-1:1920x1080` (section 1) the editor fits the screen and is usable, as you confirmed; the menu bar still does not look right. Cause
+(file 22): `edit` draws in 24-bit colour (menu bar `ESC[48;2;12;36;98m`, a dark blue; second bar `ESC[48;2;44;44;44m`; text `ESC[38;2;255;255;255m`)
+and asks the terminal for its palette (`OSC 4`, `OSC 10`, `OSC 11`), which the Linux console never answers. The console reduces 24-bit
+backgrounds to its 8 colours, counting a channel only at 128 or above, so both dark backgrounds become **black**; the console's own cell
+attributes show the menu row as white and light cyan on black (hotkey letters light cyan). So the menu bar has no bar. Not a fault of the console
+size. The user reports that Ubuntu's `edit` renders the same at a tty, so this is how the editor and the Linux console behave, not something we broke. Only if
+wanted: `msedit` using the 16 indexed colours when `TERM=linux`, or a console that draws true colour (dkconsole, which the images can use). None done.
 
 ## 3. Switching between consoles: the right-hand Alt key
 
@@ -180,7 +187,7 @@ disable ASPM`, one USB device without an interrupt endpoint.
 - switched consoles many times (ending on tty1); ran `edit` on tty2 and `agetty` on tty8 for tests and stopped them.
 - left files in `/tmp`: `rec.py`, `keyrec.txt`, `vcs.py`, `ralt.map`, `ag2.strace`, `agetty.strace`, `issue.out`.
 - **edited `/boot/dklilo.conf`** for the console tests: added a `dkrescue-video` entry and made it the default; four reboots in all. The
-  original is saved as `/root/dklilo.conf.orig`. **The test entry is still the default** (now `video=HDMI-A-1:1920x1080`) until you say to restore it.
+  original is saved as `/root/dklilo.conf.orig`. **The test entry is the default** (now `video=HDMI-A-1:1920x1080`); the user said to leave it for now.
 - the dkde session runs on tty7. Nothing else under `/etc` or the package database was touched.
 
 ## dklilo
