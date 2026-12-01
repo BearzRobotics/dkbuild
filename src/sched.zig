@@ -325,7 +325,8 @@ fn bumpRelease(io: Io, t: tree.Tree, idx: usize, root: []const u8, arch: []const
     const now = try inputs.ownHash(arena, io, root, r.name, arch);
     if (!std.mem.eql(u8, &now, &own_before)) return error.RecipeChangedDuringBuild;
     const next = r.release + 1;
-    try setRelease(arena, io, path, r.release, next);
+    // the file's top-level number is the release less this architecture's release_extra
+    try setRelease(arena, io, path, r.release - r.release_extra, next - r.release_extra);
     // taken at once, from what was just written
     own_after.* = try inputs.ownHash(arena, io, root, r.name, arch);
     r.release = next;
@@ -412,6 +413,31 @@ test "the release line is found past build scripts, and only it is changed (SS-2
     // changed by hand meanwhile: not overwritten
     try std.testing.expectError(error.ReleaseChanged, setRelease(a, io, path, 3, 4));
     try std.testing.expectError(error.FileNotFound, tmp.dir.access(io, "package.toml.part", .{}));
+}
+
+test "an automatic bump of a recipe with release_extra raises the file's release by one, and the extra stays" {
+    var st = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer st.deinit();
+    const a = st.allocator();
+    const io = std.testing.io;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.createDirPath(io, "profiles");
+    try tmp.dir.createDirPath(io, "packages/x/x");
+    try tmp.dir.writeFile(io, .{ .sub_path = "profiles/aarch64.toml", .data = "q" });
+    const text = "name = \"x\"\nversion = \"1\"\nrelease = 3\nsummary = \"s\"\nlicense = \"MIT\"\nsource = [{ url = \"u\", sha256 = \"0000000000000000000000000000000000000000000000000000000000000000\" }]\ninstall = \"true\"\n\n[arch.aarch64]\nrelease_extra = 2\n";
+    try tmp.dir.writeFile(io, .{ .sub_path = "packages/x/x/package.toml", .data = text });
+    const root = try tmp.dir.realPathFileAlloc(io, ".", a);
+    var diag: recipe.Diagnostic = .{};
+    var recipes = [_]recipe.Recipe{try recipe.parseFor(a, text, "aarch64", &diag)};
+    try std.testing.expectEqual(@as(u32, 5), recipes[0].release);
+    const before = try inputs.ownHash(a, io, root, "x", "aarch64");
+    var after = before;
+    try std.testing.expectEqual(@as(u32, 6), try bumpRelease(io, .{ .recipes = &recipes }, 0, root, "aarch64", before, &after));
+    const got = try tmp.dir.readFileAlloc(io, "packages/x/x/package.toml", a, .limited(4096));
+    try std.testing.expectEqualStrings(try std.mem.replaceOwned(u8, a, text, "release = 3\n", "release = 4\n"), got);
+    try std.testing.expectEqual(@as(u32, 6), (try recipe.parseFor(a, got, "aarch64", &diag)).release);
+    try std.testing.expectEqual(@as(u32, 6), recipes[0].release);
 }
 
 test "releaseValue finds the top-level release, however it is spaced" {

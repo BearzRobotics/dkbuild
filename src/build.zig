@@ -35,10 +35,17 @@ const inputs = @import("inputs.zig");
 const Allocator = std.mem.Allocator;
 const Dir = std.Io.Dir;
 
+/// The architecture dkbuild itself runs on: the build machine's. Its names are the profiles' (x86_64, aarch64,
+/// riscv64).
+pub const native_arch: []const u8 = @tagName(@import("builtin").cpu.arch);
+
 pub const Options = struct {
     /// Project root (holds packages/, profiles/, rootfs/, cache/, work/, logs/).
     root: []const u8,
-    arch: []const u8 = "x86_64",
+    /// The architecture the packages are for (--arch): profiles/<arch>.toml, repo/<arch>.
+    arch: []const u8 = native_arch,
+    /// The build machine's architecture, whose profile builds the tools; differs from `arch` in a cross build.
+    host_arch: []const u8 = native_arch,
     jobs: usize = 1,
     keep_root: bool = false,
     /// Skip every recipe's check step (first bring-up builds).
@@ -294,6 +301,15 @@ pub fn script(arena: Allocator, r: recipe.Recipe, ctx: macro.Context, srcdir: []
     return s.items;
 }
 
+/// The build machine's profile: `target` itself when this is no cross build (nothing more is read then).
+fn hostProfile(arena: Allocator, io: std.Io, opts: Options, target: profile.Profile) !profile.Profile {
+    if (std.mem.eql(u8, opts.host_arch, opts.arch)) return target;
+    const path = try std.fmt.allocPrint(arena, "{s}/profiles/{s}.toml", .{ opts.root, opts.host_arch });
+    const text = try Dir.cwd().readFileAlloc(io, path, arena, .limited(1 << 16));
+    var diag: profile.Diagnostic = .{};
+    return profile.parse(arena, text, &diag);
+}
+
 /// Hash of `r`'s build script with dkbuild's macros expanded, for the record
 /// (inputs.Record.script): the same for every machine (one job, a fixed
 /// source directory), so it changes only when a recipe or a macro does.
@@ -302,7 +318,7 @@ pub fn scriptHash(arena: Allocator, io: std.Io, r: recipe.Recipe, opts: Options)
     const prof_text = try Dir.cwd().readFileAlloc(io, prof_path, arena, .limited(1 << 16));
     var pdiag: profile.Diagnostic = .{};
     const prof = try profile.parse(arena, prof_text, &pdiag);
-    const ctx: macro.Context = .{ .target = prof, .host = prof, .static = contains(r.options, "static"), .hardening = !contains(r.options, "!hardening") };
+    const ctx: macro.Context = .{ .target = prof, .host = try hostProfile(arena, io, opts, prof), .static = contains(r.options, "static"), .hardening = !contains(r.options, "!hardening") };
     var fixed = opts;
     fixed.jobs = 1;
     // a way of running a build, not a change to it: records keep the hash of the script with its check
@@ -970,7 +986,23 @@ pub fn buildOne(arena: Allocator, io: std.Io, r_in: recipe.Recipe, opts: Options
         },
         error.OutOfMemory => return error.OutOfMemory,
     };
-    const ctx: macro.Context = .{ .target = prof, .host = prof, .static = contains(r.options, "static"), .hardening = !contains(r.options, "!hardening") };
+    const host_prof = hostProfile(arena, io, opts, prof) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => {
+            out("error: cannot read profiles/{s}.toml (the build machine's): {s}\n", .{ opts.host_arch, @errorName(err) });
+            return error.BadRecipe;
+        },
+    };
+    // Cross builds need the build tools and the target's libraries in two roots (SPEC 6.2): not yet.
+    if (prof.isCross(host_prof)) {
+        out("error: {s}: building for {s} on {s}: cross builds are not implemented yet\n", .{ r.name, opts.arch, opts.host_arch });
+        return error.BadRecipe;
+    }
+    if (!recipe.supportsArch(r.archs, opts.arch)) {
+        out("error: {s}: its archs list does not include {s}\n", .{ r.name, opts.arch });
+        return error.BadRecipe;
+    }
+    const ctx: macro.Context = .{ .target = prof, .host = host_prof, .static = contains(r.options, "static"), .hardening = !contains(r.options, "!hardening") };
 
     // 1. Sources
     const cache = try std.fs.path.join(arena, &.{ opts.root, "cache" });

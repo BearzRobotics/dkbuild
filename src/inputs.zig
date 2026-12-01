@@ -99,6 +99,10 @@ fn hashFileInto(h: *Sha256, arena: Allocator, io: std.Io, path: []const u8, labe
         error.FileNotFound => return,
         else => return err,
     };
+    hashBytesInto(h, data, label);
+}
+
+fn hashBytesInto(h: *Sha256, data: []const u8, label: []const u8) void {
     // Label and length first, so moving bytes between files changes the hash.
     var len: [8]u8 = undefined;
     std.mem.writeInt(u64, &len, data.len, .little);
@@ -129,10 +133,91 @@ pub fn adopt(arena: Allocator, io: std.Io, root: []const u8, name: []const u8, a
     if (std.mem.eql(u8, &old, &rec.inputs)) rec.inputs = own;
 }
 
+const Line = struct { start: usize, end: usize, header: bool };
+
+/// `text` without the [arch.<other>] sections. A section is its header, what follows up to the next one, and the
+/// blank and comment lines right above the header; so a table added at the end or between two others leaves the rest
+/// as it was, byte for byte. Anything written another way (dotted keys) stays in, which only asks for a release
+/// that might not have been needed.
+pub fn archView(arena: Allocator, text: []const u8, arch: []const u8) Allocator.Error![]const u8 {
+    if (std.mem.indexOf(u8, text, "[arch.") == null) return text;
+    var lines: std.ArrayList(Line) = .empty;
+    var start: usize = 0;
+    var open: ?[]const u8 = null; // inside a multi-line string, closed by these quotes
+    while (start < text.len) {
+        const nl = std.mem.indexOfScalarPos(u8, text, start, '\n');
+        const end = if (nl) |n| n + 1 else text.len;
+        const line = text[start..end];
+        try lines.append(arena, .{ .start = start, .end = end, .header = open == null and line[0] == '[' });
+        var k: usize = 0;
+        while (k + 3 <= line.len) {
+            const q = line[k .. k + 3];
+            if (open) |o| {
+                if (std.mem.eql(u8, q, o)) {
+                    open = null;
+                    k += 3;
+                    continue;
+                }
+            } else if (std.mem.eql(u8, q, "\"\"\"") or std.mem.eql(u8, q, "'''")) {
+                open = q;
+                k += 3;
+                continue;
+            } else if (q[0] == '#') break;
+            k += 1;
+        }
+        start = end;
+    }
+    var out: std.ArrayList(u8) = .empty;
+    var kept_from: usize = 0;
+    var dropping = false;
+    for (lines.items, 0..) |l, i| {
+        if (!l.header) continue;
+        // where this section begins: the blank and comment lines above its header belong to it
+        var first = i;
+        while (first > 0) : (first -= 1) {
+            const above = lines.items[first - 1];
+            const body = std.mem.trim(u8, text[above.start..above.end], " \t\r\n");
+            if (above.header or (body.len > 0 and body[0] != '#')) break;
+        }
+        const at = lines.items[first].start;
+        const header = text[l.start..l.end];
+        const foreign = std.mem.startsWith(u8, header, "[arch.") and
+            !(std.mem.startsWith(u8, header["[arch.".len..], arch) and std.mem.startsWith(u8, header["[arch.".len + arch.len ..], "]"));
+        if (!dropping) try out.appendSlice(arena, text[kept_from..at]);
+        kept_from = at;
+        dropping = foreign;
+    }
+    if (!dropping) try out.appendSlice(arena, text[kept_from..]);
+    return out.toOwnedSlice(arena);
+}
+
+test "a recipe's hash text leaves out other architectures' tables, byte for byte" {
+    var st = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer st.deinit();
+    const a = st.allocator();
+    const base = "name = \"x\"\ninstall = '''\n[ -f a ] && true\n[arch.aarch64]\n'''\n";
+    const sub = "\n# split\n[subpackages.y]\nsummary = \"s\"\n";
+    const arm = "\n# for the Pi\n[arch.aarch64]\npatches = [\"neon.patch\"]\n";
+    const x86 = "\n[arch.x86_64]\nhostdeps = [\"nasm\"]\n";
+    const plain: []const u8 = base ++ sub;
+    try std.testing.expectEqualStrings(plain, try archView(a, plain, "x86_64"));
+    // added at the end, or between: x86_64 sees the old bytes
+    try std.testing.expectEqualStrings(plain, try archView(a, base ++ sub ++ arm, "x86_64"));
+    try std.testing.expectEqualStrings(plain, try archView(a, base ++ arm ++ sub, "x86_64"));
+    try std.testing.expectEqualStrings(base ++ x86 ++ sub, try archView(a, base ++ x86 ++ arm ++ sub, "x86_64"));
+    try std.testing.expectEqualStrings(base ++ arm ++ sub, try archView(a, base ++ x86 ++ arm ++ sub, "aarch64"));
+}
+
 fn ownHashAs(arena: Allocator, io: std.Io, root: []const u8, name: []const u8, arch: []const u8, with_modes: bool) !Hex {
     var h = Sha256.init(.{});
     const base = try recipe.dirPath(arena, root, name);
-    try hashFileInto(&h, arena, io, try std.fs.path.join(arena, &.{ base, "package.toml" }), "package.toml");
+    // package.toml as `arch` sees it: without the [arch.*] tables of other architectures, and without the patches
+    // only they name. A recipe with no such table is hashed byte for byte, as before.
+    var foreign: []const []const u8 = &.{};
+    if (Dir.cwd().readFileAlloc(io, try std.fs.path.join(arena, &.{ base, "package.toml" }), arena, .limited(64 << 20))) |text| {
+        hashBytesInto(&h, try archView(arena, text, arch), "package.toml");
+        foreign = try recipe.foreignPatches(arena, text, arch);
+    } else |err| if (err != error.FileNotFound) return err;
     try hashFileInto(&h, arena, io, try std.fmt.allocPrint(arena, "{s}/profiles/{s}.toml", .{ root, arch }), "profile");
 
     for ([_][]const u8{ "patches", "files", "scripts" }) |sub| {
@@ -169,6 +254,9 @@ fn ownHashAs(arena: Allocator, io: std.Io, root: []const u8, name: []const u8, a
             }
         }.lt);
         for (names.items) |n| {
+            if (std.mem.eql(u8, sub, "patches") and for (foreign) |p| {
+                if (std.mem.eql(u8, p, n)) break true;
+            } else false) continue;
             try hashFileInto(&h, arena, io, try std.fs.path.join(arena, &.{ dir_path, n }), try std.fmt.allocPrint(arena, "{s}/{s}", .{ sub, n }));
             if (with_modes and (try d.statFile(io, n, .{ .follow_symlinks = false })).permissions.toMode() & 0o111 != 0) {
                 for ([_][]const u8{ "executable", sub, n }) |part| {
@@ -620,4 +708,45 @@ test "a symbol's version is part of a library's interface (BC-22)" {
     try std.testing.expectEqualStrings(v1, v1_again);
     try std.testing.expect(!std.mem.eql(u8, v1, v2)); // the same name under another version is another interface
     try std.testing.expect(!std.mem.eql(u8, v1, plain));
+}
+
+test "an aarch64-only patch and release_extra change aarch64's hash and number, not x86_64's" {
+    var st = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer st.deinit();
+    const a = st.allocator();
+    const io = std.testing.io;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.createDirPath(io, "profiles");
+    try tmp.dir.createDirPath(io, "packages/x/x/patches");
+    try tmp.dir.writeFile(io, .{ .sub_path = "profiles/x86_64.toml", .data = "p" });
+    try tmp.dir.writeFile(io, .{ .sub_path = "profiles/aarch64.toml", .data = "q" });
+    try tmp.dir.writeFile(io, .{ .sub_path = "packages/x/x/patches/all.patch", .data = "shared" });
+    const plain = "name = \"x\"\nversion = \"1\"\nrelease = 3\nsummary = \"s\"\nlicense = \"MIT\"\npatches = [\"all.patch\"]\nsource = [{ url = \"u\", sha256 = \"0000000000000000000000000000000000000000000000000000000000000000\" }]\ninstall = \"true\"\n\n[subpackages.y]\nsummary = \"s\"\n";
+    try tmp.dir.writeFile(io, .{ .sub_path = "packages/x/x/package.toml", .data = plain });
+    const root = try tmp.dir.realPathFileAlloc(io, ".", a);
+    const x_before = try ownHash(a, io, root, "x", "x86_64");
+    const arm_before = try ownHash(a, io, root, "x", "aarch64");
+
+    // an ARM fix: its patch, listed in its table, and its release_extra, all in the one package.toml
+    try tmp.dir.writeFile(io, .{ .sub_path = "packages/x/x/patches/arm.patch", .data = "fix 1" });
+    const fixed = plain ++ "\n[arch.aarch64]\nrelease_extra = 1\npatches = [\"arm.patch\"]\n";
+    try tmp.dir.writeFile(io, .{ .sub_path = "packages/x/x/package.toml", .data = fixed });
+    try std.testing.expectEqualSlices(u8, &x_before, &(try ownHash(a, io, root, "x", "x86_64")));
+    const arm_fixed = try ownHash(a, io, root, "x", "aarch64");
+    try std.testing.expect(!std.mem.eql(u8, &arm_before, &arm_fixed));
+    var diag: recipe.Diagnostic = .{};
+    try std.testing.expectEqual(@as(u32, 3), (try recipe.parseFor(a, fixed, "x86_64", &diag)).release);
+    try std.testing.expectEqual(@as(u32, 4), (try recipe.parseFor(a, fixed, "aarch64", &diag)).release);
+
+    // the ARM patch changes again: still nothing for x86_64
+    try tmp.dir.writeFile(io, .{ .sub_path = "packages/x/x/patches/arm.patch", .data = "fix 2" });
+    try std.testing.expectEqualSlices(u8, &x_before, &(try ownHash(a, io, root, "x", "x86_64")));
+    try std.testing.expect(!std.mem.eql(u8, &arm_fixed, &(try ownHash(a, io, root, "x", "aarch64"))));
+
+    // a shared patch still counts for both
+    const arm_now = try ownHash(a, io, root, "x", "aarch64");
+    try tmp.dir.writeFile(io, .{ .sub_path = "packages/x/x/patches/all.patch", .data = "shared, changed" });
+    try std.testing.expect(!std.mem.eql(u8, &x_before, &(try ownHash(a, io, root, "x", "x86_64"))));
+    try std.testing.expect(!std.mem.eql(u8, &arm_now, &(try ownHash(a, io, root, "x", "aarch64"))));
 }

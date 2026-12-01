@@ -317,7 +317,7 @@ fn snapshotSandbox(arena: Allocator, io: std.Io, root: []const u8, kind: []const
     var output: std.ArrayList(u8) = .empty;
     for (snapshot_tools) |tool| {
         if (!std.mem.eql(u8, tool.kind, kind)) continue;
-        build.unpackTools(arena, io, root, "x86_64", tool.packages, base_root, layer, &output, log) catch return error.NoTools;
+        build.unpackTools(arena, io, root, build.native_arch, tool.packages, base_root, layer, &output, log) catch return error.NoTools;
     }
     const made = try std.fs.path.join(arena, &.{ outdir, "snapshot" });
     var argv: std.ArrayList([]const u8) = .empty;

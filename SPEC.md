@@ -214,7 +214,8 @@ guide to the rest of the syntax.
 | `homepage` | no | URL |
 | `source` | no | Array of inline tables, `{ url, sha256 }` (with the optional `unpack`, `name`) or `{ git, tag \| commit }` (5.3: git entries parse but cannot be fetched yet). Left out, the recipe's own `files/` are everything (base-files); a `meta` package has none |
 | `patches` | no | Files in `patches/`, applied in order with `patch -Np1` (a patch already applied, as when it touches a file dkbuild laid, is accepted if it reverses cleanly) |
-| `archs` | no | Architectures this builds for; default all. `!riscv64` excludes one. **Inert:** the values are validated and nothing reads them; every recipe is built for the one architecture dkbuild is run for |
+| `arch` | no | `[arch.<name>]` tables: `hostdeps`, `builddeps`, `checkdeps`, `rundeps`, `patches`, `options` and `environment` added for that architecture only, and `release_extra`, added to `release` for it. An architecture's hash leaves out the others' tables and the patches only they list (docs/cross-compile.md) |
+| `archs` | no | Architectures this builds for; default all. `!riscv64` excludes one. `dkbuild pkg` refuses a package whose list leaves the target out (named or needed); `world` passes over it |
 | `hostdeps` | no | Packages run during the build (compilers, meson, perl): installed for the **build machine's** architecture |
 | `builddeps` | no | Libraries and headers linked against: installed for the **target** architecture |
 | `checkdeps` | no | Extra packages needed only by `check`. Installed in the build root when the check runs (not with `--no-check`, not with `!check`), if they are built; one that is not is left out, and the check fails on its own. They are not build-order dependencies |
@@ -682,10 +683,14 @@ recipes are written from Chimera's templates (above, `import-cbuild`) and from A
 ## 6. Architectures
 
 Only `x86_64` is built, imaged and tested today. The `aarch64` and `riscv64`
-profiles exist and the cross files below are generated from them (unit-tested),
-but nothing selects a profile other than `x86_64` (the `pkg` and `world`
-commands have no `--arch`) and `repo/` holds `x86_64` only. 6.2 to 6.4 are the
-design for the other architectures: **Planned, not implemented.**
+profiles exist and the cross files below are generated from them (unit-tested).
+`pkg`, `world` and `outdated` take `--arch=ARCH` (default: the architecture
+dkbuild itself runs on); a build keeps the build machine's profile (`host`)
+apart from the target's. A target other than the build machine's is refused:
+cross builds are not implemented. A native build on another architecture takes
+that path with host = target (not tried: there is no such base yet). 6.2 to 6.4
+are the design for the rest: **Planned, not implemented.** The order of work is
+in `docs/cross-compile.md`.
 
 ### 6.1 Target profiles
 
