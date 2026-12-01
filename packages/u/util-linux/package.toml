@@ -8,14 +8,18 @@
 # be the same musl's (with the stage 0 image's, configure found renameat2 but nothing declared it).
 # r3: mount, umount, blkid, fdisk, sfdisk, fsck and losetup are static too. Not built yet.
 # r4 (2026-11-29): static readline and ncurses declared, for the static fdisk and sfdisk.
+# r6 (2026-12-01): patches/agetty-issue-without-scandirat.patch. agetty 2.42 reads the default issue files only when the build has
+# scandirat, which musl lacks ("checking for scandirat... no"); without it the default path is compiled out and nothing read /etc/issue, so no
+# console ever showed the issue file (only `agetty --issue-file /etc/issue` did). The patch reads the plain /etc/issue in that case.
 # eudev-devel, file-devel declared: the old build image had what the build uses; without it the feature was left out
 # silently (2026-11-30, comparing the rebuild's packages with the old ones).
 name = "util-linux"
 version = "2.42.4"
-release = 5
+release = 6
 summary = "Miscellaneous system utilities"
 license = "GPL-2.0-or-later"
 homepage = "https://github.com/util-linux/util-linux"
+patches = ["agetty-issue-without-scandirat.patch"]
 builddeps = ["ncurses-devel", "zlib-ng-compat-devel", "linux-headers", "musl-devel", "musl-static", "ncurses-static", "readline-devel", "readline-static", "eudev-devel", "file-devel"]
 options = ["!check"]
 

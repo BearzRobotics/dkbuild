@@ -1,115 +1,166 @@
-# Bug hunt on the spare machine: console too large, editor, console switching (2026-12-01)
+# Bug hunt on the spare machine (2026-12-01)
 
 Machine: GMKtec NucBox G3S, Intel N95 (Alder Lake-N), 8 GB, 256 GB SSD, a Sony TV on HDMI-A-1, UEFI, booted through dklilo.
 System: the `dkde-devel` ISO, build 20261201-1058 (`iso-dkde-devel-20261201-1058`), installed to disk, kernel 7.3.6-FenrirOS.
-All data files are in `docs/bug-data/2026-12-01-gmktec-g3s/` (named below). Everything was read through ssh as root; what was changed
-on the machine is listed at the end.
+All data files are in `docs/bug-data/2026-12-01-gmktec-g3s/` (numbers below). Everything was read through ssh as root. What was changed
+on the machine is listed at the end. Fixes marked "written" are in the repository but **not built or tested yet**: the build lock of the
+tree is held by the running `gcc` rebuild.
 
 ## Summary
 
-| # | What you saw | Verdict | Likely owner | Data |
+| # | Symptom | Verdict | Owner | Data |
 |---|---|---|---|---|
-| 1 | The text console is larger than the screen; the installer shows only a corner | **Cause found, proved on the hardware.** The console framebuffer is 1920x1080, the display is scanning out 1360x768 and shows only its top-left corner | kernel DRM/i915 fbdev, with the firmware's handoff mode behind it; possibly the boot loader | 01, 02, 03 |
-| 2 | `edit` does not render right at the tty (unusable) | **Same cause as 1.** `edit` draws correctly on the whole 240x67 console; its status bar (row 67) and everything right of column 170 are off the visible area | follows from 1 | below |
-| 3 | I can switch to a tty, not back, nor to another tty | **Not reproduced.** Switching by ioctl and by injected Alt+Fn and Ctrl+Alt+Fn keys works in every direction; the desktop comes back. A recorder for your real keyboard is running and needs one test from you | open | 04, 05, 08 |
-| 4 | (seen on the way) `dkinstall-auto` is enabled on the installed system and never starts, so `boot` never completes | **Bug** | dkinstaller (installed system keeps a live-only service) and the image files | 07 |
-| 5 | (seen on the way) greeter warning "Unable to acquire session bus" | minor bug | dkde (dkde-greeter) | 08 |
-| 6 | (seen on the way) no HDMI sound; only the USB sound card exists | **Packaging gap**: the kernel loads the Sound Open Firmware (SOF) modules, the firmware is not on the system | our packages (firmware) | 06 |
-| 7 | The tty was slow | measured: a displayed console scrolls 57x slower than a hidden one | follows from 1 in part | 09 |
+| 1 | The text console is larger than the screen; the installer shows only a corner | **Proved.** Console framebuffer 1920x1080, display scanning out 1360x768, the top-left part shown | kernel DRM/i915 fbdev with the firmware's handoff mode; maybe dklilo | 01, 02, 03 |
+| 2 | `edit` does not render right at the tty | **Same cause as 1.** It draws correctly on the whole 240x67 console; the status bar (row 67) is off the visible 48 rows | follows from 1 | below |
+| 3 | I can switch to a tty but not back or to another | **Cause found.** On the console **Right Alt is AltGr**, so Right Ctrl + Right Alt + Fn is bound to nothing. The compositor accepts either Alt. Left Alt works (recorded). A fix is verified on the running machine | our console keymap setup; dkinstaller writes the `keymap` service | 04, 05, 10, 11, 16 |
+| 4 | The issue file never printed on the live ISO | **Cause found.** util-linux 2.42 `agetty` reads the default issue files only if the build has `scandirat`, which musl lacks. Fix written | our `util-linux` recipe (upstream behaviour on musl) | 12, 13 |
+| 5 | `dkinstall-auto` stays enabled on the installed system and never starts, so `boot` never completes | **Bug** | dkinstaller and the image files | 07 |
+| 6 | greeter warning "Unable to acquire session bus" | minor bug | dkde (dkde-greeter) | 08 |
+| 7 | No HDMI sound; only the USB sound card exists | **Packaging gap**: SOF firmware missing. Recipe written | our packages | 06 |
+| 8 | `old_microcode: Vulnerable` | **Packaging gap and boot-entry gap**: no Intel microcode on the system, and the installed boot entries have no initrd. Recipe written | our packages; dkinstaller and dklilo for the `initrd` line | 14, 15 |
+| 9 | The tty was slow | measured: a displayed console scrolls 57x slower than a hidden one | follows from 1 in part | 09 |
 
 ## 1. The console is larger than the screen
 
-What the hardware is doing, from `i915_display_info` and the DRM state (file 02):
+From `i915_display_info` and the DRM state (file 02):
 
-- connector HDMI-A-1 lists its modes with 1360x768 first (the TV's preferred mode, from its first detailed timing: Sony, 1600 x 900 mm,
-  1360x768 at 60.015 Hz, 85.5 MHz; file 03). 1920x1080 is also offered, from the TV's CEA video codes.
-- the display pipe scans out **1360x768** (`pipe src=1360x768+0+0`), and its scalers are unused.
+- connector HDMI-A-1 lists 1360x768 first (the Sony TV's preferred mode: its first detailed timing is 1360x768 at 60.015 Hz, 85.5 MHz;
+  file 03). 1920x1080 is also offered, from the TV's CEA video codes.
+- the display pipe scans out **1360x768** (`pipe src=1360x768+0+0`); its scalers are unused.
 - the primary plane shows the framebuffer made by fbcon, **1920x1080**, with `src=1360x768+0+0`: the top-left 1360x768 of it. Nothing is scaled.
-- the console is 240 columns by 67 rows (1920/8, 1080/16). On this TV about 170 columns by 48 rows (1360/8, 768/16) are visible, so the
+- the console is 240 columns by 67 rows (1920/8, 1080/16). On this TV about 170 columns by 48 rows (1360/8, 768/16) are visible: the
   right 70 columns and the bottom 19 rows are off the screen.
 
-How it got there (file 01): at 0.43 s the kernel takes the firmware's framebuffer (`simpledrm`, console 240x67, which is a
-1920x1080 framebuffer: the firmware is an AMI UEFI). At 1.38 s i915 takes over and the console stays 240x67. The display state above was
-read with tty1 active (so fbcon's own mode setting, not the compositor's): it shows 1360x768. I did not capture the very first frames of
-the boot, so that the same mismatch exists from the start is inferred from what you saw in the installer. The desktop compositor asks the
-connector itself and correctly uses 1360x768.
+File 01: at 0.43 s the kernel takes the firmware's framebuffer (`simpledrm`, console 240x67, i.e. 1920x1080; the firmware is an AMI UEFI).
+At 1.38 s i915 takes over and the console stays 240x67. The display state above was read with tty1 active (fbcon's own mode setting, not
+the compositor's). I did not capture the very first frames of the boot, so that the same mismatch exists from the start is inferred from
+what you saw in the installer. The compositor asks the connector itself and uses 1360x768, correctly.
 
 Not known: whether dklilo changes the firmware's graphics mode (the kernel's EFI stub uses whatever mode is current when it starts), so
-the 1920x1080 may be the firmware's own default. This is the question for dklilo's owner.
+the 1920x1080 may be the firmware's own default. A question for dklilo's owner.
 
-Ideas, none tested yet (a test needs a reboot):
-
-- a test kernel command line: `video=HDMI-A-1:1360x768`, expected to give a 170x48 console that fits. A one-off boot entry in
-  `/boot/dklilo.conf` would test it without changing the default.
-- dklilo choosing the graphics mode that matches the display's preferred (native) mode, if the firmware offers it.
-- the installer drawing inside a small area anchored at the top-left (for example no larger than 100x40) so it is usable whatever the
-  visible part is. A text program cannot tell that the screen is cropped.
+Ideas, none tested (a test needs a reboot): a test kernel command line `video=HDMI-A-1:1360x768` (expected: a 170x48 console that fits);
+dklilo choosing the graphics mode that matches the display's preferred mode, if the firmware offers it; the installer drawing in a small
+area anchored at the top-left so it is usable whatever part of the console is visible (a text program cannot tell the screen is cropped).
 
 ## 2. `edit` at the tty
 
-`edit` is `msedit` 2.0.0 (git 20261102). I ran it on the unused console tty2 with `TERM=linux` and read the console's text buffer
-through `/dev/vcsu2` (the kernel's own console emulation). It draws a correct editor: the menu `File Edit View Help` on row 1, the text
-area with its left margin (`│`), and the status bar `[Plain Text] [LF] [UTF-8] [Spaces:4] 1:1` on **row 67**. With 48 visible rows,
-rows 49 to 67 are not on the screen, so the status bar and the lower part of the window are missing, and the right 70 columns of every
-row too. That matches "doesn't render right". Colours were not compared. The same program in `dkde-term` is right because the terminal
-there matches its window.
+`edit` is `msedit` 2.0.0 (git 20261102). Run on the unused console tty2 with `TERM=linux`, with the console's text buffer read through
+`/dev/vcsu2` (the kernel's own console emulation): a correct editor, menu `File Edit View Help` on row 1, the text area with its `│`
+margin, and the status bar `[Plain Text] [LF] [UTF-8] [Spaces:4] 1:1` on **row 67**. With 48 visible rows, rows 49 to 67 are not on the
+screen, nor are the right 70 columns. The same program in `dkde-term` is right because the terminal there matches its window. Colours
+were not compared.
 
-## 3. Switching between consoles
+## 3. Switching between consoles: the right-hand Alt key
 
-Tested:
+What the recorder saw on your real keyboard (file 16, raw key codes with the active console):
 
-- `VT_ACTIVATE` through ssh: tty1 to tty2 and back, tty1 to tty3 and back, tty1 to tty7: every one took about 0.05 s.
-- the compositor came back by itself on tty7 (log: `Enabling seat`, `DRM FD resumed`, `Requesting modeset`), and the panel kept running.
-- key presses through a virtual keyboard (uinput), which uses the same keymap path as a real one: Alt+F2, Alt+F3, Alt+F1,
-  Ctrl+Alt+F2 and Alt+F7 all switched, from tty1, tty2 and tty3. Alt+F1 on tty7 did nothing, as designed: the compositor's console has the
-  kernel keyboard off (`kbmode=OFF`, `KD=graphics`; file 04), so only the compositor's own Ctrl+Alt+Fn keys act there.
-- the keymap has Alt+Fn and Ctrl+Alt+Fn for every console (file 05). One thing to know: **Right Alt is AltGr** in this keymap, so Right Alt+F1
-  to F10 asks for consoles 13 to 22, which are empty and look like a dead screen. Which Alt did you press?
+- at 376 to 381 s: Right Ctrl + Right Alt + F-keys on tty1: **no console change**, though every key reached the kernel;
+- at 521 to 529 s: Left Alt + F1 to F6: every press switched the console.
 
-So the kernel and the compositor switch correctly here. A recorder (`/tmp/rec.py`, output `/tmp/keyrec.txt`) is logging the raw key
-presses of your real keyboard and the active console. With it running, on tty1: press Alt+F2, then Alt+F1, then Ctrl+Alt+F7, and say so; the
-log then shows whether the keys reached the kernel and what it did with them.
+Why: in the kernel's console keymap (`loadkeys us`, file 05) **Right Alt is AltGr**, and with Ctrl held the keymap column for Ctrl+AltGr has
+no console binding. The Linux console binds Alt+Fn and Ctrl+Alt+Fn for the Left Alt only. The desktop compositor (xkb) treats both Alt keys
+alike, so Ctrl+Right Alt+Fn works there and takes you to a text console, where the same keys then do nothing. That is "swap to a tty but not
+back or to any other tty". Also, Right Alt + Fn alone selects consoles 13 and up (empty, a dead screen).
 
-Seen at every switch, not a failure of the switch: the compositor logs `[ERROR] drm.c:1386 connector HDMI-A-1: Failed to disable CRTC 152`
-when it gives up the seat (file 08). It is a message from the compositor's DRM backend, noted for whoever owns dkde-compositor.
+Everything else works (file 10, with a virtual keyboard): ioctl switching tty1<->tty2, tty1<->tty3, tty1->tty7 in 0.05 s, the compositor
+re-enabling itself on tty7, Alt+Fn and Ctrl+Alt+Fn with the left keys from tty1, tty2 and tty3.
 
-## 4. `dkinstall-auto` on the installed system (dkinstaller / images)
+Fix, verified on the running machine (file 10): load an overlay after `us` (file 11, `loadkeys -q /tmp/ralt.map`) that makes keycode 100
+(Right Alt) act as Alt in every column the keymap uses. Before: Right Ctrl + Right Alt + F2 stays on tty1. After: it switches to tty2, as
+do Left Ctrl + Right Alt + F2, Right Alt + F2 and the left-hand keys. The keymap was restored to `us` afterwards. (My first try, one line
+`keycode 100 = Alt` for the plain column only, did not work: with Ctrl held the console looks up another column.)
 
-`dinitctl list` on the installed system shows `dkinstall-auto (waiting for console)` and the `boot` service never reaching started. The
-live images list `dkinstall-auto` under `services` (`images/dkde-devel.toml`, `dkde-devel-cli.toml`, `dkde.toml`, `rescue.toml`), which
-makes `/etc/dinit.d/boot.d/dkinstall-auto`. The installer copies the live system, and nothing in dkinstaller's source removes the link.
-The service has `options: starts-on-console` and `loginready` already holds the console, so it never starts. Harmless in effect (without
-`dkinstall.auto=1` it would exit at once), but `boot` never completes. File 07 has the unit, its owner package and the service list.
-A live boot probably does the same; not checked.
+This is what this Ubuntu system does (file 19): its generated console keymap (`console-setup`) sets both Alt keys to plain `Alt` and both Ctrl
+keys to `Control` in all 128 modifier columns, so Left and Right Ctrl+Alt+F1 to F7 all switch consoles. The overlay copies that behaviour for
+the columns our `us` keymap uses.
 
-## 5. dkde-greeter
+Where to put it: the live image has **no `keymap` service**, so the console runs the kernel's default map (same AltGr). On an installed system
+dkinstaller writes `/etc/dinit.d/keymap` (`command = /usr/bin/loadkeys -q us`; no package owns it), so for installed systems the change is
+`loadkeys -q us /usr/share/.../ralt.map` there, in dkinstaller. For the live image a service in dinit-services would load it. Not
+implemented: it touches the service dkinstaller writes. Until then the live image's issue text says to use the left Alt key (written, below).
+
+Seen at every switch, not a failure: the compositor logs `[ERROR] drm.c:1386 connector HDMI-A-1: Failed to disable CRTC 152` when it
+gives up the seat (file 08), a message from its DRM backend.
+
+## 4. The issue file never printed
+
+All consoles show only `dakota login:` although `/etc/issue` is there (`Welcome (\l)`) (file 13). `strace` of `agetty tty8` (file 12) shows it
+reads `/etc/login.defs` and then goes straight to the prompt; it never opens `/etc/issue`. With `agetty --issue-file /etc/issue tty8` the
+console shows `Welcome (tty8)`, so the file and the `\l` escape are fine.
+
+Cause, from util-linux 2.42.4's `term-utils/agetty.c`: the default issue files (`/etc/issue`, `/etc/issue.d`, `/run`, `/usr/lib`) are read
+inside `#ifdef ISSUEDIR_SUPPORT`, which needs `HAVE_SCANDIRAT`. musl has no `scandirat` (our configure log: `checking for scandirat... no`), so
+that block is compiled out, and no code reads the plain file. Only `--issue-file` works. Upstream's fallback for a missing `scandirat` is to print nothing.
+(Every live image that sets `issue` is affected; so is the text dkinstaller writes on installed systems.)
+
+Fix written: `packages/u/util-linux/patches/agetty-issue-without-scandirat.patch` (reads `/etc/issue` when `scandirat` is missing),
+util-linux r6. It applies cleanly to the 2.42.4 source (dry run). Not built. After a build, the test is: run
+`openvt -c 8 -f -- /sbin/agetty tty8 linux-c` and read `/dev/vcsu8`; it should show the issue text.
+
+"Tell the user what tty they are on": the images' issue texts already do, with `\l` (`FenrirOS \r (\l): desktop system. This is a text
+console. The desktop is on console 7...`); they never showed because of this bug. I changed the Alt hints in `images/dkde-devel.toml` and
+`dkde-devel-cli.toml` to `Ctrl+Alt+F1..F7` with a note to use the left Alt key. dkinstaller replaces the text on an installed system with
+`Welcome (\l)`; it could say more (the console number is there already).
+
+## 5. `dkinstall-auto` on the installed system (dkinstaller / images)
+
+`dinitctl list` shows `dkinstall-auto (waiting for console)` and the `boot` service never reaching started. The live images list it under
+`services` (`images/dkde-devel.toml`, `dkde-devel-cli.toml`, `dkde.toml`, `rescue.toml`), which makes
+`/etc/dinit.d/boot.d/dkinstall-auto`; the installer copies the live system, and nothing in dkinstaller's source removes the link. The service
+has `options: starts-on-console` and `loginready` already holds the console, so it never starts. Harmless in effect, but `boot` never completes.
+File 07. A live boot probably does the same; not checked.
+
+## 6. dkde-greeter
 
 `Gtk-WARNING: Unable to acquire session bus: Cannot autolaunch D-Bus without X11 $DISPLAY` at 22:55:18, then the window maps fine
-(file 08). The greeter runs without a session bus.
+(file 08): the greeter runs without a session bus.
 
-## 6. Sound
+## 7. Sound
 
-Only the USB card is present (`/proc/asound/cards`). `snd_hda_intel` says `Cannot probe codecs, giving up`; the SOF modules
-(`snd_sof`, `snd_sof_pci_intel_tgl`) are loaded, but `/lib/firmware/intel/sof*` does not exist. The kernel has `CONFIG_SND_SOC_SOF_ALDERLAKE=m`.
-So the likeliest cause is the missing Sound Open Firmware package (firmware and topology files). Not tested: adding it. File 06.
+Only the USB card exists. `snd_hda_intel`: `Cannot probe codecs, giving up`; the SOF modules (`snd_sof`, `snd_sof_pci_intel_tgl`) are loaded, but
+`/lib/firmware/intel/sof*` does not exist; the kernel has `CONFIG_SND_SOC_SOF_ALDERLAKE=m` (file 06). Likeliest cause: the Sound Open Firmware
+files are not on the system. Recipe written: `packages/s/sof-firmware` (sof-bin 2026.09.2, about 57 MB installed). Not built; whether it brings
+the TV's HDMI audio up is not tested.
 
-## 7. Console speed
+## 8. Microcode
 
-File 09: 20,000 lines of 90 characters took 0.07 s on a console that is not displayed and 3.82 s on the displayed one (5,232 lines/s),
-at 2.1 GHz with the `powersave` governor, a 1920x1080 32-bit framebuffer and no fbcon acceleration. Part of the cost is the large console
-that the screen cannot even show; compare after fixing 1.
+The kernel prints `x86/CPU: Running old microcode` and `/sys/devices/system/cpu/vulnerabilities/old_microcode` says **Vulnerable** (revision
+0x1a, from the BIOS). The system has no Intel microcode: `firmware-linux` has AMD's only (files 14, 15; no `/lib/firmware/intel-ucode`).
+Installed boot entries have no `initrd` line (`/boot/dklilo.conf`), and the kernel has `CONFIG_MICROCODE=y`, `CONFIG_MICROCODE_LATE_LOADING` off,
+so microcode has to come early, in an initramfs in front of everything. dklilo joins repeated `initrd =` lines in order.
+
+Recipe written: `packages/i/intel-ucode` (Intel's data files 20261110): the per-CPU files in `/usr/lib/firmware/intel-ucode` and an early
+cpio `/boot/intel-ucode.img`. Not built. For it to act, boot entries need `initrd = /boot/intel-ucode.img` first (dklilo's `config` command
+or dkinstaller writes the entries). Not tested.
+
+## 9. Console speed
+
+File 09: 20,000 lines of 90 characters took 0.07 s on a console that is not displayed and 3.82 s on the displayed one (5,232 lines/s), at
+2.1 GHz with `powersave`, a 1920x1080 32-bit framebuffer and no fbcon acceleration. Part of the cost is the large console that the screen
+cannot show; compare after fixing 1.
+
+## Kernel options and firmware: what the machine says is missing
+
+Firmware that loaded: i915 DMC, GuC and HuC; rtw88 Wi-Fi; the Realtek Bluetooth (`rtl8821c_fw.bin`); the wired r8169. **Missing:** Intel
+microcode (8) and SOF (7). Nothing else logged a failed firmware load.
+
+Kernel options (file 15): the hardware here is covered (i915 and xe, SOF Alder Lake, TPM, PMC, thermal, MMC, Intel HID, intel_pstate with
+schedutil). Optional, none needed for this machine: `CONFIG_ITCO_WDT` is off (there is no `/dev/watchdog`); only the 8x8 and 8x16 console
+fonts are built, so a large screen gets a very wide console (the larger Terminus fonts, `FONT_TER16x32`, need `CONFIG_FONTS`; not tested);
+`CONFIG_FRAMEBUFFER_CONSOLE_DEFERRED_TAKEOVER` is off (no effect seen). The SPI flash controller and the shared SRAM have no driver
+(harmless). BIOS noise, not ours: ACPI errors for `TXHC.RHUB.SS01/SS02`, `intel-hid: failed to enable HID power button`, `r8169: can't
+disable ASPM`, one USB device without an interrupt endpoint.
 
 ## Other things seen (information only)
 
 - the firmware boot list still has stale AlmaLinux and Windows entries; dklilo is first.
 - the installed root partition is labelled `dkrescue`, the 512 MB boot partition `ESP`.
-- BIOS ACPI errors for `TXHC.RHUB.SS01` and `SS02`; one USB device (`usbhid 1-6:1.3`) without an input interrupt endpoint.
-- Wi-Fi (rtw88_8821ce) connected by itself; there is no wired link.
 
 ## What I changed on the machine
 
-- loaded the kernel module `uinput` for the key test (still loaded unless removed after the recorder test).
-- mounted `debugfs` three times to read display state, and unmounted it again each time.
-- switched consoles (several times), ending on tty1; ran `edit /etc/hostname` on tty2 and killed it (tty2 shows a login prompt again).
-- left files `/tmp/rec.py`, `/tmp/keyrec.txt`, `/tmp/vcs.py` and the recorder process (stops by itself after 15 minutes).
-- the dkde session was left running on tty7. Nothing under `/etc`, `/boot` or the package database was touched.
+- loaded `uinput` for key tests and removed it again; loaded a keymap overlay and restored `us` (live only, reset by a reboot).
+- mounted `debugfs` to read display state, and unmounted it again each time.
+- switched consoles many times (ending on tty1); ran `edit` on tty2 and `agetty` on tty8 for tests and stopped them.
+- left files in `/tmp`: `rec.py`, `keyrec.txt`, `vcs.py`, `ralt.map`, `ag2.strace`, `agetty.strace`, `issue.out`.
+- the dkde session runs on tty7. Nothing under `/etc`, `/boot` or the package database was touched.
