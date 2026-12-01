@@ -1,0 +1,62 @@
+# Requests for dkinstaller and dklilo (from the GMKtec G3S bug hunt, 2026-12-01)
+
+These are for the projects that are not edited from this repository. Evidence and data: `docs/bug-report-2026-12-01-gmktec-g3s.md` and
+`docs/bug-data/2026-12-01-gmktec-g3s/` (numbers below). Each item says what to change and how to test it. Nothing here was built into either project.
+The dklilo items are written as behaviour and tests only.
+
+## dkinstaller
+
+1. **Do not keep `dkinstall-auto` on the installed system** (file 07). The live images enable it (`/etc/dinit.d/boot.d/dkinstall-auto`), the
+   installer copies the live system, and on the installed system it waits for the console forever, so the `boot` service never completes.
+   Change: when installing, remove `/target/etc/dinit.d/boot.d/dkinstall-auto` (and the unit file, `/etc/dinit.d/dkinstall-auto`, if the installed
+   system has no use for it).
+   Test: after an installation, boot it and run `dinitctl list`: there is no `dkinstall-auto` line, and `boot` is started.
+
+2. **Write the keymap service with the Right-Alt map** (files 05, 10, 11, 16, 19). It writes `/etc/dinit.d/keymap` with
+   `command = /usr/bin/loadkeys -q <layout>`. On the console the right Alt key is AltGr, so Ctrl+Right Alt+F1..F7 switch to no console; Ubuntu's console
+   keymap makes both Alt keys plain Alt. `kbd` r15 now ships `/usr/share/keymaps/fenriros/ralt-is-alt.map` and the live images have a `keymap`
+   service (dinit-services r15) that loads it.
+   Change: `command = /usr/bin/loadkeys -q <layout> /usr/share/keymaps/fenriros/ralt-is-alt.map` (the layout first, the map after it).
+   Test: on the installed system press Left Ctrl + Left Alt + F2 and Right Ctrl + Right Alt + F2 on a text console; both switch to tty2.
+   (The way it was checked on the machine: a virtual keyboard sending Right Ctrl + Right Alt + F2 changed tty1 to tty2 with the map and did not without it;
+   file 10.)
+
+3. **Boot entries need the microcode image first.** The installed `/boot/dklilo.conf` has no `initrd` line, so the CPU runs the BIOS's old microcode
+   (`old_microcode: Vulnerable`; files 14, 15). The new package `cpu-microcode` (Intel's and AMD's microcode together) installs `/boot/microcode.img`. dklilo joins
+   repeated `initrd =` lines in order.
+   Change: if `/boot/microcode.img` exists, write `initrd = /boot/microcode.img` in every entry, before the system's own initrd if it has one.
+   Test: boot the installed system; `dmesg | grep -i microcode` shows the early update (a newer `Current revision` than the BIOS's, 0x1a on the G3S), and
+   `/sys/devices/system/cpu/vulnerabilities/old_microcode` is no longer `Vulnerable`.
+
+4. (small) The installed `/etc/issue` is `Welcome (\l)`. It shows the console name once `util-linux` r6 is installed (before that, `agetty` printed no issue at all, file 12).
+   It could say more: for example how to switch consoles (`Ctrl+Alt+F1..F6`, the desktop on 7).
+
+## dklilo (behaviour and tests only)
+
+1. **Start the kernel with the display at its native resolution** (files 01, 02, 03, 03b, 18, 20, 21). The kernel's text console takes its size from the
+   framebuffer the firmware hands over. On the G3S the firmware hands over 1920x1080, while the Sony TV's preferred mode, its first detailed timing,
+   is 1360x768 (`03b-edid-sony-tv.bin`, decoded in `03`). The kernel then drives the display at 1360x768 and shows only the top-left part of the
+   1920x1080 console (the hardware plane has `src=1360x768` of a `1920x1080` framebuffer): the installer, `edit` and the login prompt do not fit.
+   Kernel parameters do not repair it: `video=HDMI-A-1:1360x768` and `i915.fastboot=0` change nothing (file 18, 20); only `video=HDMI-A-1:1920x1080`
+   makes the mode match the framebuffer (file 21).
+   Expected behaviour: before it starts a Linux kernel on a UEFI machine, the loader selects the graphics output mode that matches the connected
+   display's preferred (native) resolution, as the firmware reports it, when the firmware offers that mode; otherwise it leaves the mode as it is.
+   A configuration key to choose (for example automatic, a fixed `WIDTHxHEIGHT`, or leave as is) is welcome, with automatic as the default, since a boot parameter
+   cannot be written for every screen and 99.999% of other distributions boot with a console that fits.
+   Test (needs a machine whose display's preferred mode is not the firmware's default mode, such as the G3S; a virtual machine's graphics device does not
+   show it): boot, then compare `cat /sys/class/graphics/fb0/virtual_size` with the first line of `/sys/class/drm/card*-*/modes` of the connected
+   connector; they must be equal, and `stty -F /dev/tty1 size` must be the display's size divided by 16 rows and 8 columns per character. Also boot with the
+   display's native mode missing from the firmware's list: the boot must still work.
+   Not known from here: whether this firmware's graphics output offers 1360x768 (the kernel does not say); the loader can list its modes.
+
+2. **`dklilo check` on a running installed system.** (file 17) `dklilo check` stops with `cannot open /dev/root: FileNotFound` when the system booted
+   with `root=PARTUUID=...`, because there is no `/dev/root`; and `dklilo check --device DEV FILE` ignores FILE and checks the configuration it finds on DEV.
+   Expected: `check` finds the root device from the running system (`root=` on the kernel command line, or the mount), and `--device` still checks the
+   FILE given.
+   Test: on the installed G3S: `dklilo check` and `dklilo check /tmp/other.conf` both work, the second one reporting about the file it was given.
+
+3. (nice to have) `dklilo config`: when `/boot/microcode.img` exists, write `initrd = /boot/microcode.img` in the entries it generates (see dkinstaller 3).
+
+4. (information) `dklilo check` warns "the configuration's filesystem was not unmounted cleanly; the loader may see older files": the loader reads the filesystem
+   without replaying its journal, so a configuration edited while the system runs is seen only after a clean shutdown. That held on the G3S (the edited
+   entries were used after a normal reboot). It is worth saying in the manual page.

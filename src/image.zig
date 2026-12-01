@@ -358,6 +358,9 @@ pub fn script(arena: Allocator, img: Image) Allocator.Error![]const u8 {
                 \\[ -x "$dklilo" ] || {{ echo "error: no /usr/sbin/dklilo in the image (add 'dklilo' to packages)" >&2; exit 1; }}
                 \\"$dklilo" mkiso-images "$img"
                 \\cp "$img/eltorito.bin" "$img/efiboot.img" "$t/boot/dklilo/"
+                \\# The early microcode image (package cpu-microcode), if the image has it: listed before the initramfs in every entry, which
+                \\# dklilo joins into one, and the kernel applies it before anything else runs.
+                \\if [ -f /target/boot/microcode.img ]; then cp /target/boot/microcode.img "$t/boot/microcode.img"; fi
                 \\cat > "$t/boot/dklilo.conf" <<'EOF'
                 \\timeout = 50
                 \\default = {0s}
@@ -384,6 +387,9 @@ pub fn script(arena: Allocator, img: Image) Allocator.Error![]const u8 {
                 \\    initrd = /boot/initrd.img
                 \\EOF
                 \\sed -i "s/@BUILDID@/$buildid/g" "$t/boot/dklilo.conf"
+                \\if [ -f "$t/boot/microcode.img" ]; then
+                \\    sed -i 's|^\( *\)initrd = /boot/initrd.img$|\1initrd = /boot/microcode.img\n\1initrd = /boot/initrd.img|' "$t/boot/dklilo.conf"
+                \\fi
                 \\xorriso -as mkisofs -R -V {1s} -o /out/{0s}.iso \
                 \\    --grub2-mbr "$img/mbr.bin" \
                 \\    -b boot/dklilo/eltorito.bin -no-emul-boot -boot-load-size 4 -boot-info-table \
@@ -692,6 +698,9 @@ test "image files parse; bad outputs, excluded packages and odd names are refuse
     try std.testing.expect(std.mem.indexOf(u8, ls, "\ndklilo=/target/usr/sbin/dklilo\n") != null);
     try std.testing.expect(std.mem.indexOf(u8, ls, "\n\"$dklilo\" mkiso-images ") != null);
     try std.testing.expect(std.mem.indexOf(u8, ls, "\n\"$dklilo\" isohybrid /out/base.iso\n") != null);
+    // the early microcode image goes in front of the initramfs of every boot entry, when the image has it
+    try std.testing.expect(std.mem.indexOf(u8, ls, "/target/boot/microcode.img") != null);
+    try std.testing.expect(std.mem.indexOf(u8, ls, "initrd = /boot/microcode.img") != null);
     try std.testing.expect(std.mem.indexOf(u8, ls, "\ndklilo ") == null);
     // the optional entry that copies the system into RAM (live-initramfs' init reads `toram`); never the default
     try std.testing.expect(std.mem.indexOf(u8, ls, "label  = base-toram\n    append = \"root=live:LABEL=BASE toram fenriros.build=@BUILDID@\"") != null);

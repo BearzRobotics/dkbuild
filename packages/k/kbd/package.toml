@@ -1,9 +1,14 @@
 # Imported from Chimera Linux cports: work/cports/main/kbd/template.py
 # cports is BSD-2-Clause, Copyright (c) Chimera Linux contributors.
 # Reviewed by hand; dependency names are Chimera's and resolve from stage 0 until they are recipes.
+# r15 (2026-12-01): /usr/share/keymaps/fenriros/ralt-is-alt.map, a map to load after the layout (`loadkeys -q us ralt-is-alt.map`). On the console
+# the right Alt key is AltGr, so Ctrl+Right Alt+F1..F7 switched to no console (and Right Alt+Fn chose consoles 13 and up), while the left keys
+# worked; the desktop compositor takes either Alt. Ubuntu's generated console keymap makes both Alt keys plain Alt, so every Ctrl+Alt+Fn works
+# there. Tested on a GMKtec G3S with a virtual keyboard: Right Ctrl+Right Alt+F2 switches with the map, not without it
+# (docs/bug-report-2026-12-01-gmktec-g3s.md).
 name = "kbd"
 version = "2.7.1"
-release = 14
+release = 15
 summary = "Linux keyboard utilities"
 license = "GPL-2.0-or-later"
 homepage = "http://www.kbd-project.org"
@@ -31,4 +36,19 @@ install = '''
 install -dm755 "$pkgdir/usr/lib/kbd"
 mv "$pkgdir/usr/bin/findkeys" "$pkgdir/usr/lib/kbd/findkeys"
 for f in sun amiga atari i386/olpc; do rm -rf "$pkgdir/usr/share/keymaps/$f"; done
+install -dm755 "$pkgdir/usr/share/keymaps/fenriros"
+cat > "$pkgdir/usr/share/keymaps/fenriros/ralt-is-alt.map" <<'EOF'
+# Right Alt acts as Alt on the console, in every modifier column the layouts use (the US layout has no AltGr characters). Load it after the
+# layout: loadkeys -q us /usr/share/keymaps/fenriros/ralt-is-alt.map
+# With this, Left and Right Ctrl+Alt+F1..F7 all switch consoles, as on Ubuntu.
+keycode 100 = Alt
+	shift	keycode 100 = Alt
+	altgr	keycode 100 = Alt
+	control	keycode 100 = Alt
+	shift	control	keycode 100 = Alt
+	altgr	control	keycode 100 = Alt
+	alt	keycode 100 = Alt
+	shift	alt	keycode 100 = Alt
+	control	alt	keycode 100 = Alt
+EOF
 '''

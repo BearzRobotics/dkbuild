@@ -153,9 +153,10 @@ The kernel prints `x86/CPU: Running old microcode` and `/sys/devices/system/cpu/
 Installed boot entries have no `initrd` line (`/boot/dklilo.conf`), and the kernel has `CONFIG_MICROCODE=y`, `CONFIG_MICROCODE_LATE_LOADING` off,
 so microcode has to come early, in an initramfs in front of everything. dklilo joins repeated `initrd =` lines in order.
 
-Recipe written: `packages/i/intel-ucode` (Intel's data files 20261110): the per-CPU files in `/usr/lib/firmware/intel-ucode` and an early
-cpio `/boot/intel-ucode.img`. Not built. For it to act, boot entries need `initrd = /boot/intel-ucode.img` first (dklilo's `config` command
-or dkinstaller writes the entries). Not tested.
+Recipe written: `packages/c/cpu-microcode` (Intel's data files 20261110, plus AMD's from `firmware-linux-amd-ucode`, as the user asked): the per-CPU
+files in `/usr/lib/firmware/intel-ucode` and one early cpio, `/boot/microcode.img`, holding both makes' files. The image command was tested locally
+(valid newc cpio, identical on two runs, 19 MB). The live ISOs' boot menus list it before the initramfs (`src/image.zig`); the installed system's boot entries
+need `initrd = /boot/microcode.img` first, which dkinstaller or `dklilo config` writes (`docs/requests-2026-12-01-dkinstaller-dklilo.md`). Not built; not tested on the machine.
 
 ## 9. Console speed
 

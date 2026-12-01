@@ -1,0 +1,47 @@
+# CPU microcode: Intel's data files (intel/Intel-Linux-Processor-Microcode-Data-Files; prebuilt data, redistributable under Intel's licence, the
+# `license` file of the release) and, from firmware-linux-amd-ucode, AMD's, made into one early boot image.
+# Added 2026-12-01: a GMKtec G3S (Intel N95) reported "x86/CPU: Running old microcode" and old_microcode "Vulnerable" (the BIOS's revision 0x1a);
+# the system had no Intel microcode (firmware-linux has AMD's only), and the installed boot entries had no initrd line. The user asked for AMD's too.
+# Installed:
+#  - /usr/lib/firmware/intel-ucode/*, one file per CPU (family-model-stepping): what the kernel reads if it is told to reload;
+#  - /boot/microcode.img: an uncompressed cpio with kernel/x86/microcode/GenuineIntel.bin (all of the files above, joined) and
+#    kernel/x86/microcode/AuthenticAMD.bin (all of firmware-linux-amd-ucode's microcode_amd*.bin, joined). The kernel finds a cpio like that at the
+#    front of an initramfs and applies the update before anything else runs; a CPU of the other make ignores the other file. This is the way that
+#    matters here: late loading is off (CONFIG_MICROCODE_LATE_LOADING is not set).
+# To be used, a boot entry lists `initrd = /boot/microcode.img` first (dklilo joins repeated initrd lines in order), then the system's own
+# initramfs if there is one. The live ISOs' boot menus do this (src/image.zig); the installer and `dklilo config` have to write it for an
+# installed system (docs/requests-2026-12-01-dkinstaller-dklilo.md).
+# The cpio is reproducible: sorted names, fixed times and owners. AMD's files come from the build root, so a new firmware-linux rebuilds this.
+name = "cpu-microcode"
+version = "20261110"
+release = 1
+summary = "CPU microcode updates (Intel and AMD) and the early boot image"
+license = "custom:intel-ucode AND custom:linux-firmware"
+homepage = "https://github.com/intel/Intel-Linux-Processor-Microcode-Data-Files"
+archs = ["x86_64"]
+hostdeps = ["cpio"]
+builddeps = ["firmware-linux-amd-ucode"]
+rundeps = ["firmware-linux-amd-ucode"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/intel/Intel-Linux-Processor-Microcode-Data-Files/archive/refs/tags/microcode-20261110.tar.gz", sha256 = "989a5cd345808babee491da69ed80ae5741697bc87743a71d0ba611f3fd6afa5" },
+]
+
+install = '''
+set -e
+fw="$pkgdir/usr/lib/firmware/intel-ucode"
+install -d "$fw"
+install -m644 intel-ucode/* "$fw/"
+# the early image: every file of each make, in name order (the kernel looks through the whole file for the one that matches the CPU)
+d=early/kernel/x86/microcode
+mkdir -p "$d"
+cat intel-ucode/* > "$d/GenuineIntel.bin"
+cat /usr/lib/firmware/amd-ucode/microcode_amd*.bin > "$d/AuthenticAMD.bin"
+test -s "$d/GenuineIntel.bin" && test -s "$d/AuthenticAMD.bin"
+find early -exec touch -h -d "@$SOURCE_DATE_EPOCH" {} +
+install -d "$pkgdir/boot"
+(cd early && find kernel | LC_ALL=C sort | cpio --quiet -o -H newc --owner=0:0 --reproducible) > "$pkgdir/boot/microcode.img"
+install -Dm644 license "$pkgdir/usr/share/licenses/cpu-microcode/license"
+install -Dm644 releasenote.md "$pkgdir/usr/share/doc/cpu-microcode/releasenote.md"
+'''
