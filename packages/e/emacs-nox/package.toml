@@ -4,7 +4,7 @@
 # recipe: keep the two versions the same. Conflicts with emacs. Not built yet.
 name = "emacs-nox"
 version = "31.1"
-release = 2
+release = 3
 summary = "Emacs for the terminal: no graphical toolkit"
 license = "GPL-3.0-or-later"
 homepage = "https://www.gnu.org/software/emacs/"
@@ -53,7 +53,9 @@ trap 'rc=$?; [ $rc -eq 0 ] || { echo "=== config.log (tail) ===" >&2; grep -n -B
     --without-libsystemd
 '''
 build = '''
-%make NATIVE_FULL_AOT=1
+# Without address space randomisation (setarch -R): the dump file (the .pdmp) and one compiled Lisp file (diary-icalendar's .eln, which
+# holds a hash taken from an address) came out different with every build, 57 and 38 bytes (2026-12-01).
+setarch "$(uname -m)" -R %make NATIVE_FULL_AOT=1
 '''
 install = '''
 %make_install

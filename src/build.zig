@@ -1763,10 +1763,12 @@ pub fn buildOne(arena: Allocator, io: std.Io, r_in: recipe.Recipe, opts: Options
         var summary: []const u8 = m.name;
         var sp_depends: []const []const u8 = &.{};
         var sp_install_if: []const []const u8 = &.{};
+        var sp_provides: []const []const u8 = &.{};
         for (try split.merge(arena, r.subpackages)) |sp| if (std.mem.eql(u8, sp.name, m.name)) {
             summary = sp.summary;
             sp_depends = sp.depends;
             sp_install_if = sp.install_if;
+            sp_provides = sp.provides;
         };
         const need = try siblingNeed(arena, r.name, ver, m.name, moved);
         var declared: std.ArrayList([]const u8) = .empty;
@@ -1786,6 +1788,12 @@ pub fn buildOne(arena: Allocator, io: std.Io, r_in: recipe.Recipe, opts: Options
         sub.name = try std.fmt.allocPrint(arena, "{s}-{s}", .{ r.name, m.name });
         sub.summary = summary;
         sub.install_if = sp_install_if;
+        if (sp_provides.len > 0) {
+            var all: std.ArrayList([]const u8) = .empty;
+            try all.appendSlice(arena, sub.provides);
+            for (sp_provides) |pv| if (!contains(all.items, pv)) try all.append(arena, pv);
+            sub.provides = all.items;
+        }
         try pkg_list.append(arena, sub);
         out("    {s}-{s}: {d} files\n", .{ r.name, m.name, m.files });
     }

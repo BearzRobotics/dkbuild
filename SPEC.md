@@ -498,8 +498,10 @@ matches it (a path matches a file, or a directory above it; `*` matches
 within one path component). A subpackage that gets no files isn't made,
 unless it says `empty = true` (a group that only depends on others). A
 subpackage can also list `depends` (packages it needs besides what the scan
-finds) and `install_if` (apk installs it automatically once all of those are
-installed). firmware-linux uses both: `firmware-linux-amdgpu` has
+finds), `install_if` (apk installs it automatically once all of those are
+installed) and `provides` (names it provides besides what the scan finds, like the
+top-level `provides`: `so:libgccjit.so.0` for a library kept in a directory the
+scan does not read). firmware-linux uses both: `firmware-linux-amdgpu` has
 `install_if = ["firmware-linux-gpu"]`, so a system gets either just the
 firmware it names, or a whole group. A `*.so` pattern matches only symlinks (the development link), so a real `libfoo-1.2.so` is never taken into `-devel`. A package that is only a library has no `-libs`: its libraries stay in the main package. Nor does `-libs` take a symlink that leads to a file staying in the main package (rust's `/usr/lib/librustc_driver-*.so`, a link into `/usr/lib/rustlib`): the link stays too. When `-libs` exists, `-devel` depends on it.
 Directories that the split leaves empty are removed; empty directories the

@@ -25,6 +25,9 @@ pub const Subpackage = struct {
     depends: []const []const u8 = &.{},
     /// apk's install_if: installed automatically once all of these are.
     install_if: []const []const u8 = &.{},
+    /// Names this subpackage provides besides what the scan finds (`so:libgccjit.so.0` for a library kept in a
+    /// directory the scanner does not read, where the programs linked to it have a RUNPATH).
+    provides: []const []const u8 = &.{},
     /// Made even when no file matches `paths` (a group that only depends).
     empty: bool = false,
     /// A part of what the package is to those who build against it (one library per toolkit, split out for installed
@@ -466,7 +469,7 @@ fn parseSubpackages(arena: Allocator, diag: *Diagnostic, root: *const toml.Table
             .table => |t| t,
             else => return cfg.fail(arena, diag, "subpackage '{s}' must be a table", .{k}),
         };
-        try cfg.onlyKeys(arena, diag, sm, &.{ "summary", "paths", "depends", "install_if", "empty", "with_main" }, try std.fmt.allocPrint(arena, "subpackage '{s}'", .{k}));
+        try cfg.onlyKeys(arena, diag, sm, &.{ "summary", "paths", "depends", "install_if", "provides", "empty", "with_main" }, try std.fmt.allocPrint(arena, "subpackage '{s}'", .{k}));
         const empty = if (sm.get("empty")) |e| switch (e) {
             .boolean => |b| b,
             else => return cfg.fail(arena, diag, "subpackage '{s}': 'empty' must be true or false", .{k}),
@@ -481,6 +484,7 @@ fn parseSubpackages(arena: Allocator, diag: *Diagnostic, root: *const toml.Table
             .paths = try cfg.optStrings(arena, diag, sm, "paths"),
             .depends = try cfg.optStrings(arena, diag, sm, "depends"),
             .install_if = try cfg.optStrings(arena, diag, sm, "install_if"),
+            .provides = try cfg.optStrings(arena, diag, sm, "provides"),
             .empty = empty,
             .with_main = with_main,
         };
@@ -666,4 +670,6 @@ test "meta packages have no source or steps; subpackages take depends, install_i
     try std.testing.expectEqualStrings("a-amdgpu", f.subpackages[0].depends[0]);
     try std.testing.expectEqualStrings("a-gpu", f.subpackages[1].install_if[0]);
     try std.testing.expect(!f.subpackages[1].empty);
+    const g = try parse(arena_state.allocator(), head ++ "options = [\"meta\"]\n[subpackages.jit]\nsummary = \"J\"\nprovides = [\"so:libx.so.0\"]\n", &diag);
+    try std.testing.expectEqualStrings("so:libx.so.0", g.subpackages[0].provides[0]);
 }

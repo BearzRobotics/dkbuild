@@ -4,7 +4,7 @@
 # dependency names (they are Chimera's) before building.
 name = "qt6-qtdeclarative"
 version = "6.12.0"
-release = 11
+release = 12
 summary = "Qt6 declarative component"
 license = "LGPL-2.1-only AND LGPL-3.0-only AND GPL-3.0-only WITH Qt-GPL-exception-1.0"
 homepage = "https://www.qt.io"
@@ -12,6 +12,12 @@ patches = ["revert-dad91592e609364231decaba771418d2d48d4910.patch"]
 hostdeps = ["cmake", "ninja", "perl", "pkgconf", "python", "qt6-qtbase", "qt6-qtshadertools"]
 builddeps = ["qt6-qtbase-devel", "qt6-qtshadertools-devel"]
 options = ["!check", "!cross"]
+environment = '''
+# qmlcachegen orders what it generates by a QHash, which Qt seeds randomly: the ahead-of-time code of libQt6QuickControls2FluentWinUI3StyleImpl
+# had a different number of lambdas in each build, and the sbom files of qttools and qtwayland, which hold a hash of qtdeclarative's,
+# followed (2026-12-01). QT_HASH_SEED=0 is Qt's switch for a fixed seed.
+export QT_HASH_SEED=0
+'''
 
 source = [
     { url = "https://download.qt.io/official_releases/qt/6.12/6.12.0/submodules/qtdeclarative-everywhere-src-6.12.0.tar.xz", sha256 = "311f3a2603e1973bb59baef9dfa740a376de713157d4782ee043681e889c9260" },
