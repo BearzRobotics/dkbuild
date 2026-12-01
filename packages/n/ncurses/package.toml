@@ -3,10 +3,11 @@
 # No C++ binding (libncurses++): it linked without libc++ and failed here, and nothing
 # on the ISO uses it. DKRescue builds a non-wide library; this adds --enable-widec because every consumer that matters
 # (readline, vim, python curses) links ncursesw.
+# r3 (2026-11-30): panel.pc, menu.pc and form.pc, like ncurses.pc: configure scripts ask for the plain names (nwipe).
 # r2 (2026-11-29): libncurses.a, libcurses.a and libtinfo.a (linker scripts for libncursesw), so static links find the names the .so scripts give.
 name = "ncurses"
 version = "6.6"
-release = 2
+release = 3
 summary = "Terminal handling library"
 license = "MIT"
 homepage = "https://invisible-island.net/ncurses"
@@ -43,5 +44,7 @@ printf 'INPUT(-lncursesw)\n' > "$pkgdir/usr/lib/libtinfo.so"
 for lib in ncurses curses tinfo; do
     echo "INPUT(-lncursesw)" > "$pkgdir/usr/lib/lib$lib.a"
 done
-ln -sf ncursesw.pc "$pkgdir/usr/lib/pkgconfig/ncurses.pc"
+for pc in ncurses panel menu form; do
+    ln -sf "${pc}w.pc" "$pkgdir/usr/lib/pkgconfig/$pc.pc"
+done
 '''
