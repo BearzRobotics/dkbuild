@@ -39,9 +39,25 @@ what you saw in the installer. The compositor asks the connector itself and uses
 Not known: whether dklilo changes the firmware's graphics mode (the kernel's EFI stub uses whatever mode is current when it starts), so
 the 1920x1080 may be the firmware's own default. A question for dklilo's owner.
 
-Ideas, none tested (a test needs a reboot): a test kernel command line `video=HDMI-A-1:1360x768` (expected: a 170x48 console that fits);
-dklilo choosing the graphics mode that matches the display's preferred mode, if the firmware offers it; the installer drawing in a small
-area anchored at the top-left so it is usable whatever part of the console is visible (a text program cannot tell the screen is cropped).
+Tests on the machine, one reboot each, the entry added to `/boot/dklilo.conf` (files 18, 20, 21; the display state was read with tty1 active):
+
+| kernel parameters | console | display mode | what the plane shows | result |
+|---|---|---|---|---|
+| none (as installed) | 240x67, 1920x1080 framebuffer | 1360x768 | top-left 1360x768 of the framebuffer | cropped, as you saw |
+| `video=HDMI-A-1:1360x768` | the same | 1360x768 | the same | **no change** |
+| `video=HDMI-A-1:1360x768 i915.fastboot=0` | the same | 1360x768 | the same | **no change** |
+| `video=HDMI-A-1:1920x1080` | the same 240x67 | **1920x1080** (at 50 Hz) | the whole 1920x1080 framebuffer, no crop | the whole console is on the display, scaled by the TV; **to be confirmed by eye** |
+
+So the framebuffer size comes from the firmware's handoff (1920x1080) and the driver keeps it whatever mode is asked for; asking for a smaller
+mode only crops. The parameter that works is the one that makes the display mode match the framebuffer. It gives a console that fits but
+is scaled by the TV (text a little soft). The first 1920x1080 mode the connector lists is the 50 Hz one; `video=HDMI-A-1:1920x1080@60` would ask
+for 60 Hz (not tested). A real fix is for the kernel or the boot loader to make the console framebuffer match the display's native mode
+(dklilo choosing the graphics mode, if the firmware offers 1360x768; or a kernel change). A boot parameter cannot be written into every
+system, because it depends on the screen. A text program, such as the installer, cannot tell that the screen is cropped; one idea is to draw
+in a small area anchored at the top-left, so it is usable whatever part is visible.
+
+Not known: whether dklilo changes the firmware's graphics mode (the kernel's EFI stub uses whatever mode is current when it starts), so
+the 1920x1080 may be the firmware's own default. A question for dklilo's owner.
 
 ## 2. `edit` at the tty
 
@@ -163,4 +179,14 @@ disable ASPM`, one USB device without an interrupt endpoint.
 - mounted `debugfs` to read display state, and unmounted it again each time.
 - switched consoles many times (ending on tty1); ran `edit` on tty2 and `agetty` on tty8 for tests and stopped them.
 - left files in `/tmp`: `rec.py`, `keyrec.txt`, `vcs.py`, `ralt.map`, `ag2.strace`, `agetty.strace`, `issue.out`.
-- the dkde session runs on tty7. Nothing under `/etc`, `/boot` or the package database was touched.
+- **edited `/boot/dklilo.conf`** for the console tests: added a `dkrescue-video` entry and made it the default; four reboots in all. The
+  original is saved as `/root/dklilo.conf.orig`. **The test entry is still the default** (now `video=HDMI-A-1:1920x1080`) until you say to restore it.
+- the dkde session runs on tty7. Nothing else under `/etc` or the package database was touched.
+
+## dklilo
+
+- `dklilo check` fails on the installed system even for the working config: `cannot open /dev/root: FileNotFound` (the system boots with
+  `root=PARTUUID=...`, so there is no `/dev/root`). `dklilo check --device /dev/sda3 FILE` ignores FILE and re-checks the config it finds
+  on the device (file 17). I validated test configs with a temporary `/dev/root` link.
+- it warns `the configuration's filesystem was not unmounted cleanly; the loader may see older files`: the loader reads the filesystem without
+  replaying its journal, so a config edited while the system runs is seen only after a clean shutdown.
