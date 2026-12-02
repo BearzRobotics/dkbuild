@@ -1,0 +1,51 @@
+== greetd config
+[terminal]
+vt = 7
+[default_session]
+command = "dkde-greeter-session"
+user = "_greetd"
+
+== stdio and controlling tty of the session processes
+pid 731 (dkde-session): tty=tty1 fd0=/dev/tty1 fd1=/dev/tty1 fd2=/dev/tty1
+pid 770 (dkde-compositor): tty=tty1 fd0=/dev/tty1 fd1=/dev/tty1 fd2=/dev/tty1
+pid 255 (greetd): tty=? fd0=/dev/null fd1=/dev/null fd2=/dev/null
+pid 256 (greetd): tty=tty7 fd0=/dev/tty7 fd1=/dev/tty7 fd2=/dev/tty7
+
+== sessions
+SESSION  UID USER    SEAT  TTY  STATE  IDLE SINCE
+      1  992 _greetd seat0 tty7 online no   -
+     22    0 root    -     -    active no   -
+      4 1000 dakota  seat0 tty1 active no   -
+      9    0 root    -     -    active no   -
+
+4 sessions listed.
+Id=1 Name=_greetd VTNr=7 TTY=tty7 Type=wayland Active=no 
+Id=22 Name=root VTNr=0 TTY= Type=tty Active=yes 
+Id=4 Name=dakota VTNr=1 TTY=tty1 Type=wayland Active=yes 
+Id=9 Name=root VTNr=0 TTY= Type=tty Active=yes 
+
+== lines of dkde-session about the log
+fi
+case "$DKDE_SESSION_TYPE" in x11) export XDG_SESSION_TYPE=x11 ;; *) export XDG_SESSION_TYPE=wayland ;; esac
+
+# This session's own messages go to ~/.local/state/dkde/session.log (the last
+# session only). When the compositor cannot start (no seat, no GPU), greetd just shows the
+# login screen again; without this log nothing says why. Run from a terminal,
+# the messages stay on the terminal. greetd also connects a session to a
+# terminal, so dkde's greeter sets DKDE_SESSION_LOG=1 (as can greetd's
+# initial_session command).
+state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/dkde"
+mkdir -p "$state_dir" 2>/dev/null
+session_log="$state_dir/session.log"
+if { [ "${DKDE_SESSION_LOG:-}" = 1 ] || [ ! -t 2 ]; } && { : > "$session_log"; } 2>/dev/null; then
+    exec >>"$session_log" 2>&1
+fi
+# Not for what the session starts: dkde-session run in one of its terminals keeps to that terminal.
+unset DKDE_SESSION_LOG
+echo "dkde-session: $(date) user $(id -un) ($(id -u)), groups: $(id -Gn)"
+# Keep each program's warnings and errors in ~/.local/state/dkde/<program>.log
+# (set DKDE_LOG=debug for more, or DKDE_LOG_FILE to somewhere else).
+export DKDE_LOG_FILE="${DKDE_LOG_FILE:-auto}"
+
+== what is on tty1 right now (the compositor writes there?)
+python3: can't open file '/tmp/vcs.py': [Errno 2] No such file or directory

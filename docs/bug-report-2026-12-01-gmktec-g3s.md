@@ -176,6 +176,34 @@ fonts are built, so a large screen gets a very wide console (the larger Terminus
 (harmless). BIOS noise, not ours: ACPI errors for `TXHC.RHUB.SS01/SS02`, `intel-hid: failed to enable HID power button`, `r8169: can't
 disable ASPM`, one USB device without an interrupt endpoint.
 
+## Wider sweep of the running system (the machine, 2026-12-02, files 23 to 31)
+
+Checked and fine: KVM (`/dev/kvm`, `kvm_intel`), the TPM (`/dev/tpm0`), temperatures (49 C at idle), the firewall (firewalld, nftables), TRIM support, Mesa's Intel
+OpenGL (iris) and Vulkan (anv) drivers, the desktop's own logs (only GTK warnings), Wi-Fi signal (-30 dBm). SSH with root and a password is the user's own choice
+in the installer (it warned; the installer by default asks to import or create a key). The current desktop session was started by hand from tty1, so its messages go
+to the terminal and not to `session.log`, as the script says; both are not bugs.
+
+| What | Verdict | Owner | Data |
+|---|---|---|---|
+| **Wi-Fi reassociates every 30 to 80 s.** In 35 minutes: 40 associations, 34 `denied association (code=53)`, 114 `SCAN-FAILED ret=-22`, 76 "connected"; NetworkManager restarts DHCP each time (the address stays). Signal is excellent. Looks like random-MAC scanning and PMKSA caching not working with the rtw88 driver and this access point; the cause is not confirmed. Suggested test: `wifi.scan-rand-mac-address=no` in a NetworkManager conf.d file (a change on the machine, and the machine's only link) | **Bug, cause suspected** | our NetworkManager configuration / rtw88 | 24 |
+| **`ttyS0` login restarts every 10 s** (`agetty: failed to get terminal attributes: I/O error`, 491 times in 80 minutes): the kernel registers a serial port with nothing behind it. Fix written: `restart-limit-*` in `dinit-services` r15 (checked that `dinit` 0.23 has the options; not built) | **Bug, fix written** | our dinit-services | 23 |
+| **No time synchronisation:** `chrony` is installed and has a service, but `chronyd` is not enabled; the clock comes from the RTC; time zone UTC | gap | images (enable `chronyd`) | 23, 25 |
+| **No swap and no zram** (8 GB RAM; builds, browsers and the LLM tools will meet the OOM killer) | gap, decision | installer or images | 23 |
+| **No Bluetooth service:** `bluez` is installed, the adapter works (`hci0`), `bluetoothd` is not enabled | gap | images | 25 |
+| **No audio server runs:** PipeWire, WirePlumber and `pipewire-pulse` are installed, and `dkde-session` does not start them. The USB sound card exists; nothing plays | **gap** | dkde (session autostart) or dinit user services | 31 |
+| **No desktop portal:** `xdg-desktop-portal` and the `-gtk`, `-wlr` backends are packages in the repository, but none is in the image (only `labwc-portals.conf` is). Firefox logs `Failed to open portal` and `Server is missing xdg_foreign support` | gap | images and desktop-dkde (packages exist) | 28, 31 |
+| **No Intel video decode:** `libva` and Mesa are installed, but no VA-API driver for Intel (`iHD`, package `intel-media-driver`, with `gmmlib`, and `libva-utils` for `vainfo`) exists in the repository; Mesa's VA drivers are for AMD and NVIDIA only. Firefox and `mpv` decode on the CPU | **missing packages** | our packages | 25, 26 |
+| **The compositor ends with `Assertion failed: wl_list_empty(&backend->events.new_input.listener_list) (backend/backend.c: wlr_backend_finish: 51)`** after `Failed to wait for libseat event`, when the session is stopped (the shutdown of the earlier session; its log ends there) | **bug** | dkde-compositor | 29 |
+| GTK: `Use GtkSettings:gtk-interface-color-scheme instead` on every dkde app start; `Duplicate call to gdk_frame_timings_presented() with different values` (presentation time 0.6 to 0.8 ms off) | minor bugs | dkde, dkde-compositor | 28 |
+| **SELinux is built into the kernel but off** (`getenforce`: Disabled; `/sys/fs/selinux` absent), although the images carry the policy; **AppArmor is not built** (`CONFIG_SECURITY_APPARMOR` not set) though the kernel's LSM list names it and dkde has an AppArmor settings page. `securityfs` is not mounted (`/sys/kernel/security/lsm` missing) | decision | kernel config and images | 25, 27 |
+| No `fstrim` schedule (no cron): the SSD supports TRIM (2 GB per command) | gap | images or installer | 28 |
+
+Kernel options worth enabling, none needed by this machine (files 26, 27): `CONFIG_FONTS` with `FONT_TER16x32` (larger console font; with only the 8x8 and
+8x16 fonts a 4K screen gets a tiny console), `USERFAULTFD` (QEMU live migration), `CHECKPOINT_RESTORE` (podman and CRIU), `THUNDERBOLT` (USB4 on newer
+machines), a watchdog (`WATCHDOG_CORE`, `ITCO_WDT`; there is no `/dev/watchdog` at all), `INPUT_JOYDEV` (old games), `AQUANTIA ATLANTIC`
+(that make of Ethernet). `AppArmor` if the AppArmor page is to work. Not a problem: the kernel's own crypto library does AES (`aes-lib`), which is why
+`CRYPTO_AES_NI_INTEL` is not set; I did not check that it uses AES-NI.
+
 ## Other things seen (information only)
 
 - the firmware boot list still has stale AlmaLinux and Windows entries; dklilo is first.
