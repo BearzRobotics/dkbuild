@@ -66,7 +66,7 @@ dup=$(findmnt -rn -o TARGET | sort | uniq -d)
 sudo test -S /run/dinitctl && ok "/run/dinitctl is a socket" || bad "no /run/dinitctl socket"
 sudo dinitctl list > services 2>&1
 cat services
-if grep -qE '^\[ *[{(]? *X' services; then bad "a service failed"; else ok "no service is marked failed"; fi
+if grep -qE '^\[ *[{(]? *X' services; then bad "a service failed"; for f in $(sed -n 's/^\[ *[{(]\? *X[^]]*\] *\([^ ]*\).*/\1/p' services); do echo "--- failed service $f"; sudo dinitctl status $f 2>&1 | head -12; sudo grep -aiE "$f" /var/log/messages 2>/dev/null | tail -6; sudo tail -5 /var/log/$f.log 2>/dev/null; done; else ok "no service is marked failed"; fi
 for s in udevd syslogd dbus elogind; do
     grep -E "\] $s( |\$)" services | grep -q '+' && ok "service $s is up" || bad "service $s is not up"
 done
