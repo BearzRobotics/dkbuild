@@ -108,6 +108,7 @@ try "C with clang" sh -c 'clang h.c -o hc -lm && ./hc'
 try "C with gcc-16" sh -c 'gcc-16 h.c -o hg -lm && ./hg'
 try "C++ (c++), with an exception" sh -c 'c++ p.cpp -o p && ./p'
 try "C++ static" sh -c 'c++ -static p.cpp -o ps && ./ps'
+try "C++ with g++-16 (libstdc++ is found at run time)" sh -c 'g++-16 p.cpp -o pg && ./pg'
 try "Rust (rustc)" sh -c 'rustc r.rs -o r && ./r'
 try "Rust (cargo)" sh -c 'cargo new --quiet --vcs none cg && cd cg && cargo run --offline --quiet'
 try "Zig" sh -c 'zig build-exe z.zig && ./z'
@@ -124,6 +125,9 @@ try "scanelf" scanelf --version
 try "gdb starts" gdb --version
 try "ffmpeg runs (its private ggml is found)" ffmpeg -hide_banner -version
 [ -x /usr/bin/dkinstall ] || [ -x /usr/sbin/dkinstall ] && ok "dkinstall is there" || bad "no dkinstall"
+# fonts for every script: a character from each of the scripts the Noto set does not cover (CJK) has a font, and fontconfig picks Noto Sans CJK for the languages
+try "fonts: Chinese, Japanese and Korean characters have a font" sh -c 'for c in 4e2d 3042 30a2 ac00 3105; do fc-list ":charset=$c" file | grep -q . || { echo "no font for U+$c"; exit 1; }; done'
+try "fonts: ja, ko and zh text uses Noto Sans CJK" sh -c 'for l in ja ko zh-cn zh-tw; do fc-match "sans:lang=$l" family | grep -q "Noto Sans CJK" || { echo "$l: $(fc-match "sans:lang=$l" family)"; exit 1; }; done'
 try "dkde-compositor loads" dkde-compositor --version
 try "dkde-wm loads" dkde-wm --version
 try "dkde-xcomp loads" dkde-xcomp --version

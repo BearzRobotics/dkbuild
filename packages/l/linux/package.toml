@@ -24,12 +24,12 @@
 # dynamic debug; FORTIFY_SOURCE, hardened usercopy and slab free lists.
 name = "linux"
 version = "7.3.6"
-release = 4
+release = 5
 summary = "The Linux kernel and its modules"
 license = "GPL-2.0-only WITH Linux-syscall-note"
 homepage = "https://kernel.org"
 archs = ["x86_64"]
-hostdeps = ["bc", "flex", "bison", "perl", "kmod"]
+hostdeps = ["bc", "flex", "bison", "perl", "kmod", "pahole"]
 builddeps = ["openssl-devel", "elfutils", "zlib-ng-compat-devel"]
 # The kernel compiles one small file per job, so it uses every core (-j limits
 # it); lower priority like llvm.
@@ -41,14 +41,25 @@ source = [
     { url = "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.6.tar.xz", sha256 = "8183d475a76a0faffa92d6cd500af421f589dfd0300a0f1060bb875e11d45723" },
 ]
 
+# r5 (2026-12-02): files/general.config, merged after hardware.config: the options asked for after the bug hunt on a GMKtec G3S (122 of them; the merge was
+# validated on that machine with the same clang and pahole): lockdown, signed modules, trusted keyrings and signed kexec (Secure Boot is planned), BTF and the
+# function tracer, container networking and CPU limits, Hyper-V, VMware, QEMU and Xen guests, more drivers (SoundWire audio, Surface, Wi-Fi and wired network
+# cards, mobile broadband, sensors, cameras, UFS), up to 8192 CPUs (it was 64), hardening defaults, a watchdog, larger console fonts, AppArmor, IMA and EVM.
+# The build gets pahole (BTF) and a key made for the build signs the modules (not forced: an unsigned module loads unless lockdown is on).
 # r3: hardware.config adds the nftables expressions the base config lacked (log, limit, quota, redirect, tproxy, socket, netdev family, flow offload...), checked below.
 # r2: files/hardware.config is merged over the base config (VM-oriented: it had no PINCTRL, no I2C DesignWare controller, no Bluetooth, no HDA codecs, no
 # webcam driver: an ASUS Vivobook's touchpad, Bluetooth and sound did not work). The merge result is checked below: a symbol olddefconfig dropped (a dependency
 # is missing) stops the build instead of quietly leaving the hardware unsupported.
 setup = '''
 cp $pkgfiles/config .config
-sh scripts/kconfig/merge_config.sh -m .config $pkgfiles/hardware.config
+sh scripts/kconfig/merge_config.sh -m .config $pkgfiles/hardware.config $pkgfiles/general.config > /tmp/merge-config.out 2>&1 || { cat /tmp/merge-config.out; exit 1; }
 make LLVM=1 olddefconfig
+# general.config (2026-12-02): every option it enables has to be on after olddefconfig (a dropped one means a dependency is missing)
+miss=''
+for o in $(sed -n 's/^CONFIG_\([A-Za-z0-9_]*\)=[ym]$/\1/p' $pkgfiles/general.config); do
+    grep -Eq "^CONFIG_$o=[ym]$" .config || miss="$miss $o"
+done
+[ -z "$miss" ] || { echo "kernel config: not enabled after olddefconfig (general.config):$miss"; exit 1; }
 for o in I2C_DESIGNWARE_PLATFORM PINCTRL_AMD PINCTRL_ALDERLAKE I2C_HID_ACPI HID_MULTITOUCH HID_ASUS MFD_INTEL_LPSS_PCI BT_HCIBTUSB SND_HDA_CODEC_REALTEK ASUS_WMI USB_VIDEO_CLASS MICROCODE DRM_AMDGPU HSA_AMD X86_AMD_PSTATE SENSORS_K10TEMP AMD_PMC DRM_NOUVEAU DRM_I915 DRM_XE HID_LOGITECH HID_PLAYSTATION ZRAM WIREGUARD USB4 NFT_LOG NFT_LIMIT NFT_REDIR NFT_QUOTA NFT_FLOW_OFFLOAD; do
     grep -Eq "^CONFIG_$o=[ym]$" .config || { echo "kernel config: CONFIG_$o was not enabled (hardware.config)"; exit 1; }
 done

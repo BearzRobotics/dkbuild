@@ -1,0 +1,33 @@
+# perf: the Linux performance counters and tracing tool (perf stat, record, report, top, trace), built from the kernel source tree's tools/perf. Added
+# 2026-12-02 (the user: yacc, wget, perf, ltrace and bear). Versions follow the kernel (7.3.6). A first recipe for musl and clang: without the
+# scripting languages (perl, python), libunwind, NUMA, the TUI (slang) and GTK, BPF skeletons, LLVM, Capstone, libpfm4, libdw debuginfod and SDT;
+# with ELF and DWARF (elfutils), libtraceevent, zlib, xz and zstd. The kernel config (general.config) gives it what it needs: PERF_EVENTS,
+# FUNCTION_TRACER, KPROBES, UPROBES; kernel.perf_event_paranoid and kptr_restrict (base-files' sysctl file) decide what a plain user may see.
+name = "perf"
+version = "7.3.6"
+release = 1
+summary = "Linux performance analysis tool"
+license = "GPL-2.0-only"
+homepage = "https://perf.wiki.kernel.org"
+archs = ["x86_64"]
+hostdeps = ["bison", "flex", "pkgconf", "python", "llvm-clang", "llvm-lld"]
+builddeps = ["elfutils-devel", "libtraceevent-devel", "zlib-ng-compat-devel", "xz-devel", "zstd-devel", "linux-headers"]
+options = ["!check"]
+
+source = [
+    { url = "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.6.tar.xz", sha256 = "8183d475a76a0faffa92d6cd500af421f589dfd0300a0f1060bb875e11d45723" },
+]
+
+build = '''
+cd tools/perf
+make LLVM=1 V=1 WERROR=0 -j$jobs prefix=/usr lib=lib \
+    NO_LIBPYTHON=1 NO_LIBPERL=1 NO_LIBUNWIND=1 NO_LIBNUMA=1 NO_SLANG=1 NO_GTK2=1 NO_LIBBABELTRACE=1 NO_LIBCAP=1 NO_LIBAUDIT=1 \
+    NO_JVMTI=1 NO_LIBLLVM=1 NO_CAPSTONE=1 NO_LIBPFM4=1 NO_LIBDEBUGINFOD=1 NO_SDT=1 NO_LIBBPF=1 BUILD_BPF_SKEL=0
+'''
+install = '''
+cd tools/perf
+make LLVM=1 WERROR=0 prefix=/usr lib=lib DESTDIR="$pkgdir" \
+    NO_LIBPYTHON=1 NO_LIBPERL=1 NO_LIBUNWIND=1 NO_LIBNUMA=1 NO_SLANG=1 NO_GTK2=1 NO_LIBBABELTRACE=1 NO_LIBCAP=1 NO_LIBAUDIT=1 \
+    NO_JVMTI=1 NO_LIBLLVM=1 NO_CAPSTONE=1 NO_LIBPFM4=1 NO_LIBDEBUGINFOD=1 NO_SDT=1 NO_LIBBPF=1 BUILD_BPF_SKEL=0 install
+install -Dm644 ../../COPYING "$pkgdir/usr/share/licenses/perf/COPYING"
+'''

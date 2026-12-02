@@ -1,0 +1,38 @@
+# logrotate: rotates, compresses and removes log files. Added 2026-12-02 (the user: go down the list) after a GMKtec G3S ran with nothing to rotate its logs:
+# /var/log/messages, kern.log and auth.log grew without limit (no logrotate, no cron). Run daily by cron-maintenance. The state file is in /var/lib/logrotate,
+# gzip compresses. The configuration (files/logrotate.conf, files/syslog) rotates weekly, four kept, for the system logs; other packages add files to
+# /etc/logrotate.d. Built with ACL and SELinux support (the rotated logs keep their labels), without a default mail command.
+name = "logrotate"
+version = "3.22.0"
+release = 1
+summary = "Rotates, compresses and removes log files"
+license = "GPL-2.0-or-later"
+homepage = "https://github.com/logrotate/logrotate"
+hostdeps = ["pkgconf"]
+builddeps = ["popt-devel", "acl-devel", "libselinux-devel"]
+rundeps = ["gzip"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/logrotate/logrotate/releases/download/3.22.0/logrotate-3.22.0.tar.xz", sha256 = "42b4080ee99c9fb6a7d12d8e787637d057a635194e25971997eebbe8d5e57618" },
+]
+
+setup = '''
+%configure \
+    --with-acl \
+    --with-selinux \
+    --with-state-file-path=/var/lib/logrotate/logrotate.status \
+    --with-compress-command=/usr/bin/gzip \
+    --with-uncompress-command=/usr/bin/gunzip \
+    --with-default-mail-command=/bin/false
+'''
+build = '''
+%make
+'''
+install = '''
+%make_install
+install -Dm644 $pkgfiles/logrotate.conf "$pkgdir/etc/logrotate.conf"
+install -Dm644 $pkgfiles/syslog "$pkgdir/etc/logrotate.d/syslog"
+install -dm755 "$pkgdir/var/lib/logrotate"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/logrotate/COPYING"
+'''
