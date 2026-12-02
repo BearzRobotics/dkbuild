@@ -1,0 +1,210 @@
+diff --git a/assets/highlighting-tests/gas.s b/assets/highlighting-tests/gas.s
+new file mode 100644
+index 0000000..797c139
+--- /dev/null
++++ b/assets/highlighting-tests/gas.s
+@@ -0,0 +1,104 @@
++# Single-line comment
++/*
++ * Multi-line
++ * comment
++ */
++
++// Preprocessor directives
++#include <avr/io.h>
++#define LED_PIN 5
++#ifndef F_CPU
++#  define F_CPU 16000000
++#endif
++%define BUFSIZE 64
++
++// Directives
++.section .text
++.global main
++.type main, @function
++.equ BAUD, 9600
++.set COUNT, 10
++LIMIT = 100
++BUFLEN equ 64
++buffer times BUFLEN db 0
++
++// Labels
++main:
++.Lloop:
++1:      nop
++2: 3:   nop
++start:  nop
++        rjmp 1b
++        rjmp 1f
++
++// Numbers
++.byte 42, 0x2A, 0X2a, 0b101010, 052, -1
++.float 1.5, 2.5e3
++.byte 1x, 0x, 9a
++
++// Strings and characters
++.ascii "escapes: \" \\ \n \t"
++.asciz "unterminated
++.byte 'A', '\n', 'B
++db 'Hello, World!', 10
++
++// Macros
++.macro push_pair a, b
++        push \a
++        push \b
++.endm
++        push_pair r16, r17
++
++// Instructions
++        ldi r16, 0xFF           ; all pins are outputs
++        out _SFR_IO_ADDR(DDRB), r16
++        ldi ZL, lo8(table)
++        ldi ZH, hi8(table)
++        ld r24, X+
++        ldd r25, Y+1
++        st -Z, r0
++        sbi _SFR_IO_ADDR(PORTB), LED_PIN
++delay:  dec r18
++        brne delay
++        ret
++
++        movq $60, %rax          # exit
++        leaq msg(%rip), %rsi
++        movl arr(,%rcx,4), %eax
++        movl -4(%rbp), %eax
++        call puts@PLT
++        rep movsb
++
++.intel_syntax noprefix
++        mov eax, dword ptr [rbp - 4]
++        lea rsi, [rip + msg]
++        movzx ecx, byte ptr [rsi + rcx*2]
++        mov rax, qword ptr fs:[0x28]
++        mov r8d, 0FFh
++        vmovdqu ymm0, ymmword ptr [rdi]
++        mov rdi, offset msg
++.att_syntax
++
++main PROC
++@@:     dec ecx
++        jnz @B
++        ret
++main ENDP
++
++        push {ip, lr}
++        mov r0, #5
++        ldr r1, =0x20000000     @ SRAM base
++        add r0, r0, #-1
++        bx lr
++
++        mov x0, #0
++        ldr w1, [x0, #8]
++        ldr b0, [x0]
++        b.ne 1b
++        str xzr, [sp, #-16]!
++
++        addi a0, a0, 1
++        fadd.s fa0, fa1, ft0
++        lui t0, %hi(msg)
++        addi t0, t0, %lo(msg)
++        sw zero, 0(sp)
+diff --git a/crates/lsh/definitions/gas.lsh b/crates/lsh/definitions/gas.lsh
+new file mode 100644
+index 0000000..c263530
+--- /dev/null
++++ b/crates/lsh/definitions/gas.lsh
+@@ -0,0 +1,94 @@
++#[display_name = "Assembly (GNU)"]
++#[path = "**/*.s"]
++pub fn gas() {
++    loop {
++        if /\s+/ {
++            yield other;
++        }
++
++        if /([A-Za-z_.$][\w.$]*|\d+|@@)\s*:/ {
++            yield $1 as method;
++            yield other;
++        } else {
++            break;
++        }
++    }
++
++    if /#\s*(?:assert|define|elif|else|endif|error|ident|ifdef|ifndef|if|import|include_next|include|line|pragma|sccs|unassert|undef|warning)\>/ {
++        yield keyword.preprocessor;
++    } else if /#.*/ {
++        // A `#` at the start of a line is a comment on every target.
++        yield comment;
++    } else if /%[A-Za-z_]\w*/ {
++        // NASM directive, as in `%define`
++        yield keyword.preprocessor;
++    } else if /([A-Za-z_.$][\w.$]*)\s*=/ {
++        yield $1 as variable;
++        yield other;
++    } else if /\.[A-Za-z_][\w.]*/ {
++        yield keyword.preprocessor;
++    } else if /([A-Za-z_.$][\w.$]*)\s+(?i:equ)\>/ {
++        yield $1 as variable;
++        yield keyword.other;
++    } else if /([A-Za-z_.$][\w.$]*)\s+(?i:proc|endp|d[bwdqtoyz]|res[bwdqtoyz]|times)\>/ {
++        yield $1 as method;
++        yield keyword.other;
++    } else if /[A-Za-z_][\w.]*/ {
++        yield keyword.other;
++    }
++
++    until /$/ {
++        yield other;
++
++        if /\/\*/ {
++            loop {
++                yield comment;
++                await input;
++                if /\*\// {
++                    yield comment;
++                    break;
++                }
++            }
++        } else if /(?:\/\/|;).*/ {
++            // On x86 `;` separates statements.
++            yield comment;
++        } else if /[#@](?:\s|$).*/ {
++            // Without the whitespace these are ARM immediates (`#5`) and x86 symbol types (`@function`).
++            yield comment;
++        } else if /"/ {
++            double_quote_string();
++        } else if /'\\.'|'[^']*'/ {
++            yield string;
++        } else if /'\\?./ {
++            // GAS also accepts character constants without the closing quote: `'A`
++            yield string;
++        } else if /[$#]?-?(?i:0x[\da-f]+|\d[\da-f]*h|0b[01]+|\d+(?:\.\d+)?(?:e[+-]?\d+)?)\>/ {
++            yield constant.numeric;
++        } else if /(?:\d+[bf]|@[BbFf])\>/ {
++            yield method;
++        } else if /[A-Za-z_.$][\w.$]*\s*\(,?(%\w+)/ {
++            // Memory operand, as in `msg(%rip)`
++            yield $1 as variable;
++        } else if /(%?[A-Za-z_][\w.]*)\s*\(/ {
++            yield $1 as method;
++        } else if /%[A-Za-z_]\w*/ {
++            yield variable;
++        } else if /(?i:[rxwvastdqbh]\d+|f[ast]?\d+|sp|wsp|lr|pc|fp|ip|ra|gp|tp|zero|xzr|wzr)\>/ {
++            yield variable;
++        } else if /(?i:(?:si|di|bp|sp)l|[re]?(?:[abcd]x|si|di|bp|sp|ip)|[abcd][lh]|r\d+[dwb]|[xyz]?mm\d+|[c-gs]s|[cd]r\d+)\>/ {
++            yield variable;
++        } else if /(?i:byte|word|dword|fword|qword|tbyte|tword|oword|xmmword|ymmword|zmmword|ptr)\>/ {
++            yield storage.type;
++        } else if /(?i:offset)\>/ {
++            yield keyword.other;
++        } else if /[XYZ][LH]?\>/ {
++            yield variable;
++        } else if /\\\w+/ {
++            yield variable;
++        } else if /[A-Za-z_.$][\w.$]*/ {
++            // Gobble word chars to align the next iteration on a word boundary.
++        }
++
++        yield other;
++    }
++}
