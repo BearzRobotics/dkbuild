@@ -33,6 +33,10 @@ pub const Image = struct {
     /// `!name`, so it stops with a conflict when something in the image requires
     /// one, instead of installing it. (`exclude` only checks the names in `packages`.)
     unwanted: []const []const u8 = &.{},
+    /// Also install the `-doc` package of every installed package that has one (the manual pages and documentation of what the image
+    /// holds), after the packages above. Without it only the `-doc` packages named in `packages` are there: on 2026-12-01 330 of them were
+    /// missing from an installed system (no manual for bash, coreutils, sudo, dinit ...).
+    docs: bool = false,
     /// Repository lines written (active) to /etc/apk/repositories: a path to a
     /// Packages.adb or a URL, as apk reads them. The file also always carries a
     /// commented-out entry for a repository disc mounted at /mnt/cdrom.
@@ -94,7 +98,7 @@ pub fn parse(arena: Allocator, text: []const u8, diag: *Diagnostic) Error!Image 
 
 fn parseChecked(arena: Allocator, text: []const u8, diag: *Diagnostic) cfg.Error!Image {
     const root = try cfg.parse(arena, text, diag);
-    try cfg.onlyKeys(arena, diag, root, &.{ "name", "arch", "packages", "exclude", "unwanted", "repositories", "services", "users", "hostname", "label", "autologin", "session", "issue", "console", "login", "seat", "output" }, "");
+    try cfg.onlyKeys(arena, diag, root, &.{ "name", "arch", "packages", "exclude", "unwanted", "repositories", "services", "users", "hostname", "label", "autologin", "session", "issue", "console", "login", "seat", "docs", "output" }, "");
     var img: Image = .{
         .name = try cfg.reqString(arena, diag, root, "name"),
         .packages = try cfg.optStrings(arena, diag, root, "packages"),
@@ -105,6 +109,10 @@ fn parseChecked(arena: Allocator, text: []const u8, diag: *Diagnostic) cfg.Error
         .output = try cfg.optStrings(arena, diag, root, "output"),
     };
     if (try cfg.optString(arena, diag, root, "arch")) |a| img.arch = a;
+    if (root.get("docs")) |v| switch (v) {
+        .boolean => |d| img.docs = d,
+        else => return cfg.fail(arena, diag, "'docs' must be true or false", .{}),
+    };
     if (try cfg.optString(arena, diag, root, "hostname")) |h| img.hostname = h;
     if (try cfg.optString(arena, diag, root, "autologin")) |u| img.autologin = u;
     if (try cfg.optString(arena, diag, root, "session")) |c| img.session = c;
@@ -207,6 +215,15 @@ pub fn script(arena: Allocator, img: Image) Allocator.Error![]const u8 {
     if (std.mem.eql(u8, img.console, "dkconsole") and !contains(img.packages, "dkconsole")) try s.appendSlice(arena, " dkconsole");
     for (img.unwanted) |u| try w.add(arena, &s, " '!{s}'", .{u});
     try s.appendSlice(arena, "\n");
+    if (img.docs) try s.appendSlice(arena,
+        \\echo '==> documentation'
+        \\# the -doc package of each installed package that has one, from the repository's own list
+        \\apk info --root /target -q | sort > /tmp/dk-installed
+        \\apk search --root /target --keys-dir /target/etc/apk/keys --repository /dkrepo/Packages.adb --no-network --no-cache -q '*-doc' | sort -u > /tmp/dk-alldocs
+        \\docs=$(awk 'NR==FNR { i[$1] = 1; next } { b = $0; sub(/-doc$/, "", b) } (b in i) && !($0 in i) { print }' /tmp/dk-installed /tmp/dk-alldocs)
+        \\[ -z "$docs" ] || apk add --root /target --keys-dir /target/etc/apk/keys --repository /dkrepo/Packages.adb --no-network --no-cache $docs
+        \\
+    );
     try w.add(arena, &s, "echo '{s}' > /target/etc/hostname\n", .{img.hostname});
     // /etc/apk/repositories: the configured repositories, then the repository disc (commented out)
     try s.appendSlice(arena, "cat > /target/etc/apk/repositories <<'DKREPO_EOF'\n");
@@ -854,6 +871,19 @@ test "unwanted packages are passed to apk as !name and may not also be asked for
     const s = try script(a, img);
     try std.testing.expect(std.mem.indexOf(u8, s, " a '!dhcpcd'\n") != null);
     try std.testing.expectError(error.InvalidImage, parse(a, "name = \"x\"\npackages = [\"a\"]\nunwanted = [\"a\"]\noutput = [\"tar\"]\n", &diag));
+}
+
+test "docs = true adds the documentation packages of what is installed; it is off by default" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    var diag: Diagnostic = .{};
+    const off = try script(a, try parse(a, "name = \"x\"\npackages = [\"a\"]\noutput = [\"tar\"]\n", &diag));
+    try std.testing.expect(std.mem.indexOf(u8, off, "==> documentation") == null);
+    const on = try script(a, try parse(a, "name = \"x\"\npackages = [\"a\"]\ndocs = true\noutput = [\"tar\"]\n", &diag));
+    try std.testing.expect(std.mem.indexOf(u8, on, "==> documentation") != null);
+    try std.testing.expect(std.mem.indexOf(u8, on, "'*-doc'") != null);
+    try std.testing.expectError(error.InvalidImage, parse(a, "name = \"x\"\npackages = [\"a\"]\ndocs = \"yes\"\noutput = [\"tar\"]\n", &diag));
 }
 
 test "the image writes /etc/apk/repositories with the repository disc commented out" {

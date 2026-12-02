@@ -1,0 +1,30 @@
+# vainfo and the small VA-API test programs: `vainfo` lists what the VA-API driver of the machine can decode and encode (the check that
+# intel-media-driver works). Added 2026-12-01 with the Intel media driver. Wayland and X11 test windows are left out; the DRM path is enough.
+name = "libva-utils"
+version = "2.24.0"
+release = 1
+summary = "VA-API utilities (vainfo and test programs)"
+license = "MIT"
+homepage = "https://github.com/intel/libva-utils"
+hostdeps = ["pkgconf"]
+builddeps = ["libva-devel", "libdrm-devel"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/intel/libva-utils/releases/download/2.24.0/libva-utils-2.24.0.tar.bz2", sha256 = "7f066b33f369bdfb5d8f7644d623b4263acc230a438ee380473450d687e3faa8" },
+]
+
+setup = '''
+%configure \
+    --enable-drm \
+    --disable-x11 \
+    --disable-wayland \
+    --disable-tests
+'''
+build = '''
+%make
+'''
+install = '''
+%make_install
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/libva-utils/COPYING"
+'''
