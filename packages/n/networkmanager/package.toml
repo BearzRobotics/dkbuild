@@ -5,9 +5,11 @@
 # dkde ISO, 2026-11-16: "networkmanager" failed to start).
 # r6: depends on the wpa_supplicant service (wpa-supplicant r3), so the WiFi backend is running when NetworkManager starts instead of relying on D-Bus activation.
 # r8: the polkit rule also trusts administrators (wheel) in an active local session; the "network" group it relied on does not exist, so Settings could not join a Wi-Fi network ("Insufficient privileges", test machine 2026-12-02).
+# r9 (2026-12-02): the "network" group exists (files/sysusers.conf, applied by the sd-tools sysusers trigger, also on upgrade), so adding a standard user to it
+# gives that user Wi-Fi and network control without sudo; the wheel rule of r8 stays.
 name = "networkmanager"
 version = "1.58.1"
-release = 8
+release = 9
 summary = "Network management daemon"
 license = "GPL-2.0-or-later AND LGPL-2.1-or-later"
 homepage = "https://gitlab.freedesktop.org/NetworkManager/NetworkManager"
@@ -65,6 +67,7 @@ build = '''
 %meson_build
 '''
 install = '''
+install -Dm644 $pkgfiles/sysusers.conf "$pkgdir/usr/lib/sysusers.d/networkmanager.conf"
 %meson_install
 install -Dm644 $pkgfiles/networkmanager "$pkgdir/etc/dinit.d/networkmanager"
 install -Dm644 $pkgfiles/NetworkManager.conf "$pkgdir/etc/NetworkManager/NetworkManager.conf"
