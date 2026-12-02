@@ -28,18 +28,11 @@ export CXXSTDLIB=c++
 export MACH_BUILD_PYTHON_NATIVE_PACKAGE_SOURCE=system MOZ_NOSPAM=1
 '''
 setup = '''
-# bindgen 0.72 (vendored) panics on libc++ 23's headers ("Not an item: ItemId(N)" in Type::layout, from a recursive template union):
-# firefox's recipe carries bindgen's own fix (PR 3536), files/bindgen-template-union.patch (the same file), which applies to this copy
-# too; the vendored crate's .cargo-checksum.json then lists no files (cargo checks only the package checksum of the lock file).
-# Source edit: patch (once per real directory: comm/third_party/rust may be a link to the same tree).
-bg_done=""
-for d in third_party/rust/bindgen comm/third_party/rust/bindgen; do
-    [ -d "$d" ] || continue
-    r=$(readlink -f "$d")
-    case " $bg_done " in *" $r "*) continue ;; esac
-    bg_done="$bg_done $r"
-    patch -d "$r" -p1 < $pkgfiles/bindgen-template-union.patch
-    sed -i 's/"files":{[^}]*}/"files":{}/' "$r/.cargo-checksum.json"
+# No bindgen patch: the bindgen vendored in 161 already has the libc++ 23 fixes (as firefox 161, see its recipe).
+# musl: <linux/prctl.h> and <sys/prctl.h> both define struct prctl_mm_map. patches/musl-prctl.patch guards two files; the crash reporter's
+# breakpad client has more (Unified_cpp_linux0.cpp failed in thunderbird 161), so guard every other direct include the same way.
+grep -rl '^#include <linux/prctl.h>' toolkit/crashreporter comm 2>/dev/null | while read -r f; do
+    sed -i 's|^#include <linux/prctl.h>|#if defined(__GLIBC__)\n#include <linux/prctl.h>\n#endif|' "$f"
 done
 printf '#!/bin/sh\nexec "$@" -C target-feature=-crt-static\n' > /tmp/rustc-dynamic; chmod 755 /tmp/rustc-dynamic
 cp $pkgfiles/stab.h toolkit/crashreporter/google-breakpad/src/
