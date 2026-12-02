@@ -42,6 +42,25 @@ The dklilo items are written as behaviour and tests only.
    Test: after an installation `lsblk -o NAME,LABEL` shows no labels; `/etc/fstab` and `dklilo.conf` are as before in everything but the entry labels; the boot menu
    shows the product name; the system boots, also with the disk attached as another device name.
 
+## dkde (and dkde-compositor)
+
+1. **Start PipeWire with the session.** (files 25, 31) PipeWire, WirePlumber and `pipewire-pulse` are installed with the desktop, but nothing starts them, so
+   no sound plays even where a sound card exists (the G3S has a USB one). The compositor's default autostart script starts the panel, `display.sh`, the idle lock and the
+   polkit agent; a user's own `~/.config/dkde/autostart` replaces it entirely.
+   Change: in the default autostart, start `pipewire`, `wireplumber` and `pipewire-pulse` when they are installed (`command -v ... && ... &`, as the polkit agent is).
+   A hook directory that packages can add to (for example `/etc/dkde/autostart.d/*.sh`) would let the packages that need a daemon start it without a patch.
+   Until a release has it, this repository carries `packages/d/dkde-compositor/patches/autostart-pipewire.patch` (three lines added to the default autostart).
+   Test: sign in; `pgrep -x pipewire wireplumber pipewire-pulse` finds all three; `wpctl status` lists the sound devices.
+
+2. **Assertion at exit** (file 29). When the session is stopped (a reboot), `dkde-compositor` logs `Failed to wait for libseat event`, then
+   `Assertion failed: wl_list_empty(&backend->events.new_input.listener_list) (backend/backend.c: wlr_backend_finish: 51)`: a listener on the backend's
+   `new_input` signal is still registered when the backend is destroyed.
+   Test: sign in, then `kill -TERM` the compositor (or reboot): no assertion in the log.
+
+3. (minor) Every dkde program prints `Gtk-WARNING: Use GtkSettings:gtk-interface-color-scheme instead` at start; the greeter and some apps print `Gdk-WARNING: Duplicate call to
+   gdk_frame_timings_presented() with different values: presentation time is 0.6 to 0.8 ms off from expected` (the compositor's presentation feedback), and
+   the greeter `Gtk-WARNING: Unable to acquire session bus: Cannot autolaunch D-Bus without X11 $DISPLAY` (file 08, 28).
+
 ## dklilo (behaviour and tests only)
 
 1. **Start the kernel with the display at its native resolution** (files 01, 02, 03, 03b, 18, 20, 21). The kernel's text console takes its size from the

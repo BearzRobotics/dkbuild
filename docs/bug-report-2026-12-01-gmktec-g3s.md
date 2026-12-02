@@ -204,6 +204,17 @@ machines), a watchdog (`WATCHDOG_CORE`, `ITCO_WDT`; there is no `/dev/watchdog` 
 (that make of Ethernet). `AppArmor` if the AppArmor page is to work. Not a problem: the kernel's own crypto library does AES (`aes-lib`), which is why
 `CRYPTO_AES_NI_INTEL` is not set; I did not check that it uses AES-NI.
 
+### Decided (the user, 2026-12-02) and what was done in the repository (none of it built yet)
+
+Yes to all of: `chronyd`, `bluetoothd`, zram swap, the desktop portals, PipeWire started with the session, the Intel media driver; and `nroff` was reported missing.
+
+- images (dkde-devel, dkde-devel-cli, dkde): services `zram-swap`, `chronyd`, `bluetoothd` enabled; packages `groff` (`nroff`; also in the hyprland image), `intel-media-driver`, `libva-utils`.
+- `dinit-services` r15: the `zram-swap` service and script (tested on the G3S: a 3.8 GB zstd swap at priority 100, a second start changes nothing, stop removes it; file 32).
+- `desktop-dkde` r10: `xdg-desktop-portal` and `xdg-desktop-portal-gtk` (the wlr backend for screen capture stays in wip/queue).
+- `dkde-compositor` r2: a patch that starts PipeWire, WirePlumber and `pipewire-pulse` in the default autostart (also asked of upstream).
+- new packages `gmmlib` 22.10.2, `intel-media-driver` 26.3.5 (the VA-API driver `iHD`), `libva-utils` 2.24.0 (`vainfo`). The media driver is a large C++ build and has not been tried: expect work when it first builds.
+- the `dklilo` docs are installed (`dklilo-doc`: `dklilo.1.md`, `dklilo.conf.5.md`; `man dklilo.conf` finds them through dkman); regular troff pages render through dkman without `nroff`.
+
 ## Other things seen (information only)
 
 - the firmware boot list still has stale AlmaLinux and Windows entries; dklilo is first.

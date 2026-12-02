@@ -1,0 +1,38 @@
+# The VA-API driver for Intel GPUs from Broadwell on (iHD_drv_video.so): hardware video decode, encode and processing (H.264, H.265, AV1,
+# VP9, JPEG ...) for Firefox, mpv, ffmpeg and others through libva. Alder Lake-N (the GMKtec G3S) needs this one, not the older i965 driver, and
+# Mesa has no VA driver for Intel. Added 2026-12-01 at the user's request (bug hunt on the G3S).
+# Quarterly release 26.3.5; it asks for gmmlib 22.10.2 and libva 2.24.1, which are the versions in the tree. Built with the kernels (the shaders
+# for video processing and encoding; the "non-free" ones are Intel's own and ship in the release source). Without the test suite and the CM runtime
+# library. The driver goes where libva looks for drivers (/usr/lib/dri, from libva.pc); LIBVA_DRIVER_NAME=iHD chooses it by hand.
+# Not built yet; a C++ build, long (the tree's clang with libc++).
+name = "intel-media-driver"
+version = "26.3.5"
+release = 1
+summary = "Intel media driver for VA-API (iHD)"
+license = "MIT AND BSD-3-Clause"
+homepage = "https://github.com/intel/media-driver"
+archs = ["x86_64"]
+hostdeps = ["cmake", "ninja", "pkgconf"]
+builddeps = ["libva-devel", "gmmlib-devel", "libdrm-devel"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/intel/media-driver/archive/refs/tags/intel-media-26.3.5.tar.gz", sha256 = "76f41c06cefc91d57e0b7d366b7a91b8420ec77939326491795f9fb26afca7e7" },
+]
+
+setup = '''
+%cmake \
+    -DENABLE_KERNELS=ON \
+    -DENABLE_NONFREE_KERNELS=ON \
+    -DMEDIA_RUN_TEST_SUITE=OFF \
+    -DBUILD_CMRTLIB=OFF \
+    -DINSTALL_DRIVER_SYSCONF=OFF \
+    -DBYPASS_MEDIA_ULT=yes
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+%cmake_install
+install -Dm644 LICENSE.md "$pkgdir/usr/share/licenses/intel-media-driver/LICENSE.md"
+'''
