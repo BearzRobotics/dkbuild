@@ -1,0 +1,30 @@
+# Kernels: installing a new one
+
+## What the `linux` package puts on the disk
+
+- `/boot/vmlinuz-<series>-FenrirOS`, `/boot/System.map-<series>-FenrirOS` and `/boot/config-<series>-FenrirOS`, where `<series>` is the version without its last part:
+  kernel 7.3.6 installs `vmlinuz-7.3-FenrirOS`. The modules go to `/usr/lib/modules/<full release>/` (here `7.3.6-FenrirOS`).
+- So **a new release in the same series (7.3.6 to 7.3.7) replaces the same file**, and the boot entries that already name `vmlinuz-7.3-FenrirOS` start the new
+  kernel with no configuration change. Nothing is kept of the old kernel's image, so there is no older kernel to fall back to unless another one is installed
+  (`linux-lts` has its own series name and can sit beside it).
+- **A new series (7.4) installs `vmlinuz-7.4-FenrirOS` next to the old file.** Nothing adds a boot entry for it: the loader only starts what `/boot/dklilo.conf` lists.
+- The package's install scripts only call `gen-systemd-boot` when it exists (systemd-boot installs). They do nothing for dklilo. The trigger rebuilds the module
+  index (`depmod`) of every installed kernel when a package adds out-of-tree modules.
+
+## dklilo and a new kernel
+
+- The loader reads `/boot/dklilo.conf` at every boot. **Changing the configuration, or adding and removing kernels, needs no loader reinstall** (dklilo's manual page).
+- dklilo has no command that adds a kernel to an existing configuration. `dklilo config` writes a first `dklilo.conf` by scanning a directory (`--boot DIR`) for
+  `vmlinuz*`, newest first, each with its initramfs and the CPU microcode images (`-o FILE` to write somewhere else, `--force` to overwrite); it does not merge
+  into a file you have edited.
+- Adding the new series by hand: copy an `image =` block of `/boot/dklilo.conf`, change the `image =` path and the `label`, then run `dklilo check` (it currently
+  stops on an installed system, see boot-loader.md) or boot and look at the menu. To see what a scan would list: `dklilo config --boot /boot -o /tmp/new.conf`
+  and compare it with the file in use.
+- Asked of dklilo (docs/requests-2026-12-01-dkinstaller-dklilo.md): a command that adds the kernels missing from the configuration and leaves the rest as it is.
+
+## Checked
+
+- 2026-12-02: the file names and the install steps above were read from the `linux` recipe and from `/boot` on a G3S installed from `dkde-devel-20261202-0749`
+  (`vmlinuz-7.3-FenrirOS` for kernel 7.3.6). `dklilo.conf` and the manual page were read there too.
+- Not checked: an upgrade within the series on a real system (kernel 7.3.6 r4 to r5 was only simulated), a new series next to an old one, `dklilo config` output on a
+  machine with two kernels.

@@ -100,3 +100,11 @@ The dklilo items are written as behaviour and tests only.
 4. (information) `dklilo check` warns "the configuration's filesystem was not unmounted cleanly; the loader may see older files": the loader reads the filesystem
    without replaying its journal, so a configuration edited while the system runs is seen only after a clean shutdown. That held on the G3S (the edited
    entries were used after a normal reboot). It is worth saying in the manual page.
+
+## dklilo: add a new kernel to an existing configuration (2026-12-02, the user)
+
+A new kernel series (for example 7.4) installs `/boot/vmlinuz-7.4-FenrirOS` next to the old file, and nothing adds a boot entry for it. `dklilo config` only writes a
+first configuration by scanning a directory; it does not merge into a file that has been edited. Wanted: a command that finds the kernels (and their microcode
+images) missing from `/boot/dklilo.conf` and adds an entry for each, keeping everything else as it is (default, labels, passwords, hand edits), safe to run
+again, and writing nothing if there is nothing to add (for example `dklilo config --add-missing` or `dklilo update-config`, with `--dry-run`). A test: a
+configuration with one entry and `vmlinuz-A`, then `vmlinuz-B` appears: after the command both are listed and the first entry is byte-for-byte unchanged.

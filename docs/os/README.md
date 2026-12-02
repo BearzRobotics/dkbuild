@@ -7,6 +7,10 @@ it (that is `README.md`, `SPEC.md` and `docs/handoff.md`). Each page says what w
 |---|---|
 | [boot-loader.md](boot-loader.md) | dklilo: where it is on the disk, what a package upgrade does to it (nothing), how to reinstall it |
 | [updating.md](updating.md) | apk: repositories, updating, installing, what an upgrade changes and what it leaves alone |
+| [kernels.md](kernels.md) | installing a new kernel: file names, what happens to the boot menu, what dklilo can and cannot do |
+| [console.md](console.md) | text consoles, switching with Ctrl+Alt+Fn, agetty and dkconsole, the oversized console |
+| [installing.md](installing.md) | installing with `dkinstall`: what it asks, what it sets up, what was checked |
+| [flatpak.md](flatpak.md) | Flatpak and Flathub: what is set up, what runs, what does not yet |
 
 Related, older pages: `docs/install.md` (installing by hand), `docs/initramfs.md` (the design for installed systems), `docs/dklilo-secure-boot.md`.
 The people who run the system also have manual pages (`man dklilo`, `man dklilo.conf`, `man apk`).
