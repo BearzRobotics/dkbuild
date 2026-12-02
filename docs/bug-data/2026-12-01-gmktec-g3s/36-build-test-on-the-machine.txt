@@ -1,0 +1,56 @@
+### small programs
+C (cc)                                       OK       0s
+C static                                     OK       0s
+C with gcc-16 (gcc is only gcc-16 here)      OK       0s
+C++23 (c++, libc++, format, threads, exceptions) OK       3s
+C++ static                                   OK       2s
+C++ with g++-16 (libstdc++)                  FAIL     6s
+        Error relocating ./hgp: _ZTVN10__cxxabiv117__class_type_infoE: symbol not found
+        Error relocating ./hgp: _ZTVN10__cxxabiv117__class_type_infoE: symbol not found
+        Error relocating ./hgp: _ZTINSt6thread6_StateE: symbol not found
+        Error relocating ./hgp: _ZNKSt13runtime_error4whatEv: symbol not found
+        Error relocating ./hgp: __gxx_personality_v0: symbol not found
+        Error relocating ./hgp: _ZTIi: symbol not found
+        Error relocating ./hgp: _ZSt4cout: symbol not found
+        Error relocating ./hgp: _ZNSt7__cxx118numpunctIcE2idE: symbol not found
+assembler: clang -c, link with ld            OK       0s
+assembler: plain as (autotools AS=as)        FAIL     0s
+        
+yacc (bison -y)                              FAIL     0s
+        
+Rust (rustc)                                 OK       0s
+Rust (cargo new + build --release)           OK       1s
+Rust with a crate from crates.io (itoa)      OK       2s
+Zig                                          OK       6s
+nasm + ld                                    OK       0s
+gdb runs a program                           OK       0s
+strace                                       OK       0s
+valgrind                                     OK       1s
+
+### real projects (source fetched with curl)
+fetch GNU hello                              OK       2s
+autotools: hello configure                   OK       9s
+autotools: hello make -j4                    OK       1s
+autotools: hello make check                  OK       0s
+fetch zstd                                   OK       3s
+make: zstd (-j4)                             OK      32s
+fetch fmt                                    OK       3s
+cmake + ninja: fmt (C++20, with tests)       OK      10s
+ctest: fmt tests                             OK       1s
+
+### meson, pkg-config and python
+meson + glib via pkg-config                  FAIL     1s
+        
+pkgconf finds gtk4 (dev files)               OK       0s
+python venv + pip install (pure wheel)       OK       8s
+python C extension (setuptools)              FAIL     0s
+        1 error generated.
+        error: Command '['clang', '--target=x86_64-fenriros-linux-musl', '-fno-strict-overflow', '-Wsign-compare', '-Wunreachable-code', '-DNDEBUG', '-g', '-O3', '-Wall', '-O2', '-march=x86-64', '-fstack-protector-strong', '-O2', '-march=x86-64', '-fstack-protector-strong', '-fPIC', '-I/usr/include/python3.14', '-c', 'm.c', '-o', 'build/temp.linux-x86_64-cpython-314/m.o']' returned non-zero exit status 1.
+        Traceback (most recent call last):
+          File "<string>", line 1, in <module>
+            import m; print("extension ok")
+            ^^^^^^^^
+        ModuleNotFoundError: No module named 'm'
+
+### a package from the system: dkbuild's own recipes use apk; can the machine make an apk or install a build dependency?
+apk can add a package from the network repository (dry run) OK       0s

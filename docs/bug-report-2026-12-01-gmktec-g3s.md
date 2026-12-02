@@ -217,6 +217,44 @@ Yes to all of: `chronyd`, `bluetoothd`, zram swap, the desktop portals, PipeWire
 - new packages `gmmlib` 22.10.2, `intel-media-driver` 26.3.5 (the VA-API driver `iHD`), `libva-utils` 2.24.0 (`vainfo`). The media driver is a large C++ build and has not been tried: expect work when it first builds.
 - documentation: 330 `-doc` packages of installed packages were missing (no manual for `dinit`, `coreutils`, `bash`, `sudo` ...; the `dklilo` docs were installed). The user's rule: not everything needs its docs preinstalled, only the core of the system, whose documentation helps when something breaks. New meta package `base-doc` (the Linux and POSIX manual pages and 68 core `-doc` packages: dinit, coreutils, util-linux, bash, kbd, boot loaders, network and firewall services, SELinux, disk tools ...; about 6 MB compressed) is in the images. The `dkbuild image` option `docs = true` (every installed package's `-doc`) exists but is not used. Regular troff pages render through dkman without `nroff`.
 
+## General use: can the system build software, and what else is missing (2026-12-02, files 35 to 40)
+
+**Building (file 36, on the G3S itself, 4 cores).** Passed: C, C static, C++23 with libc++ (`<format>`, threads, exceptions), C++ static, gcc-16 C, Rust (`rustc`, `cargo`, and a crate
+fetched from crates.io), Zig, `nasm`, assembling with `clang -c`, `gdb`, `strace`, `valgrind`, an autotools build (GNU hello: configure, make, make check), `zstd` with
+`make -j4` (32 s), `fmt` with CMake and Ninja plus its tests (10 s), a Python venv with `pip`. The toolchain is clang 23 with LLD, `make`, `ninja`, `cmake` 4.5, `meson`,
+autoconf/automake/libtool, bison, flex, perl, Python 3.14, Rust 1.99, `ccache` (file 35). Left out on purpose: `go`, `ruby` and a plain `as`.
+Problems found:
+
+| What | Detail |
+|---|---|
+| **No package repository on an installed system** | `/etc/apk/repositories` has only a commented line for a repository disc. `apk update` knows the 1,169 installed packages and nothing else, so `apk add zlib-devel` says "no such package". Nothing can be installed or updated without a disc mounted by hand (file 39) |
+| **Almost no development headers** | `zlib.h`, OpenSSL, curl, ncurses, readline, glib, GTK, Wayland, libdrm, libffi, `Python.h` ... are all missing: `meson` could not find glib; Python C extensions cannot be built. Only the toolchain and build tools are in `base-devel` (file 38) |
+| **C++ built with `g++-16` does not run** | the binary needs `libstdc++.so.6` and `libgcc_s.so.1`, which are in `/usr/lib/gcc16/lib`: not on the loader's path, and the binary has no run path. It works with `LD_LIBRARY_PATH` or `-static-libstdc++ -static-libgcc`. (The ISO test only runs C with gcc-16.) Fix for the next gcc bump: a run path from the gcc specs (as emacs's recipe sets by hand); `/etc/ld-musl-x86_64.path` would have to list every directory, and a mistake there breaks every program |
+| `yacc` is missing | some projects call `yacc` (a wrapper for `bison -y`); `wget`, `perf`, `ltrace` and `bear` are also absent (not decided) |
+
+**Kernel options for general use (file 37; names checked against the 7.3.6 Kconfig files, since some were renamed: `USB4` is Thunderbolt and is on; `USB_RTL8152` is on; `TIGON3` is on).**
+2,685 options are enabled. Not enabled and worth considering, most important first:
+
+- Secure Boot (planned): `SECURITY_LOCKDOWN_LSM`, `MODULE_SIG` with `MODULE_SIG_ALL` and `MODULE_SIG_SHA512`, `SYSTEM_TRUSTED_KEYRING`, `SECONDARY_TRUSTED_KEYRING`, `INTEGRITY_MACHINE_KEYRING`, `KEXEC_SIG`.
+- Tracing and BPF: `DEBUG_INFO_BTF` and `DEBUG_INFO_BTF_MODULES` (needed by bpftrace and CO-RE tools), `FUNCTION_TRACER`, `DYNAMIC_FTRACE`, `PSTORE_RAM`.
+- Containers and virtualisation (Podman, Incus planned): `CFS_BANDWIDTH` (CPU limits), `NETFILTER_XT_MATCH_COMMENT`, `NETFILTER_XT_MATCH_MULTIPORT`, `IP_NF_NAT`, `IP_NF_FILTER`, `IP_VS`, `CHECKPOINT_RESTORE`, `USERFAULTFD`, `VIRTIO_FS`, `VIRTIO_BALLOON`, `TCG_VTPM_PROXY`.
+- Running FenrirOS as a guest: `HYPERV` with `HYPERV_NET`, `HYPERV_STORAGE`, `DRM_HYPERV`, `HYPERV_UTILS`, `HYPERV_BALLOON` (Hyper-V is common on a Windows host), `VMXNET3`, `VMWARE_BALLOON`, `DRM_QXL`, `XEN`.
+- Hardware: `SND_SOC_INTEL_SOUNDWIRE_SOF_MACH` (SoundWire laptops), `SURFACE_AGGREGATOR`, `RT2800USB`, `RTL8192CU`, `MT7915E`, `BT_HCIUART`, `USB_NET_CDC_MBIM` with `MHI_WWAN_MBIM` (mobile broadband), `USB_NET_CDC_EEM`, `USB_NET_SMSC95XX`, `ICE`, `I40E`, `BNXT`, `BNX2X`, `MLX5_CORE`, `AQTION`, `SENSORS_IT87`, `VIDEO_OV2740`, `VIDEO_OV5675`, `INTEL_VSC` (laptop cameras), `SCSI_UFSHCD`, `POWERCAP` with `INTEL_RAPL_CORE`, old laptops (`LG_LAPTOP`, `SONY_LAPTOP`, `PANASONIC_LAPTOP`, `ACPI_TOSHIBA`).
+- Scale: `NR_CPUS` is **64**; a machine with more logical CPUs loses the rest (raise it, or `MAXSMP`).
+- Hardening defaults: `INIT_ON_ALLOC_DEFAULT_ON`, `SHUFFLE_PAGE_ALLOCATOR`, `LEGACY_VSYSCALL_NONE`, `SCHED_STACK_END_CHECK`, `BUG_ON_DATA_CORRUPTION`, `LIST_HARDENED`, `KSTACK_ERASE`.
+- Also: watchdog support (`WATCHDOG_CORE`, `ITCO_WDT`, `SOFT_WATCHDOG`), console fonts (`FONTS`, `FONT_TER16x32`, `FONT_AUTOSELECT`), AppArmor (if the settings page is to work), `IMA` and `EVM` (optional), `INPUT_JOYDEV` (optional), `BLK_SED_OPAL`, `DM_INTEGRITY`.
+
+**System defaults (file 40).**
+
+| What | Detail |
+|---|---|
+| No locale set | `LANG` is empty and there is no `locale` command (musl); `C.UTF-8` is what programs expect |
+| No CJK fonts | 4,389 fonts, but Japanese and Chinese fall back to DejaVu Sans, which has no such glyphs |
+| Nothing applies sysctl settings | no `sysctl` service; `/etc/sysctl.conf` is empty and `/etc/sysctl.d` does not exist. So `fs.protected_symlinks` and `fs.protected_hardlinks` are 0, `kernel.kptr_restrict` and `kernel.dmesg_restrict` are 0, the queue discipline is `pfifo_fast`, `vm.swappiness` is 60 |
+| No scheduler | no cron, no `logrotate` binary (only a `firewalld` rotate file), no periodic `fstrim`: logs grow without limit, the SSD is never trimmed |
+| User groups | the first user is in `wheel`, `video`, `render` only; not in `dialout` (USB serial adapters give "permission denied") |
+| Fine | `/dev/kvm`, TPM, temperatures, TLS/CA certificates (237), `ptrace_scope=1`, ASLR, SSH host keys, `sudo` for `wheel` |
+
 ## Other things seen (information only)
 
 - the firmware boot list still has stale AlmaLinux and Windows entries; dklilo is first.
