@@ -12,14 +12,18 @@ The dklilo items are written as behaviour and tests only.
    system has no use for it).
    Test: after an installation, boot it and run `dinitctl list`: there is no `dkinstall-auto` line, and `boot` is started.
 
-2. **Write the keymap service with the Right-Alt map** (files 05, 10, 11, 16, 19). It writes `/etc/dinit.d/keymap` with
-   `command = /usr/bin/loadkeys -q <layout>`. On the console the right Alt key is AltGr, so Ctrl+Right Alt+F1..F7 switch to no console; Ubuntu's console
-   keymap makes both Alt keys plain Alt. `kbd` r15 now ships `/usr/share/keymaps/fenriros/ralt-is-alt.map` and the live images have a `keymap`
-   service (dinit-services r15) that loads it.
-   Change: `command = /usr/bin/loadkeys -q <layout> /usr/share/keymaps/fenriros/ralt-is-alt.map` (the layout first, the map after it).
-   Test: on the installed system press Left Ctrl + Left Alt + F2 and Right Ctrl + Right Alt + F2 on a text console; both switch to tty2.
-   (The way it was checked on the machine: a virtual keyboard sending Right Ctrl + Right Alt + F2 changed tty1 to tty2 with the map and did not without it;
-   file 10.)
+2. **Write the keymap service with the Ctrl+AltGr+Fn map, for every layout** (files 05, 10, 16, 19, 33, 34). It writes `/etc/dinit.d/keymap` with
+   `command = /usr/bin/loadkeys -q <layout>`. On the console the right Alt key is AltGr, so Ctrl + right Alt + F1..F12 switch to no console, while Ctrl + left Alt
+   do; Ubuntu's console keymap makes both work. `kbd` r15 (not built yet) ships `/usr/share/keymaps/fenriros/ctrl-altgr-fn.map`: twelve lines,
+   `altgr control keycode N = Console_K` for the function keys (59 to 68, 87, 88 = F1 to F12 = consoles 1 to 12), so Ctrl+AltGr+F1..F12 switch consoles.
+   It is safe for every layout, also those that type characters with AltGr (German, French, Spanish ...): nothing is typed with Ctrl+AltGr+a function key.
+   Change: `command = /usr/bin/loadkeys -q <layout> /usr/share/keymaps/fenriros/ctrl-altgr-fn.map`, the layout first and the map after it (loadkeys only overwrites
+   what a map defines, it never clears an earlier one). Add the map only if that file exists (an older `kbd` does not have it). Do **not** use
+   `ralt-is-alt.map` for every layout (it makes the right Alt key a plain Alt and would break AltGr typing); it is there only for layouts that have no AltGr
+   characters, and the installer does not need it.
+   Test (clean boot of the G3S, file 33): without the map Right Ctrl + Right Alt + F2 stays on tty1 and Left Ctrl + Left Alt + F2 goes to tty2; after loading the map
+   Right Ctrl + Right Alt + F2 and Left Ctrl + Right Alt + F2 go to tty2, Right Alt + F2 alone does nothing new, and the left-hand keys are unchanged.
+   The live images' own `keymap` service (dinit-services r15) loads `us` and the same map.
 
 3. **Boot entries need the microcode image first.** The installed `/boot/dklilo.conf` has no `initrd` line, so the CPU runs the BIOS's old microcode
    (`old_microcode: Vulnerable`; files 14, 15). The new package `cpu-microcode` (Intel's and AMD's microcode together) installs `/boot/microcode.img`. dklilo joins
@@ -29,7 +33,13 @@ The dklilo items are written as behaviour and tests only.
    `/sys/devices/system/cpu/vulnerabilities/old_microcode` is no longer `Vulnerable`.
 
 4. (small) The installed `/etc/issue` is `Welcome (\l)`. It shows the console name once `util-linux` r6 is installed (before that, `agetty` printed no issue at all, file 12).
-   It could say more: for example how to switch consoles (`Ctrl+Alt+F1..F6`, the desktop on 7).
+   Suggested text (agetty's escapes, single backslashes in the file: `\r` kernel release, `\l` console name):
+
+       FenrirOS \r (\l)
+
+       Switch text consoles with Ctrl+Alt+F1 to F6. If a desktop is installed it is on console 7 (Ctrl+Alt+F7).
+
+   (A blank line after it. Without a desktop, leave out the second sentence.)
 
 5. **No filesystem labels, and product names in the boot menu** (checked on the installed G3S, 2026-12-01). The installer labels the root filesystem
    `dkrescue` and the boot partition `ESP`, and the generated boot menu entries are called `dkrescue` and `dkrescue-safe`. The user's view: the filesystems should

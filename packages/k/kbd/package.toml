@@ -1,7 +1,8 @@
 # Imported from Chimera Linux cports: work/cports/main/kbd/template.py
 # cports is BSD-2-Clause, Copyright (c) Chimera Linux contributors.
 # Reviewed by hand; dependency names are Chimera's and resolve from stage 0 until they are recipes.
-# r15 (2026-12-01): /usr/share/keymaps/fenriros/ralt-is-alt.map, a map to load after the layout (`loadkeys -q us ralt-is-alt.map`). On the console
+# r15 (2026-12-01): /usr/share/keymaps/fenriros/ctrl-altgr-fn.map (for every layout) and ralt-is-alt.map (only for layouts without AltGr characters,
+# such as us), maps to load after the layout (`loadkeys -q us ctrl-altgr-fn.map`). On the console
 # the right Alt key is AltGr, so Ctrl+Right Alt+F1..F7 switched to no console (and Right Alt+Fn chose consoles 13 and up), while the left keys
 # worked; the desktop compositor takes either Alt. Ubuntu's generated console keymap makes both Alt keys plain Alt, so every Ctrl+Alt+Fn works
 # there. Tested on a GMKtec G3S with a virtual keyboard: Right Ctrl+Right Alt+F2 switches with the map, not without it
@@ -37,6 +38,24 @@ install -dm755 "$pkgdir/usr/lib/kbd"
 mv "$pkgdir/usr/bin/findkeys" "$pkgdir/usr/lib/kbd/findkeys"
 for f in sun amiga atari i386/olpc; do rm -rf "$pkgdir/usr/share/keymaps/$f"; done
 install -dm755 "$pkgdir/usr/share/keymaps/fenriros"
+cat > "$pkgdir/usr/share/keymaps/fenriros/ctrl-altgr-fn.map" <<'EOF'
+# Ctrl+AltGr+F1..F12 switch to consoles 1..12. AltGr is the right Alt key on the console, so with this map Ctrl + the right Alt key + F1..F12
+# work as Ctrl + the left Alt key already do, as on Ubuntu. Safe for every layout, also those that type characters with AltGr: nothing is typed
+# with Ctrl+AltGr+a function key. Load it after the layout: loadkeys -q <layout> /usr/share/keymaps/fenriros/ctrl-altgr-fn.map
+# (loadkeys only overwrites what the maps define: it does not clear an earlier overlay; a reboot does.)
+altgr	control	keycode  59 = Console_1
+altgr	control	keycode  60 = Console_2
+altgr	control	keycode  61 = Console_3
+altgr	control	keycode  62 = Console_4
+altgr	control	keycode  63 = Console_5
+altgr	control	keycode  64 = Console_6
+altgr	control	keycode  65 = Console_7
+altgr	control	keycode  66 = Console_8
+altgr	control	keycode  67 = Console_9
+altgr	control	keycode  68 = Console_10
+altgr	control	keycode  87 = Console_11
+altgr	control	keycode  88 = Console_12
+EOF
 cat > "$pkgdir/usr/share/keymaps/fenriros/ralt-is-alt.map" <<'EOF'
 # Right Alt acts as Alt on the console, in every modifier column the layouts use (the US layout has no AltGr characters). Load it after the
 # layout: loadkeys -q us /usr/share/keymaps/fenriros/ralt-is-alt.map
