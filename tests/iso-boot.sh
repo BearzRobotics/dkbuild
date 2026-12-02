@@ -128,6 +128,8 @@ try "ffmpeg runs (its private ggml is found)" ffmpeg -hide_banner -version
 # fonts for every script: a character from each of the scripts the Noto set does not cover (CJK) has a font, and fontconfig picks Noto Sans CJK for the languages
 try "fonts: Chinese, Japanese and Korean characters have a font" sh -c 'for c in 4e2d 3042 30a2 ac00 3105; do fc-list ":charset=$c" file | grep -q . || { echo "no font for U+$c"; exit 1; }; done'
 try "fonts: ja, ko and zh text uses Noto Sans CJK" sh -c 'for l in ja ko zh-cn zh-tw; do fc-match "sans:lang=$l" family | grep -q "Noto Sans CJK" || { echo "$l: $(fc-match "sans:lang=$l" family)"; exit 1; }; done'
+# flatpak (dkde-devel only): it runs, and Flathub is the default remote
+if [ -x /usr/bin/flatpak ]; then try "flatpak runs, Flathub is the default remote" sh -c 'flatpak --version && grep -q "dl.flathub.org" /etc/flatpak/remotes.d/flathub.flatpakrepo'; fi
 try "dkde-compositor loads" dkde-compositor --version
 try "dkde-wm loads" dkde-wm --version
 try "dkde-xcomp loads" dkde-xcomp --version
