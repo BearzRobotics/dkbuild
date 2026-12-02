@@ -16,6 +16,8 @@ Setup: dkde-devel-20261202-0749 installed, dkde-compositor 0.3.9_rc1, Steam as a
 2. **The compositor aborted** (session.log: `dkde-session: dkde-compositor exited with status 134 after 3387 s`), right after the TV's HDMI output was removed:
    `'HDMI-A-1' disconnected` / `output HDMI-A-1 removed`, then
    `Assertion failed: wl_list_empty(&output->events.bind.listener_list) (types/output/output.c: wlr_output_finish: 401)`.
+   The log shows HDMI-A-1 removed six times in that session (00:07, 00:14, 00:39, 00:45, 00:50, 00:56 session time, so the TV or the link drops regularly);
+   the first five were survived, the sixth aborted. So it is a race or depends on which client is bound at that moment.
    This is the assertion already seen on 2026-12-01 (docs/requests-2026-12-01-dkinstaller-dklilo.md, "compositor assertion"). A client still holds a bound wl_output
    when the output goes away; a game changing the video mode or the TV re-detecting over HDMI removes and re-adds the output. When the compositor is gone the
    screen is dead and no key works, which looks like "Alt+Tab did not work". Not proven that this is what the user saw: the timing fits (crash 18:23:06, reboot 18:38).
