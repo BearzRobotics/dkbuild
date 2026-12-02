@@ -15,9 +15,11 @@
 # r+1: group plugdev (46): libmtp's udev rules give phones and cameras (MTP/PTP) to it, libsigrok's
 # rules the logic analysers; the desktop users are in it.
 # r8 (2026-11-29): group "clock" (eudev 3.3.0 gives the RTC and PTP devices to it).
+# r9 (2026-12-02): /etc/sysctl.d/10-fenriros.conf (nothing applied kernel settings: fs.protected_symlinks and fs.protected_hardlinks were 0, kptr_restrict and
+# dmesg_restrict 0; applied by dinit-services' `sysctl` service) and LANG=C.UTF-8 in /etc/profile (it was empty: no locale, ASCII fallbacks).
 name = "base-files"
 version = "1"
-release = 8
+release = 9
 summary = "FenrirOS base directory layout and configuration files"
 license = "MIT"
 homepage = "https://github.com/BearzRobotics/dkbuild"
@@ -43,6 +45,7 @@ ln -s ../proc/self/mounts "$d/etc/mtab"
 for f in passwd group fstab hosts profile shrc shells protocols services os-release issue; do
     install -m644 "$pkgfiles/$f" "$d/etc/$f"
 done
+install -Dm644 "$pkgfiles/sysctl-fenriros.conf" "$d/etc/sysctl.d/10-fenriros.conf"
 install -m600 "$pkgfiles/shadow" "$d/etc/shadow"
 install -m600 "$pkgfiles/gshadow" "$d/etc/gshadow"
 install -m440 "$pkgfiles/sudoers-wheel" "$d/etc/sudoers.d/00-wheel"

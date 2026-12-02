@@ -27,6 +27,9 @@
 # later one on the previous gcc package (selfhost). Either way GCC's own
 # three-stage bootstrap rebuilds the compiler with itself. GNU as and ld.bfd
 # (binutils) do the assembling and linking.
+# r5 (2026-12-02): programs linked by gcc get a run path to /usr/lib/gcc16/lib (--with-specs): C++ programs built with g++-16 needed libstdc++.so.6 and
+# libgcc_s.so.1 from there, which are not on the loader's search path, so they did not start ("Error loading shared library libstdc++.so.6") on a
+# GMKtec G3S; they only ran with LD_LIBRARY_PATH or -static-libstdc++. Not for -static, -nostdlib and -nodefaultlibs. (The ISO test only ran C with gcc-16.)
 # r3: split by language. `gcc` is C and C++ (with the driver, cpp, LTO, libgcc, libstdc++,
 # libatomic, libgomp and the sanitizers); gcc-ada (GNAT), gcc-fortran, gcc-d, gcc-go, gcc-objc
 # (Objective-C and Objective-C++), gcc-m2, gcc-cobol, gcc-rust and gcc-jit (libgccjit) each hold
@@ -35,7 +38,7 @@
 # against the first build's file list.
 name = "gcc"
 version = "16.2.0"
-release = 4
+release = 5
 summary = "GNU Compiler Collection 15 (C and C++; the other languages are gcc-<language> packages)"
 license = "GPL-3.0-or-later AND GPL-3.0-or-later WITH GCC-exception-3.1"
 homepage = "https://gcc.gnu.org"
@@ -98,6 +101,7 @@ gcc_configure() { ../configure \
     --enable-default-pie --enable-default-ssp --enable-link-serialization=2 --enable-linker-build-id \
     --disable-libssp --enable-libsanitizer --enable-shared --enable-threads --enable-tls \
     --with-system-zlib --with-linker-hash-style=gnu \
+    --with-specs='%{!static:%{!nostdlib:%{!nodefaultlibs:-Wl,-rpath,/usr/lib/gcc16/lib}}}' \
     --with-pkgversion="FenrirOS $version-r$release" --with-bugurl=https://github.com/BearzRobotics/dkbuild "$@"; }
 gcc_configure --enable-languages=c,c++,ada,fortran,d,go,objc,obj-c++,m2,cobol,rust
 # libgccjit: GCC as a library, built position-independent on its own

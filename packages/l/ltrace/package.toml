@@ -1,0 +1,33 @@
+# ltrace: traces the library calls (and, with -S, the system calls) of a program: the counterpart of strace for shared libraries. Added 2026-12-02 (the user:
+# yacc, wget, perf, ltrace and bear). The upstream is the active one, Juan Cespedes' on GitLab (0.8.0 and 0.8.1, September 2025), not the old 0.7.3
+# or the 2016 GitHub fork. A first recipe for musl and clang: built without libunwind (stack traces with -w are then not available), with libelf
+# from elfutils; -Werror off.
+name = "ltrace"
+version = "0.8.1"
+release = 1
+summary = "Library call tracer"
+license = "GPL-2.0-or-later"
+homepage = "https://gitlab.com/cespedes/ltrace"
+archs = ["x86_64"]
+hostdeps = ["autoconf", "automake", "libtool", "m4", "pkgconf"]
+builddeps = ["elfutils-devel"]
+options = ["!check"]
+
+source = [
+    { url = "https://gitlab.com/cespedes/ltrace/-/archive/0.8.1/ltrace-0.8.1.tar.gz", sha256 = "11c85a1353fcf2b5438b19d0ccc2d376c96656ce6f11cf9537e3a92b84392c58" },
+]
+
+setup = '''
+autoreconf -if -W none
+%configure \
+    --disable-werror \
+    --disable-valgrind \
+    --with-libunwind=no
+'''
+build = '''
+%make
+'''
+install = '''
+%make_install
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/ltrace/COPYING"
+'''

@@ -1,0 +1,29 @@
+# Bear: records the compiler commands of a build into compile_commands.json, for clangd, clang-tidy and other tools that need to know how a project
+# is compiled (`bear -- make`). Added 2026-12-02 (the user: yacc, wget, perf, ltrace and bear). Bear 4 is written in Rust (3.x was C++ with gRPC);
+# crates are vendored on the host. The preload library (libexec.so) links with lld, which is the system's `ld`. Installed with the project's own
+# script (DESTDIR, PREFIX=/usr, the helpers in /usr/lib/bear).
+name = "bear"
+version = "4.2.4"
+release = 1
+summary = "Generates compile_commands.json from a build"
+license = "GPL-3.0-or-later"
+homepage = "https://github.com/rizsotto/Bear"
+archs = ["x86_64"]
+hostdeps = ["rust", "pkgconf"]
+options = ["!check", "cargodeps"]
+
+source = [
+    { url = "https://github.com/rizsotto/Bear/archive/refs/tags/4.2.4.tar.gz", sha256 = "1a771dba88f9687e58b6c35537336bab7a26dc196b2d37f868c7a83a310ab959" },
+]
+
+environment = '''
+export CARGO_HOME=/tmp/cargo-home CARGO_NET_OFFLINE=true
+'''
+build = '''
+cargo build --release --frozen --offline -j $jobs
+target/release/generate-completions target/release/completions
+'''
+install = '''
+DESTDIR="$pkgdir" PREFIX=/usr LIBEXECDIR=/usr/lib ./scripts/install.sh
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/bear/COPYING"
+'''

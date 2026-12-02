@@ -12,9 +12,13 @@
 # shellcheck). Recipes still declare what they need.
 # GNU binutils is not here (the user, 2026-11-28: on an LLVM and musl system a developer should not be made to have both
 # toolchains' tools). LLVM's have the usual names; `ld` is lld's. GNU's are opt-in (`binutils`; `gcc` brings it).
+# r7 (2026-12-02, the user, after building real software on a GMKtec G3S): the development files of the libraries most builds ask for (zlib, OpenSSL,
+# libffi, ncurses, readline, expat, bzip2, xz, zstd, SQLite, libxml2, curl, PCRE2, libuuid, elfutils, Python): without them meson could not find glib-style
+# dependencies, `Python.h` was missing (no C extensions) and nothing could be installed since a system has no repository yet. Also `yacc` (byacc's),
+# `wget` (wget2's) and, as they are packaged, `perf`, `ltrace` and `bear` (the user's list). Left out on purpose: go, ruby, a plain `as`.
 name = "base-devel"
 version = "1"
-release = 6
+release = 7
 summary = "FenrirOS build tools: LLVM, zig, Rust, make, cmake, autotools, nasm"
 license = "MIT"
 homepage = "https://github.com/BearzRobotics/dkbuild"
@@ -40,4 +44,9 @@ rundeps = [
     "unzip", "zip", "bzip2",
     # what other projects' builds ask for; Python builds
     "autoconf-archive", "intltool", "itstool", "help2man", "scdoc", "xmlto", "docbook-xsl-nons", "python-setuptools", "python-wheel",
+    # r7: yacc (byacc installs /usr/bin/yacc) and wget (wget2 links wget to itself)
+    "byacc", "wget2", "perf", "ltrace", "bear",
+    # r7: development files of the common libraries (headers, link libraries, pkg-config files)
+    "python-devel", "zlib-ng-compat-devel", "openssl-devel", "libffi-devel", "ncurses-devel", "readline-devel", "libexpat-devel", "bzip2-devel", "xz-devel",
+    "zstd-devel", "sqlite-devel", "libxml2-devel", "curl-devel", "pcre2-devel", "util-linux-devel", "elfutils-devel",
 ]
