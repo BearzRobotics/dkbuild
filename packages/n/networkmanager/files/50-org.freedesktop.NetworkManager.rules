@@ -1,8 +1,14 @@
+// Members of the "network" group may control NetworkManager from anywhere.
+// FenrirOS: the administrators of the machine (group "wheel", the installer's first user, who also
+// has sudo) may do so from their own desktop session. Without this the Settings app and the tray
+// cannot join a Wi-Fi network: creating the connection needs org.freedesktop.NetworkManager.settings.modify.system,
+// which polkit otherwise answers with "authentication needed", and nmcli run by an app cannot ask.
+// "local" and "active" keep ssh and other remote sessions out.
 polkit.addRule(function(action, subject) {
-    if (
-        action.id.indexOf("org.freedesktop.NetworkManager.") == 0 &&
-        subject.isInGroup("network")
-    ) {
+    if (action.id.indexOf("org.freedesktop.NetworkManager.") != 0)
+        return polkit.Result.NOT_HANDLED;
+    if (subject.isInGroup("network"))
         return polkit.Result.YES;
-    }
+    if (subject.local && subject.active && subject.isInGroup("wheel"))
+        return polkit.Result.YES;
 });
