@@ -1,0 +1,15 @@
+# FenrirOS: documentation for the installed system
+
+dkbuild builds FenrirOS, so the documentation of what the system does belongs here too. These pages are about the system a person runs, not about building
+it (that is `README.md`, `SPEC.md` and `docs/handoff.md`). Each page says what was tested and when; what has not been run says so.
+
+| Page | About |
+|---|---|
+| [boot-loader.md](boot-loader.md) | dklilo: where it is on the disk, what a package upgrade does to it (nothing), how to reinstall it |
+| [updating.md](updating.md) | apk: repositories, updating, installing, what an upgrade changes and what it leaves alone |
+
+Related, older pages: `docs/install.md` (installing by hand), `docs/initramfs.md` (the design for installed systems), `docs/dklilo-secure-boot.md`.
+The people who run the system also have manual pages (`man dklilo`, `man dklilo.conf`, `man apk`).
+
+Rules for these pages: say how it was checked (the machine, the date); do not describe behaviour that was only read in a recipe as tested; keep what is
+specific to the test machines out (those are in `docs/bug-report-*.md` and `docs/bug-data/`).
