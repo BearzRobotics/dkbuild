@@ -5,9 +5,12 @@
 # r3: static libraries too (in apk-tools-static), for fully static programs on musl.
 # r2 (2026-11-29, the user: the foundational repair tools are static where it makes sense): a second, static apk is built as /usr/bin/apk.static, for repairing a system whose apk cannot run. It is only a program: no service, timer or start-up script runs it. Not built yet.
 # r3: static zstd declared, for apk.static.
+# r4 (2026-12-02): `apk --help` and `apk add --help` print their help ("ERROR: This apk-tools has been built without help"). The help text is generated at build time with
+# Lua, and meson looks for a program called lua5.4 (from -Dlua_version=5.4); the lua package installs `lua`, so none was found and help.h became a stub. A temporary
+# lua5.4 link is put first in PATH for the configure and the build (the apk.static repair tool keeps -Dhelp=disabled). The manual pages were already built (scdoc).
 name = "apk-tools"
 version = "3.0.11"
-release = 3
+release = 4
 summary = "Alpine package manager"
 license = "GPL-2.0-only"
 homepage = "http://git.alpinelinux.org/cgit/apk-tools"
@@ -20,12 +23,15 @@ source = [
 ]
 
 setup = '''
+mkdir -p /tmp/luabin && ln -sf /usr/bin/lua /tmp/luabin/lua5.4
+export PATH=/tmp/luabin:$PATH
 %meson \
     -Dlua=disabled \
     -Dlua_version=5.4 \
     -Dpython=disabled
 '''
 build = '''
+export PATH=/tmp/luabin:$PATH
 %meson_build
 # apk once more, everything linked in
 LDFLAGS="${LDFLAGS} -static" meson setup build-static --buildtype=plain --prefix=/usr --default-library=static \
