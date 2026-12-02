@@ -98,6 +98,8 @@ This is what this Ubuntu system does (file 19): its generated console keymap (`c
 keys to `Control` in all 128 modifier columns, so Left and Right Ctrl+Alt+F1 to F7 all switch consoles. The overlay copies that behaviour for
 the columns our `us` keymap uses.
 
+**Revised 2026-12-02:** the fix to use is the smaller map `ctrl-altgr-fn.map` (only Ctrl+AltGr+F1..F12 are bound; every layout, nothing typed is affected), verified on a clean boot (file 33); `ralt-is-alt.map` is only for layouts without AltGr characters. (A note on testing: `loadkeys us` does not undo an earlier overlay; my first "stock" results on one boot were wrong for that reason, and only a reboot gave a clean baseline.)
+
 Where to put it: the live image has **no `keymap` service**, so the console runs the kernel's default map (same AltGr). On an installed system
 dkinstaller writes `/etc/dinit.d/keymap` (`command = /usr/bin/loadkeys -q us`; no package owns it), so for installed systems the change is
 `loadkeys -q us /usr/share/.../ralt.map` there, in dkinstaller. For the live image a service in dinit-services would load it. Not
@@ -208,12 +210,12 @@ machines), a watchdog (`WATCHDOG_CORE`, `ITCO_WDT`; there is no `/dev/watchdog` 
 
 Yes to all of: `chronyd`, `bluetoothd`, zram swap, the desktop portals, PipeWire started with the session, the Intel media driver; and `nroff` was reported missing.
 
-- images (dkde-devel, dkde-devel-cli, dkde): services `zram-swap`, `chronyd`, `bluetoothd` enabled; packages `groff` (`nroff`; also in the hyprland image), `intel-media-driver`, `libva-utils`.
+- images (dkde-devel, dkde-devel-cli, dkde): services `zram-swap`, `chronyd`, `bluetoothd` enabled; packages `groff` (`nroff`; also in the hyprland image), `intel-media-driver`, `libva-utils`, `base-doc`.
 - `dinit-services` r15: the `zram-swap` service and script (tested on the G3S: a 3.8 GB zstd swap at priority 100, a second start changes nothing, stop removes it; file 32).
 - `desktop-dkde` r10: `xdg-desktop-portal` and `xdg-desktop-portal-gtk` (the wlr backend for screen capture stays in wip/queue).
 - `dkde-compositor` r2: a patch that starts PipeWire, WirePlumber and `pipewire-pulse` in the default autostart (also asked of upstream).
 - new packages `gmmlib` 22.10.2, `intel-media-driver` 26.3.5 (the VA-API driver `iHD`), `libva-utils` 2.24.0 (`vainfo`). The media driver is a large C++ build and has not been tried: expect work when it first builds.
-- the `dklilo` docs are installed (`dklilo-doc`: `dklilo.1.md`, `dklilo.conf.5.md`; `man dklilo.conf` finds them through dkman); regular troff pages render through dkman without `nroff`.
+- documentation: 330 `-doc` packages of installed packages were missing (no manual for `dinit`, `coreutils`, `bash`, `sudo` ...; the `dklilo` docs were installed). The user's rule: not everything needs its docs preinstalled, only the core of the system, whose documentation helps when something breaks. New meta package `base-doc` (the Linux and POSIX manual pages and 68 core `-doc` packages: dinit, coreutils, util-linux, bash, kbd, boot loaders, network and firewall services, SELinux, disk tools ...; about 6 MB compressed) is in the images. The `dkbuild image` option `docs = true` (every installed package's `-doc`) exists but is not used. Regular troff pages render through dkman without `nroff`.
 
 ## Other things seen (information only)
 
