@@ -3,5 +3,10 @@
 type = process
 command = /usr/sbin/agetty -L 115200 ttyS0 vt100
 restart = true
+# The kernel registers ttyS0 even when no serial port is behind it (a mini PC): agetty then failed with "failed to get terminal attributes: I/O error"
+# every 10 s for as long as the system ran (491 times in 80 minutes on a GMKtec G3S, /var/log/auth.log, 2026-12-01). After 5 starts in 5 minutes
+# dinit stops restarting it. A real port is not affected: agetty restarts once per login session.
+restart-limit-interval = 300
+restart-limit-count = 5
 
 depends-on: loginready
