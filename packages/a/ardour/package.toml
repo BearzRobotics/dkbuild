@@ -1,7 +1,7 @@
 # After Chimera user/ardour (9.2.0); 9.10.0 from community.ardour.org.
 name = "ardour"
 version = "9.10.0"
-release = 4
+release = 5
 summary = "Digital audio workstation (recording, editing, mixing)"
 license = "GPL-2.0-or-later AND CC0-1.0 AND MIT"
 homepage = "https://ardour.org"
@@ -17,6 +17,8 @@ source = [
 
 environment = '''
 # musl's default thread stack is 128 KiB; Ardour's GUI and DSP threads need more (as Chimera).
+export CXXFLAGS="$CXXFLAGS -include typeinfo"
+# r5: libaudiographer's debug_utils.h uses std::type_info members without <typeinfo> (libc++ does not include it there).
 export LDFLAGS="$LDFLAGS -Wl,-z,stack-size=0x200000"
 # r2/r3 (2026-12-02): waf looks for a program called `gas` or `gcc` ("Checking for program 'gas, gcc': not found", configure stopped). The tree has clang and no such names (no plain `as`
 # and no `gcc` link by choice). GAS=clang (r2) was not taken, so a one-line `gas` that runs clang is put first in PATH, in /tmp where configure and the build both see it.
