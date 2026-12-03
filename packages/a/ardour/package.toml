@@ -1,7 +1,7 @@
 # After Chimera user/ardour (9.2.0); 9.10.0 from community.ardour.org.
 name = "ardour"
 version = "9.10.0"
-release = 3
+release = 4
 summary = "Digital audio workstation (recording, editing, mixing)"
 license = "GPL-2.0-or-later AND CC0-1.0 AND MIT"
 homepage = "https://ardour.org"
@@ -26,6 +26,9 @@ chmod 755 /tmp/shim/gas
 export PATH=/tmp/shim:$PATH
 '''
 setup = '''
+# musl's nftw has no GNU return codes (FTW_ACTIONRETVAL, FTW_CONTINUE, FTW_SKIP_SUBTREE, FTW_STOP): libs/tk/ytk/gtksearchenginesimple.c (GTK2's file search, forked
+# in libytk) uses them. Without them a callback's non-zero return stops the walk: FTW_STOP is 1, the others 0 (a skipped subtree is then walked, only slower).
+sed -i '1i #include <ftw.h>\n#ifndef FTW_ACTIONRETVAL\n#define FTW_ACTIONRETVAL 0\n#define FTW_CONTINUE 0\n#define FTW_SKIP_SUBTREE 0\n#define FTW_STOP 1\n#endif' libs/tk/ytk/gtksearchenginesimple.c
 # backends: PulseAudio, JACK (PipeWire's libjack), ALSA and the dummy backend.
 # --no-phone-home: no usage/update ping. --keepflags: use our CFLAGS, not waf's -O3 set.
 python3 ./waf configure \
