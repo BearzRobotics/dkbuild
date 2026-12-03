@@ -185,3 +185,11 @@ nothing to add
 `dklilo config --add-missing --yes --config /boot/dklilo.conf --boot /boot` when `/boot/dklilo.conf` exists and `dklilo help` lists `--add-missing`; until dklilo has the
 command it does nothing. A failure prints one line and never stops the upgrade. `ADD_ENTRIES=no` in `/etc/kernel-keep.conf` turns it off. The loader itself is still not
 reinstalled by an upgrade (docs/os/boot-loader.md): only the configuration gets the new entry, and only by appending.
+
+## dkinstaller: run dksysconf once on the target (2026-12-02, the user: "yes, do both")
+
+`dksysconf` (/stuff/git/dksysconf; specification `ai/DKSYSCONF-SPEC.md`) will do the setup work that packages' triggers and install scripts do now: rebuilding the databases and caches
+programs read (GLib schemas, MIME and desktop databases, the font and icon caches, the module index and others), creating accounts and directories, and keeping the previous kernel.
+Wanted of the installer, once dksysconf is in the images: after the system and any extra packages are on the target and before the boot loader step, run
+`dksysconf run --all --root /target` once; show a failure to the user and go on (it does not stop the install). With `--root` it skips what needs a running system. Not needed yet:
+dksysconf does not exist; this is recorded so the installer's plan has it.

@@ -233,7 +233,7 @@ Details and per-package notes: `docs/requests.md` and `wip/`.
   stage 2 as above.
 - Optional per-target GCC cross suites and every LLVM backend stay as they are:
   AVR code is built without LTO.
-- **A system-setup tool of our own** (idea, 2026-11-27; only if it becomes important enough: not planned work).
+- **A system-setup tool of our own: `dksysconf`** (started 2026-12-02, the user: "if it's a real use case, let's do it"; repository /stuff/git/dksysconf with the specification, the requirements and the task survey; no program yet). Was: idea, 2026-11-27.
   Modeled on the ideas of Solus's usysconf (the Go version, github.com/getsolus/usysconf, keeps its rules in TOML;
   only its READMEs, some folder listings and recent history were read), written for apk rather than ported.
   - apk keeps deciding when to run it, through its triggers; the tool does the setup and can rerun it to repair a
