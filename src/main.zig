@@ -39,6 +39,9 @@ const usage =
     \\                             the repository (kind = "repo") or the sources ("source")
     \\                             as ISO images in out/<name>/: one image (media usb) or a
     \\                             set for discs (cd, dvd, dvd-dl, bd25, bd50, bd100)
+    \\  catalog [--rebuild] [--key FILE]
+    \\                             write the signed dkde-catalog.json next to Packages.adb (the desktop entries of the packages);
+    \\                             --rebuild first looks into the packages that have no record yet
     \\  prune [--dry-run] [--key FILE]
     \\                             remove packages from repo/ that their recipe no longer
     \\                             builds (older versions), and rebuild the index
@@ -620,6 +623,24 @@ pub fn main(init: std.process.Init) !void {
             error.OutOfMemory => return err,
             else => std.process.exit(1),
         };
+    } else if (std.mem.eql(u8, cmd, "catalog")) {
+        var opts: build.Options = .{ .root = root };
+        if (init.environ_map.get("HOME")) |home|
+            opts.key = try std.fs.path.join(arena, &.{ home, ".config", "dkbuild", "signing.rsa" });
+        var rebuild = false;
+        var k: usize = 0;
+        while (k < rest.len) : (k += 1) {
+            if (std.mem.eql(u8, rest[k], "--rebuild")) {
+                rebuild = true;
+            } else if (std.mem.eql(u8, rest[k], "--key") and k + 1 < rest.len) {
+                k += 1;
+                opts.key = rest[k];
+            } else return die(usage);
+        }
+        build.catalogCmd(arena, init.io, opts, rebuild) catch |err| switch (err) {
+            error.OutOfMemory => return err,
+            else => std.process.exit(1),
+        };
     } else if (std.mem.eql(u8, cmd, "prune")) {
         var opts: build.Options = .{ .root = root };
         if (init.environ_map.get("HOME")) |home|
@@ -808,6 +829,7 @@ test {
     _ = @import("bootstrap.zig");
     _ = @import("sandbox.zig");
     _ = @import("doctor.zig");
+    _ = @import("catalog.zig");
     _ = @import("cbuild.zig");
     _ = @import("maven.zig");
     _ = @import("fetch.zig");
