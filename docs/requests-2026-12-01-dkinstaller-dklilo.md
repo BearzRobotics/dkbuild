@@ -193,3 +193,10 @@ programs read (GLib schemas, MIME and desktop databases, the font and icon cache
 Wanted of the installer, once dksysconf is in the images: after the system and any extra packages are on the target and before the boot loader step, run
 `dksysconf run --all --root /target` once; show a failure to the user and go on (it does not stop the install). With `--root` it skips what needs a running system. Not needed yet:
 dksysconf does not exist; this is recorded so the installer's plan has it.
+
+## Update (2026-12-02): `dklilo config --add-missing` exists
+
+dklilo 0.0.7-rc.3 has it (`dklilo help` lists it; manual page `dklilo(1)`): appends an entry for each kernel the configuration lacks, the previous kernel (`.old`) as `optional` with the label
+`LABEL (previous kernel)`, hard links count as one kernel, `.keep-stash` names are ignored, the file is parsed before it is written and kept as `FILE.old`, `--dry-run`, `--no-backup`, `--yes`.
+This matches points 1 to 3 above, except that the entry is added but the menu still shows an `optional` entry whose files are missing (to check on a machine: whether rc.3 hides it).
+Not tested here yet: a run on the test machine's configuration, and the call from `kernel-keep` after a real kernel upgrade.
