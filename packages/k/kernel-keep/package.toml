@@ -1,0 +1,17 @@
+# kernel-keep: a kernel upgrade keeps the kernel it replaces (the user, 2026-12-02: "I don't want the old kernels to be overwritten. If there is an upgrade problem that
+# could leave a broken system"). apk deletes the files the new version of a package does not ship, so the old kernel and its modules would be gone. The linux and
+# linux-lts packages call files/kernel-keep from their install scripts (see its header): the replaced kernel is kept under its release name, the previous one is
+# also boot/<image>.old, and the newest two stay (KEEP in /etc/kernel-keep.conf, never less than two). Tests: tests/kernel-keep.sh. docs/os/kernels.md.
+# The first real task of a system-setup tool (docs/roadmap.md, the usysconf idea): a plain shell script for now.
+name = "kernel-keep"
+version = "1"
+release = 1
+summary = "Keeps the previous kernel when a kernel package is upgraded"
+license = "MIT"
+homepage = "https://github.com/BearzRobotics/dkbuild"
+options = ["!check"]
+
+install = '''
+install -Dm755 $pkgfiles/kernel-keep "$pkgdir/usr/sbin/kernel-keep"
+install -Dm644 $pkgfiles/kernel-keep.conf "$pkgdir/etc/kernel-keep.conf"
+'''

@@ -22,14 +22,17 @@
 # release 3 (2026-11-29, the user): RTC_HCTOSYS and LP_CONSOLE on, with PARPORT, PARPORT_PC and PRINTER built in; the
 # default CPU governor is schedutil (it was userspace); lockup and hung-task reports, pstore, ACPI APEI error reports,
 # dynamic debug; FORTIFY_SOURCE, hardened usercopy and slab free lists.
+# r6 (2026-12-02, the user): an upgrade keeps the kernel it replaces (rundeps kernel-keep; scripts/pre-upgrade, post-install and post-upgrade call it; the manifest
+# usr/lib/kernel-keep/linux.manifest tells it which files are the kernel). The newest keeps its file names; docs/os/kernels.md.
 name = "linux"
 version = "7.3.6"
-release = 5
+release = 6
 summary = "The Linux kernel and its modules"
 license = "GPL-2.0-only WITH Linux-syscall-note"
 homepage = "https://kernel.org"
 archs = ["x86_64"]
 hostdeps = ["bc", "flex", "bison", "perl", "kmod", "pahole"]
+rundeps = ["kernel-keep"]
 builddeps = ["openssl-devel", "elfutils", "zlib-ng-compat-devel"]
 # The kernel compiles one small file per job, so it uses every core (-j limits
 # it); lower priority like llvm.
@@ -89,6 +92,9 @@ rm -f "$pkgdir"/usr/lib/modules/*/build "$pkgdir"/usr/lib/modules/*/source
 # M=<module>` needs, as distributions ship it (configuration and symbol
 # versions, the built scripts/, headers, objtool, x86's Makefiles, Kconfig)
 krel=$(make -s kernelrelease)
+# kernel-keep (the next upgrade keeps this kernel): the package's kernel files, for it to read; asking apk from an install script waits for apk's own lock
+install -d "$pkgdir/usr/lib/kernel-keep"
+printf '%s\n' "boot/vmlinuz-$kv$lv" "boot/System.map-$kv$lv" "boot/config-$kv$lv" "usr/lib/modules/$krel/modules.dep" > "$pkgdir/usr/lib/kernel-keep/linux.manifest"
 b="$pkgdir/usr/src/linux-$krel"
 install -Dt "$b" -m644 .config Makefile Module.symvers System.map
 install -Dt "$b/kernel" -m644 kernel/Makefile

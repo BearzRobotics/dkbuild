@@ -11,13 +11,25 @@
 - The package's install scripts only call `gen-systemd-boot` when it exists (systemd-boot installs). They do nothing for dklilo. The trigger rebuilds the module
   index (`depmod`) of every installed kernel when a package adds out-of-tree modules.
 
-## Decided, not built yet: an upgrade keeps the old kernel (2026-12-02, the user)
+## An upgrade keeps the old kernel (decided and written 2026-12-02, the user; not built into a package yet)
 
 An upgrade must not leave a machine with only a new kernel that may not boot. The rule: **at least two kernels stay.** With 7.3.7 installed, upgrading to 7.3.8 removes
-nothing; upgrading to 7.3.9 after that removes 7.3.7 (the newest two stay, and the running kernel is never removed). The same rule for `linux-lts`, counted on its own.
-How: the `linux` and `linux-lts` packages' upgrade scripts keep the files of the kernel being replaced (the image, `System.map`, `config` and `/usr/lib/modules/<release>`)
-as extra links, put back under their own names after apk has replaced the package files, and remove the oldest beyond two. Files are named by the full release
-(`vmlinuz-7.3.7-FenrirOS`). A command lists and prunes by hand.
+nothing; upgrading to 7.3.9 after that removes 7.3.7 (the newest two stay, and the running kernel is never removed, even beyond the limit). The same rule for
+`linux-lts`, counted on its own. `KEEP` in `/etc/kernel-keep.conf` raises the number (never below two).
+
+How it works (`kernel-keep`, a shell script in the `kernel-keep` package; tests in `tests/kernel-keep.sh`):
+
+- The newest kernel keeps its file names, `/boot/vmlinuz-<series>-FenrirOS` (the installer and the image builder find the kernel by them), so the boot entries do not change.
+- Before apk replaces the package files, the `pre-upgrade` script hard-links the old kernel's files aside (no space is used); the `post-upgrade` script puts them back
+  under the old kernel's release: `/boot/vmlinuz-7.3.7-FenrirOS`, `System.map-`, `config-`, and `/usr/lib/modules/7.3.7-FenrirOS`. The previous kernel is also
+  `/boot/vmlinuz-7.3-FenrirOS.old`, the name for a "previous kernel" boot entry.
+- A new series (7.3 to 7.4): the old series' file name is kept as a hard link to the newest kernel, so an entry that names it still boots (the newest).
+- A rebuild of the same release (r4 to r5 of 7.3.6) replaces it: the modules directory is named by the release, so two builds cannot both stay.
+- The retained kernels belong to no package (apk does not remove them; `kernel-keep prune linux` applies the limit, or delete them by hand). `kernel-keep list linux` shows them.
+- The packages ship a manifest (`/usr/lib/kernel-keep/<package>.manifest`) naming their kernel files: an install script that asked apk would wait for apk's own lock.
+
+A boot entry for the previous kernel is not written by anything yet: add one by hand (`image = /boot/vmlinuz-7.3-FenrirOS.old`) or wait for dklilo to learn to do it
+(docs/requests-2026-12-01-dkinstaller-dklilo.md).
 
 ## A fallback you can install today: linux-lts
 

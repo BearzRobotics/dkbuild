@@ -1,0 +1,177 @@
+#!/bin/sh
+# kernel-keep: an upgrade of a kernel package keeps the kernel it replaces.
+#
+# apk replaces a package's files and deletes the ones the new version does not ship, so the old kernel, its System.map, its config and its modules would be
+# gone, and a new kernel that does not boot would leave nothing to start. The kernel packages call this from their install scripts:
+#
+#   kernel-keep stash PKG     pre-upgrade:  hard-link the files of the installed (old) kernel aside, before apk replaces them (PKG's manifest names them)
+#   kernel-keep finish PKG    post-install and post-upgrade: put them back under the kernel's release name, link the previous kernel as <image>.old,
+#                             keep the old names of the image working, and remove the retained kernels beyond the limit
+#   kernel-keep list PKG      what is installed and what is retained
+#   kernel-keep prune PKG     apply the limit now
+#
+# The newest kernel keeps its file names (boot/vmlinuz-<series>-FenrirOS), which the installer and the image builder find it by. A retained kernel is
+# boot/vmlinuz-<release>, boot/System.map-<release>, boot/config-<release> and usr/lib/modules/<release>; the previous one is also boot/<image>.old for a boot
+# entry. Rules (2026-12-02, the user): the newest two kernels stay (limit KEEP=2 in /etc/kernel-keep.conf, never less); the running kernel is never removed;
+# a rebuild of the same release replaces it (the modules directory is named by the release, so two builds cannot both stay). Retained kernels belong to no
+# package: removing the package leaves them (`kernel-keep prune` or deleting them by hand removes them). Each package (linux, linux-lts) has its own count.
+#
+# For tests: KERNEL_KEEP_ROOT (a directory standing for /), KERNEL_KEEP_LIST (a command printing the manifest), KERNEL_KEEP_RUNNING (the
+# running release), KERNEL_KEEP_KEEP.
+set -u
+
+ROOT=${KERNEL_KEEP_ROOT:-}
+STATE=$ROOT/var/lib/kernel-keep
+KEEP=2
+if [ -r "$ROOT/etc/kernel-keep.conf" ]; then
+    k=$(sed -n 's/^KEEP=\([0-9][0-9]*\)$/\1/p' "$ROOT/etc/kernel-keep.conf" | tail -n 1)
+    [ -n "$k" ] && KEEP=$k
+fi
+[ -n "${KERNEL_KEEP_KEEP:-}" ] && KEEP=$KERNEL_KEEP_KEEP
+case $KEEP in '' | *[!0-9]*) KEEP=2 ;; esac
+[ "$KEEP" -ge 2 ] || KEEP=2
+RUNNING=${KERNEL_KEEP_RUNNING:-$(uname -r)}
+
+die() { echo "kernel-keep: $*" >&2; exit 1; }
+
+# the paths of the package's kernel files, without a leading slash: the manifest the kernel package installs, /usr/lib/kernel-keep/<package>.manifest (one path
+# per line: the image, System.map, config and a file in the modules directory). It is not asked of apk: a script that runs `apk` inside an apk transaction
+# waits for the database lock that the transaction holds.
+files() { # PKG
+    if [ -n "${KERNEL_KEEP_LIST:-}" ]; then sh -c "$KERNEL_KEEP_LIST"; else cat "$ROOT/usr/lib/kernel-keep/$1.manifest" 2>/dev/null; fi |
+        sed -e 's|^/||' -e '/^$/d'
+}
+
+# sets IMG MAP CFG (file names in boot/) and REL (the release, from the modules directory) of the package's kernel
+parse() { # PKG
+    list=$(files "$1")
+    IMG=$(printf '%s\n' "$list" | sed -n 's|^boot/\(vmlinuz-[^/]*\)$|\1|p' | head -n 1)
+    MAP=$(printf '%s\n' "$list" | sed -n 's|^boot/\(System.map-[^/]*\)$|\1|p' | head -n 1)
+    CFG=$(printf '%s\n' "$list" | sed -n 's|^boot/\(config-[^/]*\)$|\1|p' | head -n 1)
+    REL=$(printf '%s\n' "$list" | sed -n 's|^usr/lib/modules/\([^/]*\)/.*|\1|p' | head -n 1)
+}
+
+link_or_copy() { ln -f "$1" "$2" 2>/dev/null || cp -p "$1" "$2"; }
+copy_tree() { rm -rf "$2"; cp -al "$1" "$2" 2>/dev/null || { rm -rf "$2"; cp -a "$1" "$2"; }; }
+
+clear_pending() { # STATEDIR
+    if [ -f "$1/pending" ]; then
+        while IFS='|' read -r s _c; do [ -n "$s" ] && rm -rf "${ROOT:?}/$s"; done < "$1/pending"
+    fi
+    rm -f "$1/pending" "$1/pending.meta"
+}
+
+cmd_stash() { # PKG
+    parse "$1"
+    [ -n "$REL" ] && [ -n "$IMG" ] || return 0
+    [ -f "$ROOT/boot/$IMG" ] && [ -d "$ROOT/usr/lib/modules/$REL" ] || return 0
+    sd=$STATE/$1
+    mkdir -p "$sd" || die "cannot make $sd"
+    clear_pending "$sd"
+    {
+        for pair in "$IMG|vmlinuz-$REL" "$MAP|System.map-$REL" "$CFG|config-$REL"; do
+            f=${pair%%|*}; c=${pair#*|}
+            [ -n "$f" ] && [ -f "$ROOT/boot/$f" ] || continue
+            link_or_copy "$ROOT/boot/$f" "$ROOT/boot/$f.keep-stash" || exit 1
+            echo "boot/$f.keep-stash|boot/$c"
+        done
+        copy_tree "$ROOT/usr/lib/modules/$REL" "$ROOT/usr/lib/modules/$REL.keep-stash" || exit 1
+        echo "usr/lib/modules/$REL.keep-stash|usr/lib/modules/$REL"
+    } > "$sd/pending" || { clear_pending "$sd"; die "could not keep the old kernel aside (is there room?): the upgrade goes on without it"; }
+    printf 'REL=%s\nIMG=%s\n' "$REL" "$IMG" > "$sd/pending.meta"
+}
+
+remove_kernel() { # RELEASE
+    rm -f "$ROOT/boot/vmlinuz-$1" "$ROOT/boot/System.map-$1" "$ROOT/boot/config-$1"
+    rm -rf "${ROOT:?}/usr/lib/modules/$1"
+}
+
+# the retained kernels beyond KEEP-1 (oldest first), never the running one
+prune_retained() { # STATEDIR
+    [ -f "$1/retained" ] || return 0
+    # forget what is no longer there
+    : > "$1/retained.new"
+    while read -r r; do
+        [ -n "$r" ] && [ -f "$ROOT/boot/vmlinuz-$r" ] && [ -d "$ROOT/usr/lib/modules/$r" ] && echo "$r" >> "$1/retained.new"
+    done < "$1/retained"
+    sort -V "$1/retained.new" > "$1/retained"; rm -f "$1/retained.new"
+    # newest first: the first KEEP-1 stay, and so does the running kernel; the rest go
+    : > "$1/retained.new"
+    count=0
+    for r in $(sort -Vr "$1/retained"); do
+        count=$((count + 1))
+        if [ "$count" -le $((KEEP - 1)) ] || [ "$r" = "$RUNNING" ]; then
+            echo "$r" >> "$1/retained.new"
+        else
+            remove_kernel "$r"
+        fi
+    done
+    sort -V "$1/retained.new" > "$1/retained"; rm -f "$1/retained.new"
+}
+
+cmd_finish() { # PKG
+    pkg=$1
+    sd=$STATE/$pkg
+    mkdir -p "$sd" || die "cannot make $sd"
+    parse "$pkg"
+    newimg=$IMG; newrel=$REL
+    if [ -f "$sd/pending.meta" ]; then
+        oldrel=$(sed -n 's/^REL=//p' "$sd/pending.meta"); oldimg=$(sed -n 's/^IMG=//p' "$sd/pending.meta")
+        if [ -z "$newrel" ] || [ "$oldrel" = "$newrel" ]; then
+            clear_pending "$sd"          # a rebuild of the same release replaces it
+        else
+            while IFS='|' read -r s c; do
+                [ -n "$s" ] || continue
+                if [ -e "$ROOT/$c" ]; then rm -rf "${ROOT:?}/$s"; else mv "$ROOT/$s" "$ROOT/$c"; fi
+            done < "$sd/pending"
+            rm -f "$sd/pending" "$sd/pending.meta"
+            grep -qx "$oldrel" "$sd/retained" 2>/dev/null || echo "$oldrel" >> "$sd/retained"
+            # the old image's name (an older series' name) may be in a boot entry: it keeps booting, now the newest kernel
+            if [ -n "$oldimg" ] && [ -n "$newimg" ] && [ "$oldimg" != "$newimg" ] && [ ! -e "$ROOT/boot/$oldimg" ]; then
+                grep -qx "$oldimg" "$sd/compat" 2>/dev/null || echo "$oldimg" >> "$sd/compat"
+            fi
+        fi
+    fi
+    prune_retained "$sd"
+    if [ -n "$newimg" ] && [ -f "$ROOT/boot/$newimg" ]; then
+        if [ -f "$sd/compat" ]; then
+            while read -r c; do
+                [ -n "$c" ] && [ "$c" != "$newimg" ] && ln -f "$ROOT/boot/$newimg" "$ROOT/boot/$c"
+            done < "$sd/compat"
+        fi
+        prev=$(grep -vx "$newrel" "$sd/retained" 2>/dev/null | sort -V | tail -n 1)
+        if [ -n "$prev" ] && [ -f "$ROOT/boot/vmlinuz-$prev" ]; then
+            ln -f "$ROOT/boot/vmlinuz-$prev" "$ROOT/boot/$newimg.old"
+        else
+            rm -f "$ROOT/boot/$newimg.old"
+        fi
+    fi
+    return 0
+}
+
+cmd_list() { # PKG
+    parse "$1"
+    echo "installed: ${REL:-none}  (boot/${IMG:-none})"
+    if [ -f "$STATE/$1/retained" ] && [ -s "$STATE/$1/retained" ]; then
+        echo "retained, oldest first:"; sed 's/^/  /' "$STATE/$1/retained"
+    else
+        echo "retained: none"
+    fi
+    echo "limit: $KEEP kernels (the installed one and $((KEEP - 1)) retained), the running kernel is $RUNNING"
+}
+
+cmd_prune() { # PKG
+    [ -d "$STATE/$1" ] || return 0
+    prune_retained "$STATE/$1"
+}
+
+[ $# -ge 1 ] || die "usage: kernel-keep stash|finish|list|prune PACKAGE"
+cmd=$1; shift
+[ $# -ge 1 ] || die "usage: kernel-keep $cmd PACKAGE"
+case $cmd in
+    stash) cmd_stash "$1" ;;
+    finish) cmd_finish "$1" ;;
+    list) cmd_list "$1" ;;
+    prune) cmd_prune "$1" ;;
+    *) die "unknown command: $cmd" ;;
+esac
