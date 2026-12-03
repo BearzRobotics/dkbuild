@@ -181,4 +181,7 @@ nothing to add
 10. A read-only FILE or no permission: a clear error, exit 1.
 11. The result passes `dklilo check` (apart from the warning for a missing file of an `optional` entry).
 
-**Whether the kernel packages call it:** not by default. Changing a configuration file on its own is a step people expect to take on purpose (the same decision as the loader itself, docs/os/boot-loader.md). The `post-upgrade` message of `linux` can print the command; a setting could let it run.
+**Whether the kernel packages call it (decided 2026-12-02, the user: they should auto run it):** yes. After a kernel is installed, `kernel-keep finish` runs
+`dklilo config --add-missing --yes --config /boot/dklilo.conf --boot /boot` when `/boot/dklilo.conf` exists and `dklilo help` lists `--add-missing`; until dklilo has the
+command it does nothing. A failure prints one line and never stops the upgrade. `ADD_ENTRIES=no` in `/etc/kernel-keep.conf` turns it off. The loader itself is still not
+reinstalled by an upgrade (docs/os/boot-loader.md): only the configuration gets the new entry, and only by appending.

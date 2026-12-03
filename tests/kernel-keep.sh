@@ -116,5 +116,34 @@ rm -rf "$T/boot" "$T/usr" "$T/var"; : > "$T/list"
 KERNEL_KEEP_LIST="cat $T/list"; export KERNEL_KEEP_LIST
 sh "$KK" stash linux && sh "$KK" finish linux && ok "an empty system: stash and finish do nothing" || bad "empty system"
 
+# 10. the boot entries: dklilo is asked to add the missing kernels, only when it can, and never stops anything
+rm -rf "${T:?}/boot" "${T:?}/usr" "${T:?}/var" "${T:?}/bin"; mkdir -p "$T/bin" "$T/boot"
+install_kernel 7.6 7.6.0 7.6.0; cp "$T/list.new" "$T/list"
+cat > "$T/bin/dklilo" <<'FAKE'
+#!/bin/sh
+case $1 in
+    help) [ -f "$KERNEL_KEEP_ROOT/has-add-missing" ] && echo "  config [--add-missing]"; exit 0 ;;
+    config) echo "$*" >> "$KERNEL_KEEP_ROOT/dklilo.calls"; [ -f "$KERNEL_KEEP_ROOT/dklilo.fail" ] && exit 1; exit 0 ;;
+esac
+FAKE
+chmod 755 "$T/bin/dklilo"
+OLDPATH=$PATH; PATH=$T/bin:$PATH
+calls() { [ -f "$T/dklilo.calls" ] && wc -l < "$T/dklilo.calls" | tr -d ' ' || echo 0; }
+sh "$KK" finish linux
+[ "$(calls)" = 0 ] && ok "entries: no dklilo.conf, dklilo is not called" || bad "entries: called without a configuration"
+: > "$T/boot/dklilo.conf"; sh "$KK" finish linux
+[ "$(calls)" = 0 ] && ok "entries: a dklilo without --add-missing is not called" || bad "entries: called though dklilo lacks the command"
+: > "$T/has-add-missing"; sh "$KK" finish linux
+[ "$(calls)" = 1 ] && ok "entries: dklilo is asked once" || bad "entries: calls=$(calls)"
+grep -q -- "config --add-missing --yes --config $T/boot/dklilo.conf --boot $T/boot" "$T/dklilo.calls" && ok "entries: the right command line" || bad "entries: $(cat "$T/dklilo.calls")"
+KERNEL_KEEP_ENTRIES=no sh "$KK" finish linux
+[ "$(calls)" = 1 ] && ok "entries: ADD_ENTRIES=no is respected" || bad "entries: called though switched off"
+mkdir -p "$T/etc"; printf 'ADD_ENTRIES=no\n' > "$T/etc/kernel-keep.conf"; sh "$KK" finish linux
+[ "$(calls)" = 1 ] && ok "entries: the configuration file switches it off" || bad "entries: called though the file says no"
+rm -f "$T/etc/kernel-keep.conf"; : > "$T/dklilo.fail"
+sh "$KK" finish linux 2> "$T/err"; rc=$?
+[ "$rc" = 0 ] && grep -q "could not add" "$T/err" && ok "entries: a failing dklilo only prints a message, the upgrade goes on" || bad "entries: rc=$rc $(cat "$T/err")"
+PATH=$OLDPATH
+
 echo; [ "$fail" -eq 0 ] && echo "all kernel-keep tests passed" || echo "$fail kernel-keep test(s) FAILED"
 exit "$fail"

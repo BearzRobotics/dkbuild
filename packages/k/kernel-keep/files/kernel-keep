@@ -16,8 +16,10 @@
 # a rebuild of the same release replaces it (the modules directory is named by the release, so two builds cannot both stay). Retained kernels belong to no
 # package: removing the package leaves them (`kernel-keep prune` or deleting them by hand removes them). Each package (linux, linux-lts) has its own count.
 #
+# After that, `finish` asks dklilo to add entries for kernels the menu lacks (the previous kernel, a new series): ADD_ENTRIES=no in /etc/kernel-keep.conf stops it.
+#
 # For tests: KERNEL_KEEP_ROOT (a directory standing for /), KERNEL_KEEP_LIST (a command printing the manifest), KERNEL_KEEP_RUNNING (the
-# running release), KERNEL_KEEP_KEEP.
+# running release), KERNEL_KEEP_KEEP, KERNEL_KEEP_ENTRIES.
 set -u
 
 ROOT=${KERNEL_KEEP_ROOT:-}
@@ -27,6 +29,12 @@ if [ -r "$ROOT/etc/kernel-keep.conf" ]; then
     k=$(sed -n 's/^KEEP=\([0-9][0-9]*\)$/\1/p' "$ROOT/etc/kernel-keep.conf" | tail -n 1)
     [ -n "$k" ] && KEEP=$k
 fi
+ENTRIES=yes
+if [ -r "$ROOT/etc/kernel-keep.conf" ]; then
+    e=$(sed -n 's/^ADD_ENTRIES=\(yes\|no\)$/\1/p' "$ROOT/etc/kernel-keep.conf" | tail -n 1)
+    [ -n "$e" ] && ENTRIES=$e
+fi
+[ -n "${KERNEL_KEEP_ENTRIES:-}" ] && ENTRIES=$KERNEL_KEEP_ENTRIES
 [ -n "${KERNEL_KEEP_KEEP:-}" ] && KEEP=$KERNEL_KEEP_KEEP
 case $KEEP in '' | *[!0-9]*) KEEP=2 ;; esac
 [ "$KEEP" -ge 2 ] || KEEP=2
@@ -109,6 +117,18 @@ prune_retained() { # STATEDIR
     sort -V "$1/retained.new" > "$1/retained"; rm -f "$1/retained.new"
 }
 
+# the boot loader's menu: when the system boots with dklilo and dklilo can add the missing kernels to its configuration (`dklilo config --add-missing`, asked of dklilo,
+# docs/requests-2026-12-01-dkinstaller-dklilo.md), let it. Does nothing until dklilo has that command, and never stops an upgrade.
+add_entries() {
+    [ "$ENTRIES" = no ] && return 0
+    command -v dklilo > /dev/null 2>&1 || return 0
+    [ -f "$ROOT/boot/dklilo.conf" ] || return 0
+    dklilo help 2>&1 | grep -q -- '--add-missing' || return 0
+    dklilo config --add-missing --yes --config "$ROOT/boot/dklilo.conf" --boot "$ROOT/boot" ||
+        echo "kernel-keep: dklilo could not add the new kernel to /boot/dklilo.conf: run 'dklilo config --add-missing' (or add an entry by hand)" >&2
+    return 0
+}
+
 cmd_finish() { # PKG
     pkg=$1
     sd=$STATE/$pkg
@@ -146,6 +166,7 @@ cmd_finish() { # PKG
             rm -f "$ROOT/boot/$newimg.old"
         fi
     fi
+    add_entries
     return 0
 }
 
