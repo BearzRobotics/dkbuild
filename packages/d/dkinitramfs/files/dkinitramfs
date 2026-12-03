@@ -1,0 +1,148 @@
+#!/bin/sh
+# dkinitramfs: writes the initramfs of an installed FenrirOS system (docs/initramfs.md in the dkbuild repository).
+#
+#   dkinitramfs [--root DIR] [--release RELEASE] [--name SUFFIX] [--output FILE] [--compress zstd|gzip|none] [--busybox FILE] [--list] [--verbose]
+#
+# It writes /boot/initrd.img-SUFFIX: a static busybox, the kernel modules that can be needed before the root file system is mounted (every storage, USB, block, RAID,
+# device-mapper and crypto module, and the file systems that are modules, with what they need: "generic" mode, the only mode so far), the init script
+# (/usr/lib/dkinitramfs/init) and any hooks. SUFFIX is the name of the kernel image after "vmlinuz-" (7.3-FenrirOS for /boot/vmlinuz-7.3-FenrirOS), because
+# dklilo pairs vmlinuz-VER with initrd.img-VER; RELEASE is the directory in /usr/lib/modules (7.3.6-FenrirOS). Both default to the running kernel's release.
+#
+# Hooks: files in /usr/lib/dkinitramfs/hooks/pre-mount.d and post-mount.d (and the same under /etc/dkinitramfs/hooks) are copied in and sourced by init at those
+# points. A line "#needs: /path" in a hook names a program it uses (it must be static): it is copied in, and a missing one stops the build of the image.
+#
+# The same inputs give the same image: files are added in sorted order with the time of SOURCE_DATE_EPOCH (else 0). Runs as any user (the output must be writable).
+set -eu
+
+ROOT=/
+RELEASE=
+NAME=
+OUT=
+COMP=zstd
+BB=
+LIST=0
+VERBOSE=0
+
+die() { echo "dkinitramfs: $*" >&2; exit 1; }
+say() { [ "$VERBOSE" = 1 ] && echo "dkinitramfs: $*" >&2; return 0; }
+
+while [ $# -gt 0 ]; do
+    case $1 in
+        --root) [ $# -ge 2 ] || die "--root needs a directory"; ROOT=$2; shift 2 ;;
+        --release) [ $# -ge 2 ] || die "--release needs a value"; RELEASE=$2; shift 2 ;;
+        --name) [ $# -ge 2 ] || die "--name needs a value"; NAME=$2; shift 2 ;;
+        --output) [ $# -ge 2 ] || die "--output needs a file"; OUT=$2; shift 2 ;;
+        --compress) [ $# -ge 2 ] || die "--compress needs zstd, gzip or none"; COMP=$2; shift 2 ;;
+        --busybox) [ $# -ge 2 ] || die "--busybox needs a file"; BB=$2; shift 2 ;;
+        --list) LIST=1; shift ;;
+        --verbose | -v) VERBOSE=1; shift ;;
+        -h | --help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        *) die "unknown option: $1 (see --help)" ;;
+    esac
+done
+case $COMP in zstd | gzip | none) ;; *) die "--compress: zstd, gzip or none" ;; esac
+ROOT=${ROOT%/}
+[ -n "$ROOT" ] || ROOT=
+
+if [ -z "$RELEASE" ]; then
+    if [ -z "$ROOT" ]; then RELEASE=$(uname -r)
+    else RELEASE=$(ls "$ROOT/usr/lib/modules" 2>/dev/null | sort -V | tail -n 1); fi
+fi
+[ -n "$RELEASE" ] || die "no kernel release: $ROOT/usr/lib/modules is empty (use --release)"
+MODDIR=$ROOT/usr/lib/modules/$RELEASE
+[ -d "$MODDIR" ] || die "no modules for $RELEASE in $MODDIR"
+[ -n "$NAME" ] || NAME=$RELEASE
+[ -n "$OUT" ] || OUT=$ROOT/boot/initrd.img-$NAME
+[ -n "$BB" ] || { for c in "$ROOT/usr/bin/busybox" "$ROOT/bin/busybox"; do [ -x "$c" ] && { BB=$c; break; }; done; }
+[ -n "$BB" ] && [ -x "$BB" ] || die "no busybox ($ROOT/usr/bin/busybox): it must be the static one"
+case $BB in /*) ;; *) BB=$(pwd)/$BB ;; esac   # used after a cd
+INIT=$ROOT/usr/lib/dkinitramfs/init
+[ -f "$INIT" ] || INIT=$(dirname "$0")/../lib/dkinitramfs/init
+[ -f "$INIT" ] || INIT=$(dirname "$0")/init
+[ -f "$INIT" ] || die "no init script ($ROOT/usr/lib/dkinitramfs/init)"
+[ -f "$MODDIR/modules.dep" ] || die "$MODDIR/modules.dep is missing (run depmod)"
+if [ "$COMP" = zstd ]; then command -v zstd > /dev/null 2>&1 || die "zstd is needed (or --compress gzip)"; fi
+
+W=$(mktemp -d "${TMPDIR:-/tmp}/dkinitramfs.XXXXXX") || die "cannot make a work directory"
+trap 'rm -rf "$W"' EXIT
+mkdir -p "$W/root/bin" "$W/root/sbin" "$W/root/dev" "$W/root/proc" "$W/root/sys" "$W/root/run" "$W/root/newroot" "$W/root/etc" "$W/root/lib/modules/$RELEASE" "$W/root/hooks/pre-mount.d" "$W/root/hooks/post-mount.d"
+R=$W/root
+
+# ---- busybox and init -------------------------------------------------------------------------------------------
+cp "$BB" "$R/bin/busybox"; chmod 755 "$R/bin/busybox"
+ln -s busybox "$R/bin/sh"
+ln -s ../bin/busybox "$R/sbin/modprobe"   # the kernel runs /sbin/modprobe to load a module it needs (a file system, for mount -t)
+cp "$INIT" "$R/init"; chmod 755 "$R/init"
+
+# ---- the modules ------------------------------------------------------------------------------------------------
+# directories under kernel/ whose modules may be needed before the root is mounted
+DEV_DIRS="drivers/ata drivers/block drivers/md drivers/mmc drivers/nvme drivers/nvdimm drivers/scsi drivers/virtio drivers/usb/storage drivers/usb/host drivers/usb/class drivers/hid drivers/input/keyboard drivers/message drivers/firewire drivers/target drivers/ufs drivers/thunderbolt drivers/s390"
+FS_DIRS="fs/f2fs fs/jfs fs/nilfs2 fs/exfat fs/fat fs/ntfs3 fs/isofs fs/udf fs/squashfs fs/overlayfs fs/nls fs/ext2 fs/ext4 fs/jbd2 fs/btrfs fs/xfs fs/mbcache.ko fs/crc"
+CRYPTO_DIRS="crypto arch/x86/crypto lib/crypto lib/zstd lib/raid"
+: > "$W/devmods"; : > "$W/allmods"
+for d in $DEV_DIRS; do [ -d "$MODDIR/kernel/$d" ] && (cd "$MODDIR" && find "kernel/$d" -name '*.ko' -type f) >> "$W/devmods"; done
+for d in $FS_DIRS $CRYPTO_DIRS; do
+    if [ -d "$MODDIR/kernel/$d" ]; then (cd "$MODDIR" && find "kernel/$d" -name '*.ko' -type f) >> "$W/allmods"
+    elif [ -f "$MODDIR/kernel/$d" ]; then echo "kernel/$d" >> "$W/allmods"; fi
+done
+cat "$W/devmods" >> "$W/allmods"
+sort -u "$W/allmods" > "$W/want"
+# with what they need (modules.dep: "kernel/x.ko: kernel/dep1.ko kernel/dep2.ko")
+awk -v dep="$MODDIR/modules.dep" '
+    BEGIN { while ((getline line < dep) > 0) { i = index(line, ":"); d[substr(line, 1, i - 1)] = substr(line, i + 1) } }
+    function add(m,   n, a, k) { if (m in seen) return; seen[m] = 1; print m; n = split(d[m], a, " "); for (k = 1; k <= n; k++) add(a[k]) }
+    { add($0) }' "$W/want" | sort -u > "$W/files"
+nmods=$(wc -l < "$W/files")
+say "$nmods modules for $RELEASE"
+# an empty list is only right for a kernel with everything built in
+if [ "$nmods" -gt 0 ]; then
+    while IFS= read -r m; do
+        [ -f "$MODDIR/$m" ] || die "modules.dep names $m, which is not in $MODDIR"
+        mkdir -p "$R/lib/modules/$RELEASE/${m%/*}"
+        cp "$MODDIR/$m" "$R/lib/modules/$RELEASE/$m"
+    done < "$W/files"
+fi
+# the index files busybox's modprobe reads: only the modules that are in
+awk 'NR == FNR { have[$0] = 1; next } { i = index($0, ":"); m = substr($0, 1, i - 1); if (m in have) print }' "$W/files" "$MODDIR/modules.dep" > "$R/lib/modules/$RELEASE/modules.dep"
+for f in modules.builtin modules.order; do [ -f "$MODDIR/$f" ] && cp "$MODDIR/$f" "$R/lib/modules/$RELEASE/$f"; done
+# alias lines for the modules that are in (module names use - and _ alike)
+sed 's|.*/||; s|\.ko$||; s|-|_|g' "$W/files" | sort -u > "$W/names"
+if [ -f "$MODDIR/modules.alias" ]; then
+    awk 'NR == FNR { have[$0] = 1; next } $1 == "alias" { n = $3; gsub("-", "_", n); if (n in have) print }' "$W/names" "$MODDIR/modules.alias" > "$R/lib/modules/$RELEASE/modules.alias"
+fi
+# the device drivers init loads when the root is not there yet
+if [ -s "$W/devmods" ]; then sed 's|.*/||; s|\.ko$||' "$W/devmods" | sort -u > "$R/etc/modules.devices"; else : > "$R/etc/modules.devices"; fi
+echo "$RELEASE" > "$R/etc/release"
+
+# ---- hooks ------------------------------------------------------------------------------------------------------
+for base in "$ROOT/usr/lib/dkinitramfs/hooks" "$ROOT/etc/dkinitramfs/hooks"; do
+    for stage in pre-mount.d post-mount.d; do
+        [ -d "$base/$stage" ] || continue
+        for h in "$base/$stage"/*; do
+            [ -f "$h" ] || continue
+            cp "$h" "$R/hooks/$stage/${h##*/}"; chmod 755 "$R/hooks/$stage/${h##*/}"
+            sed -n 's/^#needs: *//p' "$h" | while IFS= read -r need; do
+                [ -n "$need" ] || continue
+                [ -x "$ROOT$need" ] || die "hook ${h##*/} needs $need, which is not in $ROOT/"
+                mkdir -p "$R${need%/*}"; cp "$ROOT$need" "$R$need"
+            done
+        done
+    done
+done
+
+# ---- the image --------------------------------------------------------------------------------------------------
+if [ "$LIST" = 1 ]; then (cd "$R" && find . | sort | sed 's|^\./||; /^\.$/d'); exit 0; fi
+sde=${SOURCE_DATE_EPOCH:-0}
+(cd "$R" && find . -exec touch -h -d "@$sde" {} + 2> /dev/null) || true
+outdir=$(dirname "$OUT")
+mkdir -p "$outdir" 2> /dev/null || true
+tmp=$OUT.part.$$
+(cd "$R" && find . | sort | "$BB" cpio -o -H newc -R 0:0 2> /dev/null) > "$W/image.cpio" || die "cpio failed"
+case $COMP in
+    zstd) zstd -q -19 -T1 -c "$W/image.cpio" > "$tmp" ;;
+    gzip) gzip -9n -c "$W/image.cpio" > "$tmp" ;;
+    none) cp "$W/image.cpio" "$tmp" ;;
+esac || { rm -f "$tmp"; die "cannot write $OUT"; }
+mv "$tmp" "$OUT" || { rm -f "$tmp"; die "cannot write $OUT"; }
+say "wrote $OUT ($(wc -c < "$OUT") bytes, $nmods modules)"
+exit 0

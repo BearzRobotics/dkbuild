@@ -1,0 +1,17 @@
+# dkinitramfs: writes the initramfs of an installed system (docs/initramfs.md): a static busybox, the storage, USB, RAID, device-mapper and crypto modules with what they need,
+# an init script that finds the root by /dev name, UUID, LABEL or PARTUUID (rootwait), mounts it and hands over, and a shell with the reason when it cannot. Hooks (pre-mount.d,
+# post-mount.d) are how LUKS, LVM and RAID are added later. Added 2026-12-02 (the user: "put that right before the ISOs"). Milestone 1: generic mode only. Tested by tests/initramfs.sh.
+name = "dkinitramfs"
+version = "1"
+release = 1
+summary = "Initramfs generator for installed systems"
+license = "MIT"
+homepage = "https://github.com/BearzRobotics/dkbuild"
+rundeps = ["busybox", "zstd"]
+options = ["!check"]
+
+install = '''
+install -Dm755 $pkgfiles/dkinitramfs "$pkgdir/usr/sbin/dkinitramfs"
+install -Dm755 $pkgfiles/init "$pkgdir/usr/lib/dkinitramfs/init"
+install -dm755 "$pkgdir/usr/lib/dkinitramfs/hooks/pre-mount.d" "$pkgdir/usr/lib/dkinitramfs/hooks/post-mount.d"
+'''

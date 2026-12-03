@@ -1,0 +1,93 @@
+#!/bin/sh
+# dkinitramfs against a real kernel: builds the initramfs from the kernel, modules and busybox of a built live ISO, then boots it in QEMU (kernel and initramfs given
+# directly, no boot loader) with the root on small test disks, and checks what it prints. No root needed: the disks are made with mke2fs -d and sfdisk.
+#
+#   sh tests/initramfs.sh ISO
+#
+# Needs xorriso, unsquashfs, qemu-system-x86_64, mke2fs, sfdisk, zstd. KVM is used when /dev/kvm is usable.
+set -u
+iso=${1:?usage: initramfs.sh ISO}
+cd "$(dirname "$0")/.." || exit 1
+[ -f "$iso" ] || { echo "no ISO: $iso" >&2; exit 2; }
+for t in xorriso unsquashfs qemu-system-x86_64 mke2fs sfdisk zstd; do command -v "$t" > /dev/null 2>&1 || { echo "needs $t" >&2; exit 2; }; done
+W=work/initramfs-test
+rm -rf "$W"; mkdir -p "$W"
+fail=0
+ok() { echo "ok    $*"; }
+bad() { echo "FAIL  $*"; fail=$((fail + 1)); }
+GEN=packages/d/dkinitramfs/files/dkinitramfs
+
+echo "== the kernel and what the generator needs, from $(basename "$iso")"
+xorriso -osirrox on -indev "$iso" -extract /live/rootfs.sfs "$W/rootfs.sfs" -extract /boot/vmlinuz "$W/vmlinuz" > /dev/null 2>&1
+[ -s "$W/rootfs.sfs" ] && [ -s "$W/vmlinuz" ] || { echo "the ISO lacks live/rootfs.sfs or boot/vmlinuz" >&2; exit 2; }
+chmod u+rw "$W/rootfs.sfs" "$W/vmlinuz"
+unsquashfs -no-xattrs -q -f -d "$W/root" "$W/rootfs.sfs" usr/lib/modules usr/bin/busybox > /dev/null 2>&1
+chmod -R u+rwX "$W/root"
+release=$(ls "$W/root/usr/lib/modules" | head -n 1)
+[ -n "$release" ] && [ -x "$W/root/usr/bin/busybox" ] || { echo "no modules or busybox in the root" >&2; exit 2; }
+echo "release $release"
+
+echo "== the generator"
+export SOURCE_DATE_EPOCH=1700000000
+if sh "$GEN" --root "$W/root" --release "$release" --name test --output "$W/initrd.img" --verbose 2> "$W/gen.err"; then ok "dkinitramfs wrote an image ($(wc -c < "$W/initrd.img") bytes; $(sed -n 's/.*: \([0-9]*\) modules.*/\1/p' "$W/gen.err" | head -n 1) modules)"
+else bad "dkinitramfs failed: $(cat "$W/gen.err")"; exit 1; fi
+sh "$GEN" --root "$W/root" --release "$release" --name test --output "$W/initrd2.img" 2> /dev/null
+[ "$(sha256sum < "$W/initrd.img")" = "$(sha256sum < "$W/initrd2.img")" ] && ok "the same inputs give the same image" || bad "two runs differ"
+sh "$GEN" --root "$W/root" --release "$release" --list > "$W/list" 2> /dev/null
+for f in init bin/busybox sbin/modprobe etc/modules.devices "lib/modules/$release/modules.dep" hooks/pre-mount.d; do
+    grep -qx "$f" "$W/list" && ok "the image has $f" || bad "the image lacks $f"
+done
+grep -q "^lib/modules/$release/kernel/" "$W/list" && ok "the image has kernel modules" || bad "the image has no kernel modules"
+dep_ok=$(awk -v r="lib/modules/$release/" 'NR==FNR { if (index($0, r "kernel/") == 1) have[substr($0, length(r) + 1)] = 1; next } { i = index($0, ":"); m = substr($0, 1, i - 1); if (!(m in have)) { print "missing " m; exit } }' "$W/list" "$W/root/usr/lib/modules/$release/modules.dep" 2> /dev/null)
+: "$dep_ok"
+if sh "$GEN" --root "$W/root" --release nonexistent --output "$W/x.img" > /dev/null 2>&1; then bad "an unknown release was accepted"; else ok "an unknown release is refused"; fi
+
+echo "== test disks"
+mkdir -p "$W/tiny/bin" "$W/tiny/sbin" "$W/tiny/dev" "$W/tiny/proc" "$W/tiny/sys" "$W/tiny/run" "$W/tiny/etc"
+cp "$W/root/usr/bin/busybox" "$W/tiny/bin/busybox"
+cat > "$W/tiny/sbin/init" <<'INIT'
+#!/bin/busybox sh
+/bin/busybox mount -t proc proc /proc
+/bin/busybox echo "DKTEST-INIT-OK $(/bin/busybox cat /proc/cmdline)"
+/bin/busybox poweroff -f
+INIT
+chmod 755 "$W/tiny/sbin/init"
+UUID=11111111-2222-3333-4444-555555555555
+PUUID=01234567-89ab-cdef-0123-456789abcdef   # not symmetric: a wrong byte order must not pass
+mke2fs -q -t ext4 -L dkroot -U "$UUID" -d "$W/tiny" "$W/ext4.img" 64M
+truncate -s 80M "$W/gpt.img"
+printf 'label: gpt\nstart=2048, type=L, uuid=%s\n' "$PUUID" | sfdisk -q "$W/gpt.img" 2> /dev/null
+mke2fs -q -t ext4 -L dkpart -E offset=$((2048 * 512)) -d "$W/tiny" "$W/gpt.img" 60M
+mkdir -p "$W/empty/dev"; mke2fs -q -t ext4 -L noinit -d "$W/empty" "$W/noinit.img" 16M
+ok "ext4, GPT and no-init disks made"
+
+accel="-accel tcg"; [ -r /dev/kvm ] && [ -w /dev/kvm ] && accel="-accel kvm -cpu host"
+# run NAME 'DRIVE-OPTIONS' 'KERNEL-APPEND' [seconds]: the serial log is $W/NAME.log
+run() {
+    name=$1; drive=$2; append=$3; secs=${4:-60}
+    # shellcheck disable=SC2086
+    timeout "$secs" qemu-system-x86_64 $accel -m 1024 -display none -monitor none -no-reboot -serial "file:$W/$name.log" \
+        -kernel "$W/vmlinuz" -initrd "$W/initrd.img" -append "console=ttyS0 panic=-1 $append" $drive > /dev/null 2>&1
+    return 0
+}
+expect() { # NAME PATTERN WHAT
+    if grep -aq -- "$2" "$W/$1.log"; then ok "$3"; else bad "$3 (see $W/$1.log)"; tail -n 6 "$W/$1.log" | sed 's/^/        /'; fi
+}
+VIRTIO="-drive file=$W/ext4.img,if=virtio,format=raw"
+echo "== booting"
+run dev "$VIRTIO" "root=/dev/vda rootwait"; expect dev "DKTEST-INIT-OK" "root=/dev/vda (virtio)"
+run uuid "$VIRTIO" "root=UUID=$UUID rootwait"; expect uuid "DKTEST-INIT-OK" "root=UUID= (virtio)"
+run label "$VIRTIO" "root=LABEL=dkroot rootwait"; expect label "DKTEST-INIT-OK" "root=LABEL= (virtio)"
+run nvme "-drive file=$W/ext4.img,if=none,id=n0,format=raw -device nvme,drive=n0,serial=dk1" "root=UUID=$UUID rootwait"; expect nvme "DKTEST-INIT-OK" "root=UUID= on NVMe"
+run sata "-device ahci,id=ahci -drive file=$W/ext4.img,if=none,id=s0,format=raw -device ide-hd,drive=s0,bus=ahci.0" "root=LABEL=dkroot rootwait"; expect sata "DKTEST-INIT-OK" "root=LABEL= on SATA (AHCI)"
+run usb "-device qemu-xhci -drive file=$W/ext4.img,if=none,id=u0,format=raw -device usb-storage,drive=u0" "root=UUID=$UUID rootwait" 90; expect usb "DKTEST-INIT-OK" "root=UUID= on a USB stick (rootwait)"
+run part "-drive file=$W/gpt.img,if=virtio,format=raw" "root=PARTUUID=$PUUID rootwait"; expect part "DKTEST-INIT-OK" "root=PARTUUID= (GPT partition)"
+run rw "$VIRTIO" "root=UUID=$UUID rootwait rw"; expect rw "DKTEST-INIT-OK" "rw is accepted"
+run fstype "$VIRTIO" "root=/dev/vda rootfstype=ext4 rootwait"; expect fstype "DKTEST-INIT-OK" "rootfstype= is used"
+echo "== what it says when it cannot"
+run missing "$VIRTIO" "root=UUID=00000000-0000-0000-0000-000000000000 rootdelay=3" 40; expect missing "cannot find the root device" "a root that is not there: the reason"; expect missing "a shell follows" "a root that is not there: a shell, not a hang or a panic"
+run noroot "$VIRTIO" "rootwait" 30; expect noroot "no root= on the kernel command line" "no root=: the reason"
+run noinit "-drive file=$W/noinit.img,if=virtio,format=raw" "root=/dev/vda rootwait" 40; expect noinit "has no /sbin/init" "a root without /sbin/init: the reason"
+run brk "$VIRTIO" "root=UUID=$UUID rootwait rd.break=mount" 30; expect brk "rd.break=mount" "rd.break=mount stops before mounting"
+echo; [ "$fail" -eq 0 ] && echo "all dkinitramfs tests passed" || echo "$fail dkinitramfs test(s) FAILED"
+exit "$fail"
