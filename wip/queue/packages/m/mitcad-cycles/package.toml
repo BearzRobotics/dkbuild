@@ -1,0 +1,53 @@
+# needed by: mitcad. Cycles 5.2.0 (Blender's path tracer, from its own repository) as the static libraries and headers MitCad's render worker links, built as MitCad's
+# tools/dev-env/build-cycles.sh does it (CPU device, Embree and Open Image Denoise; no OSL, USD, Alembic, OpenVDB, OpenSubdiv, GPU devices). Written 2026-12-03, not built
+# yet. Installed in a private prefix, /usr/lib/mitcad/cycles (include, lib, mitcad-cycles.cmake: the file MitCad's configure reads, written here by the script of
+# the build script's last step). The standalone `cycles` program is built as a check and not installed.
+name = "mitcad-cycles"
+version = "5.2.0"
+release = 1
+summary = "Cycles renderer libraries for MitCad"
+license = "Apache-2.0"
+homepage = "https://projects.blender.org/blender/cycles"
+archs = ["x86_64"]
+hostdeps = ["cmake", "ninja", "pkgconf", "python"]
+builddeps = ["embree-devel", "oidn-devel", "onetbb-devel", "openimageio-devel", "opencolorio-devel", "openexr-devel", "imath-devel", "zstd-devel", "pugixml-devel", "zlib-ng-compat-devel", "libpng-devel", "libjpeg-turbo-devel", "libtiff-devel"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/blender/cycles/archive/refs/tags/v5.2.0.tar.gz", sha256 = "a63756e042e819c0492440306869ea5a29d669b789c0a89f7d170a1741378551" },
+]
+
+setup = '''
+%cmake \
+    -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+    -DWITH_LIBS_PRECOMPILED=OFF \
+    -DWITH_CYCLES_EMBREE=ON -DWITH_CYCLES_OPENIMAGEDENOISE=ON \
+    -DWITH_CYCLES_ALEMBIC=OFF -DWITH_CYCLES_OPENSUBDIV=OFF -DWITH_CYCLES_OPENVDB=OFF \
+    -DWITH_CYCLES_NANOVDB=OFF -DWITH_CYCLES_OSL=OFF -DWITH_CYCLES_USD=OFF \
+    -DWITH_CYCLES_HYDRA_RENDER_DELEGATE=OFF -DWITH_CYCLES_LOGGING=OFF \
+    -DWITH_CYCLES_PATH_GUIDING=OFF -DWITH_CYCLES_STANDALONE_GUI=OFF \
+    -DWITH_CYCLES_DEVICE_CUDA=OFF -DWITH_CYCLES_DEVICE_OPTIX=OFF -DWITH_CYCLES_DEVICE_HIP=OFF \
+    -DWITH_CYCLES_DEVICE_HIPRT=OFF -DWITH_CYCLES_DEVICE_METAL=OFF -DWITH_CYCLES_DEVICE_ONEAPI=OFF \
+    -DEMBREE_ROOT_DIR=/usr -DTBB_ROOT_DIR=/usr -DOPENIMAGEDENOISE_ROOT_DIR=/usr \
+    -DZSTD_ROOT_DIR=/usr -DPUGIXML_ROOT_DIR=/usr
+'''
+build = '''
+%cmake_build
+# the check of MitCad's script: the standalone program renders a scene
+bin=$(find . -name cycles -type f -perm -u+x | head -1)
+"$bin" --background --quiet --samples 4 --width 64 --height 48 --output /tmp/scene.png examples/scene_cube_surface.xml
+test -s /tmp/scene.png
+'''
+install = '''
+R="$pkgdir/usr/lib/mitcad/cycles"
+mkdir -p "$R/include/third_party" "$R/lib"
+(cd src && find . -name '*.h' -exec cp --parents {} "$R/include/" \;)
+(cd third_party && find . -name '*.h' -exec cp --parents {} "$R/include/third_party/" \;)
+find . -name 'libcycles_*.a' -exec cp {} "$R/lib/" \;
+find . -name 'libextern_*.a' -exec cp {} "$R/lib/" \;
+install -Dm644 LICENSE "$R/LICENSE"
+mkdir -p "$R/licenses"
+cp src/doc/license/*license*.txt "$R/licenses/"
+python3 $pkgfiles/write-cmake.py compile_commands.json /usr/lib/mitcad/cycles /usr "$R"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/mitcad-cycles/LICENSE"
+'''

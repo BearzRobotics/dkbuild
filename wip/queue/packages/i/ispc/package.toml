@@ -1,0 +1,30 @@
+# needed by: oidn (build tool). Intel's SPMD program compiler, built from source against the system LLVM (1.31 handles LLVM 22). Written 2026-12-03, not built
+# yet. x86 only (no Arm, WebAssembly or Xe targets), no examples, tests or benchmarks.
+name = "ispc"
+version = "1.31.0"
+release = 1
+summary = "Intel SPMD program compiler"
+license = "BSD-3-Clause"
+homepage = "https://ispc.github.io"
+archs = ["x86_64"]
+hostdeps = ["cmake", "ninja", "bison", "flex", "python", "llvm-clang"]
+builddeps = ["llvm-devel", "clang-devel", "ncurses-devel", "zlib-ng-compat-devel", "zstd-devel", "libxml2-devel"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/ispc/ispc/archive/refs/tags/v1.31.0.tar.gz", sha256 = "671c79bdff2d97aead3897da1a6b67a163af8c4e329350d07cf3e63d592955ff" },
+]
+
+setup = '''
+%cmake \
+    -DARM_ENABLED=OFF -DWASM_ENABLED=OFF -DXE_ENABLED=OFF \
+    -DISPC_INCLUDE_EXAMPLES=OFF -DISPC_INCLUDE_TESTS=OFF -DISPC_INCLUDE_BENCHMARKS=OFF \
+    -DISPC_NO_DUMPS=ON -DISPC_PREPARE_PACKAGE=OFF
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+%cmake_install
+install -Dm644 LICENSE.txt "$pkgdir/usr/share/licenses/ispc/LICENSE.txt"
+'''
