@@ -4,7 +4,7 @@
 # builds none; no reason given).
 name = "guile"
 version = "3.0.11"
-release = 1
+release = 2
 summary = "GNU Scheme implementation"
 license = "LGPL-3.0-or-later AND GPL-3.0-or-later"
 homepage = "https://www.gnu.org/software/guile"
@@ -40,6 +40,7 @@ install = '''
 rm -f "$pkgdir"/usr/lib/charset.alias
 # native code only: never the .go files (see options)
 llvm-strip --strip-unneeded "$pkgdir"/usr/bin/guile
-find "$pkgdir"/usr/lib -name '*.so*' -type f -exec llvm-strip --strip-unneeded {} +
+# not the gdb helper (libguile-3.0.so.1.7.1-gdb.scm matches *.so* and is a script: llvm-strip stopped the 2026-12-02 build on it)
+find "$pkgdir"/usr/lib -name '*.so*' -type f ! -name '*-gdb.scm' -exec llvm-strip --strip-unneeded {} +
 find "$pkgdir"/usr/lib -name '*.a' -type f -exec llvm-strip --strip-debug {} +
 '''
