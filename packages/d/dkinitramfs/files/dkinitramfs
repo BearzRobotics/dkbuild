@@ -45,7 +45,8 @@ ROOT=${ROOT%/}
 [ -n "$ROOT" ] || ROOT=
 
 if [ -z "$RELEASE" ]; then
-    if [ -z "$ROOT" ]; then RELEASE=$(uname -r)
+    if [ -z "$ROOT" ] && [ -d "/usr/lib/modules/$(uname -r)" ]; then RELEASE=$(uname -r)
+    elif [ -z "$ROOT" ]; then RELEASE=$(ls /usr/lib/modules 2>/dev/null | sort -V | tail -n 1)
     else RELEASE=$(ls "$ROOT/usr/lib/modules" 2>/dev/null | sort -V | tail -n 1); fi
 fi
 [ -n "$RELEASE" ] || die "no kernel release: $ROOT/usr/lib/modules is empty (use --release)"
