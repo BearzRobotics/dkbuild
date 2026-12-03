@@ -28,6 +28,7 @@ const nuget_store_sh = @embedFile("scripts/nuget-store.sh");
 const macro = @import("macro.zig");
 const profile = @import("profile.zig");
 const tree = @import("tree.zig");
+const catalog = @import("catalog.zig");
 const split = @import("split.zig");
 const scan = @import("scan.zig");
 const sandbox = @import("sandbox.zig");
@@ -2061,6 +2062,23 @@ fn publish(arena: Allocator, io: std.Io, r: recipe.Recipe, opts: Options, id: []
     }
 
     try reindex(arena, io, opts, base_root, sb, log);
+    updateCatalog(arena, io, opts, repo_abs, pkgs);
+}
+
+/// The desktop entries of the packages just published go to their records, and dkde-catalog.json (signed) is rewritten from all the records (catalog.zig).
+/// The repository is complete without it: a failure is a warning.
+fn updateCatalog(arena: Allocator, io: std.Io, opts: Options, repo_abs: []const u8, pkgs: []const Pkg) void {
+    index_mutex.lockUncancelable(io);
+    defer index_mutex.unlock(io);
+    for (pkgs) |pk| {
+        const entries = catalog.scanPackage(arena, io, pk.name, pk.summary, pk.files) catch |err| {
+            out("warning: catalog: cannot read the desktop entries of {s}: {s}\n", .{ pk.name, @errorName(err) });
+            continue;
+        };
+        catalog.writeRecord(arena, io, repo_abs, pk.name, entries) catch |err| out("warning: catalog: cannot write the record of {s}: {s}\n", .{ pk.name, @errorName(err) });
+    }
+    const key_abs = absPath(arena, io, opts.key) catch return;
+    catalog.publish(arena, io, repo_abs, key_abs) catch |err| out("warning: catalog: dkde-catalog.json not written: {s}\n", .{@errorName(err)});
 }
 
 /// `apk mkndx` over every package in repo/<arch>/, signed: one build at a time
@@ -2270,6 +2288,95 @@ pub fn prune(arena: Allocator, io: std.Io, opts: Options, dry_run: bool) BuildEr
         return err;
     };
     out("removed {d} stale package(s); index rebuilt\n", .{stale.items.len});
+}
+
+/// `dkbuild catalog [--rebuild]`: writes the signed dkde-catalog.json from the records in repo/<arch>/.catalog. With `rebuild`, the packages that have no record yet are looked into first (the
+/// backfill for a repository built before the catalog existed): in the sandbox `apk adbdump` lists a package's paths without unpacking it, and only one with usr/share/applications is extracted.
+/// No tree lock: it reads the repository and writes records and the catalog by renaming, as a build does.
+pub fn catalogCmd(arena: Allocator, io: std.Io, opts: Options, rebuild: bool) BuildError!void {
+    if (opts.key.len == 0) {
+        out("error: no signing key; create one with:\n  openssl genrsa -out ~/.config/dkbuild/signing.rsa 4096\n", .{});
+        return error.PrepareFailed;
+    }
+    const key_abs = absPath(arena, io, opts.key) catch {
+        out("error: signing key {s} not found\n", .{opts.key});
+        return error.PrepareFailed;
+    };
+    const repo_rel = try std.fmt.allocPrint(arena, "{s}/repo/{s}", .{ opts.root, opts.arch });
+    const repo_abs = absPath(arena, io, repo_rel) catch {
+        out("error: {s} not found\n", .{repo_rel});
+        return error.PrepareFailed;
+    };
+    if (rebuild) {
+        const todo = catalog.unrecorded(arena, io, repo_abs) catch return error.PrepareFailed;
+        out("{d} package(s) without a catalog record\n", .{todo.len});
+        if (todo.len > 0) try catalogBackfill(arena, io, opts, repo_abs, todo);
+    }
+    index_mutex.lockUncancelable(io);
+    defer index_mutex.unlock(io);
+    catalog.publish(arena, io, repo_abs, key_abs) catch |err| {
+        out("error: cannot write the catalog: {s}\n", .{@errorName(err)});
+        return error.BuildFailed;
+    };
+    out("wrote {s}/{s} and {s}.sig\n", .{ repo_rel, catalog.catalog_name, catalog.catalog_name });
+}
+
+fn catalogBackfill(arena: Allocator, io: std.Io, opts: Options, repo_abs: []const u8, todo: []const []const u8) BuildError!void {
+    const base_root = absPath(arena, io, try std.fs.path.join(arena, &.{ opts.root, "rootfs", "dkrescue" })) catch return error.PrepareFailed;
+    const work = try std.fs.path.join(arena, &.{ opts.root, "work", "catalog" });
+    if (!removeBuildDir(arena, io, work)) {
+        out("error: cannot remove the old directory {s}; remove it by hand\n", .{work});
+        return error.PrepareFailed;
+    }
+    defer _ = removeBuildDir(arena, io, work);
+    for ([_][]const u8{ "out", "x" }) |sub| Dir.cwd().createDirPath(io, try std.fs.path.join(arena, &.{ work, sub })) catch return error.PrepareFailed;
+    var list: std.ArrayList(u8) = .empty;
+    for (todo) |f| {
+        try list.appendSlice(arena, f);
+        try list.append(arena, '\n');
+    }
+    Dir.cwd().writeFile(io, .{ .sub_path = try std.fs.path.join(arena, &.{ work, "list" }), .data = list.items }) catch return error.PrepareFailed;
+    const work_abs = absPath(arena, io, work) catch return error.PrepareFailed;
+    const sb = try sbDirs(arena, io, work, "sb");
+    const probe =
+        \\cd /tmp/repo
+        \\while read -r f; do
+        \\    p=$(echo "$f" | sed 's/-[^-]*-r[0-9]*\.apk$//')
+        \\    d=$(/usr/bin/apk adbdump "$f" 2>/dev/null) || continue
+        \\    mkdir -p "/tmp/out/$p"
+        \\    printf '%s\n' "$d" | sed -n 's/^  description: //p' | head -n 1 > "/tmp/out/$p/summary"
+        \\    printf '%s\n' "$d" | grep -q '^  - name: usr/share/applications$' || continue
+        \\    rm -rf /tmp/x/* 2>/dev/null
+        \\    /usr/bin/apk --allow-untrusted extract --no-chown --destination /tmp/x "$f" > /dev/null 2>&1 || { echo "cannot unpack $f" >&2; continue; }
+        \\    mkdir -p "/tmp/out/$p/files/usr/share"
+        \\    rm -rf "/tmp/out/$p/files/usr/share/applications"
+        \\    cp -a /tmp/x/usr/share/applications "/tmp/out/$p/files/usr/share/applications" 2>/dev/null
+        \\done < /tmp/list
+    ;
+    const binds = [_]sandbox.Bind{
+        .{ .src = repo_abs, .dst = "/tmp/repo", .read_only = true },
+        .{ .src = try std.fs.path.join(arena, &.{ work_abs, "list" }), .dst = "/tmp/list", .read_only = true },
+        .{ .src = try std.fs.path.join(arena, &.{ work_abs, "out" }), .dst = "/tmp/out" },
+        .{ .src = try std.fs.path.join(arena, &.{ work_abs, "x" }), .dst = "/tmp/x" },
+    };
+    var log: std.ArrayList(u8) = .empty;
+    const ok = runTool(arena, io, base_root, sb, &binds, &.{ "/bin/sh", "-c", probe }, &log) catch false;
+    if (!ok) {
+        out("{s}\nerror: looking into the packages failed\n", .{log.items});
+        return error.BuildFailed;
+    }
+    var with_entries: usize = 0;
+    for (todo) |f| {
+        const p = catalog.packageOfFile(f) orelse continue;
+        const base = try std.fs.path.join(arena, &.{ work_abs, "out", p });
+        // a package the script could not read has no directory: no record, so a later run tries again
+        Dir.cwd().access(io, base, .{}) catch continue;
+        const summary = if (Dir.cwd().readFileAlloc(io, try std.fs.path.join(arena, &.{ base, "summary" }), arena, .limited(1 << 16))) |t| std.mem.trim(u8, t, " \r\n") else |_| "";
+        const entries = catalog.scanPackage(arena, io, p, summary, try std.fs.path.join(arena, &.{ base, "files" })) catch continue;
+        catalog.writeRecord(arena, io, repo_abs, p, entries) catch continue;
+        if (entries.len > 0) with_entries += 1;
+    }
+    out("{d} package(s) with desktop entries\n", .{with_entries});
 }
 
 test "classify: current, stale and orphan packages in repo/" {
