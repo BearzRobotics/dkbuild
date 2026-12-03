@@ -1,6 +1,11 @@
 # The initramfs for installed systems
 
-Status: **design, not implemented** (2026-11-20). btrfs and XFS are built into the kernel from linux r4 / linux-lts r4 (decided 2026-11-20; both kernels have since been built; booting from a btrfs or XFS root is not tested), so a single-disk btrfs or XFS root already boots without it; the initramfs is for what has to be assembled first. The live ISOs already have an
+Status: **milestone 1 written and tested (2026-12-02), not yet in an ISO.** `dkinitramfs` (package `dkinitramfs`; generic mode only) writes `/boot/initrd.img-<kernel image suffix>`;
+`kernel-keep` calls it after a kernel is installed and keeps the retained kernels' initramfs files; `tests/initramfs.sh` boots it in QEMU (root by device name, UUID, LABEL, PARTUUID on virtio, NVMe,
+SATA and USB; the messages when the root is missing or has no init). Not done: host-only mode, LUKS, LVM, RAID, f2fs and multi-device btrfs checks, resume, fsck, ZFS. dklilo loads
+`/boot/microcode.img` as a separate `initrd =` line, so early microcode needs nothing in the image. Below: the design as written 2026-11-20.
+
+Design status of 2026-11-20: design, not implemented. btrfs and XFS are built into the kernel from linux r4 / linux-lts r4 (decided 2026-11-20; both kernels have since been built; booting from a btrfs or XFS root is not tested), so a single-disk btrfs or XFS root already boots without it; the initramfs is for what has to be assembled first. The live ISOs already have an
 initramfs (`live-initramfs`); installed systems have none, and boot because the
 kernel has ext4, NVMe, SATA (AHCI), USB storage and virtio built in.
 
