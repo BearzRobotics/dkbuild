@@ -11,6 +11,20 @@
 - The package's install scripts only call `gen-systemd-boot` when it exists (systemd-boot installs). They do nothing for dklilo. The trigger rebuilds the module
   index (`depmod`) of every installed kernel when a package adds out-of-tree modules.
 
+## Decided, not built yet: an upgrade keeps the old kernel (2026-12-02, the user)
+
+An upgrade must not leave a machine with only a new kernel that may not boot. The rule: **at least two kernels stay.** With 7.3.7 installed, upgrading to 7.3.8 removes
+nothing; upgrading to 7.3.9 after that removes 7.3.7 (the newest two stay, and the running kernel is never removed). The same rule for `linux-lts`, counted on its own.
+How: the `linux` and `linux-lts` packages' upgrade scripts keep the files of the kernel being replaced (the image, `System.map`, `config` and `/usr/lib/modules/<release>`)
+as extra links, put back under their own names after apk has replaced the package files, and remove the oldest beyond two. Files are named by the full release
+(`vmlinuz-7.3.7-FenrirOS`). A command lists and prunes by hand.
+
+## A fallback you can install today: linux-lts
+
+`linux-lts` is a second kernel package (its own series, so its own `/boot` files, with ZFS built for it). A new `linux` that does not boot does not touch it. Install it
+(`apk add linux-lts`) and add a boot entry for it to `/boot/dklilo.conf` (copy an `image =` block, change the path and the label). It costs a second kernel in `/boot`
+and a rebuild of the modules; it is only as old as the LTS series is.
+
 ## dklilo and a new kernel
 
 - The loader reads `/boot/dklilo.conf` at every boot. **Changing the configuration, or adding and removing kernels, needs no loader reinstall** (dklilo's manual page).
