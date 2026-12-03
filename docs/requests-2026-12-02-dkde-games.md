@@ -29,3 +29,9 @@ Setup: dkde-devel-20261202-0749 installed, dkde-compositor 0.3.9_rc1, Steam as a
 - A client that binds `zwp_pointer_constraints_v1` and `zwp_relative_pointer_manager_v1` (wayland-info lists the globals; `weston-simple-*` or an SDL test with
   SDL_HINT_MOUSE_RELATIVE_MODE_WARP off) locks the pointer and receives relative motion.
 - Unplug and replug the HDMI cable (or turn the TV off and on) with a Flatpak and a GTK app open: the compositor keeps running.
+
+## Update (2026-12-02): dkde 0.3.9-rc2 answers these
+
+The release notes of dkde 0.3.9-rc2 list the findings above as fixed: games can grab the mouse (the compositor now offers the protocols), and a screen unplugged with windows open no longer takes the compositor
+down, as well as Wi-Fi in Settings, polkit prompts and Services on dinit. Not tested here until the rc2 packages are built and run on the test machine: play the same Proton game, unplug the HDMI cable with
+windows open. The PipeWire autostart is still ours (patches/autostart-pipewire.patch in dkde-compositor; it applies to rc2).
