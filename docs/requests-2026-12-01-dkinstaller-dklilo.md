@@ -207,3 +207,15 @@ Installed systems will have `/boot/initrd.img-<suffix>` (package `dkinitramfs`, 
 Wanted: `rootwait` in the default kernel command line of the entries it writes (today `ro quiet`): a root on a USB or slow disk is not there when the kernel looks for it, and the initramfs
 then waits as long as it takes, which a plain kernel does not. With the initramfs `root=UUID=` and `root=LABEL=` also work, so the installer may write those instead of `PARTUUID=` if it prefers (a file system's UUID
 survives a partition-table change; the PARTUUID needs no initramfs). Not urgent; nothing breaks without it.
+
+## 2026-12-03: initramfs and groups for installed systems (sent to the dkinstaller session)
+
+From the dkbuild session, at the user's request. The new ISOs carry `dkinitramfs` and `kernel-keep` (docs/os/initramfs.md). The installer copies the live system and writes its own `dklilo.conf`, so it needs to:
+
+1. Run `dkinitramfs` in the chroot after the copy (`chrootRun`): it writes `/boot/initrd.img-<kernel>`.
+2. Add `initrd = /boot/initrd.img-<kernel>` to the boot entry (after the microcode line), for dklilo, and the equivalents for GRUB and systemd-boot. `dkliloConf` in `src/files.zig` only adds microcode today, and its comments say the kernel has no initramfs.
+3. Add `rootwait` to the kernel command line (slow disks).
+4. Optional, can wait: run `dksysconf` once in the chroot.
+5. Groups of the first user (`src/plan.zig`, `useradd -G`): `wheel,video,render,audio,input,cdrom,plugdev,dialout,lp,kvm`. All exist in base-files. Not added: `network` (wheel is enough for NetworkManager's polkit rule), `adm`, `disk`.
+
+Keep `root=PARTUUID=...` until an installed system has booted through dkinitramfs; then `root=UUID=` can follow.
