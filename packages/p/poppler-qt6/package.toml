@@ -5,7 +5,7 @@
 # pkg-config file are packaged; it links against the system's libpoppler.
 name = "poppler-qt6"
 version = "26.08.0"
-release = 1
+release = 2
 summary = "Qt 6 binding for the Poppler PDF library"
 license = "GPL-2.0-only OR GPL-3.0-only"
 homepage = "https://poppler.freedesktop.org"
@@ -23,7 +23,10 @@ environment = '''
 export CXXFLAGS="$CXXFLAGS -include vector"
 '''
 setup = '''
+# r2 (2026-12-02): CMake 4.5 failed at Qt's FindWrapAtomic try_compile ("Cannot find source file: /share/libc++/v1/std.compat.cppm"): clang answers with the path /lib/libc++.modules.json (through the /lib
+# link), whose "../share/libc++/v1" then resolves to /share; poppler asks for C++23, which makes CMake want the std module. The real path is given (as openal-soft's recipe does).
 %cmake \
+    -DCMAKE_CXX_STDLIB_MODULES_JSON=/usr/lib/libc++.modules.json \
     -DENABLE_UNSTABLE_API_ABI_HEADERS=ON \
     -DENABLE_QT6=ON \
     -DENABLE_QT5=OFF \
