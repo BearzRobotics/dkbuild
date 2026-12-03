@@ -28,8 +28,10 @@ How it works (`kernel-keep`, a shell script in the `kernel-keep` package; tests 
 - The retained kernels belong to no package (apk does not remove them; `kernel-keep prune linux` applies the limit, or delete them by hand). `kernel-keep list linux` shows them.
 - The packages ship a manifest (`/usr/lib/kernel-keep/<package>.manifest`) naming their kernel files: an install script that asked apk would wait for apk's own lock.
 
-A boot entry for the previous kernel is not written by anything yet: add one by hand (`image = /boot/vmlinuz-7.3-FenrirOS.old`) or wait for dklilo to learn to do it
-(docs/requests-2026-12-01-dkinstaller-dklilo.md).
+**The boot menu:** after a kernel is installed, `kernel-keep` asks dklilo to add entries for the kernels the menu lacks (`dklilo config --add-missing`, which only
+appends, and which also adds the previous kernel's `.old` entry with `optional`). **dklilo does not have that command yet** (specification in
+`docs/requests-2026-12-01-dkinstaller-dklilo.md`); until it does, nothing is added, and you add an entry by hand (`image = /boot/vmlinuz-7.3-FenrirOS.old`). The call is on by
+default (the user's decision, 2026-12-02); `ADD_ENTRIES=no` in `/etc/kernel-keep.conf` turns it off. It never stops an upgrade.
 
 ## A fallback you can install today: linux-lts
 
