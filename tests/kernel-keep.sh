@@ -145,5 +145,45 @@ sh "$KK" finish linux 2> "$T/err"; rc=$?
 [ "$rc" = 0 ] && grep -q "could not add" "$T/err" && ok "entries: a failing dklilo only prints a message, the upgrade goes on" || bad "entries: rc=$rc $(cat "$T/err")"
 PATH=$OLDPATH
 
+# 11. the initramfs: written for the newest kernel, kept with the retained ones, linked as .old, followed by old names
+rm -rf "${T:?}/boot" "${T:?}/usr" "${T:?}/var" "${T:?}/bin" "${T:?}/dklilo.calls" "${T:?}/dkinitramfs.calls" "${T:?}/dkinitramfs.fail" "${T:?}/etc"; mkdir -p "$T/bin"
+cat > "$T/bin/dkinitramfs" <<'FAKE'
+#!/bin/sh
+# the real one writes a temporary file and renames it: a retained hard link keeps the old content
+while [ $# -gt 0 ]; do case $1 in --root) r=$2 ;; --release) rel=$2 ;; --name) n=$2 ;; esac; shift 2; done
+[ -f "$KERNEL_KEEP_ROOT/dkinitramfs.fail" ] && exit 1
+echo "$rel $n $r" >> "$KERNEL_KEEP_ROOT/dkinitramfs.calls"
+printf 'initrd for %s\n' "$rel" > "$r/boot/initrd.img-$n.part" && mv "$r/boot/initrd.img-$n.part" "$r/boot/initrd.img-$n"
+FAKE
+chmod 755 "$T/bin/dkinitramfs"
+OLDPATH=$PATH; PATH=$T/bin:$PATH
+unset KERNEL_KEEP_ENTRIES
+install_kernel 7.7 7.7.0 7.7.0; cp "$T/list.new" "$T/list"; sh "$KK" finish linux
+check "initramfs: written for the first kernel, named after its image" boot/initrd.img-7.7-FenrirOS "initrd for 7.7.0-FenrirOS"
+grep -q "^7.7.0-FenrirOS 7.7-FenrirOS $T\$" "$T/dkinitramfs.calls" && ok "initramfs: asked with the release, the image's suffix and the root" || bad "initramfs: calls $(cat "$T/dkinitramfs.calls")"
+upgrade 7.7 7.7.0 7.7 7.7.1 7.7.1
+check "initramfs: the newest kernel's is new" boot/initrd.img-7.7-FenrirOS "initrd for 7.7.1-FenrirOS"
+check "initramfs: the replaced kernel's is kept under its release" boot/initrd.img-7.7.0-FenrirOS "initrd for 7.7.0-FenrirOS"
+check "initramfs: initrd.img-X.old is the previous kernel's" boot/initrd.img-7.7-FenrirOS.old "initrd for 7.7.0-FenrirOS"
+absent "initramfs: no stash left over" boot/initrd.img-7.7-FenrirOS.keep-stash
+upgrade 7.7 7.7.1 7.7 7.7.2 7.7.2
+absent "initramfs: the oldest one goes with its kernel" boot/initrd.img-7.7.0-FenrirOS
+check "initramfs: the previous one is 7.7.1" boot/initrd.img-7.7-FenrirOS.old "initrd for 7.7.1-FenrirOS"
+upgrade 7.7 7.7.2 7.8 7.8.0 7.8.0
+check "initramfs: a new series has its own" boot/initrd.img-7.8-FenrirOS "initrd for 7.8.0-FenrirOS"
+check "initramfs: an entry for the old series name finds the newest one" boot/initrd.img-7.7-FenrirOS "initrd for 7.8.0-FenrirOS"
+check "initramfs: initrd.img-7.8.old is 7.7.2's" boot/initrd.img-7.8-FenrirOS.old "initrd for 7.7.2-FenrirOS"
+n=$(wc -l < "$T/dkinitramfs.calls" | tr -d ' ')
+KERNEL_KEEP_INITRAMFS=no upgrade 7.8 7.8.0 7.8 7.8.1 7.8.1
+[ "$(wc -l < "$T/dkinitramfs.calls" | tr -d ' ')" = "$n" ] && ok "initramfs: ADD_INITRAMFS=no is respected" || bad "initramfs: generated though switched off"
+: > "$T/dkinitramfs.fail"
+upgrade 7.8 7.8.1 7.8 7.8.2 7.8.2 2> "$T/err2"; rc=$?
+[ "$rc" = 0 ] && grep -q "could not make the initramfs" "$T/err2" && ok "initramfs: a failing dkinitramfs only prints a message" || bad "initramfs: rc=$rc $(cat "$T/err2")"
+rm -f "$T/dkinitramfs.fail"
+PATH=$OLDPATH
+rm -f "$T/bin/dkinitramfs"; PATH=$T/bin:$PATH
+upgrade 7.8 7.8.2 7.8 7.8.3 7.8.3 && ok "initramfs: without dkinitramfs installed nothing happens" || bad "initramfs: failed without the generator"
+PATH=$OLDPATH
+
 echo; [ "$fail" -eq 0 ] && echo "all kernel-keep tests passed" || echo "$fail kernel-keep test(s) FAILED"
 exit "$fail"

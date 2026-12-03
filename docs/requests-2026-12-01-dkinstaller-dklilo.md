@@ -200,3 +200,10 @@ dklilo 0.0.7-rc.3 has it (`dklilo help` lists it; manual page `dklilo(1)`): appe
 `LABEL (previous kernel)`, hard links count as one kernel, `.keep-stash` names are ignored, the file is parsed before it is written and kept as `FILE.old`, `--dry-run`, `--no-backup`, `--yes`.
 This matches points 1 to 3 above, except that the entry is added but the menu still shows an `optional` entry whose files are missing (to check on a machine: whether rc.3 hides it).
 Not tested here yet: a run on the test machine's configuration, and the call from `kernel-keep` after a real kernel upgrade.
+
+## dkinstaller: the initramfs and rootwait (2026-12-02, the user: "the new iso would greatly benefit from the initramfs")
+
+Installed systems will have `/boot/initrd.img-<suffix>` (package `dkinitramfs`, docs/os/initramfs.md); dklilo's `config` adds its `initrd =` line when it scans `/boot`, so the installer needs nothing for that if it uses it.
+Wanted: `rootwait` in the default kernel command line of the entries it writes (today `ro quiet`): a root on a USB or slow disk is not there when the kernel looks for it, and the initramfs
+then waits as long as it takes, which a plain kernel does not. With the initramfs `root=UUID=` and `root=LABEL=` also work, so the installer may write those instead of `PARTUUID=` if it prefers (a file system's UUID
+survives a partition-table change; the PARTUUID needs no initramfs). Not urgent; nothing breaks without it.

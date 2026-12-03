@@ -16,10 +16,11 @@
 # a rebuild of the same release replaces it (the modules directory is named by the release, so two builds cannot both stay). Retained kernels belong to no
 # package: removing the package leaves them (`kernel-keep prune` or deleting them by hand removes them). Each package (linux, linux-lts) has its own count.
 #
-# After that, `finish` asks dklilo to add entries for kernels the menu lacks (the previous kernel, a new series): ADD_ENTRIES=no in /etc/kernel-keep.conf stops it.
+# `finish` also asks dkinitramfs for the initramfs of the newest kernel (boot/initrd.img-<suffix>), keeps the retained kernels' initramfs files (initrd.img-<release>) and links
+# initrd.img-<suffix>.old to the previous one; ADD_INITRAMFS=no stops that. After that, `finish` asks dklilo to add entries for kernels the menu lacks (the previous kernel, a new series): ADD_ENTRIES=no in /etc/kernel-keep.conf stops it.
 #
 # For tests: KERNEL_KEEP_ROOT (a directory standing for /), KERNEL_KEEP_LIST (a command printing the manifest), KERNEL_KEEP_RUNNING (the
-# running release), KERNEL_KEEP_KEEP, KERNEL_KEEP_ENTRIES.
+# running release), KERNEL_KEEP_KEEP, KERNEL_KEEP_ENTRIES, KERNEL_KEEP_INITRAMFS.
 set -u
 
 ROOT=${KERNEL_KEEP_ROOT:-}
@@ -29,6 +30,12 @@ if [ -r "$ROOT/etc/kernel-keep.conf" ]; then
     k=$(sed -n 's/^KEEP=\([0-9][0-9]*\)$/\1/p' "$ROOT/etc/kernel-keep.conf" | tail -n 1)
     [ -n "$k" ] && KEEP=$k
 fi
+INITRAMFS=yes
+if [ -r "$ROOT/etc/kernel-keep.conf" ]; then
+    i=$(sed -n 's/^ADD_INITRAMFS=\(yes\|no\)$/\1/p' "$ROOT/etc/kernel-keep.conf" | tail -n 1)
+    [ -n "$i" ] && INITRAMFS=$i
+fi
+[ -n "${KERNEL_KEEP_INITRAMFS:-}" ] && INITRAMFS=$KERNEL_KEEP_INITRAMFS
 ENTRIES=yes
 if [ -r "$ROOT/etc/kernel-keep.conf" ]; then
     e=$(sed -n 's/^ADD_ENTRIES=\(yes\|no\)$/\1/p' "$ROOT/etc/kernel-keep.conf" | tail -n 1)
@@ -77,7 +84,11 @@ cmd_stash() { # PKG
     mkdir -p "$sd" || die "cannot make $sd"
     clear_pending "$sd"
     {
-        for pair in "$IMG|vmlinuz-$REL" "$MAP|System.map-$REL" "$CFG|config-$REL"; do
+        # the initramfs dkinitramfs wrote for it (boot/initrd.img-<the image's suffix>), if there is one
+        irdsuffix=${IMG#vmlinuz-}
+        IRD=
+        [ -f "$ROOT/boot/initrd.img-$irdsuffix" ] && IRD=initrd.img-$irdsuffix
+        for pair in "$IMG|vmlinuz-$REL" "$MAP|System.map-$REL" "$CFG|config-$REL" "$IRD|initrd.img-$REL"; do
             f=${pair%%|*}; c=${pair#*|}
             [ -n "$f" ] && [ -f "$ROOT/boot/$f" ] || continue
             link_or_copy "$ROOT/boot/$f" "$ROOT/boot/$f.keep-stash" || exit 1
@@ -90,7 +101,7 @@ cmd_stash() { # PKG
 }
 
 remove_kernel() { # RELEASE
-    rm -f "$ROOT/boot/vmlinuz-$1" "$ROOT/boot/System.map-$1" "$ROOT/boot/config-$1"
+    rm -f "$ROOT/boot/vmlinuz-$1" "$ROOT/boot/System.map-$1" "$ROOT/boot/config-$1" "$ROOT/boot/initrd.img-$1"
     rm -rf "${ROOT:?}/usr/lib/modules/$1"
 }
 
@@ -115,6 +126,16 @@ prune_retained() { # STATEDIR
         fi
     done
     sort -V "$1/retained.new" > "$1/retained"; rm -f "$1/retained.new"
+}
+
+# the initramfs of the newest kernel (dkinitramfs, docs/initramfs.md): boot/initrd.img-<the image's suffix>, which dklilo pairs with boot/vmlinuz-<suffix>. Never stops an upgrade.
+make_initramfs() { # IMAGE-NAME RELEASE
+    [ "$INITRAMFS" = no ] && return 0
+    command -v dkinitramfs > /dev/null 2>&1 || return 0
+    [ -n "$1" ] && [ -n "$2" ] || return 0
+    dkinitramfs --root "${ROOT:-/}" --release "$2" --name "${1#vmlinuz-}" ||
+        echo "kernel-keep: dkinitramfs could not make the initramfs of $2: the kernel boots without one (run 'dkinitramfs --release $2 --name ${1#vmlinuz-}')" >&2
+    return 0
 }
 
 # the boot loader's menu: when the system boots with dklilo and dklilo can add the missing kernels to its configuration (`dklilo config --add-missing`, asked of dklilo,
@@ -154,16 +175,23 @@ cmd_finish() { # PKG
     fi
     prune_retained "$sd"
     if [ -n "$newimg" ] && [ -f "$ROOT/boot/$newimg" ]; then
+        make_initramfs "$newimg" "$newrel"
+        newird=initrd.img-${newimg#vmlinuz-}
         if [ -f "$sd/compat" ]; then
             while read -r c; do
-                [ -n "$c" ] && [ "$c" != "$newimg" ] && ln -f "$ROOT/boot/$newimg" "$ROOT/boot/$c"
+                [ -n "$c" ] && [ "$c" != "$newimg" ] || continue
+                ln -f "$ROOT/boot/$newimg" "$ROOT/boot/$c"
+                # an entry that names the old series' kernel finds its initramfs the same way
+                [ -f "$ROOT/boot/$newird" ] && ln -f "$ROOT/boot/$newird" "$ROOT/boot/initrd.img-${c#vmlinuz-}"
             done < "$sd/compat"
         fi
         prev=$(grep -vx "$newrel" "$sd/retained" 2>/dev/null | sort -V | tail -n 1)
         if [ -n "$prev" ] && [ -f "$ROOT/boot/vmlinuz-$prev" ]; then
             ln -f "$ROOT/boot/vmlinuz-$prev" "$ROOT/boot/$newimg.old"
+            # dklilo pairs vmlinuz-X.old with initrd.img-X.old
+            if [ -f "$ROOT/boot/initrd.img-$prev" ]; then ln -f "$ROOT/boot/initrd.img-$prev" "$ROOT/boot/$newird.old"; else rm -f "$ROOT/boot/$newird.old"; fi
         else
-            rm -f "$ROOT/boot/$newimg.old"
+            rm -f "$ROOT/boot/$newimg.old" "$ROOT/boot/$newird.old"
         fi
     fi
     add_entries
