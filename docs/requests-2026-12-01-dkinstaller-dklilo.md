@@ -108,3 +108,16 @@ first configuration by scanning a directory; it does not merge into a file that 
 images) missing from `/boot/dklilo.conf` and adds an entry for each, keeping everything else as it is (default, labels, passwords, hand edits), safe to run
 again, and writing nothing if there is nothing to add (for example `dklilo config --add-missing` or `dklilo update-config`, with `--dry-run`). A test: a
 configuration with one entry and `vmlinuz-A`, then `vmlinuz-B` appears: after the command both are listed and the first entry is byte-for-byte unchanged.
+
+## dklilo and dkinstaller: the previous kernel (2026-12-02, the user's keep-two-kernels rule, docs/os/kernels.md)
+
+The kernel packages keep the kernel they replace (`kernel-keep`): the newest keeps its file name (`/boot/vmlinuz-7.3-FenrirOS`), the previous one is a hard link `/boot/vmlinuz-7.3-FenrirOS.old`
+(and a file `/boot/vmlinuz-<release>`, with `System.map-`, `config-` and `/usr/lib/modules/<release>`). They are ordinary files (hard links), not symbolic links.
+What would make it usable without hand edits (behaviour only):
+1. **An `optional` entry that is left out of the menu when its files are missing.** The manual says `optional` only makes `dklilo check` warn, and that the loader shows the
+   entry and fails when it is chosen. LILO leaves such an entry out; with that, one entry for the `.old` image can be written once and appears only when a previous kernel exists.
+2. **`dklilo config` (and the installer's first configuration): when `vmlinuz-*.old` exists, add `label = ... (previous kernel)` with `optional`**, and when scanning do not list the
+   names that are hard links of an image already listed, or names ending in `.old` or `.keep-stash`, as entries of their own (a rescan now would list one kernel three times).
+3. The add-missing command asked for above should add the `.old` entry the same way. A test: a configuration with the entry for `vmlinuz-A`, then `vmlinuz-A.old` appears: after
+   the command the previous-kernel entry exists (once), and the first entry is unchanged.
+4. Not needed: following symbolic links, a loader reinstall, or any change to the existing entries.
