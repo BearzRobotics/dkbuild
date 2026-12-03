@@ -2,7 +2,7 @@
 # cports is BSD-2-Clause, Copyright (c) Chimera Linux contributors.
 name = "webkitgtk"
 version = "2.54.3"
-release = 1
+release = 2
 summary = "GTK port of the WebKit browser engine"
 license = "LGPL-2.1-or-later AND BSD-2-Clause"
 homepage = "https://webkitgtk.org"
@@ -18,8 +18,10 @@ source = [
 ]
 
 environment = '''
-export CFLAGS="${CFLAGS} -DNDEBUG"
-export CXXFLAGS="${CXXFLAGS} -DNDEBUG -D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_NONE -Wno-deprecated-declarations -Wno-deprecated-copy"
+# r2 (2026-12-02): -mcx16. bmalloc (pas_bitfit_*) uses 16-byte atomics, which clang calls as __atomic_compare_exchange_16 (undefined symbols at the libjavascriptcoregtk link) unless
+# the compiler may use cmpxchg16b; the baseline x86-64 has no such flag. Every x86-64 CPU made since about 2006 has the instruction.
+export CFLAGS="${CFLAGS} -DNDEBUG -mcx16"
+export CXXFLAGS="${CXXFLAGS} -DNDEBUG -mcx16 -D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_NONE -Wno-deprecated-declarations -Wno-deprecated-copy"
 export CCACHE_SLOPPINESS=time_macros,include_file_mtime
 '''
 setup = '''
