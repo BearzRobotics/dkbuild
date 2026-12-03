@@ -121,3 +121,64 @@ What would make it usable without hand edits (behaviour only):
 3. The add-missing command asked for above should add the `.old` entry the same way. A test: a configuration with the entry for `vmlinuz-A`, then `vmlinuz-A.old` appears: after
    the command the previous-kernel entry exists (once), and the first entry is unchanged.
 4. Not needed: following symbolic links, a loader reinstall, or any change to the existing entries.
+
+## Specification: `dklilo config --add-missing` (2026-12-02, the user asked for point 3 in full)
+
+Behaviour only, written from what the kernel packages do (`kernel-keep`, docs/os/kernels.md) and from dklilo's manual page; nothing here is taken from another loader's source.
+
+**Why a mode of `config`:** it scans a directory for kernels with the same rules as `dklilo config` and takes the same options (`--boot`, `--root`, `--append`), so there is one scanner.
+
+```
+dklilo config --add-missing [--config FILE] [--boot DIR] [--dry-run] [--no-backup] [--yes]
+```
+
+- `--config FILE`: the configuration to update (default `/boot/dklilo.conf`). `--boot DIR`: where the kernels are (default `/boot`). `--dry-run`: print what would be added
+  as a diff, write nothing. `--no-backup`: do not keep the old file as `FILE.old`. `--yes`: do not ask. Without `--yes` on a terminal it shows the diff and asks.
+
+**What it does (add only):**
+1. Reads FILE with the loader's own parser. If it does not parse: say where, exit 1, write nothing.
+2. Scans DIR for kernels as `dklilo config` does (newest first, with each kernel's initramfs and the microcode images), and ignores names ending in `.keep-stash`.
+3. A kernel is **covered** when an `image =` line of FILE names the same file, by path or because it is a hard link of the same file (same device and inode). Several names for one
+   file count as one kernel; the name listed is the one an existing entry already uses, else the one ending in `.old`, else the shortest.
+4. For each uncovered kernel, newest first, **appends** an entry block after the last entry of FILE, copied from the first Linux entry of FILE (its `root`, `append`, `initrd`,
+   `vga` and other per-entry keys), with its own `image =` and a label: for a name ending in `.old`, `<label of that entry> (previous kernel)` plus the key `optional`; for any other,
+   `<label> <release read from the file name>`. It does not touch `default`.
+5. Never changes an existing line: comments, order, `default`, `password`, `restricted`, global keys, the Windows and `other` entries stay byte for byte. If the file does not end in a
+   newline, one is added before the new block.
+6. Parses the result with the loader's parser before writing; writes to a temporary file in the same directory and renames it, keeping the old file as `FILE.old`
+   unless `--no-backup`. If anything fails, FILE is untouched.
+7. **Safe to run again:** with nothing uncovered it prints `nothing to add` and exits 0 without writing (and without touching `FILE.old`).
+8. Exit status: 0 done or nothing to add; 1 error (nothing written); with `--dry-run`, 3 when something would be added (so a script can ask).
+9. With no Linux entry in FILE to copy from, it stops with a message asking for `--root DEV` and `--append STR` (the same options `config` takes) rather than guessing.
+10. Kernels whose files are gone are not removed from FILE (add only); `dklilo check` already warns about them.
+
+**Example** (FILE has one entry for `/boot/vmlinuz-7.3-FenrirOS`; the upgrade left `/boot/vmlinuz-7.3-FenrirOS.old`):
+
+```
+# dklilo config --add-missing --dry-run
++image = /boot/vmlinuz-7.3-FenrirOS.old
++    label = FenrirOS (previous kernel)
++    root = PARTUUID=...
++    initrd = /boot/microcode.img
++    append = "ro quiet"
++    optional
+# dklilo config --add-missing --yes
+added 1 entry (FenrirOS (previous kernel)); the old file is /boot/dklilo.conf.old
+# dklilo config --add-missing --yes
+nothing to add
+```
+
+**Tests** (each with a scratch directory of fake kernel files; no disk needed):
+1. One entry for `vmlinuz-A`; `vmlinuz-B` appears: B is appended once; every byte before the new block is unchanged.
+2. `vmlinuz-A.old` appears (a hard link of `vmlinuz-A.0`, the release-named copy): one previous-kernel entry with `optional`; the release-named copy is not listed again.
+3. A name that is a hard link of a listed image is not added (the old series name kept as a link to the newest kernel by `kernel-keep`).
+4. Run twice: the second run changes nothing (same checksum, `FILE.old` not rewritten).
+5. A hand-edited file (comments, `password`, `restricted`, a Windows entry, `default` on the second entry): all unchanged, new entries at the end.
+6. `--dry-run` prints the diff, writes nothing, exits 3; with nothing to add, exits 0.
+7. A file that does not parse: exit 1, unchanged, the message names the line.
+8. `.keep-stash` files are ignored; a file with only a Windows entry asks for `--root` and `--append`.
+9. The new entry keeps the template's `initrd` lines (microcode); a template without one gets none.
+10. A read-only FILE or no permission: a clear error, exit 1.
+11. The result passes `dklilo check` (apart from the warning for a missing file of an `optional` entry).
+
+**Whether the kernel packages call it:** not by default. Changing a configuration file on its own is a step people expect to take on purpose (the same decision as the loader itself, docs/os/boot-loader.md). The `post-upgrade` message of `linux` can print the command; a setting could let it run.
