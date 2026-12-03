@@ -1,0 +1,66 @@
+# MitCad 0.80.0: free, open-source parametric 3D CAD (Qt 6 and Rust, MIT). Written 2026-12-03 at the user's request (https://github.com/mitcad/Mitcad), NOT BUILT YET:
+# a first draft whose open points are listed at the end. Upstream builds with vcpkg and a script (tools/dev-env/build-cycles.sh) that fetches Cycles, Open Image
+# Denoise and ISPC; here those are packages of their own (mitcad-occt = OCCT 8.0.1 with MitCad's patches, in /usr/lib/mitcad/occt; mitcad-cycles, in /usr/lib/mitcad/cycles;
+# oidn, ispc, embree, cgltf) and the configure is pointed at them without the vcpkg toolchain: VCPKG_INSTALLED_DIR is an empty folder (the install rules glob it for
+# licence files), and MITCAD_RENDER_DEPS is a folder of links in the layout the script makes (install/cycles, install/oidn). Corrosion and QtKeychain, which the
+# CMake files fetch, come from the source list through FETCHCONTENT_SOURCE_DIR_*, with fetching disconnected. The Rust crates are vendored from core/Cargo.lock
+# (`cargolock=core`, files/Cargo.lock is upstream's). The updater is switched off for package installs (updates come from the repository): the desktop file and
+# /etc/profile.d set MITCAD_NO_UPDATE_CHECK (docs/updates.md, "Settings and turning checks off").
+# Open points, to settle at the first builds: (1) the configure's vcpkg parts before project() (cmake/VcpkgCompilerCache.cmake, the render prefix check, VCPKG_MANIFEST_*) may
+# need a patch if they fail without the toolchain; (2) Render.cmake's find_package(embree 4) and cgltf lookup; (3) whether HEIF (libheif config) is found; (4) the -devel/-libs
+# split of the private prefixes of mitcad-occt and mitcad-cycles; (5) the Rust version the crates need (rust-toolchain.toml pins one; the build ignores it with RUSTUP_TOOLCHAIN unset,
+# so the system's rust must be new enough); (6) the thumbnailer and MIME files install paths.
+name = "mitcad"
+version = "0.80.0"
+release = 1
+summary = "Parametric 3D CAD with a feature timeline"
+license = "MIT"
+homepage = "https://mitcad.org"
+archs = ["x86_64"]
+hostdeps = ["cmake", "ninja", "pkgconf", "rust", "python", "qt6-qttools"]
+builddeps = ["mitcad-occt-devel", "mitcad-cycles-devel", "oidn-devel", "embree-devel", "cgltf", "onetbb-devel", "openimageio-devel", "opencolorio-devel", "openexr-devel", "imath-devel", "pugixml-devel", "zstd-devel", "zlib-ng-compat-devel", "libheif-devel", "libde265-devel", "qt6-qtbase-devel", "qt6-qtsvg-devel", "libsecret-devel", "freetype-devel", "fontconfig-devel", "mesa-devel", "libglvnd-devel"]
+rundeps = ["mitcad-occt", "oidn", "embree"]
+options = ["!check", "cargodeps", "cargolock=core"]
+
+source = [
+    { url = "https://github.com/mitcad/Mitcad/archive/refs/tags/v0.80.0.tar.gz", sha256 = "c560cea2085113a28cb28b99a4c116bdbcd08835ce5a6d80b5baa94877a2a7f7" },
+    { url = "https://github.com/corrosion-rs/corrosion/archive/refs/tags/v0.6.1.tar.gz", sha256 = "e9e95b1ee2bad52681f347993fb1a5af5cce458c5ce8a2636c9e476e4babf8e3", unpack = false, name = "corrosion-0.6.1.tar.gz" },
+    { url = "https://github.com/frankosterfeld/qtkeychain/archive/refs/tags/0.17.0.tar.gz", sha256 = "3b85c3929034b0a99da777130c34d99f006fcd3a9d56564159399a33fee0e504", unpack = false, name = "qtkeychain-0.17.0.tar.gz" },
+]
+
+environment = '''
+export CARGO_NET_OFFLINE=true
+unset RUSTUP_TOOLCHAIN
+'''
+setup = '''
+mkdir -p /tmp/ext /tmp/novcpkg /tmp/render-deps/install
+tar -xzf /build/sources/corrosion-0.6.1.tar.gz -C /tmp/ext
+tar -xzf /build/sources/qtkeychain-0.17.0.tar.gz -C /tmp/ext
+ln -sfn /usr/lib/mitcad/cycles /tmp/render-deps/install/cycles
+ln -sfn /usr /tmp/render-deps/install/oidn
+# upstream's rust-toolchain.toml names a rustup channel; the system's rust is used
+rm -f rust-toolchain.toml
+%cmake \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_PREFIX_PATH="/usr/lib/mitcad/occt" \
+    -DCMAKE_INSTALL_RPATH="/usr/lib/mitcad/occt/lib" \
+    -DFETCHCONTENT_FULLY_DISCONNECTED=ON \
+    -DFETCHCONTENT_SOURCE_DIR_CORROSION=/tmp/ext/corrosion-0.6.1 \
+    -DFETCHCONTENT_SOURCE_DIR_QTKEYCHAIN=/tmp/ext/qtkeychain-0.17.0 \
+    -DMITCAD_RENDER_DEPS=/tmp/render-deps \
+    -DVCPKG_INSTALLED_DIR=/tmp/novcpkg -DVCPKG_TARGET_TRIPLET=x64-linux-dynamic \
+    -DMITCAD_HEIF=ON \
+    -DMITCAD_UPDATE_TEST_HOOKS=OFF
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+%cmake_install
+# updates come from the package repository, not from the program
+sed -i 's|^Exec=|Exec=env MITCAD_NO_UPDATE_CHECK=1 |' "$pkgdir"/usr/share/applications/mitcad.desktop
+install -Dm644 /dev/stdin "$pkgdir/etc/profile.d/mitcad.sh" <<'EOT'
+# MitCad's own update check is off: the system's package manager updates it.
+export MITCAD_NO_UPDATE_CHECK=1
+EOT
+'''

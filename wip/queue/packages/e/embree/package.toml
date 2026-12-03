@@ -1,0 +1,35 @@
+# needed by: mitcad (through cycles). Intel's ray tracing kernels, 4.x, with the ray mask feature Cycles and MitCad ask for (vcpkg: embree[ray-mask]). Written 2026-12-03,
+# not built yet. CPU only; ISPC support off (the tutorials and the ISPC kernels are not needed); TBB for tasking. All instruction sets from SSE2 to AVX-512 are built
+# and chosen at run time.
+name = "embree"
+version = "4.4.1"
+release = 1
+summary = "High performance ray tracing kernels"
+license = "Apache-2.0"
+homepage = "https://www.embree.org"
+archs = ["x86_64"]
+hostdeps = ["cmake", "ninja", "pkgconf"]
+builddeps = ["onetbb-devel"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/RenderKit/embree/archive/refs/tags/v4.4.1.tar.gz", sha256 = "dcf338cc61b636c871ccf370e673bfd380c5ecb71ce49ad50f28e1d4ec9995dc" },
+]
+
+setup = '''
+%cmake \
+    -DEMBREE_ISPC_SUPPORT=OFF \
+    -DEMBREE_TASKING_SYSTEM=TBB \
+    -DEMBREE_RAY_MASK=ON \
+    -DEMBREE_TUTORIALS=OFF \
+    -DEMBREE_STATIC_LIB=OFF \
+    -DEMBREE_INSTALL_DEPENDENCIES=OFF \
+    -DEMBREE_ZIP_MODE=OFF
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+%cmake_install
+install -Dm644 LICENSE.txt "$pkgdir/usr/share/licenses/embree/LICENSE.txt"
+'''

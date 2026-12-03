@@ -1,0 +1,30 @@
+# needed by: mitcad-cycles. Intel Open Image Denoise 2.5.1: AI denoiser for rendered images. Written 2026-12-03, not built yet. The CPU device and the ray tracing filter only
+# (the options MitCad's tools/dev-env/build-cycles.sh uses); no GPU devices (CUDA, HIP, SYCL need their SDKs), no apps. Built with ispc.
+name = "oidn"
+version = "2.5.1"
+release = 1
+summary = "Intel Open Image Denoise"
+license = "Apache-2.0"
+homepage = "https://www.openimagedenoise.org"
+archs = ["x86_64"]
+hostdeps = ["cmake", "ninja", "ispc", "python"]
+builddeps = ["onetbb-devel"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/RenderKit/oidn/releases/download/v2.5.1/oidn-2.5.1.src.tar.gz", sha256 = "e71fd043a70f1cc80e301d1b90df6c1f536098c4dd94baa612742f6db3369c36" },
+]
+
+setup = '''
+%cmake \
+    -DISPC_EXECUTABLE=/usr/bin/ispc \
+    -DOIDN_DEVICE_CPU=ON -DOIDN_DEVICE_CUDA=OFF -DOIDN_DEVICE_HIP=OFF -DOIDN_DEVICE_SYCL=OFF -DOIDN_DEVICE_METAL=OFF \
+    -DOIDN_FILTER_RT=ON -DOIDN_FILTER_RTLIGHTMAP=OFF \
+    -DOIDN_APPS=OFF -DOIDN_INSTALL_DEPENDENCIES=OFF
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+%cmake_install
+'''
