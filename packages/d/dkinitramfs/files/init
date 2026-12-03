@@ -1,0 +1,179 @@
+#!/bin/busybox sh
+# dkinitramfs init: finds the root file system, mounts it and hands over to the installed system's init (docs/initramfs.md in the dkbuild repository).
+#
+# Kernel command line (the usual words; what it does not know it leaves alone):
+#   root=/dev/NAME | UUID=... | LABEL=... | PARTUUID=... | PARTLABEL=...   rootfstype=   rootflags=   ro | rw (ro is the default)   init=   rootwait   rootdelay=N
+#   rd.shell          a shell before anything is mounted
+#   rd.break=STAGE    a shell at premount (before the root is looked for), mount (found, not mounted) or pre-switch (mounted, before the hand-over)
+#   rd.debug          every command is printed
+# When the root cannot be found or mounted, it says why and gives a shell on the console (exit tries again); it never hangs silently.
+
+export PATH=/bin:/sbin
+/bin/busybox mount -t proc -o nosuid,nodev,noexec proc /proc
+/bin/busybox --install -s /bin
+mount -t sysfs -o nosuid,nodev,noexec sysfs /sys
+mount -t devtmpfs -o mode=0755,nosuid devtmpfs /dev 2> /dev/null
+mount -t tmpfs -o mode=0755,nosuid,nodev tmpfs /run
+[ -c /dev/console ] && exec < /dev/console > /dev/console 2>&1
+
+root='' rootfstype='' rootflags='' rwmode=ro initprog=/sbin/init rootwait='' rootdelay='' rd_shell='' rd_break='' rd_debug='' quiet=''
+for arg in $(cat /proc/cmdline); do
+    case $arg in
+        root=*) root=${arg#root=} ;;
+        rootfstype=*) rootfstype=${arg#rootfstype=} ;;
+        rootflags=*) rootflags=${arg#rootflags=} ;;
+        ro) rwmode=ro ;;
+        rw) rwmode=rw ;;
+        init=*) initprog=${arg#init=} ;;
+        rootwait) rootwait=1 ;;
+        rootdelay=*) rootdelay=${arg#rootdelay=} ;;
+        rd.shell) rd_shell=1 ;;
+        rd.break=*) rd_break=${arg#rd.break=} ;;
+        rd.debug) rd_debug=1 ;;
+        quiet) quiet=1 ;;
+    esac
+done
+[ -n "$rd_debug" ] && set -x
+say() { echo "dkinitramfs: $*"; }
+info() { [ -n "$quiet" ] || say "$*"; }
+
+# a shell on the console, for the reason in $1; when it exits, the caller tries again
+emergency() {
+    echo
+    say "$1"
+    say "a shell follows (type exit to try again). root=$root, kernel $(cat /etc/release 2> /dev/null), modules in /lib/modules"
+    say "useful: cat /proc/partitions, blkid, dmesg | tail, modprobe NAME, mount -t TYPE /dev/X /newroot"
+    setsid cttyhack sh
+    echo
+}
+
+[ -n "$rd_shell" ] && emergency "rd.shell: a shell before anything is mounted"
+[ "$rd_break" = premount ] && emergency "rd.break=premount"
+
+# modules the storage drivers may be, loaded when the root does not show up by itself
+devices_loaded=''
+load_devices() {
+    [ -n "$devices_loaded" ] && return 0
+    devices_loaded=1
+    [ -s /etc/modules.devices ] || return 0
+    info "the root is not there yet: loading the storage and USB drivers"
+    while read -r m; do modprobe -q "$m" 2> /dev/null; done < /etc/modules.devices
+}
+
+# busybox's findfs knows LABEL= and UUID= but not PARTUUID=, so the partition table is read here. PARTUUID=VALUE: a GPT partition's unique GUID, or MSDOS-ID-NN (the
+# disk's signature and the partition number in hex). Prints the device (/dev/vda1, /dev/nvme0n1p2) or nothing.
+hexbytes() { # DEVICE OFFSET COUNT: the bytes as two-digit hex words on one line
+    od -An -v -tx1 -j "$2" -N "$3" "$1" 2> /dev/null | tr -d ' \n'
+}
+le32() { # a hex string of 4 bytes, little endian, as a number
+    h=$1
+    echo $((0x$(echo "$h" | sed 's/\(..\)\(..\)\(..\)\(..\)/\4\3\2\1/')))
+}
+partuuid_dev() { # PARTUUID value
+    want=$(echo "$1" | tr 'A-F' 'a-f')
+    for sys in /sys/class/block/*; do
+        [ -f "$sys/partition" ] || continue
+        part=${sys##*/}
+        n=$(cat "$sys/partition")
+        diskname=$(basename "$(dirname "$(readlink -f "$sys")")")
+        disk=/dev/$diskname
+        [ -b "$disk" ] || continue
+        # GPT: the header is at LBA 1 ("EFI PART"); the partition entries start at the LBA in its bytes 72-79; entry size in 84-87; the unique GUID is bytes 16-31 of an entry
+        if [ "$(hexbytes "$disk" 512 8)" = 4546492050415254 ]; then
+            elba=$(le32 "$(hexbytes "$disk" $((512 + 72)) 4)")
+            esize=$(le32 "$(hexbytes "$disk" $((512 + 84)) 4)")
+            g=$(hexbytes "$disk" $((elba * 512 + (n - 1) * esize + 16)) 16)
+            [ ${#g} -eq 32 ] || continue
+            # the first three fields of a GPT GUID are stored little endian
+            guid=$(echo "$g" | cut -c1-8 | sed 's/\(..\)\(..\)\(..\)\(..\)/\4\3\2\1/')-$(echo "$g" | cut -c9-12 | sed 's/\(..\)\(..\)/\2\1/')-$(echo "$g" | cut -c13-16 | sed 's/\(..\)\(..\)/\2\1/')-$(echo "$g" | cut -c17-20)-$(echo "$g" | cut -c21-32)
+            [ "$guid" = "$want" ] && { echo "/dev/$part"; return 0; }
+        else
+            sig=$(hexbytes "$disk" 440 4)
+            [ ${#sig} -eq 8 ] || continue
+            id=$(echo "$sig" | sed 's/\(..\)\(..\)\(..\)\(..\)/\4\3\2\1/')
+            [ "$(printf '%s-%02x' "$id" "$n")" = "$want" ] && { echo "/dev/$part"; return 0; }
+        fi
+    done
+    return 1
+}
+partlabel_dev() { # PARTLABEL value
+    for u in /sys/class/block/*/uevent; do
+        grep -qx "PARTNAME=$1" "$u" 2> /dev/null && { d=${u%/uevent}; echo "/dev/${d##*/}"; return 0; }
+    done
+    return 1
+}
+
+# DEV: the device root= names, or nothing yet
+resolve_root() {
+    dev=
+    case $root in
+        '') return 1 ;;
+        /dev/*) dev=$root ;;
+        UUID=* | LABEL=*) dev=$(findfs "$root" 2> /dev/null) || dev= ;;
+        PARTUUID=*) dev=$(partuuid_dev "${root#PARTUUID=}") || dev= ;;
+        PARTLABEL=*) dev=$(partlabel_dev "${root#PARTLABEL=}") || dev= ;;
+        *) dev=/dev/$root ;;
+    esac
+    [ -n "$dev" ] && [ -b "$dev" ]
+}
+
+wait_for_root() {
+    waited=0
+    limit=${rootdelay:-10}
+    while ! resolve_root; do
+        [ "$waited" -eq 2 ] && load_devices
+        if [ -z "$rootwait" ] && [ "$waited" -ge "$limit" ]; then return 1; fi
+        [ "$waited" -gt 0 ] && [ $((waited % 10)) -eq 0 ] && say "waiting for $root (${waited}s)"
+        sleep 1
+        waited=$((waited + 1))
+    done
+    return 0
+}
+
+mount_root() {
+    fs=$rootfstype
+    # busybox's blkid prints the whole line (LABEL="x" UUID="y" TYPE="ext4"), whatever -o and -s say
+    [ -n "$fs" ] || fs=$(blkid "$dev" 2> /dev/null | sed -n 's/.* TYPE="\([^"]*\)".*/\1/p')
+    [ -n "$fs" ] || { say "no file system on $dev that blkid knows"; return 1; }
+    opts=$rwmode
+    [ -n "$rootflags" ] && opts="$opts,$rootflags"
+    # the kernel loads the file system's module through /sbin/modprobe (busybox's) when the type is named
+    err=$(mount -t "$fs" -o "$opts" "$dev" /newroot 2>&1) || { say "mount -t $fs -o $opts $dev /newroot: $err"; return 1; }
+    return 0
+}
+
+run_hooks() { # DIR
+    for h in "$1"/*; do [ -f "$h" ] && . "$h"; done
+}
+
+while :; do
+    if [ -z "$root" ]; then
+        emergency "no root= on the kernel command line"
+        continue
+    fi
+    run_hooks /hooks/pre-mount.d
+    if ! wait_for_root; then
+        emergency "cannot find the root device $root after ${limit}s (the disks the kernel sees are in /proc/partitions)"
+        continue
+    fi
+    info "root $root is $dev"
+    [ "$rd_break" = mount ] && emergency "rd.break=mount"
+    if ! mount_root; then
+        emergency "cannot mount $dev as the root file system"
+        continue
+    fi
+    run_hooks /hooks/post-mount.d
+    if [ ! -x "/newroot$initprog" ]; then
+        say "no $initprog in the root file system on $dev"
+        umount /newroot 2> /dev/null
+        emergency "the root has no $initprog (is $dev the right partition? try init= on the command line)"
+        continue
+    fi
+    [ "$rd_break" = pre-switch ] && emergency "rd.break=pre-switch"
+    break
+done
+
+for fs in dev proc sys run; do mount -o move "/$fs" "/newroot/$fs" 2> /dev/null || umount "/$fs" 2> /dev/null; done
+exec switch_root /newroot "$initprog"
+# switch_root only returns on failure: it needs to be pid 1
+exec setsid cttyhack sh
