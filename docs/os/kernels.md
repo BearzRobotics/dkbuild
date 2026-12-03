@@ -29,8 +29,8 @@ How it works (`kernel-keep`, a shell script in the `kernel-keep` package; tests 
 - The packages ship a manifest (`/usr/lib/kernel-keep/<package>.manifest`) naming their kernel files: an install script that asked apk would wait for apk's own lock.
 
 **The boot menu:** after a kernel is installed, `kernel-keep` asks dklilo to add entries for the kernels the menu lacks (`dklilo config --add-missing`, which only
-appends, and which also adds the previous kernel's `.old` entry with `optional`). **dklilo does not have that command yet** (specification in
-`docs/requests-2026-12-01-dkinstaller-dklilo.md`); until it does, nothing is added, and you add an entry by hand (`image = /boot/vmlinuz-7.3-FenrirOS.old`). The call is on by
+appends, and which also adds the previous kernel's `.old` entry with `optional`). **dklilo has that command from 0.0.7-rc.3** (the specification we sent is in
+`docs/requests-2026-12-01-dkinstaller-dklilo.md`; upstream's manual page `dklilo(1)` describes what it does); with an older dklilo nothing is added, and you add an entry by hand (`image = /boot/vmlinuz-7.3-FenrirOS.old`). The call is on by
 default (the user's decision, 2026-12-02); `ADD_ENTRIES=no` in `/etc/kernel-keep.conf` turns it off. It never stops an upgrade.
 
 ## A fallback you can install today: linux-lts
