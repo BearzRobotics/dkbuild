@@ -1,7 +1,7 @@
 # GCompris (Qt 6). Its Box2D QML module comes in the tarball.
 name = "gcompris"
 version = "26.2"
-release = 1
+release = 2
 summary = "Educational games for children aged 2 to 10"
 license = "GPL-3.0-or-later"
 homepage = "https://gcompris.net"
@@ -11,9 +11,15 @@ options = ["!check"]
 
 source = [
     { url = "https://download.kde.org/stable/gcompris/qt/src/gcompris-qt-26.2.tar.xz", sha256 = "f876239f39397f554006f4218a3c229627e2af4317a8765ecf9462f0058dfcb4" },
+    # the git submodule external/qml-box2d (empty in the release tarball), at the commit KDE's repository pins for V26.2 (2026-12-04)
+    { url = "https://github.com/qml-box2d/qml-box2d/archive/e3674e0fe030c406a1d915e47eab760624fffa55.tar.gz", sha256 = "f7373c7faf74754523cb8a2425492349a8c9aa8cb15cd77105132377b5bf6f6d" },
 ]
 
 setup = '''
+# r2: external/qml-box2d is a git submodule and the tarball has it empty ("The source directory .../external/qml-box2d does not appear to contain CMakeLists.txt")
+rm -rf external/qml-box2d
+cp -a ../qml-box2d-e3674e0fe030c406a1d915e47eab760624fffa55 external/qml-box2d
+test -f external/qml-box2d/CMakeLists.txt
 %cmake \
     -DQML_BOX2D_MODULE=submodule \
     -DCOMPILE_DOC=OFF \
