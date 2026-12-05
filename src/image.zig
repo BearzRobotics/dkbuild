@@ -496,7 +496,7 @@ fn removeImageDir(arena: Allocator, io: std.Io, root: []const u8, path: []const 
     Dir.cwd().deleteTree(io, path) catch {};
     _ = Dir.cwd().statFile(io, path, .{ .follow_symlinks = false }) catch return true;
     const map = ids orelse return false;
-    const lower = Dir.cwd().realPathFileAlloc(io, std.fs.path.join(arena, &.{ root, "rootfs", "dkrescue" }) catch return false, arena) catch return false;
+    const lower = Dir.cwd().realPathFileAlloc(io, sandbox.imageToolRoot(arena, io, root) catch return false, arena) catch return false;
     const victim = Dir.cwd().realPathFileAlloc(io, path, arena) catch return false;
     const scratch = std.fs.path.join(arena, &.{ root, "work", "image-remove" }) catch return false;
     var sb: [3][]const u8 = undefined;
@@ -545,7 +545,7 @@ pub fn build(arena: Allocator, io: std.Io, img: Image, opts: Options) !void {
         out_rel,
         try std.fs.path.join(arena, &.{ opts.root, "repo", img.arch }),
         try std.fs.path.join(arena, &.{ opts.root, "keys" }),
-        try std.fs.path.join(arena, &.{ opts.root, "rootfs", "dkrescue" }),
+        try sandbox.imageToolRoot(arena, io, opts.root),
         work,
     };
     Dir.cwd().createDirPath(io, work) catch return error.PrepareFailed;

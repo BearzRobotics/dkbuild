@@ -687,7 +687,7 @@ pub fn make(arena: Allocator, io: std.Io, t: tree.Tree, set: Set, opts: Options)
         return error.PrepareFailed;
     }
 
-    const lower = try std.fs.path.join(arena, &.{ opts.root, "rootfs", "dkrescue" });
+    const lower = try sandbox.imageToolRoot(arena, io, opts.root);
     const lower_abs = Dir.cwd().realPathFileAlloc(io, lower, arena) catch {
         say("error: {s} is missing (dkbuild bootstrap-root)\n", .{lower});
         return error.PrepareFailed;
