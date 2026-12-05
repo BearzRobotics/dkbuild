@@ -17,8 +17,8 @@ Report what fails.
   has to be started by hand, or is not useful here. Network, the clock and `/etc/resolv.conf` come from Windows.
 - Graphical programs show on the Windows desktop through WSLg (Windows 11, or Windows 10 with a current WSL). The dkde desktop session itself
   (`dkde-session`) is not started; run single programs.
-- The default user is `fenrir`, in the groups wheel, video, render, audio and input, with **no password** (`sudo` works). Set one with `passwd`.
-- `/etc/wsl.conf` is in the tarball: systemd off, default user `fenrir`, the Windows `PATH` not appended.
+- There is no preset user. A fresh import starts as root; the first login runs `wsl-firstrun` (package `wsl-setup`), which asks for a user name and a password, creates the user (in wheel, video, render, audio, input and the like, so `sudo` works) and makes it WSL's default. It runs once; run `wsl-firstrun` as root and remove `/var/lib/wsl-setup/done` to ask again. The user is the default from the next start (`wsl --terminate FenrirOS` in PowerShell).
+- `/etc/wsl.conf` comes from `wsl-setup`: systemd off, the Windows `PATH` not appended, the default user added by the first-run script.
 
 ## Install by hand
 
