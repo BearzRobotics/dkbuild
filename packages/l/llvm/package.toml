@@ -22,7 +22,7 @@
 # crtbeginS.o to find the C library (ziglang/zig#36919); without them native Zig builds fail. The old build image had them.
 name = "llvm"
 version = "23.1.5"
-release = 11
+release = 12
 summary = "LLVM libraries and tools"
 description = "LLVM with Clang, LLD, compiler-rt, libunwind, libc++abi and libc++ (X86 and AMDGPU targets)."
 license = "Apache-2.0 WITH LLVM-exception"
@@ -109,6 +109,11 @@ ln -s clang "$pkgdir/usr/bin/cc"
 ln -s clang++ "$pkgdir/usr/bin/c++"
 # and lld is the system linker: what scripts that run the linker themselves ask for
 ln -s ld.lld "$pkgdir/usr/bin/ld"
+# libc++.modules.json names the std module sources as "../share/libc++/v1/std.cppm": relative to the directory of the file. clang answers `-print-file-name=libc++.modules.json` with
+# /lib/libc++.modules.json (through the /lib link) and CMake then resolves ../share to /share, so every CMake project that asks for C++23 or newer stopped with "Cannot find source
+# file: /share/libc++/v1/std.compat.cppm" (openal-soft, poppler-qt6, python-pikepdf, kpkpass, hyprland ...). Absolute paths resolve from wherever the file is read (r12, 2026-12-05).
+sed -i 's|"\.\./share/libc++|"/usr/share/libc++|g' "$pkgdir/usr/lib/libc++.modules.json"
+! grep -q '"\.\./' "$pkgdir/usr/lib/libc++.modules.json"
 # GCC's names for compiler-rt's start-up objects (see r11 above); the package is not made without them
 for rt in "$pkgdir"/usr/lib/clang/*/lib/linux; do
     [ -f "$rt/clang_rt.crtbegin-x86_64.o" ] && [ -f "$rt/clang_rt.crtend-x86_64.o" ]
