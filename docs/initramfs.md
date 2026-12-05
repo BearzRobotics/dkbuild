@@ -64,6 +64,11 @@ and 6c; `dkinstaller` writes them itself).
 - **Hooks:** `pre-mount` and `post-mount` directories in the image, so a feature
   is a small script plus the tools it needs, and a missing tool is a build error
   of the image, not a boot failure.
+- **SELinux** (`hooks/post-mount.d/50-selinux`, from r3, 2026-12-05): after the root is mounted, the policy in the installed system's
+  `/etc/selinux/<SELINUXTYPE>/policy/policy.NN` (the newest the kernel reads) is written to `/sys/fs/selinux/load` in one write, and
+  `enforce` is set from `enforcing=0|1` on the command line, else from `SELINUX=` in `/etc/selinux/config`. Init then runs in its own
+  domain. Skipped when `selinux=0`, no SELinux in the kernel, no config or policy, or `SELINUX=disabled`; a failure is said and the boot
+  goes on (the `selinux` dinit service then falls back to `load_policy -i`). Needs the kernel's selinuxfs and the policy store made.
 - **When it fails:** drop to a shell (BusyBox `sh` on the console) with the
   reason printed, never a silent hang.
 

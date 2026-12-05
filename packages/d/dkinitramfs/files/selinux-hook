@@ -1,0 +1,47 @@
+# dkinitramfs post-mount hook: loads the SELinux policy of the installed system before the hand-over to its init, so that init itself
+# runs in its own domain (a policy loaded later, by the `selinux` dinit service, leaves pid 1 in the kernel's initial context).
+# Sourced by /init after the root is mounted on /newroot; uses busybox only (no libselinux): the policy file is written to
+# selinuxfs in one write, as the kernel wants it. It never stops the boot: any problem is said and the system boots without a policy
+# (the dinit service then tries `load_policy -i`).
+#
+# Skipped (quietly) when: `selinux=0` is on the command line; the kernel has no SELinux; the root has no /etc/selinux/config, or it says
+# SELINUX=disabled, or there is no policy.NN in /etc/selinux/$SELINUXTYPE/policy. Enforcing or permissive: `enforcing=0|1` on the command
+# line, else SELINUX= (enforcing means enforcing; anything else permissive).
+selinux_load() {
+    case " $(cat /proc/cmdline) " in *" selinux=0 "*) return 0 ;; esac
+    [ -f /newroot/etc/selinux/config ] || return 0
+    grep -qw selinuxfs /proc/filesystems 2> /dev/null || return 0
+    se_mode='' se_type=targeted
+    while IFS='=' read -r k v; do
+        case $k in SELINUX) se_mode=$v ;; SELINUXTYPE) se_type=$v ;; esac
+    done < /newroot/etc/selinux/config
+    [ "$se_mode" = disabled ] && return 0
+    se_dir=/newroot/etc/selinux/$se_type/policy
+    [ -d "$se_dir" ] || return 0
+    [ -d /sys/fs/selinux ] || { say "selinux: the kernel has no /sys/fs/selinux"; return 0; }
+    mountpoint -q /sys/fs/selinux || mount -t selinuxfs -o nosuid,noexec selinuxfs /sys/fs/selinux || { say "selinux: cannot mount selinuxfs"; return 0; }
+    # the newest policy.NN the kernel can read (it says its highest version in policyvers)
+    se_max=$(cat /sys/fs/selinux/policyvers 2> /dev/null) || se_max=0
+    se_best=0 se_file=''
+    for f in "$se_dir"/policy.*; do
+        [ -f "$f" ] || continue
+        n=${f##*.}
+        case $n in '' | *[!0-9]*) continue ;; esac
+        [ "$n" -le "$se_max" ] && [ "$n" -gt "$se_best" ] && { se_best=$n; se_file=$f; }
+    done
+    if [ -z "$se_file" ]; then say "selinux: no policy in $se_dir the kernel can read (it reads up to version $se_max)"; return 0; fi
+    se_size=$(stat -c %s "$se_file")
+    if dd if="$se_file" of=/sys/fs/selinux/load bs="$se_size" count=1 2> /dev/null; then
+        se_enf=0
+        [ "$se_mode" = enforcing ] && se_enf=1
+        for a in $(cat /proc/cmdline); do
+            case $a in enforcing=0) se_enf=0 ;; enforcing=1) se_enf=1 ;; esac
+        done
+        echo "$se_enf" > /sys/fs/selinux/enforce 2> /dev/null
+        info "selinux: loaded ${se_file##*/}, $([ "$se_enf" = 1 ] && echo enforcing || echo permissive)"
+    else
+        say "selinux: the kernel refused ${se_file##*/}; booting without a policy"
+    fi
+    return 0
+}
+selinux_load

@@ -9,9 +9,10 @@
 #   - otherwise `load_policy -i` (the initial load: libselinux mounts selinuxfs at /sys/fs/selinux, loads the policy and sets
 #     enforcing or permissive from `enforcing=0|1` on the command line, else from SELINUX= in the config).
 #
-# Limit: dinit is already running when this loads the policy, so it and what it started before stay in the kernel's
-# initial context. Services started after the load get their domains by the policy's transitions. Loading the policy in the
-# initramfs, before the real init is executed, would label init too (not done yet).
+# Normally the policy is loaded already: dkinitramfs's post-mount hook 50-selinux does it before init runs, so init is in its own domain,
+# and this service only reports it. This is the fallback (no initramfs, or a policy installed since): dinit is then already running, so it
+# and what it started before stay in the kernel's initial context; services started after the load get their domains by the policy's
+# transitions.
 
 if [ "$1" = start ]; then
     PATH=/usr/bin:/usr/sbin:/bin:/sbin
@@ -26,6 +27,12 @@ if [ "$1" = start ]; then
     esac
     if [ "$SELINUX" = disabled ]; then say "SELINUX=disabled in /etc/selinux/config"; exit 0; fi
     if ! grep -qw selinuxfs /proc/filesystems 2>/dev/null; then say "the kernel has no SELinux"; exit 0; fi
+    # loaded already (by the initramfs): a process then has a context of its own; before a load /proc/self/attr/current reads "kernel"
+    ctx=$(tr -d '\000' < /proc/self/attr/current 2>/dev/null)
+    if [ -n "$ctx" ] && [ "$ctx" != kernel ] && [ -e /sys/fs/selinux/enforce ]; then
+        mode=permissive; [ "$(cat /sys/fs/selinux/enforce)" = 1 ] && mode=enforcing
+        say "policy already loaded (by the initramfs), $mode"; exit 0
+    fi
     if ! command -v load_policy >/dev/null 2>&1; then say "load_policy is not installed (policycoreutils)"; exit 0; fi
     policy=
     for p in "/etc/selinux/$SELINUXTYPE"/policy/policy.*; do [ -f "$p" ] && policy=$p; done
