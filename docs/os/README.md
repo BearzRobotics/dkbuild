@@ -1,5 +1,7 @@
 # FenrirOS: documentation for the installed system
 
+On an installed system these pages are in `/usr/share/fenriros/handbook/` (package `fenriros-doc`, part of `base-doc`).
+
 dkbuild builds FenrirOS, so the documentation of what the system does belongs here too. These pages are about the system a person runs, not about building
 it (that is `README.md`, `SPEC.md` and `docs/handoff.md`). Each page says what was tested and when; what has not been run says so.
 
