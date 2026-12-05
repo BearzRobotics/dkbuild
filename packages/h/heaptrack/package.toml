@@ -2,7 +2,7 @@
 # an optional dependency of KDevelop (Heaptrack plugin).
 name = "heaptrack"
 version = "1.5.0"
-release = 2
+release = 3
 summary = "Heap memory profiler with a KDE GUI (heaptrack_gui)"
 license = "LGPL-2.1-or-later"
 homepage = "https://apps.kde.org/heaptrack"
@@ -19,6 +19,12 @@ source = [
 # Boost 1.89 and later have no `system` component (Boost.System is header-only, and BoostConfig then looks for a package "boost_system" that does not
 # exist): it leaves the COMPONENTS lists of both CMakeLists.txt (source edit: sed)
 setup = '''
+# r3 (2026-12-04): the GUI: (1) src/analyze/gui/gui.cpp puts Q_DECL_UNUSED after the return type, where it is now [[maybe_unused]] and cannot go ("'maybe_unused' attribute cannot be
+# applied to types"); (2) the project turns on QT_NO_CAST_FROM_ASCII and _TO_ASCII (a strictness check) and its own code, e.g. KConfigGroup::readEntry with a const char* in mainwindow.cpp,
+# no longer passes with the current Frameworks ("attempt to use a deleted function"): the two definitions are dropped (untested)
+sed -i 's/^void Q_DECL_UNUSED initRCCIconTheme()/[[maybe_unused]] void initRCCIconTheme()/' src/analyze/gui/gui.cpp
+sed -i 's/-DQT_NO_CAST_FROM_ASCII//; s/-DQT_NO_CAST_TO_ASCII//' CMakeLists.txt src/analyze/gui/CMakeLists.txt
+! grep -q 'DQT_NO_CAST_FROM_ASCII' CMakeLists.txt src/analyze/gui/CMakeLists.txt
 sed -i 's/COMPONENTS system filesystem iostreams container/COMPONENTS filesystem iostreams container/' CMakeLists.txt
 sed -i 's/COMPONENTS iostreams program_options system filesystem/COMPONENTS iostreams program_options filesystem/' src/analyze/CMakeLists.txt
 ! grep -rq 'COMPONENTS.* system' CMakeLists.txt src/analyze/CMakeLists.txt
