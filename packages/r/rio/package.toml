@@ -1,0 +1,36 @@
+# rio: a GPU-accelerated terminal emulator in Rust (WebGPU/wgpu, Wayland and X11), the first implementation of the Glyph Protocol.
+# Added 2026-12-05 (the user: terminal-comparison measures it, and dkconsole is compared with it). Default features (x11 and wayland,
+# which open their libraries at run time). The crate that makes the binary is frontends/rioterm (binary `rio`). The terminfo entry
+# `rio` (misc/rio.terminfo) is compiled and installed: ncurses 6.6 has none. bindgen is a macOS-only build dependency, so no libclang.
+# rust-version in the workspace is 1.99.1, the toolchain here. UNTESTED: not built.
+name = "rio"
+version = "0.5.32"
+release = 1
+summary = "Hardware-accelerated GPU terminal emulator"
+license = "MIT"
+homepage = "https://rioterm.com"
+archs = ["x86_64"]
+hostdeps = ["rust", "pkgconf", "cmake", "python", "ncurses"]
+builddeps = ["fontconfig-devel", "freetype-devel", "libxcb-devel", "libxkbcommon-devel", "wayland-devel", "libx11-devel"]
+rundeps = ["libxkbcommon", "mesa", "vulkan-loader", "fontconfig", "freetype"]
+options = ["!check", "cargodeps"]
+
+source = [
+    { url = "https://github.com/raphamorim/rio/archive/refs/tags/v0.5.32.tar.gz", sha256 = "04e276bc5613a79cb2826a7fe5439c6a6b4bde8560bfd674d79beb5de61a75ac" },
+]
+
+environment = '''
+export CARGO_HOME=/tmp/cargo-home CARGO_NET_OFFLINE=true
+'''
+build = '''
+cargo build --release --frozen --offline -p rioterm -j $jobs
+'''
+install = '''
+install -Dm755 target/release/rio "$pkgdir/usr/bin/rio"
+install -Dm644 misc/rio.desktop "$pkgdir/usr/share/applications/rio.desktop"
+install -Dm644 misc/com.rioterm.Rio.metainfo.xml "$pkgdir/usr/share/metainfo/com.rioterm.Rio.metainfo.xml"
+install -Dm644 misc/logo.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/rio.svg"
+install -d "$pkgdir/usr/share/terminfo"
+tic -xe rio -o "$pkgdir/usr/share/terminfo" misc/rio.terminfo
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/rio/LICENSE"
+'''

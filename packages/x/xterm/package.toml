@@ -1,0 +1,54 @@
+# xterm: the reference X terminal emulator. Added 2026-12-05 (the user: terminal-comparison measures xterm as its baseline, and dkconsole
+# is compared with it). Configure options: wide characters, 256 colours, Sixel and ReGIS graphics, the DEC locator (the terminal-comparison
+# report notes that a stock binary has none: it is compiled in here), OSC 52 paste (paste64), VT fonts. Not enabled: luit (not packaged)
+# and utempter (not packaged: no utmp records). The harness starts xterm with decGraphicsID: vt340 and allowWindowOps: true by itself.
+# UNTESTED: not built.
+name = "xterm"
+version = "413"
+release = 1
+summary = "X terminal emulator"
+license = "MIT"
+homepage = "https://invisible-island.net/xterm/"
+hostdeps = ["pkgconf"]
+builddeps = ["libx11-devel", "libxt-devel", "libxaw-devel", "libxmu-devel", "libxext-devel", "libxft-devel", "libxpm-devel", "libice-devel", "libsm-devel", "libxinerama-devel", "libxcursor-devel", "libxrender-devel", "ncurses-devel", "fontconfig-devel", "freetype-devel"]
+options = ["!check"]
+
+source = [
+    { url = "https://invisible-island.net/archives/xterm/xterm-413.tgz", sha256 = "c7f6b6dd9aeab68e8cf23f152b10a39d36629c8e81b501703980242644de086e" },
+]
+
+setup = '''
+%configure \
+    --enable-256-color \
+    --enable-broken-osc \
+    --enable-broken-st \
+    --enable-dec-locator \
+    --enable-doublechars \
+    --enable-exec-xterm \
+    --enable-hp-fkeys \
+    --enable-load-vt-fonts \
+    --enable-paste64 \
+    --enable-regis-graphics \
+    --enable-sixel-graphics \
+    --enable-sco-fkeys \
+    --enable-sun-fkeys \
+    --enable-tcap-query \
+    --enable-toolbar \
+    --enable-wide-chars \
+    --with-xinerama \
+    --with-xpm \
+    --with-freetype \
+    --with-tty-group=tty \
+    --with-app-defaults=/usr/share/X11/app-defaults \
+    --disable-full-tgetent \
+    --disable-imake \
+    --disable-setuid \
+    --disable-setgid
+'''
+build = '''
+%make
+'''
+install = '''
+%make_install
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/xterm/COPYING"
+'''
