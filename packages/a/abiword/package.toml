@@ -11,7 +11,7 @@
 # wv-devel: configure requires wv-1.0 (the Word importer).
 name = "abiword"
 version = "3.0.8"
-release = 1
+release = 2
 summary = "Word processor"
 license = "GPL-2.0-or-later"
 homepage = "https://gitlab.gnome.org/World/AbiWord"
@@ -26,6 +26,11 @@ source = [
     { url = "https://gitlab.gnome.org/World/AbiWord/-/archive/release-3.0.8/AbiWord-release-3.0.8.tar.gz", sha256 = "7c490e46f0a6143f84d5c7e3fed246f34486ad70cd55f162c792827607cd7e9a" },
 ]
 
+# 2026-12-04: AbiWord 3.0.8 declares exceptions with throw(...) (src/af/util/xp/ut_iconv.h); C++17 removed that and clang makes it an error by default
+# ("ISO C++17 does not allow dynamic exception specifications"). The warning is turned off, which accepts the old declarations (untested).
+environment = '''
+export CXXFLAGS="$CXXFLAGS -Wno-dynamic-exception-spec"
+'''
 setup = '''
 # configure.ac asks pkg-config for `enchant >= 1.2.0`; the tree has Enchant 2, whose file is enchant-2.pc ("Package 'enchant' not found").
 # AbiWord's spelling code builds against Enchant 2 (source edit: sed)
