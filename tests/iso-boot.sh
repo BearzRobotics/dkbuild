@@ -131,7 +131,12 @@ try "fonts: ja, ko and zh text uses Noto Sans CJK" sh -c 'for l in ja ko zh-cn z
 # dkconsole (images with console = "dkconsole"): it runs, and tty1-tty5 are started with it while tty6 keeps agetty
 if [ -x /usr/bin/dkconsole ]; then
     try "dkconsole runs" dkconsole version
-    try "tty2 starts dkconsole, tty6 agetty" sh -c 'grep -q "dkconsole --vt 2" /etc/dinit.d/tty2 && grep -q "agetty" /etc/dinit.d/tty6'
+    # the package is installed in every image; the text consoles use it only with console = "dkconsole" (2026-12-04: all agetty for now)
+    if grep -q "dkconsole --vt" /etc/dinit.d/tty2; then
+        try "tty2 starts dkconsole, tty6 agetty" sh -c 'grep -q "dkconsole --vt 2" /etc/dinit.d/tty2 && grep -q "agetty" /etc/dinit.d/tty6'
+    else
+        try "every text console runs agetty (dkconsole installed, not used)" sh -c 'for n in 1 2 3 4 5 6; do grep -q "agetty" /etc/dinit.d/tty$n || exit 1; done'
+    fi
 fi
 # flatpak (dkde-devel only): it runs, and Flathub is the default remote
 if [ -x /usr/bin/flatpak ]; then try "flatpak runs, Flathub is the default remote" sh -c 'flatpak --version && grep -q "dl.flathub.org" /etc/flatpak/remotes.d/flathub.flatpakrepo'; fi
