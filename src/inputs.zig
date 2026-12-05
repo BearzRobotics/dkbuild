@@ -135,6 +135,42 @@ pub fn adopt(arena: Allocator, io: std.Io, root: []const u8, name: []const u8, a
 
 const Line = struct { start: usize, end: usize, header: bool };
 
+/// Follows multi-line strings (""" and ''') through one line of a recipe: given the quotes that were open at the start of
+/// the line, returns those open at its end. Single-line strings ("..." with backslash escapes, '...' without) and
+/// comments are skipped, so a quote or a # inside them changes nothing.
+pub fn scanQuotes(line: []const u8, open_in: ?[]const u8) ?[]const u8 {
+    var open = open_in;
+    var k: usize = 0;
+    while (k < line.len) {
+        if (open) |o| {
+            if (std.mem.startsWith(u8, line[k..], o)) {
+                open = null;
+                k += 3;
+                continue;
+            }
+            k += 1;
+            continue;
+        }
+        const c = line[k];
+        if (std.mem.startsWith(u8, line[k..], "\"\"\"") or std.mem.startsWith(u8, line[k..], "'''")) {
+            open = line[k .. k + 3];
+            k += 3;
+            continue;
+        }
+        if (c == '#') break;
+        if (c == '"' or c == '\'') {
+            k += 1;
+            while (k < line.len and line[k] != c) : (k += 1) {
+                if (c == '"' and line[k] == '\\') k += 1;
+            }
+            k += 1;
+            continue;
+        }
+        k += 1;
+    }
+    return open;
+}
+
 /// `text` without the [arch.<other>] sections. A section is its header, what follows up to the next one, and the
 /// blank and comment lines right above the header; so a table added at the end or between two others leaves the rest
 /// as it was, byte for byte. Anything written another way (dotted keys) stays in, which only asks for a release
@@ -149,22 +185,7 @@ pub fn archView(arena: Allocator, text: []const u8, arch: []const u8) Allocator.
         const end = if (nl) |n| n + 1 else text.len;
         const line = text[start..end];
         try lines.append(arena, .{ .start = start, .end = end, .header = open == null and line[0] == '[' });
-        var k: usize = 0;
-        while (k + 3 <= line.len) {
-            const q = line[k .. k + 3];
-            if (open) |o| {
-                if (std.mem.eql(u8, q, o)) {
-                    open = null;
-                    k += 3;
-                    continue;
-                }
-            } else if (std.mem.eql(u8, q, "\"\"\"") or std.mem.eql(u8, q, "'''")) {
-                open = q;
-                k += 3;
-                continue;
-            } else if (q[0] == '#') break;
-            k += 1;
-        }
+        open = scanQuotes(line, open);
         start = end;
     }
     var out: std.ArrayList(u8) = .empty;
@@ -189,6 +210,14 @@ pub fn archView(arena: Allocator, text: []const u8, arch: []const u8) Allocator.
     }
     if (!dropping) try out.appendSlice(arena, text[kept_from..]);
     return out.toOwnedSlice(arena);
+}
+
+test "scanQuotes: quotes and # inside single-line strings change nothing" {
+    try std.testing.expect(scanQuotes("a = \"x \\\" ''' # y\"", null) == null);
+    try std.testing.expect(scanQuotes("a = '# \"\"\"'", null) == null);
+    try std.testing.expect(scanQuotes("a = 1 # '''", null) == null);
+    try std.testing.expectEqualStrings("'''", scanQuotes("a = \"q\" '''", null).?);
+    try std.testing.expect(scanQuotes("b ''' # c", "'''") == null);
 }
 
 test "a recipe's hash text leaves out other architectures' tables, byte for byte" {

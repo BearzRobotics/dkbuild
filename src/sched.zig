@@ -391,22 +391,7 @@ fn releaseValue(text: []const u8) ?[2]usize {
         const end = std.mem.indexOfScalarPos(u8, text, start, '\n') orelse text.len;
         const line = text[start..end];
         const inside = open != null;
-        var k: usize = 0;
-        while (k + 3 <= line.len) {
-            const q = line[k .. k + 3];
-            if (open) |o| {
-                if (std.mem.eql(u8, q, o)) {
-                    open = null;
-                    k += 3;
-                    continue;
-                }
-            } else if (std.mem.eql(u8, q, "\"\"\"") or std.mem.eql(u8, q, "'''")) {
-                open = q;
-                k += 3;
-                continue;
-            } else if (q[0] == '#') break;
-            k += 1;
-        }
+        open = inputs.scanQuotes(line, open);
         if (inside) {
             start = end + 1;
             continue;

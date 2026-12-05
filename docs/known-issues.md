@@ -27,9 +27,8 @@ kpkpass, hyprland) can be removed once the wave has finished.
 
 `docs/bug-data/2026-12-03-dkconsole-segfault/`. The ISOs ship it installed but unused (agetty on every console).
 
-- Found by the bug hunt of 2026-12-05 and not fixed yet (all low risk): `repoItems` in `src/discs.zig` tests only the main package's file, so a recipe with only subpackages
-  is reported missing; `out/<name>` or `work/image-<name>` as a link is renamed as a link by `dkbuild image`; `-doc` packages from `docs = true` ignore `unwanted`; `releaseValue`
-  in `src/sched.zig` and `archView` in `src/inputs.zig` track `"""` without knowing about single-line strings; a `/usr/lib/<dir>/lib.so` DT_NEEDED path becomes an unsatisfiable `so:` dependency;
+- Found by the bug hunt of 2026-12-05 and not fixed yet (all low risk; `releaseValue` and `archView` now skip single-line strings, `inputs.scanQuotes`, fixed 2026-12-05): `repoItems` in `src/discs.zig` tests only the main package's file, so a recipe with only subpackages
+  is reported missing; `out/<name>` or `work/image-<name>` as a link is renamed as a link by `dkbuild image`; `-doc` packages from `docs = true` ignore `unwanted`; a `/usr/lib/<dir>/lib.so` DT_NEEDED path becomes an unsatisfiable `so:` dependency;
   `tests/iso-install.py` counts a first-boot run as complete after any one `CHECK` line; `tests/locks.sh` does not verify its `sed`; `tests/prune.sh` `chmod 000` proves nothing as root.
 
 ## Ideas
