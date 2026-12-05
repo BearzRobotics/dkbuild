@@ -233,12 +233,17 @@ pub fn script(arena: Allocator, img: Image) Allocator.Error![]const u8 {
     if (std.mem.eql(u8, img.console, "dkconsole") and !contains(img.packages, "dkconsole")) try s.appendSlice(arena, " dkconsole");
     for (img.unwanted) |u| try w.add(arena, &s, " '!{s}'", .{u});
     try s.appendSlice(arena, "\n");
+    if (img.docs) {
+        // what `unwanted` names stays out of the documentation packages too
+        try s.appendSlice(arena, ": > /tmp/dk-unwanted\n");
+        for (img.unwanted) |u| try w.add(arena, &s, "echo '{s}' >> /tmp/dk-unwanted\n", .{u});
+    }
     if (img.docs) try s.appendSlice(arena,
         \\echo '==> documentation'
         \\# the -doc package of each installed package that has one, from the repository's own list
         \\apk info --root /target -q | sort > /tmp/dk-installed
         \\apk search --root /target --keys-dir /target/etc/apk/keys --repository /dkrepo/Packages.adb --no-network --no-cache -q '*-doc' | sort -u > /tmp/dk-alldocs
-        \\docs=$(awk 'NR==FNR { i[$1] = 1; next } { b = $0; sub(/-doc$/, "", b) } (b in i) && !($0 in i) { print }' /tmp/dk-installed /tmp/dk-alldocs)
+        \\docs=$(awk 'NR==FNR { i[$1] = 1; next } { b = $0; sub(/-doc$/, "", b) } (b in i) && !($0 in i) { print }' /tmp/dk-installed /tmp/dk-alldocs | grep -vxFf /tmp/dk-unwanted || true)
         \\[ -z "$docs" ] || apk add --root /target --keys-dir /target/etc/apk/keys --repository /dkrepo/Packages.adb --no-network --no-cache $docs
         \\
     );
@@ -556,6 +561,16 @@ pub fn build(arena: Allocator, io: std.Io, img: Image, opts: Options) !void {
     const work = try std.fs.path.join(arena, &.{ opts.root, "work", try std.fmt.allocPrint(arena, "image-{s}", .{img.name}) });
     // the previous image, once the new one has taken its place
     const old_rel = try std.fs.path.join(arena, &.{ opts.root, "out", try std.fmt.allocPrint(arena, ".{s}.old", .{img.name}) });
+    // The swap renames out/<name>, and the work directory is emptied: a link in either place would be moved aside, or its
+    // target emptied, and a plain directory put on the link's own disk.
+    for ([_][]const u8{ final_rel, work }) |d| {
+        if (Dir.cwd().statFile(io, d, .{ .follow_symlinks = false })) |st| {
+            if (st.kind == .sym_link) {
+                std.debug.print("error: {s} is a link; point its target at a new directory yourself, or remove the link first\n", .{d});
+                return error.PrepareFailed;
+            }
+        } else |_| {}
+    }
     const may_own = sandbox.subIds(arena, io);
     // Start from nothing: an unfinished earlier attempt is removed.
     for ([_][]const u8{ out_rel, work, old_rel }) |d| if (!removeImageDir(arena, io, opts.root, d, may_own)) {
@@ -905,6 +920,16 @@ test "unwanted packages are passed to apk as !name and may not also be asked for
     const s = try script(a, img);
     try std.testing.expect(std.mem.indexOf(u8, s, " a '!dhcpcd'\n") != null);
     try std.testing.expectError(error.InvalidImage, parse(a, "name = \"x\"\npackages = [\"a\"]\nunwanted = [\"a\"]\noutput = [\"tar\"]\n", &diag));
+}
+
+test "docs = true keeps unwanted packages out of the documentation too" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    var diag: Diagnostic = .{};
+    const on = try script(a, try parse(a, "name = \"x\"\npackages = [\"a\"]\nunwanted = [\"b-doc\"]\ndocs = true\noutput = [\"tar\"]\n", &diag));
+    try std.testing.expect(std.mem.indexOf(u8, on, "echo 'b-doc' >> /tmp/dk-unwanted") != null);
+    try std.testing.expect(std.mem.indexOf(u8, on, "grep -vxFf /tmp/dk-unwanted") != null);
 }
 
 test "docs = true adds the documentation packages of what is installed; it is off by default" {

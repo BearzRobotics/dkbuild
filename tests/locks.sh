@@ -9,6 +9,7 @@ newtree "$T"
 mkdemo "$T/src"
 demo_recipe "$T" 1
 sed -i 's/^llvm-ar rcs libdkdemo.a dkdemo_s.o$/&\nsleep 6/' "$T/packages/d/dkdemo/package.toml"
+grep -q '^sleep 6$' "$T/packages/d/dkdemo/package.toml" || { echo "FAIL: the test could not slow the demo build down (its recipe changed?)"; exit 1; }
 ./zig-out/bin/dkbuild --tree "$T" pkg --key "$TEST_KEY" dkdemo > "$T/first.log" 2>&1 &
 FIRST=$!
 i=0; while ! grep -q 'building' "$T/first.log" 2>/dev/null && [ $i -lt 100 ]; do sleep 0.1; i=$((i + 1)); done

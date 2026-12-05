@@ -234,14 +234,16 @@ def first_boot(work, disk, uefi, name):
         vm.send("tester", 4)
         vm.send("test", 6)
         vm.send("stty -echo")
-        script = (GUEST + {"dual": GUEST_DUAL, "sdboot": GUEST_SD}.get(name, "")).replace("@MAC@", MAC)
+        script = (GUEST + {"dual": GUEST_DUAL, "sdboot": GUEST_SD}.get(name, "")).replace("@MAC@", MAC) + "\necho SCRIPT-COMPLETE\n"
         vm.upload("/tmp/check.sh", script)
         vm.send("echo test | sudo -S -p '' sh /tmp/check.sh; echo CHECKS-''END")
         finished = vm.wait(r"\nCHECKS-END", 300)
         lines = [line for line in vm.text().split("\n") if line.startswith("CHECK ")]
         for line in lines:
             say(line)
-        check(bool(finished) and bool(lines), "the checks ran to the end", "see boot.log")
+        # the script ends with its own marker: one CHECK line from a script that died after it does not count
+        complete = any(line.strip() == "SCRIPT-COMPLETE" for line in vm.text().split("\n"))
+        check(bool(finished) and bool(lines) and complete, "the checks ran to the end", "see boot.log")
         vm.send("echo test | sudo -S -p '' poweroff")
     finally:
         vm.stop(grace=60)
