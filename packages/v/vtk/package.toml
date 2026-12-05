@@ -1,7 +1,7 @@
 # needed by: freecad (FEM and mesh), opencascade.
 name = "vtk"
 version = "9.7.2"
-release = 1
+release = 2
 summary = "Visualization Toolkit (3D graphics and data processing)"
 license = "BSD-3-Clause"
 homepage = "https://vtk.org"
@@ -16,7 +16,12 @@ source = [
 # hdf5 stays VTK's bundled copy (…_hdf5=OFF): with the system HDF5 its configure stops at "Could NOT find HDF5 (missing: HDF5_HL_LIBRARIES)" although
 # the tree's hdf5 ships the high-level library; why FindHDF5 does not see it is not understood yet. To turn the system one back on: find out what
 # FindHDF5 searches for (HDF5_HL_LIBRARIES) in the build root
+# r+ (2026-12-04): the scn library bundled in VTK has a shortcut for libc++'s std::__wrap_iter that calls it.base(); the libc++ here has no such member ("no member named 'base'
+# in 'std::__wrap_iter<char *>'", ThirdParty/scn/vtkscn/include/vtkscn/scan.h:243). Without the shortcut scn's other ways to get the address (SFINAE, tried in order) are used (untested build).
 setup = '''
+sed -i '/^#if SCN_STDLIB_LIBCPP$/{N;N;s/#if SCN_STDLIB_LIBCPP\(\n.*\n.*wrapped_pointer_iterator<std::__wrap_iter\)/#if 0\1/}' ThirdParty/scn/vtkscn/include/vtkscn/scan.h
+grep -q 'wrapped_pointer_iterator<std::__wrap_iter' ThirdParty/scn/vtkscn/include/vtkscn/scan.h
+test "$(sed -n '/^#if 0$/{N;N;p}' ThirdParty/scn/vtkscn/include/vtkscn/scan.h | grep -c __wrap_iter)" = 1
 %cmake \
     -DVTK_BUILD_TESTING=OFF \
     -DVTK_WRAP_PYTHON=ON \
