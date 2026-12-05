@@ -1,0 +1,36 @@
+# libunicode (Contour Terminal): Unicode algorithms (grapheme clusters, widths, scripts) with tables generated from the Unicode Character
+# Database. Needed by contour (>= 0.9.4). Added 2026-12-05. The UCD (17.0.0, UCD.zip) is a second source, unpacked into _ucd/ for the
+# table generator: the project's cmake would download it. Built twice, shared and static (the project builds one kind per run).
+name = "libunicode"
+version = "0.9.5"
+release = 1
+summary = "Unicode algorithms: grapheme clusters, widths, scripts, properties"
+license = "Apache-2.0"
+homepage = "https://github.com/contour-terminal/libunicode"
+hostdeps = ["cmake", "ninja", "python"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/contour-terminal/libunicode/archive/refs/tags/v0.9.5.tar.gz", sha256 = "7c619227c9866ee90c6443a7382df11306619a00c561a76b0a973882bc7b82e2" },
+    { url = "https://www.unicode.org/Public/17.0.0/ucd/UCD.zip", sha256 = "2066d1909b2ea93916ce092da1c0ee4808ea3ef8407c94b4f14f5b7eb263d28e", unpack = false },
+]
+
+setup = '''
+mkdir -p _ucd/ucd-17.0.0
+python3 -m zipfile -e /build/sources/UCD.zip _ucd/ucd-17.0.0
+%cmake -DLIBUNICODE_TESTING=OFF -DLIBUNICODE_EXAMPLES=OFF -DLIBUNICODE_TOOLS=OFF -DLIBUNICODE_BENCHMARK=OFF \
+    -DLIBUNICODE_BUILD_STATIC=OFF -DLIBUNICODE_UCD_DIR=$PWD/_ucd/ucd-17.0.0
+'''
+build = '''
+%cmake_build
+# the static libraries, from a second build in its own directory (the generated tables are reused)
+cmake -B build-static -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_BUILD_TYPE=Release \
+    -DLIBUNICODE_TESTING=OFF -DLIBUNICODE_EXAMPLES=OFF -DLIBUNICODE_TOOLS=OFF -DLIBUNICODE_BENCHMARK=OFF \
+    -DLIBUNICODE_BUILD_STATIC=ON -DLIBUNICODE_UCD_DIR=$PWD/_ucd/ucd-17.0.0
+cmake --build build-static
+'''
+install = '''
+%cmake_install
+find build-static -name 'libunicode*.a' -exec install -Dm644 {} "$pkgdir/usr/lib/" \;
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/libunicode/LICENSE"
+'''
