@@ -1,6 +1,6 @@
 # Roadmap
 
-Status as of 2026-11-25. "Built" means the repository holds an apk of the recipe's current version and release; it
+Status as of 2026-11-25 (the section "Phase before the clean rebuild" is newer, 2026-12-05). "Built" means the repository holds an apk of the recipe's current version and release; it
 does not mean the program was run or tested. Per-package requests are in `docs/requests.md`, current failures in
 `docs/unbuildable.md`, the design in `SPEC.md`, the newest session state in `docs/handoff.md`.
 
@@ -8,6 +8,33 @@ Goal: a package set you define builds an image (ISO, disk image, rootfs). The
 first target, rebuilding everything on the DKRescue boot disk
 (`dkrescue.iso`, the stage 0 image) from recipes, is met; the tree now builds
 much more than the disk ever had.
+
+## Phase before the clean rebuild (2026-12-05)
+
+The tree is merged (one tree, `/mnt/dkbuild`: repo of 5,202 apks, 3,215 recipes, the build root made from `images/container-build.toml` with the image tools in it,
+`rootfs/image-tools` kept as the fallback for `dkbuild image`). `llvm` r12 (absolute paths in `libc++.modules.json`) and `base` r8 are committed and not
+built: they start the wave. The two ISOs tagged 2026-12-05 (`iso-dkde-devel-20261204-2352`, `iso-dkde-devel-cli-20261204-2354`) passed the boot and install
+tests (BIOS dklilo, UEFI GRUB with a Windows-like disk, UEFI systemd-boot). The world is stopped on purpose: what changes the toolchain, `base` or the build
+roots goes in first, so that one wave covers it. Decided with the user 2026-12-05: everything below is in; dkde is the flagship desktop.
+
+In this order:
+
+1. **Queue into a running world** (`dkbuild enqueue NAME...` writes `work/queue/NAME`; the scheduler reads the directory when it picks the next package).
+   First, because it makes the rest cheaper to test. See `docs/known-issues.md`.
+2. **Roadmap and known-issues refresh**, `dkbuild check` on image files (bug), and the tree layout documented (one tree; `rootfs/image-tools`).
+3. **A bug hunt on the code written since 2026-11-26**: image tool root, `discs`, `bootstrap`, `sandbox`, the merged cross-compile code (inactive), the
+   installer tooling, the new tests. The first hunt (2026-11-25, 142 entries) is closed; see `docs/bugs/PROGRESS.md`.
+4. **Stage 2** (B2): build roots filled from `repo/` with `apk add` and checked dependencies, and `tests/forgotten-dep.sh` switched on. Many recipes will
+   fail until their dependencies are declared; this is why it comes before the wave.
+5. **The `gcc` `provides`** for `so:libgccjit.so.0` (emacs and emacs-nox cannot be installed without it), and the reproducibility findings (firefox, emacs,
+   Qt SBOM files), so they are done once.
+6. **`fenriros.toml` becomes the dkde installed system** (the flagship): the dkde desktop on an installed disk, systemd-boot or GRUB or dklilo as chosen by
+   the installer, no personal packages; the build machine's own extras (llama-cpp, ollama, Hyprland ...) move to a separate image.
+7. **dksysconf** integrated as the optional add-on in dkde-devel and then in the flagship (it was agreed to come after stage 3).
+8. **Docs** to the coverage of Chimera's handbook (`docs/os`, packaged as `fenriros-doc`), `tests/sync-os-docs.sh` keeps the package copy in step.
+9. **Smaller items**: WASI libc, a vendored Hackage snapshot for pandoc, hledger and git-annex, the UEFI RTC interrupt and the dklilo countdown freeze,
+   Secure Boot signing, `dkconsole` fix (its own project).
+10. **The wave** (from `llvm` r12) and the clean rebuild from an empty repository; then the ISOs, tested and tagged as before.
 
 ## Where we are
 
