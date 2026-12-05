@@ -2,7 +2,7 @@
 # cports is BSD-2-Clause, Copyright (c) Chimera Linux contributors.
 name = "freerdp"
 version = "3.33.1"
-release = 1
+release = 2
 summary = "RDP clients and libraries"
 license = "Apache-2.0"
 homepage = "https://www.freerdp.com"
@@ -20,6 +20,12 @@ export CFLAGS="${CFLAGS} -DNDEBUG"
 export CXXFLAGS="$CXXFLAGS -include cstdlib -include cstdint -include cstring -include string -include memory"
 '''
 setup = '''
+# 2026-12-04: winpr/libwinpr/sspi/Kerberos/krb5glue_heimdal.c does not match krb5glue.h in 3.33.1 (the heimdal variant was not kept up): the settings type of
+# krb5glue_get_init_creds is the _V2 one in the header, and Data_Read_UINT32 is not usable there; krb5glue_mit.c has the working forms, used the same way (untested)
+f=winpr/libwinpr/sspi/Kerberos/krb5glue_heimdal.c
+sed -i 's/SEC_WINPR_KERBEROS_SETTINGS\* krb_settings/SEC_WINPR_KERBEROS_SETTINGS_V2* krb_settings/' $f
+sed -i 's/Data_Read_UINT32((data + 20), (\*flags));/*flags = winpr_Data_Get_UINT32(data + 20);/' $f
+grep -q 'SETTINGS_V2\* krb_settings' $f && grep -q 'winpr_Data_Get_UINT32(data + 20)' $f
 %cmake \
     -DCMAKE_BUILD_TYPE=Release \
     -DWITH_ALSA=OFF \
