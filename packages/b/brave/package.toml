@@ -58,7 +58,7 @@
 # archive https://github.com/dotnet/dotnet/archive/<commit>.tar.gz.
 name = "brave"
 version = "1.99.57"
-release = 1
+release = 2
 summary = "Brave web browser"
 license = "MPL-2.0 AND BSD-3-Clause"
 homepage = "https://brave.com"
@@ -259,7 +259,8 @@ grep -qx x86_64-unknown-linux-musl build/rust/known-target-triples.txt ||
 mv ../crubit-40fbac34597084a0863256d633889eac2c23b91b crubit
 mkdir -p third_party/rust-toolchain-intermediate out/crubit/target/cargo_home
 ln -sfn ../../crubit third_party/rust-toolchain-intermediate/crubit
-sed "s|^directory = \\"vendor\\"|directory = \\"$PWD/crubit/vendor\\"|" crubit/.cargo/config.toml \
+# (2026-12-04) in a TOML literal multi-line string no escapes are read: \" is the shell's escaped quote, \\" ended the string and sed got an unterminated s command
+sed "s|^directory = \"vendor\"|directory = \"$PWD/crubit/vendor\"|" crubit/.cargo/config.toml \
     > out/crubit/target/cargo_home/config.toml
 grep -q "$PWD/crubit/vendor" out/crubit/target/cargo_home/config.toml
 RUSTFLAGS="-Ctarget-feature=-crt-static" LD=clang \
