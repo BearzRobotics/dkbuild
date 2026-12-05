@@ -21,7 +21,7 @@ index 1c46aa2..959aa5d 100644
  
  #include <wsutil/array.h>
  #include <wsutil/cmdarg_err.h>
-@@ -1198,6 +1200,79 @@ exit_main(void)
+@@ -1198,6 +1200,73 @@ exit_main(void)
  }
  
  #ifdef HAVE_LIBCAP
@@ -37,7 +37,6 @@ index 1c46aa2..959aa5d 100644
 +    if (cap_get_flag(caps, CAP_NET_ADMIN, CAP_PERMITTED, &value) != 0) {
 +        warn("could not get CAP_NET_ADMIN value");
 +        cap_free(caps);
-+        exit_main();
 +        exit(1);
 +    }
 +
@@ -53,7 +52,6 @@ index 1c46aa2..959aa5d 100644
 +    struct group *gr = getgrnam("_wireshark");
 +    if (!gr) {
 +        warn("could not get wireshark group");
-+        exit_main();
 +        exit(1);
 +    }
 +
@@ -65,7 +63,6 @@ index 1c46aa2..959aa5d 100644
 +    int ngrp = getgroups(32, gbuf);
 +    if (ngrp < 0) {
 +        warn("could not get supplementary groups");
-+        exit_main();
 +        exit(1);
 +    }
 +
@@ -74,13 +71,11 @@ index 1c46aa2..959aa5d 100644
 +        glist = malloc(ngrp * sizeof(glist));
 +        if (!glist) {
 +            warn("out of memory");
-+            exit_main();
 +            exit(1);
 +        }
 +        if (getgroups(ngrp, glist) < 0) {
 +            free(glist);
 +            warn("could not get supplementary groups");
-+            exit_main();
 +            exit(1);
 +        }
 +    }
@@ -94,7 +89,6 @@ index 1c46aa2..959aa5d 100644
 +
 +    if (glist != gbuf) free(glist);
 +    warnx("you are not allowed to call this");
-+    exit_main();
 +    exit(1);
 +}
 +
