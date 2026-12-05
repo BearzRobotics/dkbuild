@@ -1,0 +1,78 @@
+# FenrirOS on WSL2 (manual install, untested)
+
+Two root filesystem tarballs for the Windows Subsystem for Linux 2:
+
+| File | What it is |
+|---|---|
+| `fenriros-wsl.tar.gz` | the normal one: the base system, command line only, with `apk`, `sudo`, `vim`, networking tools and the manuals |
+| `fenriros-wsl-dkde-devel.tar.gz` | the package set of the dkde-devel ISO (DKDE desktop, compilers, Firefox, Flatpak, the development tools), without what WSL provides itself |
+
+**Status: untested.** Both were built on the build machine and checked only as files. Nobody has imported them into a real WSL2 yet.
+Report what fails.
+
+## What is different on WSL
+
+- WSL has its own Linux kernel. The tarballs hold no kernel, boot loader, initramfs, firmware or installer.
+- WSL runs no init: `dinit` and its services do not start. A program that needs a running service (NetworkManager, firewalld, elogind, cron)
+  has to be started by hand, or is not useful here. Network, the clock and `/etc/resolv.conf` come from Windows.
+- Graphical programs show on the Windows desktop through WSLg (Windows 11, or Windows 10 with a current WSL). The dkde desktop session itself
+  (`dkde-session`) is not started; run single programs.
+- The default user is `fenrir`, in the groups wheel, video, render, audio and input, with **no password** (`sudo` works). Set one with `passwd`.
+- `/etc/wsl.conf` is in the tarball: systemd off, default user `fenrir`, the Windows `PATH` not appended.
+
+## Install by hand
+
+You need WSL 2: in a PowerShell window, `wsl --version` should answer (`wsl --update` brings it up to date).
+
+1. Copy the `.tar.gz` and its `.sha256` file to the Windows PC. Check the copy (PowerShell):
+
+   ```powershell
+   (Get-FileHash .\fenriros-wsl.tar.gz -Algorithm SHA256).Hash.ToLower()
+   Get-Content .\fenriros-wsl.tar.gz.sha256
+   ```
+
+   The two hashes must be the same.
+
+2. Import it. The last path is where Windows keeps the virtual disk (it needs several GB for the dkde one):
+
+   ```powershell
+   wsl --import FenrirOS C:\WSL\FenrirOS .\fenriros-wsl.tar.gz --version 2
+   ```
+
+   For the dkde-devel one use another name: `wsl --import FenrirOS-dkde C:\WSL\FenrirOS-dkde .\fenriros-wsl-dkde-devel.tar.gz --version 2`
+
+3. Start it: `wsl -d FenrirOS`. You should get a shell as `fenrir`.
+
+4. Look around:
+
+   ```sh
+   id                     # fenrir, with wheel
+   cat /etc/os-release
+   sudo apk update        # needs network
+   sudo apk add htop      # a package from the repository, if the repository is reachable
+   ```
+
+   Packages: `/etc/apk/repositories` points at the FenrirOS repository. There is no public host yet, so `apk update` can fail until
+   there is one; point the file at a repository you have (or a copy on the PC's disk) to add packages.
+
+5. Graphics test (the dkde one): `wsl -d FenrirOS-dkde`, then start a program, e.g. `firefox`.
+
+## Remove it
+
+```powershell
+wsl --unregister FenrirOS
+```
+
+This deletes the distribution and its disk.
+
+## If it does not work
+
+- `wsl --import` says the file is not valid: the copy is damaged (compare the hashes) or the file has the wrong extension.
+- `wsl -d FenrirOS` logs in as root instead of `fenrir`: `/etc/wsl.conf` was not read. Run `wsl --terminate FenrirOS` and start again, or `wsl -d FenrirOS -u fenrir`.
+- No network: `cat /etc/resolv.conf` should have a nameserver (WSL writes it).
+- Anything else: copy the exact message, and the output of `wsl --version`.
+
+## How these were made
+
+`dkbuild image images/wsl.toml` and `images/wsl-dkde-devel.toml` make a root filesystem (`tar.zst`) from the repository, then
+`tests/wsl-tarball.sh` adds `/etc/wsl.conf` and compresses it with gzip (every WSL version reads it).
