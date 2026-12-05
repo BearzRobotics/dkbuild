@@ -8,7 +8,7 @@
 # fdk-aac (its licence is not GPL-compatible).
 name = "handbrake"
 version = "1.11.2"
-release = 2
+release = 3
 summary = "Video transcoder"
 license = "GPL-2.0-only"
 homepage = "https://handbrake.fr"
@@ -42,12 +42,22 @@ case "$CXX" in
     printf '#!/bin/sh\nexec %s "$@"\n' "$CXX" > /tmp/cc-wrap/c++
     chmod 755 /tmp/cc-wrap/cc /tmp/cc-wrap/c++
     export CC=/tmp/cc-wrap/cc CXX=/tmp/cc-wrap/c++
+    # r3 (2026-12-04): HandBrake's contrib makefiles run `tar xfC` and, as the sandbox's root, tar then tries to chown the files to the archive's uid ("Cannot change
+    # ownership to uid 1000, gid 1000: Invalid argument", exit status 2): a tar that does not
+    printf '#!/bin/sh\nexec /usr/bin/tar --no-same-owner "$@"\n' > /tmp/cc-wrap/tar
+    chmod 755 /tmp/cc-wrap/tar
+    export PATH=/tmp/cc-wrap:$PATH
     ;;
 esac
 '''
 setup = '''
 mkdir -p download
 cp /build/sources/* download/
+# r3: without --flatpak the contrib wants the plain dovi_tool-libdovi-3.3.2.tar.gz and then `cargo fetch` from the network. The vendored archive (the one --flatpak uses: the same
+# tree plus its crates) is put under the plain name and the pinned checksum in contrib/libdovi/module.defs is changed to its checksum (untested)
+cp download/dovi_tool-libdovi-3.3.2_vendor.tar.gz download/dovi_tool-libdovi-3.3.2.tar.gz
+sed -i 's/8ccb1922d7dbb57bc4f2c15c10b90c462f7a5f292efe317c116db923728dd3f1/7a6eac8975ba576cad48eae7e569eebb988bce8f47a0e259647b206e938429cb/' contrib/libdovi/module.defs
+grep -q 7a6eac8975ba576cad48eae7e569eebb988bce8f47a0e259647b206e938429cb contrib/libdovi/module.defs
 ./configure --prefix=/usr --enable-x265 --enable-numa \
     --disable-qsv --disable-vce --disable-nvenc --disable-fdk-aac --launch-jobs=$jobs
 '''
