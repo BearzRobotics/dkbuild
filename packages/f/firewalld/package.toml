@@ -25,7 +25,7 @@
 # not found" (QEMU boot test of the dkde ISO, 2026-11-16).
 name = "firewalld"
 version = "2.5.2"
-release = 2
+release = 3
 summary = "Dynamic firewall daemon with D-Bus interface (nftables)"
 license = "GPL-2.0-or-later"
 homepage = "https://firewalld.org"
@@ -61,6 +61,15 @@ install = '''
 # nothing of the RPM or sysconfig world
 rm -rf "$pkgdir/etc/sysconfig" "$pkgdir/etc/rc.d"
 install -Dm644 $pkgfiles/firewalld "$pkgdir/etc/dinit.d/firewalld"
+# The default zone of FenrirOS (user request 2026-12-05: sane defaults, not as open as Fedora Workstation's
+# 1025-65535): fenriros.xml allows ssh, dhcpv6-client, mdns, samba-client and ipp-client inbound and nothing else; the
+# dkde task app changes rules at run time. The upstream zones stay; only DefaultZone changes.
+for s in ssh dhcpv6-client mdns samba-client ipp-client; do
+    test -f "$pkgdir/usr/lib/firewalld/services/$s.xml"
+done
+install -Dm644 $pkgfiles/fenriros.xml "$pkgdir/usr/lib/firewalld/zones/fenriros.xml"
+sed -i 's/^DefaultZone=.*/DefaultZone=fenriros/' "$pkgdir/etc/firewalld/firewalld.conf"
+grep -q '^DefaultZone=fenriros$' "$pkgdir/etc/firewalld/firewalld.conf"
 install -Dm644 COPYING "$pkgdir/usr/share/licenses/firewalld/COPYING"
 test -x "$pkgdir/usr/sbin/firewalld" -o -x "$pkgdir/usr/bin/firewalld"
 '''
