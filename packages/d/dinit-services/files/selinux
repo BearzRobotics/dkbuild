@@ -1,0 +1,12 @@
+# Loads the SELinux policy, as early as the virtual filesystems allow: before udevd and everything after it starts.
+# It never fails the boot: with no SELinux in the kernel, no policy, no load_policy or SELINUX=disabled in
+# /etc/selinux/config it does nothing and says so in its log.
+
+type = scripted
+command = /etc/dinit.d/selinux.sh start
+restart = false
+logfile = /var/log/selinux-load.log
+# Only to hold the log: the log directory may still be read-only here, then dinit keeps the output in its buffer
+log-type = buffer
+
+depends-on: early-filesystems
