@@ -1,6 +1,6 @@
-# dkde-catalog.json
+# catalog.json
 
-The repository publishes `dkde-catalog.json` next to `Packages.adb` (and `dkde-catalog.json.sig`): the list of applications the packages offer, so dkde's Software app can show what the repository has
+The repository publishes `catalog.json` next to `Packages.adb` (and `catalog.json.sig`): the list of applications the packages offer, so dkde's Software app can show what the repository has
 without unpacking a package. Asked for by the dkde session (2026-12-02), made in `src/catalog.zig`.
 
 ## The file
@@ -23,12 +23,12 @@ A JSON list, one entry per line, sorted by package then name. One entry for each
 
 ## The signature
 
-`dkde-catalog.json.sig` is the base64 (one line) of an RSA SHA-256 signature of the exact bytes of `dkde-catalog.json`, made with the repository's signing key: the key apk checks `Packages.adb` with, so the public key is
+`catalog.json.sig` is the base64 (one line) of an RSA SHA-256 signature of the exact bytes of `catalog.json`, made with the repository's signing key: the key apk checks `Packages.adb` with, so the public key is
 already on every system (`/etc/apk/keys/dkbuild-signing.rsa.pub`). To check by hand:
 
 ```
-base64 -d dkde-catalog.json.sig > sig.bin
-openssl dgst -sha256 -verify /etc/apk/keys/dkbuild-signing.rsa.pub -signature sig.bin dkde-catalog.json     # prints "Verified OK"
+base64 -d catalog.json.sig > sig.bin
+openssl dgst -sha256 -verify /etc/apk/keys/dkbuild-signing.rsa.pub -signature sig.bin catalog.json     # prints "Verified OK"
 ```
 
 The signature is written before the catalog is renamed into place, so a reader that sees a new catalog finds a signature that matches it. A reader should check the signature before trusting the list.

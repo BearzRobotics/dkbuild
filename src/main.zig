@@ -42,7 +42,7 @@ const usage =
     \\                             as ISO images in out/<name>/: one image (media usb) or a
     \\                             set for discs (cd, dvd, dvd-dl, bd25, bd50, bd100)
     \\  catalog [--rebuild] [--key FILE]
-    \\                             write the signed dkde-catalog.json next to Packages.adb (the desktop entries of the packages);
+    \\                             write the signed catalog.json next to Packages.adb (the desktop entries of the packages);
     \\                             --rebuild first looks into the packages that have no record yet
     \\  prune [--dry-run] [--key FILE]
     \\                             remove packages from repo/ that their recipe no longer
