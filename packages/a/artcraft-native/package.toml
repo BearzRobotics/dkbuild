@@ -13,7 +13,7 @@
 # are a first guess from the lockfile.
 name = "artcraft-native"
 version = "0.41.1"
-release = 1
+release = 2
 summary = "ArtCraft: AI image and video studio (pure-Rust desktop app)"
 license = "MIT OR Apache-2.0"
 homepage = "https://github.com/storytold/artcraft"
@@ -29,6 +29,11 @@ source = [
 environment = '''
 # C++ sys crates link the C++ standard library by name, libstdc++ unless CXXSTDLIB says otherwise ("ld.lld: error: unable to find library -lstdc++"); this system has libc++
 export CXXSTDLIB=c++
+# r2 (2026-12-04): a crate (boring-sys2) still links -lstdc++ by name in the final link ("unable to find library -lstdc++"). libstdc++.so here is a linker script that
+# reads libc++ instead, in a directory only this build's linker looks in (a system-wide one would make configure scripts take libc++ for libstdc++).
+mkdir -p /tmp/stdcxx
+printf 'INPUT(-lc++)\n' > /tmp/stdcxx/libstdc++.so
+export RUSTFLAGS="$RUSTFLAGS -L native=/tmp/stdcxx"
 export CARGO_HOME=/tmp/cargo-home CARGO_NET_OFFLINE=true
 '''
 build = '''
