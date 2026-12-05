@@ -1,0 +1,38 @@
+# weston: the reference Wayland compositor and its demo clients. Added 2026-12-05 (the user: terminal-comparison's harness runs the Wayland-only
+# terminals, foot among them, inside `weston --backend=x11` on an Xvfb display). Backends: DRM, headless, Wayland, X11, PipeWire and RDP
+# (freerdp). Not built: the VNC backend (needs neatvnc, not packaged), the Vulkan renderer, perfetto
+# tracing, the tests and the docs; no systemd integration (dinit, elogind via libseat). Xwayland is the system's /usr/bin/Xwayland.
+# Needs wayland-protocols >= 1.46. UNTESTED: not built.
+name = "weston"
+version = "16.0.2"
+release = 1
+summary = "Reference Wayland compositor"
+license = "MIT"
+homepage = "https://wayland.freedesktop.org"
+archs = ["x86_64"]
+hostdeps = ["meson", "ninja", "pkgconf", "wayland", "wayland-protocols"]
+builddeps = ["wayland-devel", "wayland-protocols", "libdrm-devel", "mesa-devel", "libinput-devel", "libevdev-devel", "libxkbcommon-devel", "pixman-devel", "cairo-devel", "pango-devel", "libpng-devel", "libjpeg-turbo-devel", "libwebp-devel", "lcms2-devel", "libdisplay-info-devel", "seatd-devel", "eudev-devel", "libxcb-devel", "xcb-util-cursor-devel", "fontconfig-devel", "freerdp-devel", "pipewire-devel", "glib-devel", "lua-devel", "linux-headers"]
+rundeps = ["mesa", "libxkbcommon", "xwayland"]
+options = ["!check"]
+
+source = [
+    { url = "https://gitlab.freedesktop.org/wayland/weston/-/releases/16.0.2/downloads/weston-16.0.2.tar.xz", sha256 = "49dd87d18cb229384264d2f69cb5a51f14f61a111e9227bfedb91b3ca8c39643" },
+]
+
+setup = '''
+%meson \
+    -Dbackend-vnc=false \
+    -Drenderer-vulkan=false \
+    -Dsystemd=false \
+    -Dperfetto=false \
+    -Dtests=false \
+    -Ddoc=false \
+    -Dxwayland-path=/usr/bin/Xwayland
+'''
+build = '''
+%meson_build
+'''
+install = '''
+%meson_install
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/weston/COPYING"
+'''
