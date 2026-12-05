@@ -31,14 +31,18 @@ kpkpass, hyprland) can be removed once the wave has finished.
 
 ### Push packages to a world that is already running
 
-Today the world computes its plan at the start. What already works: it reads each recipe again just before it builds that package, so an edit to a
-recipe that has not been built yet in the run is used (seen 2026-12-05: fixed recipes were built in the same run). What does not: a package that
-is new, or one that failed earlier in the run, is not added; it waits for the next run. Only one dkbuild can hold the tree lock, so a second
-`dkbuild pkg` cannot run beside the world.
+Today the world computes its whole plan at the start (`src/main.zig`: the recipes, their hashes, which packages are certain, which are decided later
+in `src/sched.zig`). A recipe edited, bumped or added while the run is going is NOT used by that run: on 2026-12-05 every fixed recipe that
+built in the run was one edited before it started, and the ones fixed afterwards (r2 fixes for podofo, dtc, claws-mail, python-httpx2 ...) were
+built as their old r1 and failed again. (An earlier note here said the opposite; it was wrong.) Only one dkbuild can hold the tree lock, so a
+second `dkbuild pkg` cannot run beside the world.
 
-A design that avoids a second process: `dkbuild enqueue NAME...` writes names into `work/queue/` (one file each); the scheduler looks in that
-directory whenever it picks the next package, adds the named packages and their missing dependencies to its plan, and removes the files. The
-command needs no lock, only the directory. A retry list for the packages that failed earlier in the run (`dkbuild enqueue --failed`) would use the
+Design chosen 2026-12-05 (the scheduler's arrays stay fixed, so nothing in it is made dynamic): `dkbuild enqueue [NAME...]` writes one file per name into
+`work/queue/` (written under a temporary name and renamed, so a half-written file is never read); with no name it asks for a new plan only
+(to pick up edited recipes). `sched.run` gets an `interrupt` hook, asked before each start: when the queue directory has entries it starts nothing
+new, lets the running builds end, and returns "interrupted". `main` then removes the queue files, releases the tree lock, builds the queued
+names first (`dkbuild pkg NAME...` with the same -j and -P), and starts `dkbuild world ...` again, which makes a new plan from the recipes as they
+are now (what is built is quickly seen as up to date). The command needs no lock, only the directory. A retry list for the packages that failed earlier in the run (`dkbuild enqueue --failed`) would use the
 same path. Not started; the scheduler (`src/sched.zig`) and the plan in `src/build.zig` are where it would go.
 
 ### Haskell builds need a vendored Hackage snapshot
