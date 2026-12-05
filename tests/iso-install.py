@@ -190,6 +190,19 @@ else bad "auth.log: $(stat -c %a:%U /var/log/auth.log 2>&1)"; fi
 [ "$(cat /sys/class/net/eth0/address 2>/dev/null)" = @MAC@ ] && ok "the network card is eth0" || bad "no eth0 with the card's address: $(ls /sys/class/net | tr '\n' ' ')"
 grep -qs '@MAC@.*NAME="eth0"' /etc/udev/rules.d/70-persistent-net.rules && ok "the name eth0 is saved for the card" || bad "no saved rule for eth0"
 [ -z "$(awk '$2 ~ /:0202$/' /proc/net/udp /proc/net/udp6)" ] && ok "nothing listens on the syslog network port" || bad "UDP port 514 is open"
+# dksysconf (when the image has it): the rules load, and a full run as root (real chroot-free run on /, setcap, usermod, the caches) ends without a failed task
+if [ -x /usr/sbin/dksysconf ]; then
+    dksysconf check >/tmp/dks-check.log 2>&1; rc=$?
+    [ $rc != 2 ] && ok "dksysconf: the rule files load (check status $rc)" || bad "dksysconf: rule error: $(head -n 3 /tmp/dks-check.log | tr '\n' ' ')"
+    dksysconf run --all >/tmp/dks-run.log 2>&1; rc=$?
+    [ $rc = 0 ] && ok "dksysconf run --all: every task ran or was skipped, none failed" || bad "dksysconf run --all status $rc: $(grep -i -E 'FAILED|error' /tmp/dks-run.log | head -n 4 | tr '\n' ' ')"
+fi
+# SELinux (when the image has a policy and the kernel has SELinux): the policy is loaded by the initramfs or the selinux service, and says which
+if [ -f /etc/selinux/config ] && grep -qw selinuxfs /proc/filesystems; then
+    [ -e /sys/fs/selinux/enforce ] && ok "SELinux: selinuxfs is mounted, mode $(cat /sys/fs/selinux/enforce) (1 enforcing, 0 permissive)" || bad "SELinux: no /sys/fs/selinux/enforce; the log says: $(cat /var/log/selinux-load.log 2>&1 | tail -n 2 | tr '\n' ' ')"
+    ctx=$(tr -d '\000' < /proc/1/attr/current 2>/dev/null)
+    case $ctx in ''|kernel) bad "SELinux: pid 1 has context '$ctx' (the policy was loaded after init started, or not at all)" ;; *) ok "SELinux: init runs as $ctx" ;; esac
+fi
 '''
 GUEST_DUAL = r'''
 [ -d /sys/firmware/efi ] && ok "the installed system runs under UEFI" || bad "not a UEFI boot"
