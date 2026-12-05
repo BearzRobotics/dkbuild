@@ -318,6 +318,8 @@ fn repoItems(arena: Allocator, io: std.Io, t: tree.Tree, set: Set, root: []const
     var stale: usize = 0;
     var missing: std.ArrayList([]const u8) = .empty; // recipes with older packages here, none of the present one
     var left_out: std.ArrayList([]const u8) = .empty;
+    var old_only: std.ArrayList([]const u8) = .empty; // recipes with an older package here (checked against has_current below)
+    var has_current: std.ArrayList([]const u8) = .empty; // recipes with any package of the present version and release (a subpackage counts)
     while (try it.next(io)) |e| {
         if (e.kind != .file or !std.mem.endsWith(u8, e.name, ".apk")) continue;
         const kind = build.classify(t, e.name);
@@ -328,13 +330,13 @@ fn repoItems(arena: Allocator, io: std.Io, t: tree.Tree, set: Set, root: []const
             // subpackage it no longer makes)
             const old_pkg = apkName(e.name) orelse continue;
             const r = t.recipes[t.provider(old_pkg) orelse continue];
-            if (excluded(r) or contains(missing.items, r.name)) continue;
-            d.access(io, try std.fmt.allocPrint(arena, "{s}-{s}-r{d}.apk", .{ r.name, r.version, r.release }), .{}) catch
-                try missing.append(arena, r.name);
+            if (excluded(r) or contains(old_only.items, r.name)) continue;
+            try old_only.append(arena, r.name);
             continue;
         }
         const pkg = apkName(e.name) orelse continue;
         const ri = t.provider(pkg) orelse continue;
+        if (!contains(has_current.items, t.recipes[ri].name)) try has_current.append(arena, t.recipes[ri].name);
         if (excluded(t.recipes[ri])) {
             try left_out.append(arena, try arena.dupe(u8, pkg));
             continue;
@@ -342,6 +344,8 @@ fn repoItems(arena: Allocator, io: std.Io, t: tree.Tree, set: Set, root: []const
         const name = try arena.dupe(u8, e.name);
         try addFile(arena, io, items, try std.fmt.allocPrint(arena, "apks/{s}/{s}", .{ set.arch, name }), try std.fmt.allocPrint(arena, "{s}/{s}", .{ repo_rel, name }), null);
     }
+    // the present version is missing when no package of it is here (a recipe with only subpackages has no main file)
+    for (old_only.items) |n| if (!contains(has_current.items, n)) try missing.append(arena, n);
     // Nothing on the disc may need what was left out.
     var bad = false;
     for (t.recipes) |r| {
