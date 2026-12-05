@@ -17,15 +17,14 @@ mkdir -p "$T/keys" "$T/work" "$T/logs"
 testkey "$T"; TEST_KEY="$T/signing.rsa"
 cp keys/*.pub "$T/keys/"
 # *.dkhash: what each package was built from, so the dependencies count as built and only NAME is built
-for f in "$main"/*.apk "$main"/Packages.adb "$main"/*.dkhash; do
-    b=${f##*/}
-    skip=0
-    for n in "$@"; do case $b in "$n"-[0-9]*|"$n"-libs-[0-9]*|"$n"-devel-[0-9]*|"$n"-static-[0-9]*|"$n"-doc-[0-9]*) skip=1 ;; esac; done
-    for n in "$@"; do [ "$b" = "$n.dkhash" ] && skip=1; done
-    [ $skip = 0 ] && ln "$f" "$T/repo/x86_64/$b"
-done
+for f in "$main"/*.apk "$main"/Packages.adb "$main"/*.dkhash; do ln "$f" "$T/repo/x86_64/${f##*/}"; done
 rc=0
 for n in "$@"; do
+    # NAME is built fresh: its own packages and record are unlinked (the main repo's files stay), so it is "never built"
+    # and nothing it needs is rebuilt out of turn; recipes built earlier in this run are kept
+    for f in "$T/repo/x86_64/$n"-[0-9]*.apk "$T/repo/x86_64/$n"-libs-[0-9]*.apk "$T/repo/x86_64/$n"-devel-[0-9]*.apk "$T/repo/x86_64/$n"-static-[0-9]*.apk "$T/repo/x86_64/$n"-doc-[0-9]*.apk "$T/repo/x86_64/$n.dkhash"; do
+        [ -e "$f" ] && rm -f "$f"
+    done
     if ./zig-out/bin/dkbuild --tree "$T" pkg --stage2 --key "$TEST_KEY" "$n" > "$T/$n.out" 2>&1; then echo "ok:   $n"
     else echo "FAIL: $n   (log: $T/logs/x86_64/, output: $T/$n.out)"; rc=1; fi
 done
