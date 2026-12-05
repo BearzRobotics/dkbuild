@@ -31,8 +31,8 @@ Where a step says "unverified", treat it as the plan and read the result.
   you want to install for (UEFI or BIOS/CSM). Secure Boot off. How to log in is
   below.
 - The system to install, either:
-  - **a.** `out/fenriros/fenriros.tar.zst`, made on the build machine with
-    `dkbuild image images/fenriros.toml` (copy it to a stick or fetch it over the
+  - **a.** `out/buildpc/buildpc.tar.zst`, made on the build machine with
+    `dkbuild image images/buildpc.toml` (the build machine's own system; `images/fenriros.toml` is the dkde system for everyone) (copy it to a stick or fetch it over the
     network), or
   - **b.** the live medium itself: `/run/live/medium/live/rootfs.sfs`, the live
     system's file system image. This is what `dkinstaller` copies.
@@ -185,7 +185,7 @@ mkdir -p /mnt/boot/efi && mount "${DISK}1" /mnt/boot/efi
 Then either **a. from the tar** (the image `dkbuild image` made):
 
 ```sh
-zstd -dc fenriros.tar.zst | tar -C /mnt --numeric-owner -xpf -
+zstd -dc buildpc.tar.zst | tar -C /mnt --numeric-owner -xpf -
 ```
 
 tar may warn that it cannot set owners or permissions on files on the ESP: FAT
