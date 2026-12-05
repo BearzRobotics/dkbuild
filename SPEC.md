@@ -1189,7 +1189,8 @@ The images in `images/` today:
 
 | File | Makes |
 |---|---|
-| `fenriros.toml` | the build machine's own system, as a root tarball (`tar`); the example above |
+| `fenriros.toml` | the dkde system for installed disks (the flagship), as a root tarball (`tar`) |
+| `buildpc.toml` | the build machine's own system, as a root tarball (`tar`); the example above (it was `fenriros.toml` until 2026-12-05) |
 | `base.toml` | `iso` and `tar`: a command-line live system for any x86_64 PC, BIOS or UEFI, every firmware group included |
 | `dkde.toml` | `iso`: a live system that boots to the DKDE desktop through greetd (`login = "greetd"`) |
 | `rescue.toml` | `iso`: FenrirOS Rescue, DKRescue's successor, for repairing, imaging and recovering disks |

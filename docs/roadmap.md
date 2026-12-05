@@ -28,7 +28,7 @@ In this order:
    fail until their dependencies are declared; this is why it comes before the wave.
 5. **The `gcc` `provides`** for `so:libgccjit.so.0` (emacs and emacs-nox cannot be installed without it), and the reproducibility findings (firefox, emacs,
    Qt SBOM files), so they are done once.
-6. **`fenriros.toml` becomes the dkde installed system** (the flagship): the dkde desktop on an installed disk, systemd-boot or GRUB or dklilo as chosen by
+6. **`fenriros.toml` becomes the dkde installed system** (the flagship; written 2026-12-05, not built: the build machine's extras are `images/buildpc.toml`): the dkde desktop on an installed disk, systemd-boot or GRUB or dklilo as chosen by
    the installer, no personal packages; the build machine's own extras (llama-cpp, ollama, Hyprland ...) move to a separate image.
 7. **dksysconf** integrated as the optional add-on in dkde-devel and then in the flagship (it was agreed to come after stage 3).
 8. **Docs** to the coverage of Chimera's handbook (`docs/os`, packaged as `fenriros-doc`), `tests/sync-os-docs.sh` keeps the package copy in step.

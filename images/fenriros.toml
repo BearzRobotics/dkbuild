@@ -1,23 +1,34 @@
-# FenrirOS for the build machine itself (Ryzen 7000 + Radeon RX 7700/7800 XT):
-# base system, networking, the DKDE desktop (default; Hyprland also installed),
-# systemd-boot, AMD firmware,
-# and the AI/dev tools. `dkbuild image images/fenriros.toml` makes
-# out/fenriros/fenriros.tar.zst, which is unpacked onto the disk (see
-# docs/install.md).
+# FenrirOS, the flagship: the DKDE desktop as an installed system, for anyone (decided 2026-12-05; docs/roadmap.md item 6).
+# `dkbuild image images/fenriros.toml` makes out/fenriros/fenriros.tar.zst, a root file system that is unpacked onto a disk (docs/install.md) and
+# that dkinstaller's installs follow in what they put on the disk. It is the system of images/dkde-devel.toml without the live-disc parts (no
+# live-initramfs, no auto-login, no "live" user, no claude-code or the development toolchain) and with dkinitramfs, kernel-keep and the three
+# boot loaders, so the installer or a manual install can choose. No user is made here: the installer creates the first account (root stays
+# locked). The build machine's own extras (Hyprland, llama-cpp, ollama ...) are in images/buildpc.toml.
+#
+# Not here, on purpose: the workaround lists of libraries' main packages in dkde-devel.toml ("FOR NOW", for images of packages built before
+# 2026-11-27): the rebuilt packages carry their main package as a dependency of -libs. If the first image of the rebuilt repository lacks
+# something at run time (a GTK or Qt module, a schema, a GStreamer plugin), look there first.
 name     = "fenriros"
 arch     = "x86_64"
 hostname = "fenriros"
-packages = [
-    "base", "base-net", "linux", "systemd-boot",
-    "firmware-linux-amdgpu", "firmware-linux-amd-ucode",
-    "desktop-dkde", "desktop-hyprland",
-    "llama-cpp", "ollama", "python-ollama", "aimgr", "gh", "go", "msedit", "ttt", "gcompat",
-]
-exclude  = ["*-devel", "*-doc", "*-static"]
-services = ["udevd", "udev-trigger", "udev-settle", "modules", "dhcpcd", "syslogd", "seatd", "dbus"]
+# not base-net: it depends on dhcpcd, and NetworkManager does the DHCP (two DHCP clients fight); OpenSSH and curl are listed instead.
+# firewalld: the firewall (the fenriros zone is its default); dkde has its own front end, so not firewalld-gui.
+packages = ["base", "dksysconf", "openssh", "openssh-server", "curl", "linux", "kernel-keep", "dkinitramfs", "elogind",
+            "firmware-linux-meta", "cpu-microcode", "sof-firmware", "intel-media-driver", "libva-utils",
+            "cron-maintenance", "base-doc", "groff", "uchardet", "tree", "tree-doc", "vim",
+            "desktop-dkde", "firewalld", "xserver-xorg", "xserver-xorg-input-libinput", "xinit",
+            "libselinux", "policycoreutils", "selinux-python", "selinux-policy-targeted",
+            "firefox", "thunderbird", "flatpak",
+            "ncurses", "iputils", "net-tools", "iproute2", "iw", "traceroute", "ntfs-3g",
+            # the boot loaders the installer can choose: dklilo (BIOS), GRUB for BIOS and UEFI, systemd-boot for UEFI
+            "dklilo", "dklilo-doc", "grub", "grub-i386-pc", "grub-x86_64-efi", "grub-doc", "systemd-boot", "efibootmgr"]
+# never installed, even as a dependency (apk stops with a conflict if something needs it)
+unwanted = ["dhcpcd"]
+# udevd pulls in the `selinux` service (it loads the policy; the initramfs does it first when there is one)
+services = ["udevd", "udev-trigger", "udev-settle", "modules", "keymap", "sysctl", "crond", "zram-swap", "chronyd", "bluetoothd",
+            "syslogd", "elogind", "dbus", "networkmanager", "firewalld", "greetd"]
 output   = ["tar"]
-
-[[users]]
-name     = "dakota"
-groups   = ["wheel", "video", "render", "audio", "input", "dialout"]
-password = "locked"
+console  = "agetty"   # as the live images, until dkconsole stops crashing at start (docs/bug-data/2026-12-03-dkconsole-segfault)
+login    = "greetd"
+seat     = "elogind"  # not seatd: elogind registers the session, so Shut Down and Restart need no password
+session  = "dkde-session"
