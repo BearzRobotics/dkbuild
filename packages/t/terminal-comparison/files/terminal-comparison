@@ -1,0 +1,44 @@
+#!/bin/sh
+# terminal-comparison: runs the harness of github.com/contour-terminal/terminal-comparison against the terminals installed here.
+# The shipped copy in /usr/share/terminal-comparison is read-only; the harness writes its results and the report next to itself,
+# so the first run makes a working copy in DIR (default ${XDG_DATA_HOME:-$HOME/.local/share}/terminal-comparison, or -C DIR).
+#   terminal-comparison [-C DIR] terminals              which terminals are installed
+#   terminal-comparison [-C DIR] run [harness options]   measure them (default --outdir DIR/results/linux)
+#   terminal-comparison [-C DIR] report                  rebuild DIR/REPORT.md and DIR/docs/index.html
+#   terminal-comparison [-C DIR] compare|validate [...]  the harness's other scripts
+#   terminal-comparison [-C DIR] reset                   throw the working copy away (results included)
+# To measure a text console (dkconsole), run `ucs-detect --probe-silently --save-yaml FILE` on that console instead: the harness
+# starts terminals inside a private display, which a VT console does not have.
+set -eu
+share=/usr/share/terminal-comparison
+dir=${XDG_DATA_HOME:-${HOME:-/tmp}/.local/share}/terminal-comparison
+if [ "${1:-}" = "-C" ]; then
+    [ $# -ge 2 ] || { echo "terminal-comparison: -C needs a directory" >&2; exit 2; }
+    dir=$2; shift 2
+fi
+cmd=${1:-}
+[ $# -gt 0 ] && shift
+case $cmd in
+    '' | -h | --help | help)
+        sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'
+        exit 0 ;;
+    reset)
+        [ -d "$dir" ] && rm -rf -- "$dir"
+        exit 0 ;;
+esac
+if [ ! -d "$dir/harness" ]; then
+    mkdir -p -- "$dir"
+    cp -R -- "$share"/. "$dir"/
+    chmod -R u+w -- "$dir"
+fi
+export UCS_DETECT_BIN=/usr/bin/ucs-detect
+case $cmd in
+    terminals) exec python3 "$dir/harness/terminals.py" "$@" ;;
+    run)
+        case " $* " in *" --outdir "*) ;; *) set -- --outdir "$dir/results/linux" "$@" ;; esac
+        exec python3 "$dir/harness/run_ucs_detect.py" "$@" ;;
+    report)   exec python3 "$dir/harness/make_report.py" "$@" ;;
+    compare)  exec python3 "$dir/harness/compare_runs.py" "$@" ;;
+    validate) exec python3 "$dir/harness/validate_data.py" "$@" ;;
+    *) echo "terminal-comparison: unknown command '$cmd' (try --help)" >&2; exit 2 ;;
+esac

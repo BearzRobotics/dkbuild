@@ -1,0 +1,27 @@
+# ucs-detect: measures what a terminal does with Unicode (wide characters, VS15/VS16, ZWJ, flags, languages) and which control
+# sequences it answers. Added 2026-12-05 (the user: so that dkconsole can be tested; see terminal-comparison, which drives it).
+# It is the commit that terminal-comparison pins (ea4510a, 2.3.4 plus later work, newer than the PyPI releases of that line) WITH ITS PATCH
+# (patches/0001-vs15-must-not-narrow.patch, from github.com/contour-terminal/terminal-comparison, Apache-2.0): upstream's VS15 test expects
+# the opposite of the specification (a conforming terminal scores 0%). The patch changes only the expectation. Same command name
+# as upstream's `ucs-detect`; there is no unpatched package. Run it inside the terminal under test, for example on a text console:
+# `ucs-detect --probe-silently --save-yaml out.yaml`.
+name = "ucs-detect"
+version = "2.3.4_git20260719"
+release = 1
+summary = "Detects Unicode support of an interactive terminal (VS15-corrected, as terminal-comparison pins it)"
+license = "MIT"
+homepage = "https://github.com/jquast/ucs-detect"
+hostdeps = ["python", "python-hatchling"]
+rundeps = ["python", "python-blessed", "python-prettytable", "python-psutil", "python-pyyaml", "python-requests", "python-wcwidth"]
+options = ["!check"]
+patches = ["0001-vs15-must-not-narrow.patch"]
+
+source = [
+    { url = "https://github.com/jquast/ucs-detect/archive/ea4510a4bc6e99df2af500d454ac34f66c0245b3.tar.gz", sha256 = "b3f50dd3082f16b3551f3f01656efde707163b563cda8823b7db02d852e80678" },
+]
+
+install = '''
+python3 -m pip install --no-deps --no-build-isolation --no-index --no-compile \
+    --root "$pkgdir" --prefix /usr .
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/ucs-detect/LICENSE"
+'''
