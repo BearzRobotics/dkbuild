@@ -24,6 +24,7 @@ const recipe = @import("recipe.zig");
 const tree = @import("tree.zig");
 const build = @import("build.zig");
 const inputs = @import("inputs.zig");
+const queue = @import("queue.zig");
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
 
@@ -50,6 +51,9 @@ pub const Job = struct {
 pub const Result = struct {
     failed: []const []const u8,
     skipped: []const []const u8,
+    /// Packages were queued (`dkbuild enqueue`): nothing new was started after that, the running builds ended, and
+    /// the jobs not started are left for the plan main makes next.
+    interrupted: bool = false,
 };
 
 const State = enum { pending, running, ok, failed, skipped };
@@ -59,7 +63,36 @@ const Shared = struct {
     cond: Io.Condition = .init,
     /// Jobs whose thread has finished its build; capacity for every job.
     done: std.ArrayList(usize) = .empty,
+    /// The queue watcher saw an entry.
+    queue_seen: bool = false,
 };
+
+/// Put in `done` by the queue watcher to wake the scheduler; not a job.
+const wake = std.math.maxInt(usize);
+
+/// Looks in the queue directory every two seconds while builds run (a build can take hours), and wakes the scheduler when something is there.
+const Watch = struct {
+    shared: *Shared,
+    io: Io,
+    dir: []const u8,
+    quit: std.atomic.Value(bool) = .init(false),
+    thread: std.Thread = undefined,
+};
+
+fn watchMain(w: *Watch) void {
+    while (!w.quit.load(.acquire)) {
+        w.io.sleep(Io.Duration.fromSeconds(2), .awake) catch return;
+        if (w.quit.load(.acquire)) return;
+        if (queue.pending(w.io, w.dir)) {
+            w.shared.mutex.lockUncancelable(w.io);
+            defer w.shared.mutex.unlock(w.io);
+            w.shared.queue_seen = true;
+            if (w.shared.done.items.len < w.shared.done.capacity) w.shared.done.appendAssumeCapacity(wake);
+            w.shared.cond.signal(w.io);
+            return;
+        }
+    }
+}
 
 const Worker = struct {
     shared: *Shared,
@@ -174,7 +207,18 @@ pub fn run(arena: Allocator, io: Io, t: tree.Tree, jobs: []Job, outputs: []?inpu
     const announced = try arena.alloc(bool, n);
     @memset(announced, false);
     var shared: Shared = .{};
-    try shared.done.ensureTotalCapacity(arena, n);
+    try shared.done.ensureTotalCapacity(arena, n + 1);
+    const qdir = try queue.dirPath(arena, opts.root);
+    var watch: Watch = .{ .shared = &shared, .io = io, .dir = qdir };
+    const watching = if (std.Thread.spawn(.{}, watchMain, .{&watch})) |th| blk: {
+        watch.thread = th;
+        break :blk true;
+    } else |_| false;
+    defer if (watching) {
+        watch.quit.store(true, .release);
+        watch.thread.join();
+    };
+    var interrupted = false;
     const buffered = parallel > 1;
 
     var failed: std.ArrayList([]const u8) = .empty;
@@ -184,6 +228,11 @@ pub fn run(arena: Allocator, io: Io, t: tree.Tree, jobs: []Job, outputs: []?inpu
     var stop = false;
 
     while (true) {
+        if (!stop and queue.pending(io, qdir)) {
+            stop = true;
+            interrupted = true;
+            term.print("==> a package was queued: nothing new is started; {d} running build(s) end first\n", .{running});
+        }
         // Set when a job is settled inline in the pass below (up to date, skipped): one that
         // an earlier index was waiting for may now be ready, so another pass is needed even
         // when nothing is running (a package named on `pkg` waits for its run-time
@@ -267,6 +316,7 @@ pub fn run(arena: Allocator, io: Io, t: tree.Tree, jobs: []Job, outputs: []?inpu
         shared.mutex.unlock(io);
 
         for (finished) |j| {
+            if (j == wake) continue;
             const w = &workers[j];
             w.thread.join();
             running -= 1;
@@ -308,7 +358,7 @@ pub fn run(arena: Allocator, io: Io, t: tree.Tree, jobs: []Job, outputs: []?inpu
             };
         }
     }
-    return .{ .failed = failed.items, .skipped = skipped.items };
+    return .{ .failed = failed.items, .skipped = skipped.items, .interrupted = interrupted };
 }
 
 /// `release = N` becomes `N + 1` in the recipe's package.toml and in the
