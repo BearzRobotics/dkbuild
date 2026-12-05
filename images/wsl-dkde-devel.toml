@@ -1,0 +1,69 @@
+# FenrirOS for WSL2, with the DKDE desktop and the development tools: the package set of images/dkde-devel.toml without what WSL provides
+# (kernel, boot loader, initramfs, firmware, installer, live system, greetd, services). WSL runs no init: it starts the user's shell, and
+# WSLg shows graphical programs. `dkbuild image images/wsl-dkde-devel.toml` makes out/wsl-dkde-devel/wsl-dkde-devel.tar.zst; tests/wsl-tarball.sh
+# turns it into a .tar.gz with /etc/wsl.conf for `wsl --import` (docs/os/wsl2.md). UNTESTED on real WSL2.
+name     = "wsl-dkde-devel"
+arch     = "x86_64"
+hostname = "fenriros"
+label    = "FENRIROS"
+packages = ["base", "openssh", "openssh-server", "curl", "cron-maintenance", "base-doc", "groff", "uchardet", 
+"desktop-dkde", "firewalld", "claude-code", "base-devel", "xserver-xorg", "xserver-xorg-input-libinput", "xinit", "libselinux", 
+"policycoreutils", "selinux-python", "selinux-policy-targeted", "firefox", "thunderbird", "flatpak", "libfyaml", "libraw", "ncurses", "iputils", "net-tools", "iproute2", "iw", 
+"traceroute", "vim", "gcc", "dos2unix", 
+# GRUB's BIOS and 64-bit EFI modules: dkinstaller offers GRUB on a BIOS machine only when /usr/lib/grub/i386-pc is on the live disc; the
+# EFI modules are for GRUB on UEFI (grub itself comes with rescue-tools)
+
+# the manual pages and documentation of grub and of the tools in rescue-tools (about 3 MB; a new tool there needs its -doc here too).
+# No -doc package: nvme-cli, btrfs-progs, chntpw.
+"ddrescue-doc", "testdisk-doc", "fsarchiver-doc", "nwipe-doc", "smartmontools-doc", "hdparm-doc",
+"parted-doc", "gptfdisk-doc", "util-linux-doc", "e2fsprogs-doc", "xfsprogs-doc", "dosfstools-doc", "exfatprogs-doc",
+"ntfs-3g-doc", "cryptsetup-doc", "lvm2-doc", "mdadm-doc", "dmidecode-doc",
+"pciutils-doc", "usbutils-doc", "squashfs-tools-doc", "xorriso-doc", "openssh-doc", "curl-doc", "rsync-doc",
+"f2fs-tools-doc", "jfsutils-doc", "reiserfsprogs-doc", "nilfs-utils-doc", "tmux-doc", "strace-doc", "partclone-doc",
+"safecopy-doc", "foremost-doc", "gpart-doc", "sg3-utils-doc", "lsscsi-doc", "lshw-doc", "kpartx-doc", "memtester-doc",
+"stress-ng-doc", "fio-doc", "pv-doc", "lsof-doc", "ncdu-doc", "mc-doc", "screen-doc", "dialog-doc", "lftp-doc",
+"mbuffer-doc", "par2cmdline-doc",
+# THE MAIN PACKAGES OF LIBRARIES (2026-11-26): programs pull in only <name>-libs, but these main packages hold files the libraries need
+# when they run (GTK and Qt modules and schemas, ALSA's configuration, GStreamer plugins, device databases ...): without gtk+3,
+# Firefox's file dialog aborted ("Settings schema org.gtk.Settings.FileChooser is not installed"). A workaround in this list; the
+# fix in the packages is for -libs to depend on its main package (icu does since r2). Services in them are not enabled.
+"alsa-lib", "aspell", "attr", "audit", "cairo", "colord", "espeak-ng", "gcr", "gnutls", "gpgme", "gpm", "graphite2",
+"gst-plugins-bad", "gst-plugins-base", "gstreamer", "gtk+3", "gtk4", "harfbuzz", "heimdal", "iptables", "json-glib",
+"kconfig", "keyutils", "kguiaddons", "kiconthemes", "libadwaita", "libblockdev", "libbytesize", "libcamera",
+"libcanberra", "libgpg-error", "libgphoto2", "libgusb", "libidn", "libinput", "libjxl", "libnice", "libnl",
+"libpaper", "libsasl", "libsecret", "libwacom", "libxkbcommon", "libxslt", "lilv", "lksctp-tools", "lm-sensors",
+"modemmanager", "mpg123", "ndctl", "newt", "opencolorio", "openldap", "p11-kit", "pango", "pcsc-lite", "qt6-qtbase",
+"qt6-qtdeclarative", "rubberband", "samba", "sndio", "talloc-python", "tslib", "unbound", "v4l-utils", "wayland",
+# five the list above missed (2026-11-27): scanner drivers, libheif's dav1d plugin, the mobile broadband proxies, OpenAL's data
+"sane-backends", "libheif", "libmbim", "libqmi", "openal-soft",
+# FOR NOW (2026-11-27), for images of the packages built before that day: every other main package whose -libs
+# the image has. Remove with the lists above once an image of rebuilt packages works without them.
+"acl", "brotli", "bzip2", "c-ares", "cdparanoia", "chromaprint", "dav1d", "davs2", "efivar", "fftw", "flac",
+"flite", "fluidsynth", "fribidi", "giflib", "glslang", "gsm", "hunspell", "jbig2dec", "jbigkit", "kvazaar", "lame",
+"lcms2", "libaom", "libarchive", "libatasmart", "libavc1394", "libavif", "libbluray", "libbs2b", "libcap",
+"libcddb", "libcdio", "libcdio-paranoia", "libdatrie", "libdc1394", "libde265", "libdeflate", "libdisplay-info",
+"libei", "libevdev", "libexpat", "libfreeaptx", "libgcrypt", "libgd", "libidn2", "libiec61883", "libilbc",
+"libjpeg-turbo", "liblc3", "libndp", "libopenmpt", "libpcap", "libpng", "libpsl", "libraw1394", "librist",
+"libseccomp", "libsepol", "libsndfile", "libtasn1", "libtiff", "libtracefs", "libvmaf", "libvpx", "libxcvt",
+"libxml2", "llama-cpp", "lmdb", "lz4", "mbedtls", "mtdev", "net-snmp", "nettle", "nss", "numactl", "oapv",
+"ocl-icd", "openexr", "openjpeg", "openjph", "pcre2", "protobuf", "protobuf-c", "qpdf", "qrencode", "rabbitmq-c",
+"raptor", "rav1e", "roc-toolkit", "rtmpdump", "sbc", "sdl2-compat", "serd", "shaderc", "shine", "sord",
+"soundtouch", "speex", "spirv-llvm-translator", "spirv-tools", "sqlite", "srt", "svt-av1", "svt-jpeg-xs", "tdb",
+"twolame", "vamp-plugin-sdk", "vvenc", "x264", "x265", "xavs2", "xxhash", "zeromq", "zvbi",
+# (four the first image made with that list still lacked)
+"libimobiledevice", "libnfs", "libplist", "libusbmuxd",
+# jq links the system oniguruma (2026-11-30)
+"oniguruma",
+# the tree command, with its manual
+"tree", "tree-doc",
+# FOR NOW too: what clang, C++, static links and rustc need from those packages. The rebuilt base-devel brings
+# what is needed by itself.
+"llvm-libcxx-devel", "musl-static", "llvm-static"]
+unwanted = ["dhcpcd"]
+services = []
+output   = ["tar"]
+
+[[users]]
+name     = "fenrir"
+groups   = ["wheel", "video", "render", "audio", "input"]
+password = "empty"

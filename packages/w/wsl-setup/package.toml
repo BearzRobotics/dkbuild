@@ -1,0 +1,21 @@
+# wsl-setup: what makes a FenrirOS root filesystem usable under WSL2. Added 2026-12-04 (the user: a package for a future setup that
+# runs the user creation). A fresh `wsl --import` starts as root; the first login runs /usr/sbin/wsl-firstrun (through
+# /etc/profile.d), which asks for a user name and password, creates the user (the groups dkinstaller gives a new user: wheel, video, render, audio, input, cdrom, plugdev, dialout, lp, kvm; any that does not exist is skipped), writes it to
+# /etc/wsl.conf as the default user and logs it in. /etc/wsl.conf also turns systemd off and keeps the Windows PATH out. Installed
+# by the WSL images once they stop shipping a passwordless user (images/wsl*.toml, tests/wsl-tarball.sh). Written with files only,
+# no source. UNTESTED on real WSL2.
+name = "wsl-setup"
+version = "1"
+release = 1
+summary = "First-run user setup and configuration for FenrirOS on WSL2"
+license = "MIT"
+homepage = "https://github.com/BearzRobotics/dkbuild"
+rundeps = ["shadow", "bash", "util-linux"]
+options = ["!check"]
+
+install = '''
+install -Dm755 $pkgfiles/wsl-firstrun "$pkgdir/usr/sbin/wsl-firstrun"
+install -Dm644 $pkgfiles/wsl-firstrun.sh "$pkgdir/etc/profile.d/wsl-firstrun.sh"
+install -Dm644 $pkgfiles/wsl.conf "$pkgdir/etc/wsl.conf"
+install -dm755 "$pkgdir/var/lib/wsl-setup"
+'''
