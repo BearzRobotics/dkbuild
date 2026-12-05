@@ -41,12 +41,12 @@ You need WSL 2: in a PowerShell window, `wsl --version` should answer (`wsl --up
 
    For the dkde-devel one use another name: `wsl --import FenrirOS-dkde C:\WSL\FenrirOS-dkde .\fenriros-wsl-dkde-devel.tar.gz --version 2`
 
-3. Start it: `wsl -d FenrirOS`. You should get a shell as `fenrir`.
+3. Start it: `wsl -d FenrirOS`. You start as root and are asked for a user name and password; then you are logged in as that user.
 
 4. Look around:
 
    ```sh
-   id                     # fenrir, with wheel
+   id                     # your user, with wheel
    cat /etc/os-release
    sudo apk update        # needs network
    sudo apk add htop      # a package from the repository, if the repository is reachable
@@ -68,7 +68,7 @@ This deletes the distribution and its disk.
 ## If it does not work
 
 - `wsl --import` says the file is not valid: the copy is damaged (compare the hashes) or the file has the wrong extension.
-- `wsl -d FenrirOS` logs in as root instead of `fenrir`: `/etc/wsl.conf` was not read. Run `wsl --terminate FenrirOS` and start again, or `wsl -d FenrirOS -u fenrir`.
+- `wsl -d FenrirOS` logs in as root after the setup was done: `/etc/wsl.conf` was not read yet. Run `wsl --terminate FenrirOS` and start again, or `wsl -d FenrirOS -u YOURUSER`.
 - No network: `cat /etc/resolv.conf` should have a nameserver (WSL writes it).
 - Anything else: copy the exact message, and the output of `wsl --version`.
 
