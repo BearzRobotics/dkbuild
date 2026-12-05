@@ -18,6 +18,7 @@ testkey "$T"; TEST_KEY="$T/signing.rsa"
 cp keys/*.pub "$T/keys/"
 # *.dkhash: what each package was built from, so the dependencies count as built and only NAME is built
 for f in "$main"/*.apk "$main"/Packages.adb "$main"/*.dkhash; do ln "$f" "$T/repo/x86_64/${f##*/}"; done
+FLAGS=${DKTRY_FLAGS---stage2}   # DKTRY_FLAGS="" builds in stage 1 (contrib/repro-check.sh)
 rc=0
 for n in "$@"; do
     # NAME is built fresh: its own packages and record are unlinked (the main repo's files stay), so it is "never built"
@@ -25,7 +26,8 @@ for n in "$@"; do
     for f in "$T/repo/x86_64/$n"-[0-9]*.apk "$T/repo/x86_64/$n"-libs-[0-9]*.apk "$T/repo/x86_64/$n"-devel-[0-9]*.apk "$T/repo/x86_64/$n"-static-[0-9]*.apk "$T/repo/x86_64/$n"-doc-[0-9]*.apk "$T/repo/x86_64/$n.dkhash"; do
         [ -e "$f" ] && rm -f "$f"
     done
-    if ./zig-out/bin/dkbuild --tree "$T" pkg --stage2 --key "$TEST_KEY" "$n" > "$T/$n.out" 2>&1; then echo "ok:   $n"
+    # shellcheck disable=SC2086 # FLAGS is a list of options
+    if ./zig-out/bin/dkbuild --tree "$T" pkg $FLAGS --key "$TEST_KEY" "$n" > "$T/$n.out" 2>&1; then echo "ok:   $n"
     else echo "FAIL: $n   (log: $T/logs/x86_64/, output: $T/$n.out)"; rc=1; fi
 done
 exit $rc
