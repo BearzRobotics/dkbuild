@@ -36,6 +36,13 @@ In this order:
    Secure Boot signing, `dkconsole` fix (its own project).
 10. **The wave** (from `llvm` r12) and the clean rebuild from an empty repository; then the ISOs, tested and tagged as before.
 
+### Repositories: channels and extra repos (decided 2026-12-05, after the clean rebuild)
+
+Stable and unstable are two trees of the same recipes (unstable on a branch, newer versions); promotion is a maintainer decision, `contrib/repo-promote.sh`
+(written). Extra repos (non-free ...) come from an optional recipe field `repo` (default main), each with its own directory, index and key, the public keys
+in `fenriros-keys-<name>` packages (installing one is the opt-in; no key means main). Full design and build order: `docs/repositories.md`. The images' test
+repository line is temporary: `tests/release-check.sh` fails before 1.0 while it exists.
+
 ## Where we are
 
 - 3188 recipes in `packages/`: 2809 built, 5 built only at an older version or release, 374 with no main package
