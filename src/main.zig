@@ -25,9 +25,9 @@ const usage =
     \\  check [name|file.toml]...   validate recipes (all of them if none given)
     \\  fetch [name]...            download sources into cache/sources and check them
     \\  enqueue [name]...          ask a running pkg or world to build these next (no name: make a new plan from the recipes as they are now)
-    \\  pkg [-j N] [-P N] [--key FILE] [--keep-root] [--no-check] [--stage2] [--keep-going] [--force] [--color=auto|always|never] [--arch=ARCH] <name>...
+    \\  pkg [-j N] [-P N] [--key FILE] [--keep-root] [--no-check] [--stage2] [--keep-going] [--force] [--dry-run] [--color=auto|always|never] [--arch=ARCH] <name>...
     \\                             build packages and the dependencies in the tree
-    \\  world [-j N] [-P N] [--key FILE] [--keep-root] [--no-check] [--stage2] [--keep-going] [--force] [--color=auto|always|never]
+    \\  world [-j N] [-P N] [--key FILE] [--keep-root] [--no-check] [--stage2] [--keep-going] [--force] [--dry-run] [--color=auto|always|never]
     \\                             build every recipe in the tree that is out of date
     \\                             (-j: jobs per build; -P: builds at once, default 1)
     \\  image [-v|--verbose] [--date] <file.toml>
@@ -97,6 +97,39 @@ fn lockTree(arena: std.mem.Allocator, io: std.Io, root: []const u8) !std.Io.File
         std.debug.print("error: another dkbuild (pkg, world or prune) is working in this tree; wait for it, or stop it\n", .{});
         std.process.exit(1);
     };
+}
+
+/// `pkg` and `world` with --dry-run: what would be built, in build order, and why; what is only rebuilt if a dependency's output changes; which sources are not
+/// fetched; which recipes were edited without a release bump. Builds, fetches and writes nothing (the lock is held, so no run is going on).
+fn dryRunPlan(arena: std.mem.Allocator, io: std.Io, root: []const u8, arch: []const u8, t: tree.Tree, jobs: []const sched.Job, unbumped: []const []const u8, what: []const u8) !u8 {
+    const cache = try std.fs.path.join(arena, &.{ root, "cache" });
+    var certain: usize = 0;
+    var unfetched: usize = 0;
+    std.debug.print("dkbuild {s} --dry-run ({s}): {d} recipe(s) considered, in build order\n", .{ what, arch, jobs.len });
+    for (jobs) |j| {
+        if (!j.certain) continue;
+        certain += 1;
+        const r = t.recipes[j.idx];
+        const rec_path = j.rec_path;
+        const why: []const u8 = if (std.Io.Dir.cwd().access(io, rec_path, .{})) |_| "new release or version, or --force" else |_| "never built";
+        var missing: std.ArrayList(u8) = .empty;
+        for (r.source) |src| {
+            if (src != .tarball) continue;
+            const f = try fetch.cachePath(arena, cache, src.tarball.sha256);
+            std.Io.Dir.cwd().access(io, f, .{}) catch {
+                try missing.appendSlice(arena, " ");
+                try missing.appendSlice(arena, std.fs.path.basename(src.tarball.url));
+            };
+        }
+        if (missing.items.len > 0) unfetched += 1;
+        std.debug.print("  build    {s}-{s}  ({s}){s}{s}\n", .{ r.name, j.version, why, if (missing.items.len > 0) "  NOT FETCHED:" else "", missing.items });
+    }
+    const maybe = jobs.len - certain;
+    std.debug.print("{d} to build; {d} up to date (rebuilt only if something they build against changes in this run); {d} edited without a release bump", .{ certain, maybe, unbumped.len });
+    if (unfetched > 0) std.debug.print("; {d} with sources not fetched (run `dkbuild fetch`)", .{unfetched});
+    std.debug.print("\n", .{});
+    for (unbumped) |n| std.debug.print("  needs a release bump: {s}\n", .{n});
+    return if (unbumped.len > 0 or unfetched > 0) 1 else 0;
 }
 
 pub fn main(init: std.process.Init) !void {
@@ -375,6 +408,7 @@ pub fn main(init: std.process.Init) !void {
         var names: std.ArrayList([]const u8) = .empty;
         var force = false;
         var keep_going = false;
+        var dry_run = false;
         var color_mode: ?[]const u8 = null;
         var parallel: usize = 1;
         var k: usize = 0;
@@ -395,6 +429,9 @@ pub fn main(init: std.process.Init) !void {
                 keep_going = true;
             } else if (std.mem.eql(u8, rest[k], "--no-check")) {
                 opts.no_check = true;
+            } else if (std.mem.eql(u8, rest[k], "--dry-run")) {
+                dry_run = true;
+                keep_going = true; // the plan lists what is wrong instead of stopping at the first
             } else if (std.mem.eql(u8, rest[k], "--stage2")) {
                 opts.stage2 = true;
             } else if (std.mem.eql(u8, rest[k], "--force")) {
@@ -513,6 +550,11 @@ pub fn main(init: std.process.Init) !void {
         }
         if (parallel > 1 and certain > 0)
             std.debug.print("{d} package(s) to build, others when what they build against changed; up to {d} at a time\n", .{ certain, parallel });
+        if (dry_run) {
+            const rc = try dryRunPlan(arena, init.io, root, opts.arch, t, jobs.items, unbumped.items, if (is_world) "world" else "pkg");
+            if (rc != 0) std.process.exit(rc);
+            return;
+        }
         const res = try sched.run(arena, init.io, t, jobs.items, outputs, opts, parallel, keep_going);
         const failed_names = res.failed;
         const skipped_names = res.skipped;
