@@ -5,7 +5,7 @@
 # vst3sdk and sbsms, which are not packaged) are built from the pinned sources below.
 name = "audacity"
 version = "4.0.2"
-release = 1
+release = 2
 summary = "Audio editor and recorder"
 license = "GPL-3.0-or-later"
 homepage = "https://www.audacityteam.org"
@@ -44,6 +44,10 @@ rm -rf muse muse_deps
 cp -a ../muse_framework-dc29e8c4dde7bb7de379f74f19a71034e889099f muse
 cp -a ../muse_deps-bf433c8f4f6f9d9897aa78d9fddcb2bbd02e42dc muse_deps
 test -f muse/framework/cmake/MuseDeclareOptions.cmake
+# 2026-12-04: muse_deps asks find_library for the name "libid3tag" (its recipe is written for Windows file names) and stops with "system lib 'libid3tag' not found
+# (USE_SYSTEM)" although libid3tag-devel is installed; the library's name on this system is id3tag
+sed -i 's/set(DEP_LIBS libid3tag)/set(DEP_LIBS id3tag)/' muse_deps/recipes/libid3tag/meta.cmake
+grep -q 'set(DEP_LIBS id3tag)' muse_deps/recipes/libid3tag/meta.cmake
 # muse_deps' download cache, filled with the pinned sources (see the header)
 mkdir -p /tmp/extdeps/downloads/kddockwidgets && cp /build/sources/662d74a6d3c168dbc31883e56039539d865a316a.tar.gz /tmp/extdeps/downloads/kddockwidgets/
 mkdir -p /tmp/extdeps/downloads/picojson && cp /build/sources/111c9be5188f7350c2eac9ddaedd8cca3d7bf394.tar.gz /tmp/extdeps/downloads/picojson/
