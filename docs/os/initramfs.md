@@ -25,3 +25,7 @@ stage), `rd.debug` (every command is printed). A shell that follows a failure re
   PARTUUID on a GPT partition (an asymmetric GUID, so a byte-order error fails); `rw`; `rootfstype=`; the messages and the shell when the root is missing, `root=` is absent, the root has no `/sbin/init`; `rd.break=mount`.
 - `kernel-keep` with a fake generator (`tests/kernel-keep.sh`, 14 checks): written for the newest kernel, kept and linked for the retained one, pruned with its kernel, a failing generator does not stop an upgrade.
 - Not checked: a real machine; an f2fs, LUKS, LVM or RAID root; the image build calling it; an ISO that contains it.
+
+## SELinux
+
+When the installed system has a policy (`/etc/selinux/config`, `selinux-policy-targeted`), the post-mount hook `50-selinux` loads it before the hand-over, so init runs in its own domain and not the kernel's. Regenerate the initramfs after installing or updating the policy. `selinux=0` skips it; `enforcing=0|1` overrides the mode. If the hook does nothing, the `selinux` dinit service loads the policy later. See `selinux.md`.

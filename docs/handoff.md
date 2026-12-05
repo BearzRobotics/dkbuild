@@ -1,3 +1,19 @@
+# Handoff (2026-12-05, before the new world)
+
+Read this section first; the 2026-11-27 one below it is still true.
+
+Changed since then, all on `new-build-machine`, none of it built yet: dksysconf 0.1.0-rc.2 (colour, `--color`, `NO_COLOR`),
+`dinit-services` r18 (`selinux` service), `dkinitramfs` r3 (SELinux hook), `selinux-policy-targeted` r2, `rust-bootstrap` r2
+(provides `so:libgcc_s.so.1`), nine recipes with wrong hostdeps, `images/fenriros.toml` (now the dkde installed system;
+the build machine's is `images/buildpc.toml`). New tools: `dkbuild pkg|world --dry-run`, `contrib/stage2-simulate.sh`,
+`contrib/repro-check.sh` (+ `pkgcmp.py`). New page: `docs/os/selinux.md`.
+
+Order: `dkbuild world --dry-run` (log in `work/preworld.log`), fetch what it lists, start the world with `--color=always`
+in the `dkworld` unit; then boot-test the dkde-devel ISO (`tests/iso-install.py` checks dksysconf and SELinux: the first
+real-root run of both), then `contrib/repro-check.sh` on firefox, emacs, Qt. Details: `docs/known-issues.md`.
+
+---
+
 # Handoff (2026-11-27, the audit's fixes and the other session's work are merged)
 
 Read this section first.

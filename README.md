@@ -94,8 +94,8 @@ dependency chains; rebuilds; installing from the repository. They run once for e
 | `dkbuild upstream [--all] [--refresh] [name]...` | which recipes have a newer upstream release (changes nothing) |
 | `dkbuild graph <name>...` | prints the build order |
 | `dkbuild fetch [name]...` | downloads sources and checks their checksums |
-| `dkbuild world [--force] [-P N] [--keep-going] [--no-check] [--key FILE]` | builds every recipe that is out of date (`-P N`: N builds at once) |
-| `dkbuild pkg [--force] [--key FILE] <name>...` | builds packages, their in-tree dependencies and whatever else their build roots hold |
+| `dkbuild world [--force] [-P N] [--keep-going] [--no-check] [--dry-run] [--key FILE]` | builds every recipe that is out of date (`-P N`: N builds at once); `--dry-run` prints the plan (build order, reasons, sources not fetched, recipes edited without a release bump) and builds nothing; exit 1 if something would stop the run |
+| `dkbuild pkg [--force] [--dry-run] [--key FILE] <name>...` | builds packages, their in-tree dependencies and whatever else their build roots hold |
 | `dkbuild import-cbuild [--out DIR] [--force] <template.py\|dir>...` | converts Chimera cbuild templates into draft recipes (`imported/`; `--force` replaces drafts) |
 | `dkbuild hackage-lock`, `python-lock`, `yarn-lock` | write dependency lock files for the Haskell, Python and yarn stores |
 

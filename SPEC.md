@@ -1545,7 +1545,7 @@ inside a namespace the installed root runs `apk --version`, `sh`, `ls` and
 | Command | Does |
 |---|---|
 | `dkbuild pkg <name>...` | Builds packages and their missing or out-of-date dependencies; also the named packages' `rundeps` and subpackage `depends`, transitively, and whatever else goes into the build root of anything it builds (what a build dependency needs to run). There is no `--arch`: it builds for `x86_64` (6) |
-| `dkbuild world` | Builds every recipe that's out of date |
+| `dkbuild world` | Builds every recipe that's out of date. `--dry-run` (also for `pkg`; implies `--keep-going`) prints the plan in build order with the reason for each package, the sources not yet fetched and the recipes edited without a release bump, and builds nothing; exit 0 when the run could start cleanly, 1 when something would stop it |
 | `dkbuild fetch [<name>...]` | Only downloads and checks sources, vendors the dependency stores (7.4) and makes the snapshots (5.3) |
 | `dkbuild check [<name>\|<file.toml>...]` | Checks recipes (all of them with no argument): fields, checksums present, patches exist, no unknown keys, no dependency cycles, and (all of them only) no two declared subpackages or recipes publishing one name. A dependency no recipe provides is allowed. A `.toml` file named directly is only parsed |
 | `dkbuild graph <name>...` | Prints the build order for the packages. A dependency no recipe provides is an error here |
