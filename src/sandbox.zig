@@ -69,6 +69,14 @@ pub const Ids = struct {
 
 /// Finds the calling user's sub-id ranges and newuidmap/newgidmap, or null
 /// when either is missing (then only root can be mapped).
+/// The root `dkbuild image` and `dkbuild discs` run their scripts in: `rootfs/image-tools` when the tree has one (made from images/image-tools.toml: it has
+/// useradd, mksquashfs and xorriso, which the build root lacks), otherwise the build root `rootfs/dkrescue`. One tree can then build packages and make images.
+pub fn imageToolRoot(arena: Allocator, io: std.Io, root: []const u8) Allocator.Error![]const u8 {
+    const tools = try std.fs.path.join(arena, &.{ root, "rootfs", "image-tools" });
+    _ = std.Io.Dir.cwd().statFile(io, tools, .{}) catch return std.fs.path.join(arena, &.{ root, "rootfs", "dkrescue" });
+    return tools;
+}
+
 pub fn subIds(arena: Allocator, io: std.Io) ?Ids {
     const uid = linux.getuid();
     const uid_s = std.fmt.allocPrint(arena, "{d}", .{uid}) catch return null;
