@@ -2,7 +2,7 @@
 # Introspection and Vala bindings on, docs off.
 name = "granite"
 version = "7.8.1"
-release = 1
+release = 2
 summary = "elementary OS GTK 4 widget library"
 license = "LGPL-3.0-or-later"
 homepage = "https://github.com/elementary/granite"
@@ -17,7 +17,10 @@ source = [
 
 setup = '''
 # -Ddemo=false: granite-demo (a sample application, not the library) needs libshumate, which is not packaged
-%meson -Ddocumentation=false -Dintrospection=true -Ddemo=false
+# r2 (2026-12-04): %meson builds shared and static in one tree (-Ddefault_library=both), and ninja stops with "'lib/libgranite-7.so.7.8.1.p/meson-generated_.._Config.c.o', needed by
+# 'lib/libgranite-7.a', missing and no known rule to make it" (the static library reuses the shared one's object for the Vala-generated Config.c, which is not built where it expects it).
+# Shared only, so there is no granite-static package for now (the exception to "every library ships -static" has this reason; a separate static tree would be the way to restore it).
+%meson -Ddefault_library=shared -Ddocumentation=false -Dintrospection=true -Ddemo=false
 '''
 build = '''
 %meson_build
