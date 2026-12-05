@@ -2097,7 +2097,7 @@ fn publish(arena: Allocator, io: std.Io, r: recipe.Recipe, opts: Options, id: []
     updateCatalog(arena, io, opts, repo_abs, pkgs);
 }
 
-/// The desktop entries of the packages just published go to their records, and dkde-catalog.json (signed) is rewritten from all the records (catalog.zig).
+/// The desktop entries of the packages just published go to their records, and catalog.json (signed) is rewritten from all the records (catalog.zig).
 /// The repository is complete without it: a failure is a warning.
 fn updateCatalog(arena: Allocator, io: std.Io, opts: Options, repo_abs: []const u8, pkgs: []const Pkg) void {
     index_mutex.lockUncancelable(io);
@@ -2110,7 +2110,7 @@ fn updateCatalog(arena: Allocator, io: std.Io, opts: Options, repo_abs: []const 
         catalog.writeRecord(arena, io, repo_abs, pk.name, entries) catch |err| out("warning: catalog: cannot write the record of {s}: {s}\n", .{ pk.name, @errorName(err) });
     }
     const key_abs = absPath(arena, io, opts.key) catch return;
-    catalog.publish(arena, io, repo_abs, key_abs) catch |err| out("warning: catalog: dkde-catalog.json not written: {s}\n", .{@errorName(err)});
+    catalog.publish(arena, io, repo_abs, key_abs) catch |err| out("warning: catalog: catalog.json not written: {s}\n", .{@errorName(err)});
 }
 
 /// `apk mkndx` over every package in repo/<arch>/, signed: one build at a time
@@ -2322,7 +2322,7 @@ pub fn prune(arena: Allocator, io: std.Io, opts: Options, dry_run: bool) BuildEr
     out("removed {d} stale package(s); index rebuilt\n", .{stale.items.len});
 }
 
-/// `dkbuild catalog [--rebuild]`: writes the signed dkde-catalog.json from the records in repo/<arch>/.catalog. With `rebuild`, the packages that have no record yet are looked into first (the
+/// `dkbuild catalog [--rebuild]`: writes the signed catalog.json from the records in repo/<arch>/.catalog. With `rebuild`, the packages that have no record yet are looked into first (the
 /// backfill for a repository built before the catalog existed): in the sandbox `apk adbdump` lists a package's paths without unpacking it, and only one with usr/share/applications is extracted.
 /// No tree lock: it reads the repository and writes records and the catalog by renaming, as a build does.
 pub fn catalogCmd(arena: Allocator, io: std.Io, opts: Options, rebuild: bool) BuildError!void {

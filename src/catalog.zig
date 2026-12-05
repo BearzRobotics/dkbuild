@@ -1,4 +1,4 @@
-//! The package catalog: `dkde-catalog.json` next to Packages.adb, a JSON list of
+//! The package catalog: `catalog.json` next to Packages.adb, a JSON list of
 //! {package, name, summary, categories, icon} for every package that ships a desktop entry
 //! (usr/share/applications/*.desktop). dkde's Software app reads it to offer what the
 //! repository has without unpacking a package.
@@ -9,14 +9,14 @@
 //! so a removed package drops out and a rebuilt one replaces its record. A record exists even
 //! for a package with no desktop entry (an empty list): that is how `catalog --rebuild` tells
 //! "looked, found none" from "never looked". The catalog is signed with the repository key:
-//! `dkde-catalog.json.sig` is the base64 of an RSA SHA-256 signature of the exact bytes (the key
+//! `catalog.json.sig` is the base64 of an RSA SHA-256 signature of the exact bytes (the key
 //! is the one apk checks Packages.adb with; `openssl dgst -sha256 -verify KEY.pub -signature SIG
-//! dkde-catalog.json` after `base64 -d`).
+//! catalog.json` after `base64 -d`).
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const Dir = std.Io.Dir;
 
-pub const catalog_name = "dkde-catalog.json";
+pub const catalog_name = "catalog.json";
 pub const record_dir = ".catalog";
 
 pub const Entry = struct {
@@ -263,7 +263,7 @@ pub fn unrecorded(arena: Allocator, io: std.Io, repo_dir: []const u8) ![]const [
     return out.items;
 }
 
-/// Writes the catalog (atomically) and its signature: `<repo>/dkde-catalog.json` and `.sig`. `key` is the
+/// Writes the catalog (atomically) and its signature: `<repo>/catalog.json` and `.sig`. `key` is the
 /// repository's private key; openssl does the signing (the key is read by openssl only).
 pub fn publish(arena: Allocator, io: std.Io, repo_dir: []const u8, key: []const u8) !void {
     const json = try assemble(arena, io, repo_dir);
