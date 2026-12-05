@@ -1209,7 +1209,13 @@ pub fn buildOne(arena: Allocator, io: std.Io, r_in: recipe.Recipe, opts: Options
             return error.PrepareFailed;
         }
         var want: std.ArrayList([]const u8) = .empty;
-        for ([_][]const []const u8{ r.hostdeps, r.builddeps }) |deps| try want.appendSlice(arena, deps);
+        // `NAME-bootstrap` is not a package: it stands for the copy of NAME in the starting root, which breaks a dependency cycle
+        // (glib, cairo, freetype, python). Stage 2 has no starting root of that kind: the declared real dependencies and the repo's
+        // own packages stand in, and a build that really needs the seed fails and says so.
+        for ([_][]const []const u8{ r.hostdeps, r.builddeps }) |deps| for (deps) |d| {
+            if (std.mem.endsWith(u8, d, "-bootstrap")) continue;
+            try want.append(arena, d);
+        };
         if (!opts.no_check and !contains(r.options, "!check") and r.check != null) try want.appendSlice(arena, r.checkdeps);
         out("    preparing build root (stage 2: apk add of {d} declared dependencies from repo/)\n", .{want.items.len});
         try addDeps(arena, io, base_root, sb, want.items, local_abs, keys_dir, &log, logpath);
