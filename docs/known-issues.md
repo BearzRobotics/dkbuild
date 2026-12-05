@@ -29,7 +29,7 @@ kpkpass, hyprland) can be removed once the wave has finished.
 
 ## Ideas
 
-### Push packages to a world that is already running
+### Push packages to a world that is already running (done 2026-12-05, see "How to use it")
 
 Today the world computes its whole plan at the start (`src/main.zig`: the recipes, their hashes, which packages are certain, which are decided later
 in `src/sched.zig`). A recipe edited, bumped or added while the run is going is NOT used by that run: on 2026-12-05 every fixed recipe that
@@ -50,3 +50,16 @@ same path. Not started; the scheduler (`src/sched.zig`) and the plan in `src/bui
 pandoc, hledger and git-annex stop with "--offline was specified, hence refusing to download the package". Like the Cargo, Zig and Maven
 snapshots, they need a pinned and vendored set of Hackage packages (`cache/hackage` and `cache/hackagedeps` exist; the recipes do not use
 them yet).
+
+### How to use the queue (`dkbuild enqueue`)
+
+While a `pkg` or `world` runs (it holds the tree lock, so nothing else can build), from another terminal:
+
+    dkbuild enqueue NAME...     # build these next; the run then starts again with a new plan
+    dkbuild enqueue             # no name: only make a new plan (picks up recipes you edited or bumped since the run began)
+
+The run notices within about two seconds, starts nothing new, lets the running builds end, builds the queued names with `dkbuild pkg` (same -j, -P and
+flags), and starts the same command again; what is built is seen as up to date. Tested 2026-12-05: unit tests for the queue directory, and an idle
+`pkg` that was interrupted, built the queued name (an unknown one: "not in the tree") and started again. Not yet tested under a long real build
+(the watcher thread that wakes the scheduler). A queued name that fails to build does not stop the world from starting again. Edit a recipe and bump
+its release before enqueuing it: an edit without a bump stops the new plan, as for any run.

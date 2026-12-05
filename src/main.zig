@@ -15,6 +15,7 @@ const sandbox = @import("sandbox.zig");
 const doctor = @import("doctor.zig");
 const cbuild = @import("cbuild.zig");
 const sched = @import("sched.zig");
+const queue = @import("queue.zig");
 const imagefile = @import("image.zig");
 const discs = @import("discs.zig");
 
@@ -23,6 +24,7 @@ const usage =
     \\
     \\  check [name|file.toml]...   validate recipes (all of them if none given)
     \\  fetch [name]...            download sources into cache/sources and check them
+    \\  enqueue [name]...          ask a running pkg or world to build these next (no name: make a new plan from the recipes as they are now)
     \\  pkg [-j N] [-P N] [--key FILE] [--keep-root] [--no-check] [--keep-going] [--force] [--color=auto|always|never] [--arch=ARCH] <name>...
     \\                             build packages and the dependencies in the tree
     \\  world [-j N] [-P N] [--key FILE] [--keep-root] [--no-check] [--keep-going] [--force] [--color=auto|always|never]
@@ -74,6 +76,20 @@ const usage =
 
 /// One build or prune per tree at a time: a second would delete the first's build directories and share its
 /// half-written packages, and prune would delete what a build is using. The lock goes when the process does.
+/// Runs a command with this process's standard streams and returns its exit status (128 + the signal when it was killed).
+fn runChild(io: std.Io, argv: []const []const u8) u8 {
+    var child = std.process.spawn(io, .{ .argv = argv }) catch |err| {
+        std.debug.print("error: cannot start {s}: {s}\n", .{ argv[0], @errorName(err) });
+        return 1;
+    };
+    const term_ = child.wait(io) catch return 1;
+    return switch (term_) {
+        .exited => |code| code,
+        .signal => |sig| @intCast(128 + @intFromEnum(sig)),
+        else => 1,
+    };
+}
+
 fn lockTree(arena: std.mem.Allocator, io: std.Io, root: []const u8) !std.Io.File {
     const dir = try std.fs.path.join(arena, &.{ root, "work" });
     std.Io.Dir.cwd().createDirPath(io, dir) catch {};
@@ -314,6 +330,14 @@ pub fn main(init: std.process.Init) !void {
         };
         report(problems.items);
         if (failed or problems.items.len > 0) std.process.exit(1);
+    } else if (std.mem.eql(u8, cmd, "enqueue")) {
+        queue.enqueue(arena, init.io, root, rest) catch |err| {
+            std.debug.print("error: cannot queue: {s}\n", .{@errorName(err)});
+            std.process.exit(1);
+        };
+        if (rest.len == 0) {
+            std.debug.print("a new plan was asked for; a running pkg or world makes it when its running builds end\n", .{});
+        } else std.debug.print("queued {d} package(s); a running pkg or world builds them next\n", .{rest.len});
     } else if (std.mem.eql(u8, cmd, "pkg") or std.mem.eql(u8, cmd, "world")) {
         const is_world = std.mem.eql(u8, cmd, "world");
         var opts: build.Options = .{
@@ -466,6 +490,29 @@ pub fn main(init: std.process.Init) !void {
         const failed_names = res.failed;
         const skipped_names = res.skipped;
         writeRunSummary(arena, init.io, root, opts.arch, t, if (is_world) "world" else "pkg", jobs.items, failed_names, unbumped.items, skipped_names);
+        if (res.interrupted) {
+            // Something was queued: build it first, then start this command again, which makes a new plan from the recipes as they are now
+            // (what is built is seen as up to date). The children take the tree lock, so it is released first; this process only waits.
+            const queued = try queue.take(arena, init.io, try queue.dirPath(arena, root));
+            tree_lock.close(init.io);
+            var again: std.ArrayList([]const u8) = .empty;
+            for (args) |a| try again.append(arena, a);
+            if (queued.len > 0) {
+                var argv: std.ArrayList([]const u8) = .empty;
+                try argv.append(arena, args[0]);
+                if (!std.mem.eql(u8, root, ".")) try argv.appendSlice(arena, &.{ "--tree", root });
+                try argv.appendSlice(arena, &.{ "pkg", "-j", try std.fmt.allocPrint(arena, "{d}", .{opts.jobs}), "-P", try std.fmt.allocPrint(arena, "{d}", .{parallel}) });
+                if (keep_going) try argv.append(arena, "--keep-going");
+                if (opts.no_check) try argv.append(arena, "--no-check");
+                if (!std.mem.eql(u8, opts.arch, build.native_arch)) try argv.append(arena, try std.fmt.allocPrint(arena, "--arch={s}", .{opts.arch}));
+                if (color_mode) |c| try argv.append(arena, try std.fmt.allocPrint(arena, "--color={s}", .{c}));
+                try argv.appendSlice(arena, queued);
+                term.print("==> queued: {s}\n", .{try std.mem.join(arena, " ", queued)});
+                _ = runChild(init.io, argv.items);
+            } else term.print("==> a new plan was asked for\n", .{});
+            term.print("==> starting again with a new plan\n", .{});
+            std.process.exit(runChild(init.io, again.items));
+        }
         // What the builds took from the base image (dependencies no recipe
         // provides; stage 1 does not check them, SPEC.md 7.3): once, not per build.
         {
@@ -827,6 +874,7 @@ test {
     _ = @import("macro.zig");
     _ = @import("tree.zig");
     _ = @import("bootstrap.zig");
+    _ = @import("queue.zig");
     _ = @import("sandbox.zig");
     _ = @import("doctor.zig");
     _ = @import("catalog.zig");
