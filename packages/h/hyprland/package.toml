@@ -21,10 +21,10 @@ source = [
 ]
 
 setup = '''
-# r2 (2026-12-04): CMake 4.5 configures `import std` for a C++26 project on its own and looks for libc++'s module sources at /share/libc++/v1/std.compat.cppm (not under /usr):
-# "Cannot find source file ... No SOURCES given to target: @cmake_cxx_std@synth_0". Hyprland does not use `import std`, so it is turned off (untested)
+# r2 (2026-12-04): CMake 4.5 wants the std module for a C++26 project and clang's answer for libc++.modules.json is /lib/libc++.modules.json, whose "../share/libc++/v1" resolves to /share
+# ("Cannot find source file: /share/libc++/v1/std.compat.cppm"); the real path is given, as openal-soft and poppler-qt6 do (untested here)
 %cmake \
-    -DCMAKE_CXX_MODULE_STD=OFF \
+    -DCMAKE_CXX_STDLIB_MODULES_JSON=/usr/lib/libc++.modules.json \
     -DNO_XWAYLAND=ON \
     -DNO_SYSTEMD=ON \
     -DNO_UWSM=ON \
