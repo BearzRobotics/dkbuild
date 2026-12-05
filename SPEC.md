@@ -973,7 +973,11 @@ build, and 7 step 2 describes it.
   A versioned provide makes a package the only owner of that name, and an
   unversioned one still conflicts with a package that provides it versioned
   (apk-package(5)), so installing our own `pkgconf` over the image's failed.
-- **Stage 2 and everything after (Planned, not implemented):** the root is
+- **Stage 2 (implemented 2026-12-05 as `--stage2`, opt-in):** the lower layer is `rootfs/stage2`, made from `images/stage2-root.toml` (the base build
+  set only, with an apk database), and the recipe's `hostdeps`, `builddeps` (and `checkdeps` when the check runs) are installed into the build layer with
+  `apk add` from `repo/` alone (no network, signatures checked, dependencies solved, install scripts run). A forgotten dependency fails the build
+  (`tests/forgotten-dep.sh`). Not done: `selfhost` recipes (refused), a comparison with stage 1, recording the base image's version.
+- **Stage 2 as the default, and everything after (Planned):** the root is
   populated by apk from
   `repo/` only: the base build set (`base-devel`) plus the recipe's declared
   dependencies and nothing else. This is where "a forgotten dependency fails

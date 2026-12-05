@@ -51,6 +51,10 @@ pub const Options = struct {
     keep_root: bool = false,
     /// Skip every recipe's check step (first bring-up builds).
     no_check: bool = false,
+    /// Stage 2 (SPEC.md 7.3, --stage2): the build root is rootfs/stage2 (the base build set only, with an apk
+    /// database) and the recipe's declared dependencies are installed into it from repo/ with `apk add`, so a
+    /// dependency the recipe forgot to declare is missing and the build fails.
+    stage2: bool = false,
     /// Dependencies this tree provides are not installed from the bootstrap
     /// repositories; they will come from repo/ once packaging exists.
     tree: ?tree.Tree = null,
@@ -1175,8 +1179,9 @@ pub fn buildOne(arena: Allocator, io: std.Io, r_in: recipe.Recipe, opts: Options
     const root_rel = try std.fs.path.join(arena, &.{ work, "root" });
     Dir.cwd().createDirPath(io, root_rel) catch return error.PrepareFailed;
     const root_abs = absPath(arena, io, root_rel) catch return error.PrepareFailed;
-    const base_root = absPath(arena, io, try std.fs.path.join(arena, &.{ opts.root, "rootfs", "dkrescue" })) catch {
-        out("error: rootfs/dkrescue is missing; unpack the build machine with `dkbuild bootstrap-root <dkrescue.iso>` (SPEC.md 9.2)\n", .{});
+    const base_name = if (opts.stage2) "stage2" else "dkrescue";
+    const base_root = absPath(arena, io, try std.fs.path.join(arena, &.{ opts.root, "rootfs", base_name })) catch {
+        if (opts.stage2) out("error: rootfs/stage2 is missing; make it with `dkbuild bootstrap-root --dest rootfs/stage2 <image>` from an image of the base build set only (SPEC.md 7.3)\n", .{}) else out("error: rootfs/dkrescue is missing; unpack the build machine with `dkbuild bootstrap-root <dkrescue.iso>` (SPEC.md 9.2)\n", .{});
         return error.PrepareFailed;
     };
     // The writable layer of the build root; the prepare and
@@ -1198,7 +1203,17 @@ pub fn buildOne(arena: Allocator, io: std.Io, r_in: recipe.Recipe, opts: Options
     const keys_dir: ?[]const u8 = absPath(arena, io, try std.fs.path.join(arena, &.{ opts.root, "keys" })) catch null;
     // the repo packages laid in the build root (for `name=@built` depends)
     var root_files: []const []const u8 = &.{};
-    {
+    if (opts.stage2) {
+        if (contains(r.options, "selfhost")) {
+            out("error: {s}: selfhost recipes are not supported in stage 2 yet\n", .{r.name});
+            return error.PrepareFailed;
+        }
+        var want: std.ArrayList([]const u8) = .empty;
+        for ([_][]const []const u8{ r.hostdeps, r.builddeps }) |deps| try want.appendSlice(arena, deps);
+        if (!opts.no_check and !contains(r.options, "!check") and r.check != null) try want.appendSlice(arena, r.checkdeps);
+        out("    preparing build root (stage 2: apk add of {d} declared dependencies from repo/)\n", .{want.items.len});
+        try addDeps(arena, io, base_root, sb, want.items, local_abs, keys_dir, &log, logpath);
+    } else {
         // Stage 1: the toolchain and libraries are the image's. The packages
         // this tree built are laid over it from repo/ with `apk extract`, which
         // checks each signature but not dependencies: the image has no package
@@ -1914,6 +1929,23 @@ fn unpackDeps(arena: Allocator, io: std.Io, base_root: []const u8, sb: SbDirs, f
     const ok = runTool(arena, io, base_root, sb, binds.items, argv.items, log) catch false;
     if (!ok) {
         out("error: unpacking packages from repo/ failed; see {s}\n", .{logpath});
+        return error.PrepareFailed;
+    }
+}
+
+/// Stage 2: installs the declared dependencies into the layer `sb` over `base_root` with apk (solver, checked dependencies,
+/// install scripts), from repo/ alone and with no network.
+fn addDeps(arena: Allocator, io: std.Io, base_root: []const u8, sb: SbDirs, names: []const []const u8, local_abs: ?[]const u8, keys_dir: ?[]const u8, log: *std.ArrayList(u8), logpath: []const u8) BuildError!void {
+    if (names.len == 0) return;
+    var binds: std.ArrayList(sandbox.Bind) = .empty;
+    try binds.append(arena, .{ .src = local_abs.?, .dst = "/dkrepo", .read_only = true });
+    if (keys_dir) |kd| try binds.append(arena, .{ .src = kd, .dst = "/dkkeys", .read_only = true });
+    var argv: std.ArrayList([]const u8) = .empty;
+    try argv.appendSlice(arena, &.{ "/usr/bin/apk", "--no-network", "--no-progress", "--no-cache", "--repositories-file", "/dev/null", "--repository", "/dkrepo/Packages.adb", "--keys-dir", "/dkkeys", "add" });
+    try argv.appendSlice(arena, names);
+    const ok = runTool(arena, io, base_root, sb, binds.items, argv.items, log) catch false;
+    if (!ok) {
+        out("error: apk add of the declared dependencies failed (a dependency the recipe does not declare, or one not in repo/); see {s}\n", .{logpath});
         return error.PrepareFailed;
     }
 }

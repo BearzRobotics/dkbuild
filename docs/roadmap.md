@@ -70,7 +70,7 @@ repository line is temporary: `tests/release-check.sh` fails before 1.0 while it
 
 ## Open milestones
 
-- **B2, stage 2** (roots filled from `repo/` only, a comparison with stage 1, and
+- **B2, stage 2: `--stage2` exists (2026-12-05)**, opt-in, `tests/forgotten-dep.sh` is on; still open: selfhost, the comparison, trying whole-tree builds. Original note: (roots filled from `repo/` only, a comparison with stage 1, and
   the forgotten-dependency test): not implemented. `tests/forgotten-dep.sh`
   exists but is skipped until stage 2. `base-devel` is built.
   Agreed 2026-11-26, to be started after the audit bug fixes and the next release, once the packages that cannot
