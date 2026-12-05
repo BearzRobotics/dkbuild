@@ -58,6 +58,11 @@ pub const Image = struct {
     /// console (`\r` kernel, `\l` tty, `\n` host); empty keeps the package's.
     /// A live image says there which user to log in as.
     issue: []const u8 = "",
+    /// What the installer gives the INSTALLED system (the live image keeps `issue` and
+    /// `repositories`): written to /etc/dkinstaller/target-issue and
+    /// /etc/dkinstaller/target-repositories in the image. Empty: the installer's defaults.
+    target_issue: []const u8 = "",
+    target_repositories: []const []const u8 = &.{},
     /// The login program on the text consoles: "agetty" (the default) or
     /// "dkconsole" (experimental). With dkconsole the image gets the package, and
     /// tty1-tty5 run `dkconsole --vt N`; tty6 and the serial console stay on
@@ -100,7 +105,7 @@ pub fn parse(arena: Allocator, text: []const u8, diag: *Diagnostic) Error!Image 
 
 fn parseChecked(arena: Allocator, text: []const u8, diag: *Diagnostic) cfg.Error!Image {
     const root = try cfg.parse(arena, text, diag);
-    try cfg.onlyKeys(arena, diag, root, &.{ "name", "arch", "packages", "exclude", "unwanted", "repositories", "services", "users", "hostname", "label", "autologin", "session", "issue", "console", "console_vts", "login", "seat", "docs", "output" }, "");
+    try cfg.onlyKeys(arena, diag, root, &.{ "name", "arch", "packages", "exclude", "unwanted", "repositories", "services", "users", "hostname", "label", "autologin", "session", "issue", "target_issue", "target_repositories", "console", "console_vts", "login", "seat", "docs", "output" }, "");
     var img: Image = .{
         .name = try cfg.reqString(arena, diag, root, "name"),
         .packages = try cfg.optStrings(arena, diag, root, "packages"),
@@ -130,6 +135,11 @@ fn parseChecked(arena: Allocator, text: []const u8, diag: *Diagnostic) cfg.Error
     if (!std.mem.eql(u8, img.login, "console") and !std.mem.eql(u8, img.login, "greetd"))
         return cfg.fail(arena, diag, "'login' must be \"console\" or \"greetd\"", .{});
     if (try cfg.optString(arena, diag, root, "issue")) |t| img.issue = t;
+    if (try cfg.optString(arena, diag, root, "target_issue")) |t| img.target_issue = t;
+    img.target_repositories = try cfg.optStrings(arena, diag, root, "target_repositories");
+    if (std.mem.indexOf(u8, img.target_issue, "DKISSUE_EOF") != null) return cfg.fail(arena, diag, "'target_issue' may not contain DKISSUE_EOF", .{});
+    for (img.target_repositories) |r| if (r.len == 0 or std.mem.indexOfAny(u8, r, "\n\r") != null or std.mem.indexOf(u8, r, "DKREPO_EOF") != null)
+        return cfg.fail(arena, diag, "target_repositories: one non-empty line each, no newlines", .{});
     if (std.mem.indexOf(u8, img.issue, "DKISSUE_EOF") != null) return cfg.fail(arena, diag, "'issue' may not contain DKISSUE_EOF", .{});
     if (std.mem.indexOfAny(u8, img.session, "'\n") != null) return cfg.fail(arena, diag, "'session' may not contain quotes or newlines", .{});
     if (try cfg.optString(arena, diag, root, "label")) |l| img.label = l else {
@@ -306,6 +316,18 @@ pub fn script(arena: Allocator, img: Image) Allocator.Error![]const u8 {
         \\DKISSUE_EOF
         \\
     , .{std.mem.trimEnd(u8, img.issue, "\n")});
+    if (img.target_issue.len > 0 or img.target_repositories.len > 0) try s.appendSlice(arena, "mkdir -p /target/etc/dkinstaller\n");
+    if (img.target_issue.len > 0) try w.add(arena, &s,
+        \\cat > /target/etc/dkinstaller/target-issue <<'DKISSUE_EOF'
+        \\{s}
+        \\DKISSUE_EOF
+        \\
+    , .{std.mem.trimEnd(u8, img.target_issue, "\n")});
+    if (img.target_repositories.len > 0) {
+        try s.appendSlice(arena, "cat > /target/etc/dkinstaller/target-repositories <<'DKREPO_EOF'\n");
+        for (img.target_repositories) |r| try w.add(arena, &s, "{s}\n", .{r});
+        try s.appendSlice(arena, "DKREPO_EOF\n");
+    }
     if (greetd) {
         try s.appendSlice(arena,
             \\echo '==> login (greetd)'
@@ -906,4 +928,14 @@ test "the image writes /etc/apk/repositories with the repository disc commented 
     try std.testing.expect(std.mem.indexOf(u8, s, "cat > /target/etc/apk/repositories <<'DKREPO_EOF'\nhttps://example.org/x86_64/Packages.adb\n# apk package repositories") != null);
     try std.testing.expect(std.mem.indexOf(u8, s, "\n#@cdrom /mnt/cdrom/data/apks/x86_64/Packages.adb\nDKREPO_EOF\n") != null);
     try std.testing.expectError(error.InvalidImage, parse(a, "name = \"x\"\npackages = [\"a\"]\nrepositories = [\"a\\nb\"]\noutput = [\"tar\"]\n", &diag));
+}
+
+test "target_issue and target_repositories are left in /etc/dkinstaller for the installer" {
+    var arena_s = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_s.deinit();
+    const a = arena_s.allocator();
+    var diag: Diagnostic = .{};
+    const img = try parse(a, "name = \"x\"\npackages = [\"a\"]\noutput = [\"tar\"]\ntarget_issue = \"Hi \\\\n\"\ntarget_repositories = [\"https://example.org/Packages.adb\"]\n", &diag);
+    try std.testing.expectEqualStrings("https://example.org/Packages.adb", img.target_repositories[0]);
+    try std.testing.expectError(error.InvalidImage, parse(a, "name = \"x\"\npackages = [\"a\"]\noutput = [\"tar\"]\ntarget_repositories = [\"a\\nb\"]\n", &diag));
 }

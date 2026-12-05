@@ -219,3 +219,13 @@ From the dkbuild session, at the user's request. The new ISOs carry `dkinitramfs
 5. Groups of the first user (`src/plan.zig`, `useradd -G`): `wheel,video,render,audio,input,cdrom,plugdev,dialout,lp,kvm`. All exist in base-files. Not added: `network` (wheel is enough for NetworkManager's polkit rule), `adm`, `disk`.
 
 Keep `root=PARTUUID=...` until an installed system has booted through dkinitramfs; then `root=UUID=` can follow.
+
+## 2026-12-05: per-image text for the installed system (for the dkinstaller session)
+
+Image files (`images/*.toml`) have two new optional keys, `target_issue` (text) and `target_repositories` (list of lines). dkbuild writes them into the live image as
+`/etc/dkinstaller/target-issue` and `/etc/dkinstaller/target-repositories`. When a file exists, the installer should use it instead of its built-in text:
+
+1. `/etc/issue` of the installed system = `target-issue` (today `files.issueText`; keep that as the fallback when the file is absent, and the desktop console line is then the image's business).
+2. `/etc/apk/repositories` of the installed system gets the lines of `target-repositories` as active lines, before the commented repository-disc entry the installer already appends.
+
+The live image's own `issue` and `repositories` keys are unchanged and still apply to the live system only. No image sets the new keys yet, so nothing changes until one does.

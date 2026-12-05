@@ -141,6 +141,21 @@ pub fn main(init: std.process.Init) !void {
                     continue;
                 };
                 var diag: recipe.Diagnostic = .{};
+                // A file in an images directory is an image description, not a recipe.
+                if (std.mem.indexOf(u8, a, "images/") != null and hasKindKey(text)) {
+                    _ = discs.parse(arena, text, &diag) catch |err| switch (err) {
+                        error.InvalidSet => try problems.append(arena, .{ .where = a, .message = diag.message }),
+                        error.OutOfMemory => return err,
+                    };
+                    continue;
+                }
+                if (std.mem.indexOf(u8, a, "images/") != null) {
+                    _ = imagefile.parse(arena, text, &diag) catch |err| switch (err) {
+                        error.InvalidImage => try problems.append(arena, .{ .where = a, .message = diag.message }),
+                        error.OutOfMemory => return err,
+                    };
+                    continue;
+                }
                 _ = recipe.parse(arena, text, &diag) catch |err| switch (err) {
                     error.InvalidRecipe => try problems.append(arena, .{ .where = a, .message = diag.message }),
                     error.OutOfMemory => return err,
@@ -933,4 +948,15 @@ fn writeRunSummary(arena: std.mem.Allocator, io: std.Io, root: []const u8, arch:
     for (stamp) |c| name.append(arena, if (c == ' ' or c == ':') '-' else c) catch {};
     const dated = std.fmt.allocPrint(arena, "{s}/{s}-{s}.txt", .{ dir, name.items, what }) catch return;
     std.Io.Dir.cwd().writeFile(io, .{ .sub_path = dated, .data = b.items }) catch {};
+}
+
+/// True when a TOML text sets a top-level `kind` key (disc sets do; images don't).
+fn hasKindKey(text: []const u8) bool {
+    var it = std.mem.splitScalar(u8, text, '\n');
+    while (it.next()) |line| {
+        if (!std.mem.startsWith(u8, line, "kind")) continue;
+        const r = std.mem.trimStart(u8, line["kind".len..], " \t");
+        if (r.len > 0 and r[0] == '=') return true;
+    }
+    return false;
 }
