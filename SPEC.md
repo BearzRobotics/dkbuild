@@ -1061,7 +1061,7 @@ package; GHC's own packages left out). The fetch downloads what
 repository of links into the store (`/dkdeps/hackage`) with each revision's
 `.cabal` beside its tarball (cabal-install reads it instead of the
 tarball's), and `CABAL_DIR=/tmp/cabal` whose config makes it the only
-repository, offline; `$DKBUILD_HACKAGE` names it for builds that unpack the
+repository (cabal's own `offline: True` is not set: it makes cabal refuse a local repository); `$DKBUILD_HACKAGE` names it for builds that unpack the
 tarballs themselves (Setup.hs). Not pruned yet.
 
 Python (`pydeps`): the recipe keeps `files/python.lock`, one line per file,

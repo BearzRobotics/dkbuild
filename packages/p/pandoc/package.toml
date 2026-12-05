@@ -48,10 +48,10 @@ cp "$pkgfiles/cabal.project.freeze" cabal.project.freeze
 printf 'packages: .\nallow-newer: haddock-library:containers\n' > cabal.project
 '''
 build = '''
-cabal v2-build --offline -j$jobs pandoc-cli:exe:pandoc
+cabal v2-build -j$jobs pandoc-cli:exe:pandoc
 '''
 check = '''
-p=$(cabal list-bin --offline pandoc-cli:exe:pandoc)
+p=$(cabal list-bin pandoc-cli:exe:pandoc)
 $p --version
 printf '# Hello\n\n*world*\n' | $p -f markdown -t html | grep -q '<em>world</em>'
 # a Lua filter, run by the tree's Lua
@@ -59,7 +59,7 @@ printf 'function Str(s) return pandoc.Str(s.text:upper()) end\n' > /tmp/upper.lu
 printf 'hello\n' | $p --lua-filter=/tmp/upper.lua -t plain | grep -qx HELLO
 '''
 install = '''
-install -Dm755 "$(cabal list-bin --offline pandoc-cli:exe:pandoc)" "$pkgdir/usr/bin/pandoc"
+install -Dm755 "$(cabal list-bin pandoc-cli:exe:pandoc)" "$pkgdir/usr/bin/pandoc"
 # the same program, by the names it answers to
 ln -s pandoc "$pkgdir/usr/bin/pandoc-lua"
 ln -s pandoc "$pkgdir/usr/bin/pandoc-server"
