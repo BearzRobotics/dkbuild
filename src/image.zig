@@ -157,6 +157,8 @@ fn parseChecked(arena: Allocator, text: []const u8, diag: *Diagnostic) cfg.Error
     if (img.label.len > 32) return cfg.fail(arena, diag, "label '{s}' is longer than an ISO volume label (32)", .{img.label});
     for (img.repositories) |r| if (r.len == 0 or std.mem.indexOfAny(u8, r, "\n\r") != null or std.mem.indexOf(u8, r, "DKREPO_EOF") != null)
         return cfg.fail(arena, diag, "repositories: one non-empty line each, no newlines", .{});
+    if (img.docs) for (img.exclude) |x| if (glob(x, "x-doc"))
+        return cfg.fail(arena, diag, "docs = true installs -doc packages, but exclude pattern '{s}' matches them", .{x});
     for (img.unwanted) |u| {
         if (!plainWord(u)) return cfg.fail(arena, diag, "unwanted '{s}': only letters, digits, '-', '_', '.', '+'", .{u});
         if (contains(img.packages, u)) return cfg.fail(arena, diag, "package '{s}' is in both 'packages' and 'unwanted'", .{u});

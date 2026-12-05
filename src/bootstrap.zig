@@ -211,6 +211,13 @@ pub fn bootstrapRoot(arena: Allocator, io: std.Io, image: []const u8, dest: []co
     // as the builder, whose signing key that is, for anyone who can reach it.
     try run(arena, io, &.{ "find", fresh, "-type", "f", "-perm", "/6000", "-exec", "chmod", "ug-s", "{}", "+" });
     try check(arena, io, fresh);
+    // The swap renames dest: a link there would be moved aside and a plain directory put on the link's own disk.
+    if (Dir.cwd().statFile(io, std.mem.trimEnd(u8, dest, "/"), .{ .follow_symlinks = false })) |st| {
+        if (st.kind == .sym_link) {
+            say("error: {s} is a link; point the link's target at a new directory yourself, or remove the link first\n", .{dest});
+            return error.ToolFailed;
+        }
+    } else |_| {}
     const old = try std.fmt.allocPrint(arena, "{s}.old", .{std.mem.trimEnd(u8, dest, "/")});
     if (!removeTree(arena, io, old)) {
         say("error: cannot remove {s}\n", .{old});

@@ -142,14 +142,14 @@ pub fn main(init: std.process.Init) !void {
                 };
                 var diag: recipe.Diagnostic = .{};
                 // A file in an images directory is an image description, not a recipe.
-                if (std.mem.indexOf(u8, a, "images/") != null and hasKindKey(text)) {
+                if (inImagesDir(a) and hasKindKey(text)) {
                     _ = discs.parse(arena, text, &diag) catch |err| switch (err) {
                         error.InvalidSet => try problems.append(arena, .{ .where = a, .message = diag.message }),
                         error.OutOfMemory => return err,
                     };
                     continue;
                 }
-                if (std.mem.indexOf(u8, a, "images/") != null) {
+                if (inImagesDir(a)) {
                     _ = imagefile.parse(arena, text, &diag) catch |err| switch (err) {
                         error.InvalidImage => try problems.append(arena, .{ .where = a, .message = diag.message }),
                         error.OutOfMemory => return err,
@@ -346,6 +346,16 @@ pub fn main(init: std.process.Init) !void {
         report(problems.items);
         if (failed or problems.items.len > 0) std.process.exit(1);
     } else if (std.mem.eql(u8, cmd, "enqueue")) {
+        // Only a running pkg or world reads the queue: with none running, a queued name would be applied to some later, unrelated run.
+        {
+            const lock_dir = try std.fs.path.join(arena, &.{ root, "work" });
+            std.Io.Dir.cwd().createDirPath(init.io, lock_dir) catch {};
+            if (try fetch.tryExclusive(init.io, try std.fs.path.join(arena, &.{ lock_dir, "dkbuild.lock" }))) |free| {
+                free.close(init.io);
+                std.debug.print("error: no pkg or world is running in this tree; nothing was queued (build with `dkbuild pkg NAME...`)\n", .{});
+                std.process.exit(1);
+            }
+        }
         queue.enqueue(arena, init.io, root, rest) catch |err| {
             std.debug.print("error: cannot queue: {s}\n", .{@errorName(err)});
             std.process.exit(1);
@@ -517,14 +527,18 @@ pub fn main(init: std.process.Init) !void {
                 try argv.append(arena, args[0]);
                 if (!std.mem.eql(u8, root, ".")) try argv.appendSlice(arena, &.{ "--tree", root });
                 try argv.appendSlice(arena, &.{ "pkg", "-j", try std.fmt.allocPrint(arena, "{d}", .{opts.jobs}), "-P", try std.fmt.allocPrint(arena, "{d}", .{parallel}) });
+                if (opts.key.len > 0) try argv.appendSlice(arena, &.{ "--key", opts.key });
                 if (keep_going) try argv.append(arena, "--keep-going");
                 if (opts.no_check) try argv.append(arena, "--no-check");
                 if (!std.mem.eql(u8, opts.arch, build.native_arch)) try argv.append(arena, try std.fmt.allocPrint(arena, "--arch={s}", .{opts.arch}));
                 if (color_mode) |c| try argv.append(arena, try std.fmt.allocPrint(arena, "--color={s}", .{c}));
                 try argv.appendSlice(arena, queued);
                 term.print("==> queued: {s}\n", .{try std.mem.join(arena, " ", queued)});
-                _ = runChild(init.io, argv.items);
+                const queued_rc = runChild(init.io, argv.items);
+                if (queued_rc != 0 and !keep_going) std.process.exit(queued_rc);
             } else term.print("==> a new plan was asked for\n", .{});
+            // A failure before the interruption still stops a run without --keep-going, as it would have without the queue.
+            if (failed_names.len > 0 and !keep_going) std.process.exit(1);
             term.print("==> starting again with a new plan\n", .{});
             std.process.exit(runChild(init.io, again.items));
         }
@@ -954,9 +968,16 @@ fn writeRunSummary(arena: std.mem.Allocator, io: std.Io, root: []const u8, arch:
 fn hasKindKey(text: []const u8) bool {
     var it = std.mem.splitScalar(u8, text, '\n');
     while (it.next()) |line| {
+        if (std.mem.startsWith(u8, line, "[")) return false; // top-level keys come before the first table
         if (!std.mem.startsWith(u8, line, "kind")) continue;
         const r = std.mem.trimStart(u8, line["kind".len..], " \t");
         if (r.len > 0 and r[0] == '=') return true;
     }
     return false;
+}
+
+/// True when the path's directory is named `images` (images/x.toml, ../images/x.toml), not any path that merely contains "images/".
+fn inImagesDir(path: []const u8) bool {
+    const dir = std.fs.path.dirname(path) orelse return false;
+    return std.mem.eql(u8, std.fs.path.basename(dir), "images");
 }
