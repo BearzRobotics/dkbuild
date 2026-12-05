@@ -149,6 +149,13 @@ fn replaceable(io: std.Io, dest: []const u8) bool {
 
 /// Unpacks `image` into `dest` and checks the result. A root that is there is replaced only once the new one has
 /// been unpacked and checked beside it.
+/// A directory that is there already (a link to one, as `work` and `rootfs` are in a checkout whose data is on another disk) is kept; createDirPath alone
+/// refuses a link where it expects a directory.
+fn ensureDir(io: std.Io, path: []const u8) !void {
+    if (Dir.cwd().access(io, path, .{})) |_| return else |_| {}
+    try Dir.cwd().createDirPath(io, path);
+}
+
 pub fn bootstrapRoot(arena: Allocator, io: std.Io, image: []const u8, dest: []const u8, opts: Options) Error!void {
     const kind = detect(io, image) catch |err| {
         say("error: cannot read the image {s}\n", .{image});
@@ -172,10 +179,10 @@ pub fn bootstrapRoot(arena: Allocator, io: std.Io, image: []const u8, dest: []co
         return error.ToolFailed;
     }
     errdefer _ = removeTree(arena, io, fresh);
-    Dir.cwd().createDirPath(io, opts.work_dir) catch return error.BadImage;
+    ensureDir(io, opts.work_dir) catch return error.BadImage;
     // unsquashfs creates the destination itself but not its parents (rootfs/
     // does not exist in a fresh checkout).
-    if (std.fs.path.dirname(dest)) |parent| Dir.cwd().createDirPath(io, parent) catch return error.BadImage;
+    if (std.fs.path.dirname(dest)) |parent| ensureDir(io, parent) catch return error.BadImage;
 
     var staged: ?[]const u8 = null;
     defer if (staged) |s| Dir.cwd().deleteFile(io, s) catch {};
