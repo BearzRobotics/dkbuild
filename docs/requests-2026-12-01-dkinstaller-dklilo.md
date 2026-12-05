@@ -220,12 +220,11 @@ From the dkbuild session, at the user's request. The new ISOs carry `dkinitramfs
 
 Keep `root=PARTUUID=...` until an installed system has booted through dkinitramfs; then `root=UUID=` can follow.
 
-## 2026-12-05: per-image text for the installed system (for the dkinstaller session)
+## 2026-12-05: separate issue text and repositories for the installed system (for the dkinstaller session)
 
-Image files (`images/*.toml`) have two new optional keys, `target_issue` (text) and `target_repositories` (list of lines). dkbuild writes them into the live image as
-`/etc/dkinstaller/target-issue` and `/etc/dkinstaller/target-repositories`. When a file exists, the installer should use it instead of its built-in text:
+Image files have two optional keys, `target_issue` (text) and `target_repositories` (list of lines), for the INSTALLED system; the image's `issue` and `repositories` stay the live system's. dkbuild writes them into the live image as `/etc/dkinstaller/target-issue` and `/etc/dkinstaller/target-repositories`.
 
-1. `/etc/issue` of the installed system = `target-issue` (today `files.issueText`; keep that as the fallback when the file is absent, and the desktop console line is then the image's business).
-2. `/etc/apk/repositories` of the installed system gets the lines of `target-repositories` as active lines, before the commented repository-disc entry the installer already appends.
+1. `/etc/issue`: the user will make the installer stop overwriting it. Instead, when `/etc/dkinstaller/target-issue` exists, copy it to the installed `/etc/issue`; when it does not, the installed system gets the live `/etc/issue` as copied (or leave it as the installer's own text, the user's call).
+2. `/etc/apk/repositories`: when `/etc/dkinstaller/target-repositories` exists, put its lines, active, in the installed file before the commented repository-disc entry the installer already appends.
 
-The live image's own `issue` and `repositories` keys are unchanged and still apply to the live system only. No image sets the new keys yet, so nothing changes until one does.
+No image sets the keys yet.
