@@ -12,9 +12,9 @@ dkbuild check [NAME | FILE.toml]...
 
 dkbuild fetch [NAME]...
 
-dkbuild pkg [-j N] [-P N] [--key FILE] [--keep-root] [--no-check] [--keep-going] [--force] [--color=WHEN] NAME...
+dkbuild pkg [-j N] [-P N] [--key FILE] [--keep-root] [--no-check] [--keep-going] [--force] [--dry-run] [--color=WHEN] NAME...
 
-dkbuild world [-j N] [-P N] [--key FILE] [--keep-root] [--no-check] [--keep-going] [--force] [--color=WHEN]
+dkbuild world [-j N] [-P N] [--key FILE] [--keep-root] [--no-check] [--keep-going] [--force] [--dry-run] [--color=WHEN]
 
 dkbuild image [-v | --verbose] FILE.toml
 
@@ -104,6 +104,9 @@ pkg and world
 
 -P N
 : Run up to N builds at once (default 1). A build starts once every in-tree package its build root needs is built; when one of those fails, it is skipped. Each build gets the full **-j**. A recipe with a **jobs:N** option (LLVM, Zig) is heavy and runs alone: it waits for the running builds to end, and nothing starts beside it. With N above 1, each build's output is printed whole when it ends, after a **--> NAME: started** line when it begins.
+
+--dry-run
+: Print the plan and build nothing: the recipes that would be built, in build order, with the reason (never built, new release or version, **--force**), the sources not fetched yet, and the recipes edited without a release bump (several are listed, not only the first). A recipe that is up to date is only counted: whether it is rebuilt depends on what its dependencies produce in the run. Exit status 1 when a release bump or a fetch is missing, else 0. Needs the tree lock, so no other run may be going on.
 
 --keep-going
 : When a build fails, keep building what does not need it, and list the failed and skipped recipes at the end. A recipe changed without a release bump is listed too instead of stopping the run. The same lists are written to **logs/ARCH/last-run.txt**, with or without this option.
