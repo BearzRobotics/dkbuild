@@ -4,7 +4,7 @@
 # hicolor theme and makes the .desktop file refer to it by name.
 name = "fceux"
 version = "2.6.6"
-release = 1
+release = 2
 summary = "NES/Famicom emulator"
 license = "GPL-2.0-or-later"
 homepage = "https://fceux.com"
@@ -17,13 +17,12 @@ source = [
     { url = "https://github.com/TASEmulators/fceux/archive/refs/tags/v2.6.6.tar.gz", sha256 = "0320241d45c6d609f7aeb6f85fdd9019552047206b0864a7f9fddff15b004daa" },
 ]
 
-# diagnostics: r1 stopped at "Could NOT find OpenGL (missing: OPENGL_opengl_LIBRARY OPENGL_glx_LIBRARY)" although the
-# libglvnd-devel in the build root has libGL.so, libOpenGL.so and libGLX.so (checked in the package): CMake's search
-# trace and the files as the build sees them go to the log. Remove once the cause is known.
+# r2 (2026-12-04): r1 stopped at "Could NOT find OpenGL (missing: OPENGL_opengl_LIBRARY OPENGL_glx_LIBRARY)" although libOpenGL.so and libGLX.so are in the build root.
+# src/CMakeLists.txt sets OpenGL_GL_PREFERENCE to LEGACY unless -DGLVND=ON, while Qt6's own find_package(OpenGL) (GLVND) ran first and cached its results: the two searches
+# disagree. -DGLVND=ON makes fceux ask the way Qt does (untested).
 setup = '''
-ls -lL /usr/lib/libGL.so /usr/lib/libOpenGL.so /usr/lib/libGLX.so /usr/include/GL/gl.h >&2 || true
 %cmake \
-    --debug-find-pkg=OpenGL \
+    -DGLVND=ON \
     -DQT6=ON
 '''
 build = '''
