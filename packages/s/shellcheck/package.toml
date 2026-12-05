@@ -16,16 +16,16 @@
 # striptests (upstream's script for packagers, as Alpine and Arch run it)
 # removes the unit tests from the sources and QuickCheck from ShellCheck's own
 # dependencies: a smaller program. aeson still needs QuickCheck, so it stays.
-# Manual page: made from shellcheck.1.md with pandoc, as upstream's manpage
-# script does (pandoc is a hostdep only; it does not need shellcheck).
+# Manual page: NOT here since r3 (2026-12-05, the user: shellcheck belongs in the base image, its docs do not): pandoc (Haskell, a long
+# build of its own) stood in the way of the program. The man page is the package shellcheck-manual, made from shellcheck.1.md with pandoc.
 name = "shellcheck"
 version = "0.11.0"
-release = 2
+release = 3
 summary = "Static analysis tool for shell scripts"
 license = "GPL-3.0-or-later"
 homepage = "https://www.shellcheck.net"
 archs = ["x86_64"]
-hostdeps = ["ghc", "pandoc", "bash"]
+hostdeps = ["ghc", "bash"]
 builddeps = ["gmp-devel", "libffi-devel", "numactl-devel"]
 options = ["hackagedeps"]
 
@@ -72,8 +72,6 @@ for p in $hsdeps; do
 done
 $hs/setup configure $hsconf --prefix=/usr
 $hs/setup build -j$jobs
-# upstream's manpage script
-pandoc -s -f markdown-smart -t man shellcheck.1.md -o shellcheck.1
 '''
 check = '''
 sc=./dist/build/shellcheck/shellcheck
@@ -86,7 +84,6 @@ $sc /tmp/t.sh
 '''
 install = '''
 install -Dm755 dist/build/shellcheck/shellcheck "$pkgdir/usr/bin/shellcheck"
-install -Dm644 shellcheck.1 "$pkgdir/usr/share/man/man1/shellcheck.1"
 install -Dm644 README.md "$pkgdir/usr/share/doc/shellcheck/README.md"
 install -Dm644 LICENSE "$pkgdir/usr/share/licenses/shellcheck/LICENSE"
 '''
