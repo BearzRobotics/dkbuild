@@ -1,0 +1,33 @@
+# terminal-comparison: Contour's measured comparison of terminal emulators (Unicode widths, VT sequences, DEC modes), with its harness.
+# Added 2026-12-05 (the user: "I want it as a package. The ultimate goal is to be available for dkconsole to test"). Pinned to a commit
+# (the repository has no tags). It ships the harness, the committed results and report (results/, REPORT.md, docs/), the data and the
+# patch the harness hashes into its provenance, in /usr/share/terminal-comparison, and a wrapper `terminal-comparison` that works on a
+# writable copy of that tree in the user's data directory. The measuring tool is the ucs-detect package (patched as the harness expects;
+# harness/setup-ucs-detect.sh, which clones and pip-installs it, is not shipped: nothing may download at run time). Harness-launched
+# terminals need Xvfb and xdpyinfo (weston too, for the Wayland ones such as foot: not packaged yet); whichever of contour, kitty, foot,
+# wezterm, alacritty, xterm... is installed gets measured. dkconsole runs on a VT, not in a display: run ucs-detect on it by hand, or add
+# a harness entry once dkconsole can be started from a script. UNTESTED: not built, not run.
+name = "terminal-comparison"
+version = "0_git20260719"
+release = 1
+summary = "Measured comparison of terminal emulators: Unicode, VT sequences, DEC modes (the harness and ucs-detect driver)"
+license = "Apache-2.0"
+homepage = "https://github.com/contour-terminal/terminal-comparison"
+rundeps = ["python", "python-pyyaml", "ucs-detect", "xserver-xorg", "xdpyinfo", "dbus"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/contour-terminal/terminal-comparison/archive/225fc21fa1b8f30ef328091924c5dc0d083cd6dc.tar.gz", sha256 = "1e6ebc44e44b55167869b9535a3352a05d4c68436d6fbb8fcc1d7a7362751e7f" },
+]
+
+install = '''
+d="$pkgdir/usr/share/terminal-comparison"
+install -d "$d"
+cp -R harness patches data results docs REPORT.md README.md "$d"/
+# the harness is run with python3 from the working copy, no bytecode or setup script needed
+rm -f "$d/harness/setup-ucs-detect.sh"
+find "$d" -name __pycache__ -prune -exec rm -rf {} +
+chmod -R go-w "$d"
+install -Dm755 $pkgfiles/terminal-comparison "$pkgdir/usr/bin/terminal-comparison"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/terminal-comparison/LICENSE"
+'''
