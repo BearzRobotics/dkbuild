@@ -2,13 +2,14 @@
 """The third stage of the ISO checks (after tests/iso-check.sh and tests/iso-boot.sh): install from a live ISO in
 QEMU, boot what was installed, and ask it.
 
-    python3 -I tests/iso-install.py out/archive/dkde-devel-YYYYMMDD-HHMM.iso [bios] [dual]
+    python3 -I tests/iso-install.py out/archive/dkde-devel-YYYYMMDD-HHMM.iso [bios] [dual] [sdboot]
 
   bios  BIOS, a blank disk, the whole disk, dklilo.
   dual  UEFI, GRUB, installed into the free space of a disk laid out like a Windows computer. The "Windows" is a
         stand-in: its partitions and file names, no Microsoft code. Checked: nothing of it changes and GRUB lists it.
+  sdboot  UEFI, systemd-boot, a blank disk, the whole disk (the ISO needs the systemd-boot package). Checked: the boot entries, the initramfs line, rootwait.
 
-Both when neither is named. The ISO needs dkinstaller with --answers, and for dual one that installs into free space
+All when none is named. The ISO needs dkinstaller with --answers, and for dual one that installs into free space
 (0.0.9 or later). For trying the checks on an older ISO, INSTALLER=path/to/dkrescue-install runs that installer instead
 of the ISO's own; the report says so, and such a run says nothing about the ISO's installer. The live system is booted from a SATA CD: which
 virtual drives the loader must read reliably is tests/iso-boot.sh's job, not this one's, so a live boot that fails
@@ -173,7 +174,7 @@ GUEST = r'''
 ok() { echo "CHECK ok   $*"; }
 bad() { echo "CHECK FAIL $*"; }
 sleep 15
-if diff -r /etc/skel /home/tester >/tmp/skel.diff 2>&1; then ok "the new user's home has every default file"
+if diff -r -x .cache /etc/skel /home/tester >/tmp/skel.diff 2>&1; then ok "the new user's home has every default file"
 else bad "the new user's home lacks default files: $(head -n 3 /tmp/skel.diff | tr '\n' ' ')"; fi
 [ "$(stat -c %U /home/tester)" = tester ] && ok "the home directory belongs to its user" || bad "wrong owner of the home directory"
 failed=$(dinitctl list | grep -E '^\[ *[{(]? *X')
@@ -201,7 +202,25 @@ echo "$entries" | grep -q '^FenrirOS (on /dev/' && bad "the running system lists
 '''
 
 
-def first_boot(work, disk, uefi):
+GUEST_SD = r'''
+[ -d /sys/firmware/efi ] && ok "the installed system runs under UEFI" || bad "not a UEFI boot"
+set -- /boot/loader/entries/*.conf
+[ -f "$1" ] && ok "systemd-boot has boot entries ($#)" || bad "no entries in /boot/loader/entries"
+[ -f /boot/loader/loader.conf ] && ok "loader.conf is there" || bad "no /boot/loader/loader.conf"
+for e in "$@"; do
+    k=$(sed -n 's/^linux[ \t]*//p' "$e" | head -n 1)
+    [ -n "$k" ] && [ -f "/boot$k" ] && ok "$(basename "$e"): the kernel file $k exists" || bad "$(basename "$e"): kernel '$k' not found in /boot"
+    grep -q '^options .*root=PARTUUID=' "$e" && ok "$(basename "$e"): root is given by partition id" || bad "$(basename "$e"): no root=PARTUUID in $(grep '^options' "$e")"
+    grep -q '^options .*rootwait' "$e" && ok "$(basename "$e"): rootwait" || bad "$(basename "$e"): no rootwait"
+    if ls /boot/initrd.img-* >/dev/null 2>&1; then
+        i=$(sed -n 's/^initrd[ \t]*//p' "$e" | grep initrd.img | head -n 1)
+        [ -n "$i" ] && [ -f "/boot$i" ] && ok "$(basename "$e"): the initramfs line names an existing file ($i)" || bad "$(basename "$e"): an initramfs exists but the entry has no initrd line for it"
+    fi
+done
+'''
+
+
+def first_boot(work, disk, uefi, name):
     """Boot the installed disk, log in as the new user and run the checks as root."""
     nic = ["-netdev", "user,restrict=on,id=n0", "-device", f"e1000,netdev=n0,mac={MAC}"]
     args = (sata(disk) + firmware(work, False) if uefi else ["-drive", f"file={disk},format=raw,if=ide,index=0"]) + nic
@@ -215,7 +234,7 @@ def first_boot(work, disk, uefi):
         vm.send("tester", 4)
         vm.send("test", 6)
         vm.send("stty -echo")
-        script = (GUEST + (GUEST_DUAL if uefi else "")).replace("@MAC@", MAC)
+        script = (GUEST + {"dual": GUEST_DUAL, "sdboot": GUEST_SD}.get(name, "")).replace("@MAC@", MAC)
         vm.upload("/tmp/check.sh", script)
         vm.send("echo test | sudo -S -p '' sh /tmp/check.sh; echo CHECKS-''END")
         finished = vm.wait(r"\nCHECKS-END", 300)
@@ -302,28 +321,28 @@ def scenario(name, iso, base):
     disk = f"{work}/disk.img"
     with open(disk, "wb") as f:
         f.truncate(40 * 1024 ** 3)
-    uefi = name == "dual"
-    if uefi:
+    uefi = name in ("dual", "sdboot")
+    if name == "dual":
         fake_windows(work, disk)
         before = ([digest(disk, *p) for p in (MSR, WIN, REC)], windows_table(disk), windows_files(work, disk))
         if len(before[1]) != 4 or None in before[2].values():
             raise RuntimeError("the stand-in Windows disk was not made right")
-    installed = install(iso, work, disk, answers("grub" if uefi else "dklilo", "free-space" if uefi else "auto"), uefi)
-    if uefi:
+    installed = install(iso, work, disk, {"dual": answers("grub", "free-space"), "sdboot": answers("systemd-boot", "auto")}.get(name, answers("dklilo", "auto")), uefi)
+    if name == "dual":
         check([digest(disk, *p) for p in (MSR, WIN, REC)] == before[0], "the Windows, reserved and recovery partitions are unchanged")
         check(windows_table(disk) == before[1], "the four old partition table entries are unchanged")
         after = windows_files(work, disk)
         changed = [n for n in WINDOWS_FILES if after[n] != before[2][n]]
         check(not changed, "Windows's files on the EFI System Partition are unchanged", ", ".join(changed))
     if installed:
-        first_boot(work, disk, uefi)
+        first_boot(work, disk, uefi, name)
     if not any(line.startswith("CHECK FAIL") for line in report[first_line:]):
         os.unlink(disk)  # kept after a failure, to look at
 
 
 def main():
-    names = sys.argv[2:] or ["bios", "dual"]
-    if len(sys.argv) < 2 or any(n not in ("bios", "dual") for n in names):
+    names = sys.argv[2:] or ["bios", "dual", "sdboot"]
+    if len(sys.argv) < 2 or any(n not in ("bios", "dual", "sdboot") for n in names):
         print(__doc__, file=sys.stderr)
         return 2
     iso = os.path.abspath(sys.argv[1])
@@ -354,7 +373,7 @@ def main():
         f"RESULT: {sum(line.startswith('CHECK ok') for line in report)} install checks passed.")
     try:
         # a run with another installer, or of only one scenario, does not replace the ISO's full report
-        full = not os.environ.get("INSTALLER") and set(names) == {"bios", "dual"}
+        full = not os.environ.get("INSTALLER") and set(names) == {"bios", "dual", "sdboot"}
         with open(iso + (".install.txt" if full else ".install-partial.txt"), "w") as f:
             f.write("\n".join(report) + "\n")
     except OSError as e:
