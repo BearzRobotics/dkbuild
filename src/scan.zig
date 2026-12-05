@@ -284,10 +284,11 @@ pub fn scanTreeExcept(arena: Allocator, io: std.Io, root: []const u8, noscan: []
 }
 
 /// The name a DT_NEEDED entry is provided by. A library without a soname that was linked by its full path is
-/// needed as that path, but provided by its file name; the musl loader is the C library.
+/// needed as that path (in any directory), but provided by its file name; the musl loader is the C library.
 fn neededName(nd: []const u8) []const u8 {
-    const dir = std.fs.path.dirnamePosix(nd) orelse return nd;
-    if (!std.mem.eql(u8, dir, "/usr/lib") and !std.mem.eql(u8, dir, "/lib")) return nd;
+    // a name with a directory (/usr/lib/lib.so, /usr/lib/<dir>/lib.so) is a path on disk, which no package provides as it
+    // stands: it is matched by the file name, as the library's own package (or another that holds it) provides it
+    if (std.mem.indexOfScalar(u8, nd, '/') == null) return nd;
     const base = std.fs.path.basenamePosix(nd);
     if (std.mem.startsWith(u8, base, "ld-musl-")) return "libc.so";
     return base;
@@ -375,7 +376,8 @@ test "a library linked by its full path is needed by name (BC-09)" {
     try std.testing.expectEqualStrings("libz.so.1", neededName("/lib/libz.so.1"));
     try std.testing.expectEqualStrings("libc.so", neededName("/lib/ld-musl-x86_64.so.1"));
     try std.testing.expectEqualStrings("libc.so", neededName("/usr/lib/ld-musl-aarch64.so.1"));
-    try std.testing.expectEqualStrings("/usr/lib/private/libx.so", neededName("/usr/lib/private/libx.so"));
+    // in a directory off the loader's path too: the package that holds it provides (or keeps private) its file name
+    try std.testing.expectEqualStrings("libx.so", neededName("/usr/lib/private/libx.so"));
     try std.testing.expectEqualStrings("libz.so.1", neededName("libz.so.1"));
 }
 

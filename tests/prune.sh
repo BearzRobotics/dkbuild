@@ -31,8 +31,13 @@ OUT=$(prune) || { echo "$OUT"; echo "FAIL: prune failed on a good tree"; exit 1;
 
 # 3. a list that cannot be read: the store must not be pruned without it
 mkdir -p "$T/cache/crates/unused-3333"
-chmod 000 "$T/cache/cargodeps/$DEMO_SHA.list"
-OUT=$(prune); RC=$?
-chmod 644 "$T/cache/cargodeps/$DEMO_SHA.list"
-{ [ "$RC" != 0 ] && [ -d "$T/cache/crates/used-1111" ]; } || { echo "$OUT"; echo "FAIL: prune went on without a dependency list it could not read"; exit 1; }
-echo "ok: prune deletes nothing while a recipe or a dependency list cannot be read"
+if [ "$(id -u)" = 0 ]; then
+    # root reads files whatever their mode, so chmod 000 proves nothing: not checked
+    echo "skip: prune with a dependency list it cannot read (running as root)"
+else
+    chmod 000 "$T/cache/cargodeps/$DEMO_SHA.list"
+    OUT=$(prune); RC=$?
+    chmod 644 "$T/cache/cargodeps/$DEMO_SHA.list"
+    { [ "$RC" != 0 ] && [ -d "$T/cache/crates/used-1111" ]; } || { echo "$OUT"; echo "FAIL: prune went on without a dependency list it could not read"; exit 1; }
+    echo "ok: prune deletes nothing while a recipe or a dependency list cannot be read"
+fi
