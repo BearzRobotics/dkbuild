@@ -15,8 +15,10 @@
 # Logs and screenshots: work/iso-boot/<iso name>/. The report goes beside the ISO as <iso>.boot.txt.
 # Exit status: 0 every check passed, 1 a check failed, 2 the test could not run.
 set -u
-cd "$(dirname "$0")/.." || exit 2
 iso=${1:?usage: tests/iso-boot.sh ISO}
+# an ISO path relative to where the script was started, made absolute before the cd
+case $iso in /*) ;; *) iso=$PWD/$iso ;; esac
+cd "$(dirname "$0")/.." || exit 2
 tries=${UEFI_TRIES:-5}
 ide_tries=${IDE_TRIES:-3}
 # STALL_RETRIES=N (default 0, so a stall is a failed boot): a UEFI boot whose serial output ends before the firmware says

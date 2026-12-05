@@ -15,7 +15,7 @@ for n in "$@"; do
         [ -e "$f" ] || continue
         b=${f##*/}
         echo "${b%.apk}" | sed -E 's/-[0-9][^-]*-r[0-9]+$//'
-    done | sort -u | awk -v n="$n" '$0 == n || index($0, n "-") == 1')
+    done | sort -u | awk -v n="$n" '$0 == n || $0 ~ ("^" n "-(doc|devel|static|libs|dev|bash-completion|zsh-completion|fish-completion|lang|openrc|systemd|dinit)$")')
     [ -n "$names" ] || { echo "warning: nothing named $n in $from" >&2; continue; }
     for p in $names; do
         newest=$(for f in "$from/$p"-[0-9]*.apk; do [ -e "$f" ] && echo "${f##*/}"; done | sort -V | tail -n 1)
