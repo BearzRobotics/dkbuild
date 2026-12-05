@@ -1,0 +1,41 @@
+#!/bin/sh
+# FenrirOS on WSL2: the first login as root asks for a user name and a password, creates the user (in the same groups dkinstaller gives a new user, as far as they exist
+# need), makes it WSL's default user (/etc/wsl.conf) and logs it in. Runs once; /var/lib/wsl-setup/done marks it. Started by
+# /etc/profile.d/wsl-firstrun.sh, or by hand as root (`wsl-firstrun`, and `rm /var/lib/wsl-setup/done` to ask again).
+set -u
+state=/var/lib/wsl-setup/done
+[ "$(id -u)" = 0 ] || { echo "wsl-firstrun: run as root" >&2; exit 1; }
+[ -e "$state" ] && { echo "wsl-firstrun: already done ($state)"; exit 0; }
+[ -t 0 ] || exit 0
+
+echo
+echo "Welcome to FenrirOS on WSL. Create your user (it can use sudo)."
+while :; do
+    printf 'Username: '
+    read -r name || exit 1
+    case $name in
+        '' | [!a-z_]* | *[!a-z0-9_-]*) echo "Use lower-case letters, digits, '_' and '-', starting with a letter or '_'."; continue ;;
+    esac
+    [ "${#name}" -le 32 ] || { echo "At most 32 characters."; continue; }
+    if grep -q "^$name:" /etc/passwd; then echo "'$name' exists already."; continue; fi
+    break
+done
+
+groups=
+for g in wheel video render audio input cdrom plugdev dialout lp kvm; do
+    grep -q "^$g:" /etc/group && groups="${groups:+$groups,}$g"
+done
+useradd -m -s /bin/bash ${groups:+-G "$groups"} "$name" || { echo "wsl-firstrun: useradd failed" >&2; exit 1; }
+until passwd "$name"; do echo "Try again."; done
+
+# WSL reads [user] default= when the distribution starts the next time
+if grep -q '^\[user\]' /etc/wsl.conf 2>/dev/null; then
+    sed -i "/^\[user\]/,/^\[/ s/^default=.*/default=$name/" /etc/wsl.conf
+else
+    printf '\n[user]\ndefault=%s\n' "$name" >> /etc/wsl.conf
+fi
+mkdir -p "$(dirname "$state")"
+: > "$state"
+echo
+echo "User '$name' created. From the next start of this distribution (after 'wsl --terminate <name>' in PowerShell) it is the default."
+exec su -l "$name"
