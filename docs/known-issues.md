@@ -30,6 +30,18 @@ kpkpass, hyprland) can be removed once the wave has finished.
 - Found by the bug hunt of 2026-12-05 and not fixed yet (all low risk; `releaseValue` and `archView` now skip single-line strings, `inputs.scanQuotes`, and `repoItems` counts subpackage files, fixed 2026-12-05): `out/<name>` or `work/image-<name>` as a link is renamed as a link by `dkbuild image`; `-doc` packages from `docs = true` ignore `unwanted`; a `/usr/lib/<dir>/lib.so` DT_NEEDED path becomes an unsatisfiable `so:` dependency;
   `tests/iso-install.py` counts a first-boot run as complete after any one `CHECK` line; `tests/locks.sh` does not verify its `sed`; `tests/prune.sh` `chmod 000` proves nothing as root.
 
+### Stage 2 pre-sweep (2026-12-05, `contrib/stage2-simulate.sh`)
+
+`contrib/stage2-simulate.sh [NAME...]` runs `apk add --simulate` of each recipe's hostdeps, builddeps (and checkdeps when its check runs) in `rootfs/stage2` against
+`repo/`, building nothing; details in `work/stage2-simulate.txt`. It finds dependencies that are not in the repository and names nobody provides; a FORGOTTEN
+dependency needs the build (`dkbuild pkg --stage2`, `tests/stage2-try.sh`). First run: 3206 recipes, 422 not installable. 354 of the 362 names behind that
+are packages whose recipe exists but are not built in `repo/` yet (the world is stopped): they clear with the wave. The other 8, handled:
+- `clang` (comcom64, dj64dev, dosemu2, fdpp, grype, naabu, pve-rs) is `llvm`, `wayland-scanner` (godot, pcsx2) is `wayland`: recipes fixed, release bumped.
+- `NAME-bootstrap` (freetype, glib, util-linux: the cycle breakers in glib, cairo, harfbuzz, fontconfig, freetype, python) is not a package; `--stage2` now leaves those
+  names out of the `apk add`. A build that really needs the seed fails, and the failure shows what.
+- `pc:sdl2`, `so:libpoppler.so.163`, `rustc-dev`: stale or unbuilt packages (sdl2 and the new rust are not in `repo/`); they should clear with the wave.
+Left for the real stage 2 builds: what a recipe forgot to declare, `selfhost` recipes (still refused in stage 2), and the -bootstrap seeds.
+
 ## Ideas
 
 ### Push packages to a world that is already running (done 2026-12-05, see "How to use it")
