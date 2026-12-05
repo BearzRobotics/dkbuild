@@ -175,12 +175,13 @@ pub fn layScript(arena: Allocator, pkgs: []const Pkg) ![]const u8 {
 }
 
 /// The build environment: a private CABAL_DIR whose only repository is
-/// .dkhackage, offline; DKBUILD_HACKAGE for builds that unpack the tarballs
+/// .dkhackage (no `offline: True`: with it cabal refuses to read even a local file+noindex repository, "refusing to
+/// download the package"; the build has no network anyway); DKBUILD_HACKAGE for builds that unpack the tarballs
 /// themselves (Setup.hs, Hadrian's bootstrap).
 pub const env =
     \\export CABAL_DIR=/tmp/cabal DKBUILD_HACKAGE="$srcdir/.dkhackage"
     \\mkdir -p /tmp/cabal
-    \\printf 'repository dkbuild\n  url: file+noindex://%s\n\nactive-repositories: dkbuild\noffline: True\njobs: %s\n' "$srcdir/.dkhackage" "$jobs" > /tmp/cabal/config
+    \\printf 'repository dkbuild\n  url: file+noindex://%s\n\nactive-repositories: dkbuild\njobs: %s\n' "$srcdir/.dkhackage" "$jobs" > /tmp/cabal/config
     \\
 ;
 
