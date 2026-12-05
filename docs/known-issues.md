@@ -30,6 +30,16 @@ kpkpass, hyprland) can be removed once the wave has finished.
 - Found by the bug hunt of 2026-12-05 and not fixed yet (all low risk; `releaseValue` and `archView` now skip single-line strings, `inputs.scanQuotes`, and `repoItems` counts subpackage files, fixed 2026-12-05): `out/<name>` or `work/image-<name>` as a link is renamed as a link by `dkbuild image`; `-doc` packages from `docs = true` ignore `unwanted`; a `/usr/lib/<dir>/lib.so` DT_NEEDED path becomes an unsatisfiable `so:` dependency;
   `tests/iso-install.py` counts a first-boot run as complete after any one `CHECK` line; `tests/locks.sh` does not verify its `sed`; `tests/prune.sh` `chmod 000` proves nothing as root.
 
+### Reproducibility: fixes made, verification waits for builds (2026-12-05)
+
+Fixed 2026-12-01 (664689d0) and built since: emacs and emacs-nox (`setarch -R`: the .pdmp and one .eln varied with the address layout), firefox r7 (`MOZ_BUILD_DATE` from
+`SOURCE_DATE_EPOCH`: build id in application.ini, libxul, omni.ja), qt6-qtdeclarative r12 (`QT_HASH_SEED=0`: qmlcachegen's order, and with it the SBOM files of qttools and qtwayland).
+Comparing two releases in `repo/` proves nothing (the compiler or a library changed in between: emacs r8 and r9 differ in 1556 files, almost all .eln made by a newer gcc; the
+native-lisp directory hash `31.1-b8bbc7c2` is the same in both, which is good). The proof is the same recipe built twice: `contrib/repro-check.sh NAME...` builds each in a
+throwaway tree (`tests/stage2-try.sh` with `DKTRY_FLAGS=""`, stage 1) and compares every file of every package with `repo/` (`contrib/pkgcmp.py`). Run it for
+`firefox emacs emacs-nox qt6-qtdeclarative qt6-qttools qt6-qtwayland` right after a build of them, when nothing they build against has changed since. The clean rebuild's own
+"came out different" check will find the rest.
+
 ### Stage 2 pre-sweep (2026-12-05, `contrib/stage2-simulate.sh`)
 
 `contrib/stage2-simulate.sh [NAME...]` runs `apk add --simulate` of each recipe's hostdeps, builddeps (and checkdeps when its check runs) in `rootfs/stage2` against
