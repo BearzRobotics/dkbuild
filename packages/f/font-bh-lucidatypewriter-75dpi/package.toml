@@ -1,0 +1,30 @@
+# Adapted from Chimera Linux cports (BSD-2-Clause, Copyright (c) Chimera Linux contributors).
+# The X.Org font tarballs ship a configure script, so no autoreconf.
+# The font index (fonts.dir/fonts.scale) is not made here: like Chimera, the install passes
+# MKFONTDIR=: MKFONTSCALE=: FCCACHE=: so nothing runs against the host; mkfontscale's apk
+# trigger is meant to index /usr/share/fonts/* when the package is installed.
+name = "font-bh-lucidatypewriter-75dpi"
+version = "1.0.4"
+release = 1
+summary = "X.org bh-lucidatypewriter 75dpi font"
+license = "custom"
+homepage = "https://xorg.freedesktop.org"
+hostdeps = ["bdftopcf", "font-util", "gzip", "mkfontscale", "pkgconf"]
+rundeps = ["encodings", "font-alias", "mkfontscale"]
+
+source = [
+    { url = "https://www.x.org/releases/individual/font/font-bh-lucidatypewriter-75dpi-1.0.4.tar.gz", sha256 = "8e502a1a7e81c1b95f08725f40e7e137d4d06700794d006b327d54b7c8d07f88" },
+]
+
+setup = '''
+%configure \
+    --with-mapfiles=/usr/share/fonts/util \
+    --with-fontdir=/usr/share/fonts/75dpi
+'''
+build = '''
+%make
+'''
+install = '''
+%make_install MKFONTDIR=: MKFONTSCALE=: FCCACHE=:
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/font-bh-lucidatypewriter-75dpi/COPYING"
+'''
