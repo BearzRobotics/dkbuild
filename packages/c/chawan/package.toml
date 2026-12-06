@@ -1,0 +1,54 @@
+# Chawan: a TUI web browser (HTML5, CSS, its own JavaScript engine, images, many protocols), written in Nim.
+# Everything the build needs is in the release tarball, so there is nothing to vendor and the build needs no
+# network: the QuickJS-derived JavaScript engine (lib/quickjs: libregexp, libunicode, cutils; the QuickJS engine itself
+# is Chawan's own Nim binding and runtime), the Chame HTML parser (lib/chame0), the seccomp-bpf sandbox generator
+# (lib/chaseccomp, built with the system C compiler, it does not use libseccomp), the character set tables, the
+# pre-generated man pages (doc/*.1, *.5, *.7: pandoc is only needed to regenerate them), and the image codecs
+# (stb_image, JebP, NanoSVG, a sixel encoder: all in adapter/). Nim has no dependencies to fetch (no nimble packages).
+# Optional features, all on: HTTP, HTTPS, Gemini and SFTP through the `ssl` helper (OpenSSL, libssh2), Brotli content
+# encoding (libbrotli), images (PNG/JPEG/GIF/BMP/WebP/SVG decoding, sixel and Kitty graphics output, the canvas
+# element), JavaScript, the sandbox, gopher/finger/spartan/ftp/file/man, Markdown, and the `mancha` man page viewer.
+# Not packaged: the `bonus/` extras that need other software (curlhttp.nim, libfetch-http.c) are not built; they are
+# alternatives for the helper that is built. The config example from bonus/ is installed as documentation.
+# Build notes:
+# - `make` builds with Nim, whose C compiler is clang here (/usr/lib/nim/config/nim.cfg). Nim does not pass the
+#   target triple to clang and ignores $CC, so the recipe hands $CFLAGS and $LDFLAGS over with `--target` added
+#   (the Makefile turns each word into -t:/-l: for Nim).
+# - The default TARGET=release is `-d:release -d:strip -d:lto`; kept. PREFIX=/usr; the helper programs go to
+#   /usr/libexec/chawan, where the binary looks by default ($CHA_BIN_DIR/../libexec/chawan).
+# - HOME is set to /tmp, as Nim wants a writable home for its cache.
+# No source edits.
+name = "chawan"
+version = "0.5.4"
+release = 1
+summary = "Text-mode web browser with CSS, JavaScript and image support"
+license = "Unlicense AND MIT AND Zlib"
+homepage = "https://chawan.net"
+hostdeps = ["nim", "make", "pkgconf"]
+builddeps = ["openssl-devel", "brotli-devel", "libssh2-devel", "zlib-ng-compat-devel", "linux-headers"]
+options = ["!check"]
+
+source = [
+    { url = "https://git.sr.ht/~bptato/chawan/archive/v0.5.4.tar.gz", sha256 = "2be3e06668664e981569c22167543e61cd6ed1a3b114dbcbda6679020eb82ef9", name = "chawan-0.5.4.tar.gz" },
+]
+
+environment = '''
+export HOME=/tmp
+export CHA_CFLAGS="$CFLAGS --target=$target"
+export CHA_LDFLAGS="$LDFLAGS --target=$target"
+'''
+build = '''
+make -j$jobs PREFIX=/usr CFLAGS="$CHA_CFLAGS" LDFLAGS="$CHA_LDFLAGS"
+'''
+install = '''
+make PREFIX=/usr DESTDIR="$pkgdir" CFLAGS="$CHA_CFLAGS" LDFLAGS="$CHA_LDFLAGS" install
+install -Dm644 UNLICENSE "$pkgdir/usr/share/licenses/chawan/UNLICENSE"
+install -Dm644 res/license.md "$pkgdir/usr/share/licenses/chawan/license.md"
+install -Dm644 lib/quickjs/LICENSE "$pkgdir/usr/share/licenses/chawan/LICENSE.quickjs"
+install -Dm644 bonus/config.toml "$pkgdir/usr/share/doc/chawan/examples/config.toml"
+install -Dm644 bonus/w3m.toml "$pkgdir/usr/share/doc/chawan/examples/w3m.toml"
+install -Dm644 README.md "$pkgdir/usr/share/doc/chawan/README.md"
+for f in doc/*.md; do install -Dm644 "$f" "$pkgdir/usr/share/doc/chawan/$(basename "$f")"; done
+test -x "$pkgdir/usr/bin/cha"
+test -x "$pkgdir/usr/libexec/chawan/cgi-bin/ssl"
+'''
