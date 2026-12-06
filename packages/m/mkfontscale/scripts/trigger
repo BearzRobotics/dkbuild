@@ -1,0 +1,12 @@
+#!/bin/sh
+# apk runs this with the font directories that changed under /usr/share/fonts/* (as Chimera's mkfontscale.trigger does):
+# a directory that is gone, or empty once its index is removed, is a removal; otherwise it is indexed again for X core fonts.
+for x in "$@"; do
+    rm -f "$x/fonts.dir" "$x/fonts.scale"
+    rmdir "$x" >/dev/null 2>&1 || :
+    if [ -d "$x" ]; then
+        mkfontdir "$x" || :
+        mkfontscale "$x" || :
+    fi
+done
+exit 0
