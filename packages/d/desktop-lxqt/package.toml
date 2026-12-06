@@ -1,0 +1,33 @@
+# The LXQt desktop for FenrirOS, on Wayland: lxqt-session with its panel, file manager and tools, on labwc (lxqt-wayland-session;
+# `startlxqtwayland` starts it, and the login screen shows its wayland-sessions entry). No X11 session: Xfce and the other X11 desktops
+# were removed (2026-11-16), so openbox is not pulled in. The graphical login is not in the list, as in desktop-lomiri: the image adds greetd.
+# Shipped files:
+#  - /etc/skel/.config/lxqt/session.conf: compositor=labwc (without it the first start only asks which compositor to use) and swaylock as the
+#    screen locker.
+#  - an XDG autostart entry (LXQt only) that starts PipeWire: nothing else does on dinit.
+# Not in the tree, so missing: featherpad (the editor labwc's LXQt keys name), wlopm (the labwc autostart turns screens off with it),
+# xdg-desktop-portal-lxqt (the GTK portal answers instead) and -wlr (screen sharing; wip/queue).
+name = "desktop-lxqt"
+version = "1"
+release = 1
+summary = "LXQt desktop for FenrirOS"
+license = "MIT"
+homepage = "https://lxqt-project.org"
+options = ["!check", "!strip"]
+rundeps = [
+    "lxqt-session", "lxqt-wayland-session", "labwc", "xwayland", "swaybg", "swayidle", "swaylock", "wlr-randr", "brightnessctl",
+    "lxqt-panel", "lxqt-menu-data", "lxqt-runner", "lxqt-config", "lxqt-globalkeys", "lxqt-notificationd", "lxqt-policykit",
+    "lxqt-powermanagement", "lxqt-qtplugin", "lxqt-themes", "lxqt-openssh-askpass", "lxqt-sudo", "lxqt-admin",
+    "pcmanfm-qt", "qterminal", "lximage-qt", "lxqt-archiver", "screengrab", "pavucontrol-qt",
+    # lxqt.conf's default icon theme is breeze; qt6-qttools has qdbus (lxqt-qdbus, used by the panel's keys)
+    "breeze-icons", "hicolor-icon-theme", "shared-mime-info", "qt6-qtsvg", "qt6-qtwayland", "qt6-qttools", "libnotify",
+    "networkmanager", "network-manager-applet", "polkit", "dbus", "elogind", "mesa", "vulkan-loader",
+    "pipewire", "wireplumber", "upower", "udisks", "gvfs", "xdg-user-dirs", "xdg-desktop-portal", "xdg-desktop-portal-gtk",
+    "fonts-dejavu", "fonts-noto",
+]
+
+install = '''
+install -Dm644 $pkgfiles/session.conf "$pkgdir/etc/skel/.config/lxqt/session.conf"
+install -Dm755 $pkgfiles/lxqt-pipewire "$pkgdir/usr/libexec/lxqt-pipewire"
+install -Dm644 $pkgfiles/lxqt-pipewire.desktop "$pkgdir/etc/xdg/autostart/lxqt-pipewire.desktop"
+'''

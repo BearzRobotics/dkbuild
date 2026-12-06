@@ -1,0 +1,16 @@
+#!/bin/sh
+# Starts PipeWire, WirePlumber and the PulseAudio server for an LXQt session: there are no systemd user units here, and
+# lxqt-session only runs XDG autostart entries. Does nothing when PipeWire already runs for this user.
+
+[ -n "${XDG_RUNTIME_DIR:-}" ] || exit 0
+[ -S "$XDG_RUNTIME_DIR/pipewire-0" ] && exit 0
+
+pipewire &
+n=0
+while [ ! -S "$XDG_RUNTIME_DIR/pipewire-0" ] && [ "$n" -lt 10 ]; do
+    sleep 1
+    n=$((n + 1))
+done
+wireplumber &
+pipewire-pulse &
+wait

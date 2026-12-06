@@ -1192,10 +1192,11 @@ The images in `images/` today:
 | `fenriros.toml` | the dkde system for installed disks (the flagship), as a root tarball (`tar`) |
 | `buildpc.toml` | the build machine's own system, as a root tarball (`tar`); the example above (it was `fenriros.toml` until 2026-12-05) |
 | `base.toml` | `iso` and `tar`: a command-line live system for any x86_64 PC, BIOS or UEFI, every firmware group included |
-| `dkde.toml` | `iso`: a live system that boots to the DKDE desktop through greetd (`login = "greetd"`) |
+| `dkde.toml` | `iso`: the system of `fenriros.toml` plus the live-disc parts; boots to the DKDE desktop through greetd (`login = "greetd"`) |
 | `rescue.toml` | `iso`: FenrirOS Rescue, DKRescue's successor, for repairing, imaging and recovering disks |
 | `dkde-devel.toml` | `iso`: the DKDE live system with `base-devel`, the rescue tools and other debugging tools added (`seat = "elogind"`) |
 | `hyprland.toml` | `iso`: a live system that boots to Hyprland with the ML4W dotfiles through greetd |
+| `lxqt.toml`, `kde.toml`, `lomiri.toml`, `cosmic.toml` | `iso`: the same base system and applications with LXQt, KDE Plasma, Lomiri or COSMIC (`cosmic.toml` needs `desktop-cosmic`) |
 | `dkinstall-test.toml` | `iso`: a small live system for testing dkinstaller in QEMU; not for users |
 | `container.toml`, `container-build.toml` | a root tarball for `podman import`, `docker import` or nspawn; the second with a toolchain |
 | `repo.toml`, `source.toml` | not images: sets for `dkbuild discs` (below) |
