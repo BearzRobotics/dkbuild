@@ -1,0 +1,34 @@
+# TEMPORARY (2026-12-06): debugging builds of dkconsole for upstream, who needs a stack trace: the packaged dkconsole 0.4.0-rc2 (stripped,
+# ReleaseSafe, linked with FenrirOS's musl) dies with SIGSEGV in the libc allocator, while upstream's own builds run. Two binaries from the same tarball:
+#   /usr/lib/dkconsole-debug/dkconsole-debug          Debug, not stripped (the segfault handler prints file:line)
+#   /usr/lib/dkconsole-debug/dkconsole-safe-unstripped  --release=safe as the package, but not stripped (symbols for gdb)
+# Not installed in any image. Remove this recipe once upstream has the trace.
+name = "dkconsole-debug"
+version = "0.4.0_rc2"
+release = 1
+summary = "Debug builds of dkconsole (temporary)"
+license = "GPL-2.0-or-later"
+homepage = "https://github.com/BearzRobotics/dkconsole"
+archs = ["x86_64"]
+hostdeps = ["zig"]
+options = ["zigdeps", "!check", "!strip"]
+
+source = [
+    { url = "https://github.com/BearzRobotics/dkconsole/releases/download/v0.4.0-rc2/dkconsole-0.4.0-rc2.tar.gz", sha256 = "57a7ff4e1d2d7f6a44ef5c6ead1e711bd7396af568c4a4660d1bc1bd684db467" },
+]
+
+install = '''
+# as packages/d/dkconsole: zig-pkg's links are replaced by copies (a generator runs through ../.. from inside zig-pkg)
+for p in zig-pkg/*; do
+    [ -L "$p" ] || continue
+    t=$(readlink -f "$p"); rm "$p"; cp -a "$t" "$p"
+done
+d=$pkgdir/usr/lib/dkconsole-debug
+mkdir -p "$d"
+# Debug (no --release), not stripped
+DESTDIR=$PWD/out-debug zig build --prefix /usr -Dcpu=baseline -Dstrip=false --system zig-pkg -j$jobs
+install -m755 out-debug/usr/bin/dkconsole "$d/dkconsole-debug"
+# the package's own flags (--release=safe), not stripped
+DESTDIR=$PWD/out-safe zig build --release=safe --prefix /usr -Dcpu=baseline -Dstrip=false --system zig-pkg -j$jobs
+install -m755 out-safe/usr/bin/dkconsole "$d/dkconsole-safe-unstripped"
+'''
