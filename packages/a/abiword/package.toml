@@ -11,7 +11,7 @@
 # wv-devel: configure requires wv-1.0 (the Word importer).
 name = "abiword"
 version = "3.0.8"
-release = 2
+release = 3
 summary = "Word processor"
 license = "GPL-2.0-or-later"
 homepage = "https://gitlab.gnome.org/World/AbiWord"
@@ -28,8 +28,10 @@ source = [
 
 # 2026-12-04: AbiWord 3.0.8 declares exceptions with throw(...) (src/af/util/xp/ut_iconv.h); C++17 removed that and clang makes it an error by default
 # ("ISO C++17 does not allow dynamic exception specifications"). The warning is turned off, which accepts the old declarations (untested).
+# r3 (2026-12-06): xap_UnixDialogHelper.h uses std::pointer_to_unary_function, which C++17 removed and libc++ keeps only behind
+# _LIBCPP_ENABLE_CXX17_REMOVED_UNARY_BINARY_FUNCTION (set in CXXFLAGS; untested).
 environment = '''
-export CXXFLAGS="$CXXFLAGS -Wno-dynamic-exception-spec"
+export CXXFLAGS="$CXXFLAGS -Wno-dynamic-exception-spec -D_LIBCPP_ENABLE_CXX17_REMOVED_UNARY_BINARY_FUNCTION"
 '''
 setup = '''
 # configure.ac asks pkg-config for `enchant >= 1.2.0`; the tree has Enchant 2, whose file is enchant-2.pc ("Package 'enchant' not found").
