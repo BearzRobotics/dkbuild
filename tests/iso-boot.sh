@@ -140,6 +140,30 @@ if [ -x /usr/bin/dkconsole ]; then
         try "every text console runs agetty (dkconsole installed, not used)" sh -c 'for n in 1 2 3 4 5 6; do grep -q "agetty" /etc/dinit.d/tty$n || exit 1; done'
     fi
 fi
+# tmux and GNU screen: start a detached session, type into it, read the screen back, list it (detached), kill it (2026-12-06)
+if [ -x /usr/bin/tmux ]; then
+    try "tmux: detached session runs a command, send-keys and capture-pane work" sh -c '
+        export TERM=xterm-256color
+        tmux -f /dev/null -L smoke new-session -d -s t -x 80 -y 24 sh || exit 1
+        tmux -L smoke send-keys -t t "echo tmux-\$((6*7))" Enter
+        n=0; while [ $n -lt 20 ]; do tmux -L smoke capture-pane -p -t t | grep -v echo | grep -q "tmux-42" && break; n=$((n+1)); sleep 0.25; done
+        tmux -L smoke capture-pane -p -t t | grep -v echo | grep -q "tmux-42" || { tmux -L smoke capture-pane -p -t t; exit 1; }
+        tmux -L smoke list-sessions | grep -q "^t:" || exit 1
+        tmux -L smoke kill-server'
+fi
+if [ -x /usr/bin/screen ]; then
+    try "screen: detached session runs a command, stuff and hardcopy work" sh -c '
+        export TERM=xterm-256color SCREENDIR=/tmp/screen-smoke
+        mkdir -p -m 700 "$SCREENDIR"
+        screen -dmS smoke sh || exit 1
+        sleep 1
+        screen -S smoke -X stuff "echo screen-\$((6*7))
+"
+        n=0; while [ $n -lt 20 ]; do screen -S smoke -X hardcopy /tmp/screen-smoke.txt; grep -v echo /tmp/screen-smoke.txt | grep -q "screen-42" 2>/dev/null && break; n=$((n+1)); sleep 0.25; done
+        grep -v echo /tmp/screen-smoke.txt | grep -q "screen-42" || { cat /tmp/screen-smoke.txt; exit 1; }
+        screen -ls | grep -q "smoke" || exit 1
+        screen -S smoke -X quit'
+fi
 # flatpak (dkde-devel only): it runs, and Flathub is the default remote
 if [ -x /usr/bin/flatpak ]; then try "flatpak runs, Flathub is the default remote" sh -c 'flatpak --version && grep -q "dl.flathub.org" /etc/flatpak/remotes.d/flathub.flatpakrepo'; fi
 try "dkde-compositor loads" dkde-compositor --version
