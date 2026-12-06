@@ -130,12 +130,12 @@ try "ffmpeg runs (its private ggml is found)" ffmpeg -hide_banner -version
 # fonts for every script: a character from each of the scripts the Noto set does not cover (CJK) has a font, and fontconfig picks Noto Sans CJK for the languages
 try "fonts: Chinese, Japanese and Korean characters have a font" sh -c 'for c in 4e2d 3042 30a2 ac00 3105; do fc-list ":charset=$c" file | grep -q . || { echo "no font for U+$c"; exit 1; }; done'
 try "fonts: ja, ko and zh text uses Noto Sans CJK" sh -c 'for l in ja ko zh-cn zh-tw; do fc-match "sans:lang=$l" family | grep -q "Noto Sans CJK" || { echo "$l: $(fc-match "sans:lang=$l" family)"; exit 1; }; done'
-# dkconsole (images with console = "dkconsole"): it runs, and tty1-tty5 are started with it while tty6 keeps agetty
+# dkconsole (images with console = "dkconsole"): it runs, and tty2-tty6 are started with it while tty1 keeps agetty (2026-12-06)
 if [ -x /usr/bin/dkconsole ]; then
     try "dkconsole runs" dkconsole version
     # the package is installed in every image; the text consoles use it only with console = "dkconsole" (2026-12-04: all agetty for now)
     if grep -q "dkconsole --vt" /etc/dinit.d/tty2; then
-        try "tty2 starts dkconsole, tty6 agetty" sh -c 'grep -q "dkconsole --vt 2" /etc/dinit.d/tty2 && grep -q "agetty" /etc/dinit.d/tty6'
+        try "tty2 to tty6 start dkconsole, tty1 agetty" sh -c 'grep -q "agetty" /etc/dinit.d/tty1 && for n in 2 3 4 5 6; do grep -q "dkconsole --vt $n" /etc/dinit.d/tty$n || exit 1; done'
     else
         try "every text console runs agetty (dkconsole installed, not used)" sh -c 'for n in 1 2 3 4 5 6; do grep -q "agetty" /etc/dinit.d/tty$n || exit 1; done'
     fi
