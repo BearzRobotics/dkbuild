@@ -1,0 +1,64 @@
+# Browsh: a text-based browser that renders a real (headless) Firefox as
+# realtime, interactive text in a terminal (graphics as half-block cells, video
+# too). The Go program (interfacer/) starts Firefox with Marionette, installs
+# the Browsh web extension and draws what the extension sends.
+#
+# Upstream status: the newest release is v1.8.3 (2024-01-29); master has three
+# later commits (CI, dev docs, NetBSD release targets) and no release since.
+# Effectively in maintenance only. Release tag used, no pre-release exists.
+#
+# The web extension is NOT built from webext/ (webpack, yarn/npm): the Go binary
+# embeds (go:embed) browsh.xpi and installs it into Firefox through Marionette's
+# Addon:Install, and Firefox release builds (this tree's firefox is an official-
+# branding release build) refuse unsigned extensions whatever about:config says.
+# Only Mozilla can sign it (upstream signs with its own AMO key in
+# scripts/releasing.bash). Upstream's own bundling step for a tagged release is
+# `bundle_production_webextension`: download the signed browsh-<version>.xpi from
+# the GitHub release and embed that; the recipe does the same (second source,
+# pinned by checksum; same version as the tag; built by upstream from webext/ of
+# this tag). The npm build would give an extension Firefox cannot install.
+#
+# Go modules: godeps looks for go.mod at the top of the source, and Browsh's is
+# in interfacer/. toplevel-gomod.patch adds copies of interfacer/go.mod and
+# go.sum at the top (nothing else reads them) so the fetch downloads the right
+# modules; the build uses interfacer/'s own files, which are identical.
+#
+# Firefox compatibility: see the rundep. Browsh checks only "Firefox 57 or
+# newer", and finds it with `which firefox`. Its preferences code
+# (setFFPreference) imports resource://gre/modules/Preferences.jsm, a module
+# Firefox removed in the ESM migration (about 128); on newer Firefox, such as
+# this tree's, the default preferences (safe-browsing/telemetry-quieting ones)
+# are probably not applied, and the Marionette calls still work. Browsh itself
+# should still start; untested.
+name = "browsh"
+version = "1.8.3"
+release = 1
+summary = "Modern text-based terminal web browser, driving a headless Firefox"
+license = "LGPL-2.1-only"
+homepage = "https://www.brow.sh"
+archs = ["x86_64", "aarch64"]
+hostdeps = ["go"]
+rundeps = ["firefox"]
+options = ["!check", "godeps"]
+patches = ["toplevel-gomod.patch"]
+
+source = [
+    { url = "https://github.com/browsh-org/browsh/archive/refs/tags/v1.8.3.tar.gz", sha256 = "88462530dbfac4e17c8f8ba560802d21042d90236043e11461a1cfbf458380ca", name = "browsh-1.8.3.tar.gz" },
+    { url = "https://github.com/browsh-org/browsh/releases/download/v1.8.3/browsh-1.8.3.xpi", sha256 = "c0b72d7c61c30a0cb79cc1bf9dcf3cdaa3631ce029f1578e65c116243ed04e16", unpack = false },
+]
+
+environment = '''
+export GOFLAGS="-mod=mod -trimpath -buildvcs=false" GOTOOLCHAIN=local GOPROXY=off
+export GOCACHE=/tmp/go-cache GOPATH=/tmp/go CGO_ENABLED=0
+'''
+build = '''
+# the signed web extension, where main's //go:embed browsh.xpi wants it
+cp /build/sources/browsh-$version.xpi interfacer/src/browsh/browsh.xpi
+cd interfacer
+go build -ldflags "-s -w" -o ../browsh ./cmd/browsh
+'''
+install = '''
+install -Dm755 browsh "$pkgdir/usr/bin/browsh"
+install -Dm644 README.md "$pkgdir/usr/share/doc/browsh/README.md"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/browsh/LICENSE"
+'''
