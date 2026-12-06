@@ -65,13 +65,15 @@ pub const Image = struct {
     target_repositories: []const []const u8 = &.{},
     /// The login program on the text consoles: "agetty" (the default) or
     /// "dkconsole" (experimental). With dkconsole the image gets the package, and
-    /// tty1-tty5 run `dkconsole --vt N`; tty6 and the serial console stay on
+    /// tty1-tty5 run `dkconsole --vt N` (`console_first`/`console_vts` choose the range); tty6 and the serial console stay on
     /// agetty as the way in if it fails (dkconsole also hands a VT to agetty by
     /// itself when it cannot start). The autologin VT (tty1) stays on agetty:
     /// dkconsole's login-program is only a path, with no way to log a user in.
     console: []const u8 = "agetty",
     /// Last VT dkconsole takes over (default 5); the rest stay on agetty. Few at first so a dkconsole fault leaves working logins.
     console_vts: u8 = 5,
+    /// First VT dkconsole takes over (default 1). 2 leaves tty1 on agetty, with dkconsole on tty2 up to `console_vts`.
+    console_first: u8 = 1,
     /// How the graphical session is reached: "console" (the default: `autologin`
     /// and `session` act on tty1, above) or "greetd": the image has greetd
     /// (the package; enable the service) and `autologin` + `session` become
@@ -105,7 +107,7 @@ pub fn parse(arena: Allocator, text: []const u8, diag: *Diagnostic) Error!Image 
 
 fn parseChecked(arena: Allocator, text: []const u8, diag: *Diagnostic) cfg.Error!Image {
     const root = try cfg.parse(arena, text, diag);
-    try cfg.onlyKeys(arena, diag, root, &.{ "name", "arch", "packages", "exclude", "unwanted", "repositories", "services", "users", "hostname", "label", "autologin", "session", "issue", "target_issue", "target_repositories", "console", "console_vts", "login", "seat", "docs", "output" }, "");
+    try cfg.onlyKeys(arena, diag, root, &.{ "name", "arch", "packages", "exclude", "unwanted", "repositories", "services", "users", "hostname", "label", "autologin", "session", "issue", "target_issue", "target_repositories", "console", "console_vts", "console_first", "login", "seat", "docs", "output" }, "");
     var img: Image = .{
         .name = try cfg.reqString(arena, diag, root, "name"),
         .packages = try cfg.optStrings(arena, diag, root, "packages"),
@@ -125,8 +127,12 @@ fn parseChecked(arena: Allocator, text: []const u8, diag: *Diagnostic) cfg.Error
     if (try cfg.optString(arena, diag, root, "session")) |c| img.session = c;
     if (try cfg.optString(arena, diag, root, "console")) |c| img.console = c;
     if (root.get("console_vts")) |v| {
-        if (v != .integer or v.integer < 1 or v.integer > 5) return cfg.fail(arena, diag, "'console_vts' must be a number from 1 to 5", .{});
+        if (v != .integer or v.integer < 1 or v.integer > 6) return cfg.fail(arena, diag, "'console_vts' must be a number from 1 to 6", .{});
         img.console_vts = @intCast(v.integer);
+    }
+    if (root.get("console_first")) |v| {
+        if (v != .integer or v.integer < 1 or v.integer > 6) return cfg.fail(arena, diag, "'console_first' must be a number from 1 to 6", .{});
+        img.console_first = @intCast(v.integer);
     }
     if (!std.mem.eql(u8, img.console, "agetty") and !std.mem.eql(u8, img.console, "dkconsole"))
         return cfg.fail(arena, diag, "'console' must be \"agetty\" or \"dkconsole\"", .{});
@@ -309,7 +315,8 @@ pub fn script(arena: Allocator, img: Image) Allocator.Error![]const u8 {
         // tty6 and ttyS0 keep agetty as the independent way in
         try s.appendSlice(arena, "echo '==> console (dkconsole)'\n[ -x /target/usr/bin/dkconsole ] || { echo \"error: no /usr/bin/dkconsole (the package did not install it)\" >&2; exit 1; }\n");
         // (greetd's autologin does not use tty1)
-        var n: u8 = if (img.autologin.len > 0 and !greetd) 2 else 1;
+        const autologin_skip: u8 = if (img.autologin.len > 0 and !greetd) 2 else 1;
+        var n: u8 = @max(img.console_first, autologin_skip);
         while (n <= img.console_vts) : (n += 1) try w.add(arena, &s,
             \\[ -f /target/etc/dinit.d/tty{0d} ] || {{ echo "error: no /etc/dinit.d/tty{0d} to run dkconsole on (add dinit-services)" >&2; exit 1; }}
             \\sed -i 's|^command = .*|command = /usr/bin/dkconsole --vt {0d}|' /target/etc/dinit.d/tty{0d}
@@ -872,6 +879,11 @@ test "console = dkconsole adds the package and moves tty1-tty5 off agetty, keepi
     const auto = try parse(a, "name = \"x\"\npackages = [\"a\"]\noutput = [\"tar\"]\nconsole = \"dkconsole\"\nautologin = \"u\"\n[[users]]\nname = \"u\"\n", &diag);
     const s2 = try script(a, auto);
     try std.testing.expect(std.mem.indexOf(u8, s2, "dkconsole --vt 1|' /target/etc/dinit.d/tty1") == null);
+    const from2 = try parse(a, "name = \"x\"\npackages = [\"a\"]\noutput = [\"tar\"]\nconsole = \"dkconsole\"\nconsole_first = 2\nconsole_vts = 6\n", &diag);
+    const s4 = try script(a, from2);
+    try std.testing.expect(std.mem.indexOf(u8, s4, "dinit.d/tty1") == null);
+    try std.testing.expect(std.mem.indexOf(u8, s4, "dkconsole --vt 2|' /target/etc/dinit.d/tty2") != null);
+    try std.testing.expect(std.mem.indexOf(u8, s4, "dkconsole --vt 6|' /target/etc/dinit.d/tty6") != null);
     try std.testing.expectError(error.InvalidImage, parse(a, "name = \"x\"\npackages = [\"a\"]\noutput = [\"tar\"]\nconsole = \"mingetty\"\n", &diag));
 }
 
