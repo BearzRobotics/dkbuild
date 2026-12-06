@@ -10,7 +10,7 @@
 # Source edits: none. (`make check` needs a full git setup and is not run.)
 name = "bup"
 version = "0.34.1"
-release = 1
+release = 2
 summary = "Efficient backup system based on the git packfile format"
 license = "LGPL-2.0-only"
 homepage = "https://bup.github.io"
@@ -24,7 +24,11 @@ source = [
 ]
 
 setup = '''
-./configure
+# bup's configure takes CC as one word ("clang\ --target=...": cannot compile hello.c): the compiler is split from its --target option, which
+# goes to CFLAGS and LDFLAGS (r2, 2026-12-06; untested).
+cc_bin=${CC%% *}
+cc_opt=${CC#"$cc_bin"}
+CC=$cc_bin CFLAGS="$CFLAGS$cc_opt" LDFLAGS="$LDFLAGS$cc_opt" ./configure
 '''
 build = '''
 make -j$jobs PREFIX=/usr
