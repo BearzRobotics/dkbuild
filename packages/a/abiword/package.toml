@@ -11,7 +11,7 @@
 # wv-devel: configure requires wv-1.0 (the Word importer).
 name = "abiword"
 version = "3.0.8"
-release = 3
+release = 4
 summary = "Word processor"
 license = "GPL-2.0-or-later"
 homepage = "https://gitlab.gnome.org/World/AbiWord"
@@ -28,16 +28,21 @@ source = [
 
 # 2026-12-04: AbiWord 3.0.8 declares exceptions with throw(...) (src/af/util/xp/ut_iconv.h); C++17 removed that and clang makes it an error by default
 # ("ISO C++17 does not allow dynamic exception specifications"). The warning is turned off, which accepts the old declarations (untested).
-# r3 (2026-12-06): xap_UnixDialogHelper.h uses std::pointer_to_unary_function, which C++17 removed and libc++ keeps only behind
-# _LIBCPP_ENABLE_CXX17_REMOVED_UNARY_BINARY_FUNCTION (set in CXXFLAGS; untested).
+# r3 (2026-12-06): std::pointer_to_unary_function and std::ptr_fun (removed in C++17, gone from this libc++, even behind the compatibility
+# macro) are used in xap_UnixDialogHelper.h/.cpp (a callback argument, called as (*f)(0)) and ap_UnixDialog_Lists.cpp; replaced with
+# std::function<gboolean(int)> (source edit: sed, grep -q checks each file; untested).
 environment = '''
-export CXXFLAGS="$CXXFLAGS -Wno-dynamic-exception-spec -D_LIBCPP_ENABLE_CXX17_REMOVED_UNARY_BINARY_FUNCTION"
+export CXXFLAGS="$CXXFLAGS -Wno-dynamic-exception-spec"
 '''
 setup = '''
 # configure.ac asks pkg-config for `enchant >= 1.2.0`; the tree has Enchant 2, whose file is enchant-2.pc ("Package 'enchant' not found").
 # AbiWord's spelling code builds against Enchant 2 (source edit: sed)
 sed -i "s/enchant_req='enchant >= 1.2.0'/enchant_req='enchant-2 >= 2.0'/" configure.ac
 grep -q "enchant_req='enchant-2" configure.ac
+sed -i 's/std::pointer_to_unary_function<int, gboolean>/std::function<gboolean(int)>/' \
+    src/af/xap/gtk/xap_UnixDialogHelper.h src/af/xap/gtk/xap_UnixDialogHelper.cpp src/wp/ap/gtk/ap_UnixDialog_Lists.cpp
+sed -i 's/std::ptr_fun(s_update)/std::function<gboolean(int)>(s_update)/' src/wp/ap/gtk/ap_UnixDialog_Lists.cpp
+! grep -rq 'pointer_to_unary_function\|ptr_fun' src
 ./autogen-common.sh
 autoreconf --force --install
 %configure \
