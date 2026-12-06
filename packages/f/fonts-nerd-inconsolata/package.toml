@@ -1,0 +1,28 @@
+# Inconsolata patched with Nerd Fonts glyphs (the patches are MIT, the font keeps
+# its own licence). Nerd Fonts publishes one Inconsolata.tar.xz per family; Chimera's
+# fonts-nerd takes the same assets. The archive has no top directory, so it is
+# copied unpacked and extracted in the install step. Part of fonts-nerd-curated.
+name = "fonts-nerd-inconsolata"
+version = "3.5.1"
+release = 1
+summary = "Inconsolata with Nerd Font patches"
+license = "OFL-1.1 AND MIT"
+homepage = "https://www.nerdfonts.com"
+hostdeps = ["xz"]
+
+source = [
+    { url = "https://github.com/ryanoasis/nerd-fonts/releases/download/v3.5.1/Inconsolata.tar.xz", sha256 = "be1903b0016d398e3dc5b25814438b8d0fa44ca9e0ac5d9775130f406345d586", unpack = false },
+]
+
+install = '''
+# --no-same-owner: tar run as root keeps the archive's owner (uid 1001) and fails to chown it
+mkdir -p fonts
+tar --no-same-owner -C fonts -xf /build/sources/Inconsolata.tar.xz
+# some families ship .ttf, some .otf
+find fonts -maxdepth 1 \( -name '*.ttf' -o -name '*.otf' \) -exec install -Dm644 -t "$pkgdir/usr/share/fonts/nerd-inconsolata" {} +
+# the archive carries the font's licence under varying names
+for l in LICENSE LICENSE.txt LICENSE.md OFL.txt LICENSE_OFL.txt LICENCE.txt; do
+    [ -f fonts/$l ] && install -Dm644 fonts/$l "$pkgdir/usr/share/licenses/fonts-nerd-inconsolata/$l" && break
+done
+ls "$pkgdir"/usr/share/licenses/fonts-nerd-inconsolata/*
+'''

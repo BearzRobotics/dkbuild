@@ -1,0 +1,28 @@
+# Liberation Mono patched with Nerd Fonts glyphs (the patches are MIT, the font keeps
+# its own licence). Nerd Fonts publishes one LiberationMono.tar.xz per family; Chimera's
+# fonts-nerd takes the same assets. The archive has no top directory, so it is
+# copied unpacked and extracted in the install step. Part of fonts-nerd-curated.
+name = "fonts-nerd-liberation"
+version = "3.5.1"
+release = 1
+summary = "Liberation Mono with Nerd Font patches"
+license = "OFL-1.1 AND MIT"
+homepage = "https://www.nerdfonts.com"
+hostdeps = ["xz"]
+
+source = [
+    { url = "https://github.com/ryanoasis/nerd-fonts/releases/download/v3.5.1/LiberationMono.tar.xz", sha256 = "1106e496fb06fdc9bfc472c51191b5336cb56250952593f806486196efb71a66", unpack = false },
+]
+
+install = '''
+# --no-same-owner: tar run as root keeps the archive's owner (uid 1001) and fails to chown it
+mkdir -p fonts
+tar --no-same-owner -C fonts -xf /build/sources/LiberationMono.tar.xz
+# some families ship .ttf, some .otf
+find fonts -maxdepth 1 \( -name '*.ttf' -o -name '*.otf' \) -exec install -Dm644 -t "$pkgdir/usr/share/fonts/nerd-liberation" {} +
+# the archive carries the font's licence under varying names
+for l in LICENSE LICENSE.txt LICENSE.md OFL.txt LICENSE_OFL.txt LICENCE.txt; do
+    [ -f fonts/$l ] && install -Dm644 fonts/$l "$pkgdir/usr/share/licenses/fonts-nerd-liberation/$l" && break
+done
+ls "$pkgdir"/usr/share/licenses/fonts-nerd-liberation/*
+'''
