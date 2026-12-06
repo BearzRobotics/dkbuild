@@ -3,7 +3,7 @@
 # Not built (queued, wip/queue): expect first-build fixes.
 name = "biometryd"
 version = "0.4.1"
-release = 1
+release = 2
 summary = "biometryd: biometric authentication service of Lomiri (Qt 5 build)"
 license = "GPL-3.0-only"
 homepage = "https://gitlab.com/ubports"
@@ -17,6 +17,11 @@ source = [
 ]
 
 setup = '''
+# The project passes -Werror, and this clang makes -Wmismatched-tags (class User / struct User in the headers) an error. -Werror is removed, as in
+# dbus-cpp (r2, 2026-12-06; source edit: sed, grep -q checks that it was there).
+files=$(grep -rlE -- '-Werror' --include=CMakeLists.txt --include='*.cmake' . || true)
+[ -n "$files" ]
+sed -i 's/ -Werror//g' $files
 %cmake \
     -DUSE_SYSTEMD=OFF \
     -DENABLE_QT6=OFF \
