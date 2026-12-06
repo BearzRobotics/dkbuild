@@ -1,11 +1,15 @@
 # needed by: base (the text login console that replaces agetty).
 # Zig dependencies (dkterm -> libghostty-vt, toml-zig) are fetched on the host by
 # `dkbuild fetch` (option `zigdeps`) and built offline with --system zig-pkg.
+# 0.4.0_rc1 (2026-12-06, tag v0.4.0-rc1, the user opted in to the pre-release): from 0.3.1. Spleen font, status bar, colours, copy and paste, screenshots, kitty graphics,
+# per-user settings, `config tui`. Upstream's `zig build` now installs the dinit services dktty1 to dktty9 (replacing the template `dkconsole@`, which dinit could not load);
+# none is enabled. They go to /etc/dinit.d (-Ddinit-dir); the systemd units are not wanted and are removed. The images still run dkconsole through tty<N> (dkbuild image:
+# console = "dkconsole"), not through dktty<N>.
 # 0.3.1 (2026-12-02, the user: update and build it): from 0.2.0. New upstream settings: `mode` (a display resolution such as 1920x1080@60) and `display`
 # (which connector), a `config` command, `report`, `recovery`, the fallback to agetty after three crashes in a minute. Relicensed GPL-2.0-or-later in 0.3.1.
 # Installs /usr/share/dkconsole/config.example.toml (the documented defaults). Only run in QEMU upstream so far; the images still use agetty (console = "agetty").
 name = "dkconsole"
-version = "0.3.1"
+version = "0.4.0_rc1"
 release = 1
 summary = "Text console for Linux virtual terminals; replaces agetty"
 license = "GPL-2.0-or-later"
@@ -15,7 +19,7 @@ hostdeps = ["zig"]
 options = ["zigdeps", "!check"]
 
 source = [
-    { url = "https://github.com/BearzRobotics/dkconsole/releases/download/v0.3.1/dkconsole-0.3.1.tar.gz", sha256 = "d52a24965369ce67b5101dbd0166090b826e5b011d4a8c890939b6a53eba32ca" },
+    { url = "https://github.com/BearzRobotics/dkconsole/releases/download/v0.4.0-rc1/dkconsole-0.4.0-rc1.tar.gz", sha256 = "5ee56ebe28238759837bb13da32889db87ea267f3e60fe039a82738e2f9527aa" },
 ]
 
 install = '''
@@ -27,8 +31,8 @@ for p in zig-pkg/*; do
     [ -L "$p" ] || continue
     t=$(readlink -f "$p"); rm "$p"; cp -a "$t" "$p"
 done
-%zig_build
-# The dinit template service: one instance per VT (dinitctl enable dkconsole@1).
-install -Dm644 data/dinit.d/dkconsole@ "$pkgdir/etc/dinit.d/dkconsole@"
+%zig_build -Ddinit-dir=../etc/dinit.d
+# dktty1 to dktty9 (dinit services, not enabled) are installed by the build; the systemd units are not used here
+rm -rf "$pkgdir/usr/lib/systemd"
 install -Dm644 LICENSE "$pkgdir/usr/share/licenses/dkconsole/LICENSE"
 '''
