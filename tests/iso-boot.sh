@@ -136,6 +136,10 @@ if [ -x /usr/bin/dkconsole ]; then
     # the package is installed in every image; the text consoles use it only with console = "dkconsole" (2026-12-04: all agetty for now)
     if grep -q "dkconsole --vt" /etc/dinit.d/tty2; then
         try "tty2 to tty6 start dkconsole, tty1 agetty" sh -c 'grep -q "agetty" /etc/dinit.d/tty1 && for n in 2 3 4 5 6; do grep -q "dkconsole --vt $n" /etc/dinit.d/tty$n || exit 1; done'
+        # started is not enough: rc2 aborted at start and dinit gave up (2026-12-06), so ask for the running processes and show what they logged
+        try "dkconsole is running on tty2 to tty6" sh -c 'sleep 5; for n in 2 3 4 5 6; do sudo dinitctl status tty$n | grep -q "State: STARTED" && pgrep -f "dkconsole --vt $n" >/dev/null || { echo "tty$n:"; sudo dinitctl status tty$n; exit 1; }; done'
+        info "dkconsole processes: $(pgrep -af 'dkconsole --vt' | tr '\n' ';')"
+        sudo grep -a 'dkconsole\[' /var/log/messages 2>/dev/null | tail -30
     else
         try "every text console runs agetty (dkconsole installed, not used)" sh -c 'for n in 1 2 3 4 5 6; do grep -q "agetty" /etc/dinit.d/tty$n || exit 1; done'
     fi
