@@ -9,9 +9,17 @@
 # a C compiler), against llvm22 because Zig 0.17.1 accepts only LLVM 22.x.
 # Revision 1 repackaged the upstream x86_64 binary; this replaces it.
 # r12: llvm-clang from the tree, which has the crtbeginS.o that Zig's libc detection asks for (llvm r11).
+# Why r12 needs it (ziglang/zig#36919, still open in 0.17.1): on Linux, Zig's native libc detection runs `cc -print-file-name=crtbeginS.o` and
+# knows only GCC's names (crtbegin.o, crtbeginS.o, crtend.o, crtendS.o). A system with clang and compiler-rt, and no GCC, keeps these objects under
+# other names (here clang_rt.crtbegin-x86_64.o in `cc -print-runtime-dir`), clang answers with the bare name, and every build that links libc
+# fails with `LibCRuntimeNotFound` (even translate-c and static libraries, which never link them; pure Zig programs are fine). The workaround, found
+# while building the rescue disk (posted on the issue, 2026-11-01): symlinks from the GCC names to the compiler-rt objects. It is in packages/l/llvm
+# (r11). Effect worth knowing: with it, native Zig builds link FenrirOS's own musl, not Zig's bundled one, so a libc or allocator difference
+# shows up only in packages built here (dkconsole 0.4.0-rc2, 2026-12-06: a crash in malloc_usable_size under std.heap.c_allocator).
+# r15: this note only; no change to what is built.
 name = "zig"
 version = "0.17.1"
-release = 14
+release = 15
 summary = "Zig compiler, for building packages in this repository"
 description = "The Zig version the repository's Zig packages are built with. Install zvm or anyzig for general development."
 license = "MIT"
