@@ -16,11 +16,12 @@
 # striptests (upstream's script for packagers, as Alpine and Arch run it)
 # removes the unit tests from the sources and QuickCheck from ShellCheck's own
 # dependencies: a smaller program. aeson still needs QuickCheck, so it stays.
+# r4: the stanzas for tests and benchmarks are dropped from each dependency's .cabal (see build): vector wanted tasty at configure.
 # Manual page: NOT here since r3 (2026-12-05, the user: shellcheck belongs in the base image, its docs do not): pandoc (Haskell, a long
 # build of its own) stood in the way of the program. The man page is the package shellcheck-manual, made from shellcheck.1.md with pandoc.
 name = "shellcheck"
 version = "0.11.0"
-release = 3
+release = 4
 summary = "Static analysis tool for shell scripts"
 license = "GPL-3.0-or-later"
 homepage = "https://www.shellcheck.net"
@@ -67,6 +68,11 @@ for p in $hsdeps; do
     tar -xzf "$DKBUILD_HACKAGE/$p.tar.gz" -C $hs/src
     # the newest Hackage revision of its .cabal (hackage.lock), if any
     if [ -e "$DKBUILD_HACKAGE/$p.cabal" ]; then cp "$DKBUILD_HACKAGE/$p.cabal" $hs/src/$p/$n.cabal; fi
+    # Setup resolves the dependencies of every stanza at configure time, --disable-tests or not: vector's test suites, benchmarks and
+    # its internal library benchmarks-O2 want tasty (and tasty-bench), which are not built here. The stanzas are dropped
+    # (a stanza starts at a line that begins in column 1 and ends at the next one).
+    awk '/^[A-Za-z]/ { h = tolower($1); drop = (h == "test-suite" || h == "benchmark" || (h == "library" && tolower($2) ~ /bench/)) } !drop' \
+        $hs/src/$p/$n.cabal > $hs/src/$p/$n.cabal.new && mv $hs/src/$p/$n.cabal.new $hs/src/$p/$n.cabal
     (cd $hs/src/$p && $hs/setup configure $hsconf --prefix=$hs/inst && \
         $hs/setup build -j$jobs && $hs/setup install)
 done
