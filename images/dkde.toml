@@ -1,30 +1,69 @@
-# FenrirOS with the DKDE desktop: a live ISO that boots straight to the
-# graphical desktop through greetd (the DKDE greeter; dkde-session starts for
-# the live user as greetd's initial_session, with no password typed). After a
-# logout the greeter asks for a login, and the live user's empty password is
-# accepted (the image's /etc/pam.d/greetd has nullok; the package's has none).
-# greetd and NetworkManager come with desktop-dkde; NetworkManager does DHCP,
-# so dhcpcd (base-net) is installed but its service is not enabled. greetd takes
-# vt 7, the text consoles tty1-tty6 keep their gettys. Every firmware group is
-# included.
+# FenrirOS with the DKDE desktop, as a live ISO: the system of images/fenriros.toml plus only the live-disc parts (live-initramfs, dkinstaller,
+# the "live" user, the automatic login, the dkinstall-auto service and the live console text), so what one tries on the disc is what gets
+# installed (dkinstaller copies the disc's system and removes the live user and the automatic login). KEEP THE PACKAGE AND SERVICE LISTS IN
+# STEP WITH fenriros.toml: image files cannot include one another.
+# It boots to the desktop through greetd (the DKDE greeter; dkde-session starts for the live user as greetd's initial_session). After a
+# logout the greeter asks for a login and the live user's empty password is accepted (the image's /etc/pam.d/greetd has nullok).
+# greetd and NetworkManager come with desktop-dkde. greetd takes vt 7; the text consoles tty1-tty6 keep agetty.
+# Not from dkde-devel.toml: the LAN repository, base-devel, gcc, claude-code, rescue-tools and the "FOR NOW" library lists (see fenriros.toml).
 name     = "dkde"
 arch     = "x86_64"
 hostname = "fenriros"
 label    = "FENRIROS_DKDE"
-# not base-net: it depends on dhcpcd, and NetworkManager does the DHCP here (two DHCP clients
-# fight); its other parts (OpenSSH, curl) are listed instead
-# firewalld: the firewall of this image (nftables backend; its recipe is in the tree since 2026-11-15). Not
-# firewalld-gui: dkde has its own front end for it.
+# what the live system's text consoles show above `login:`. \e{...} are agetty's colour escapes (agetty(8), "issue files"); a backslash is written twice here.
+issue = """
 
+FenrirOS \\r (\\l): DKDE desktop live system. This is a text console.
+The desktop is on console 7: press Ctrl+Alt+F7. Text consoles: Ctrl+Alt+F1 to F6.
 
-packages = ["base", "openssh", "openssh-server", "curl", "linux", "live-initramfs", "dkinstaller", "firmware-linux-meta", "cron-maintenance", "base-doc", "groff", "intel-media-driver", "libva-utils", "cpu-microcode", "sof-firmware", "desktop-dkde", "firewalld",
-"xserver-xorg", "xserver-xorg-input-libinput", "xinit", "libselinux", "policycoreutils", "selinux-python", "selinux-policy-targeted", "firefox", "ncurses", "iputils", "net-tools", "iproute2", "iw", "traceroute", "ntfs-3g"]
-#exclude  = ["*-devel", "*-doc", "*-static"]
+\\e{yellow}LOG IN\\e{reset}
+  Live disc:  user  live    password: none (press Enter)
+              root is locked. Use  \\e{lightcyan}sudo <command>\\e{reset}  (press Enter if asked).
+
+\\e{yellow}AFTER LOGGING IN\\e{reset}
+  \\e{lightcyan}sudo dkinstall\\e{reset}             install FenrirOS onto a disk (live disc only)
+  \\e{lightcyan}nmtui\\e{reset}                      set up the network (wired or Wi-Fi)
+  \\e{lightcyan}dkde-session\\e{reset}               start the desktop by hand (Wayland)
+  \\e{lightcyan}dkde-session --x11\\e{reset}         start the desktop by hand (X11)
+  \\e{lightcyan}man NAME\\e{reset}                   read the manual for a command
+  \\e{lightcyan}sudo reboot\\e{reset}                restart
+  \\e{lightcyan}sudo poweroff\\e{reset}              shut down
+
+\\e{yellow}IF THE DESKTOP DID NOT START\\e{reset}, look at
+  ~/.local/state/dkde/session.log    /tmp/dkde-greeter-*.log
+  \\e{lightcyan}sudo dinitctl status greetd\\e{reset}
+
+"""
+# what a system installed from this image shows (dkinstaller copies it to /etc/issue)
+target_issue = """
+FenrirOS \\r (\\l): desktop system. This is a text console.
+Log in with the account you made during the install. The desktop is on console 7 (Ctrl+Alt+F7); text consoles: Ctrl+Alt+F1 to F6.
+"""
+# not base-net: it depends on dhcpcd, and NetworkManager does the DHCP (two DHCP clients fight); OpenSSH and curl are listed instead.
+# firewalld: the firewall (the fenriros zone is its default); dkde has its own front end, so not firewalld-gui.
+packages = [
+            # the live disc only: its initramfs and the installer
+            "live-initramfs", "dkinstaller",
+            # from here: the list of images/fenriros.toml, unchanged
+            "base", "dksysconf", "openssh", "openssh-server", "curl", "linux", "kernel-keep", "dkinitramfs", "elogind",
+            "firmware-linux-meta", "cpu-microcode", "sof-firmware", "intel-media-driver", "libva-utils",
+            "cron-maintenance", "base-doc", "groff", "uchardet", "tree", "tree-doc", "vim", "shellcheck",
+            "desktop-dkde", "firewalld", "xserver-xorg", "xserver-xorg-input-libinput", "xinit",
+            "libselinux", "policycoreutils", "selinux-python", "selinux-policy-targeted",
+            "firefox", "thunderbird", "flatpak",
+            # (2026-12-06, the user) passwords, office, media player, and a browser for the terminal
+            "keepassxc", "libreoffice", "vlc", "chawan",
+            "ncurses", "iputils", "net-tools", "iproute2", "iw", "traceroute", "ntfs-3g",
+            # the boot loaders the installer can choose: dklilo (BIOS), GRUB for BIOS and UEFI, systemd-boot for UEFI
+            "dklilo", "dklilo-doc", "grub", "grub-i386-pc", "grub-x86_64-efi", "grub-doc", "systemd-boot", "efibootmgr"]
 # never installed, even as a dependency (apk stops with a conflict if something needs it)
 unwanted = ["dhcpcd"]
-services = ["udevd", "udev-trigger", "udev-settle", "modules", "keymap", "sysctl", "crond", "zram-swap", "chronyd", "bluetoothd", "syslogd", "seatd", "dbus", "networkmanager", "firewalld", "greetd", "dkinstall-auto"]
-output   = ["iso"]
+services = ["udevd", "udev-trigger", "udev-settle", "modules", "keymap", "sysctl", "crond", "zram-swap", "chronyd", "bluetoothd",
+            "syslogd", "elogind", "dbus", "networkmanager", "firewalld", "greetd", "dkinstall-auto"]
+output    = ["iso"]
+console   = "agetty"
 login     = "greetd"
+seat      = "elogind"   # elogind registers the session (XDG_RUNTIME_DIR, Shut Down and Restart without a password)
 autologin = "live"
 session   = "dkde-session"
 

@@ -1,0 +1,74 @@
+# FenrirOS with the COSMIC desktop, as a live ISO. NEEDS the meta-package desktop-cosmic and its `start-cosmic` command, which are being
+# written separately: `dkbuild image` cannot make this until they are in the tree and built.
+# The login screen is greetd with the DKDE greeter, as on every FenrirOS desktop (the greetd package depends on dkde, so the DKDE programs
+# and its session entries are on this disc too). The live user goes straight into the session below.
+# KNOWN GAP: on an installed system the greeter preselects a dkde entry, not this desktop, until the greeter can remember the choice.
+name     = "cosmic"
+arch     = "x86_64"
+hostname = "fenriros"
+label    = "FENRIROS_COSMIC"
+# what the live system's text consoles show above `login:`. \e{...} are agetty's colour escapes (agetty(8), "issue files"); a backslash is written twice here.
+issue = """
+
+FenrirOS \\r (\\l): COSMIC desktop live system. This is a text console.
+The desktop is on console 7: press Ctrl+Alt+F7. Text consoles: Ctrl+Alt+F1 to F6.
+
+\\e{yellow}LOG IN\\e{reset}
+  Live disc:  user  live    password: none (press Enter)
+              root is locked. Use  \\e{lightcyan}sudo <command>\\e{reset}  (press Enter if asked).
+
+\\e{yellow}AFTER LOGGING IN\\e{reset}
+  \\e{lightcyan}sudo dkinstall\\e{reset}             install FenrirOS onto a disk (live disc only)
+  \\e{lightcyan}nmtui\\e{reset}                      set up the network (wired or Wi-Fi)
+  \\e{lightcyan}start-cosmic\\e{reset}               start the desktop by hand
+  \\e{lightcyan}man NAME\\e{reset}                   read the manual for a command
+  \\e{lightcyan}sudo reboot\\e{reset}                restart
+  \\e{lightcyan}sudo poweroff\\e{reset}              shut down
+
+\\e{yellow}IF THE DESKTOP DID NOT START\\e{reset}, look at
+  \\e{lightcyan}sudo dinitctl status greetd\\e{reset}
+
+"""
+# what a system installed from this image shows (dkinstaller copies it to /etc/issue)
+target_issue = """
+FenrirOS \\r (\\l): desktop system. This is a text console.
+Log in with the account you made during the install. The desktop is on console 7 (Ctrl+Alt+F7); text consoles: Ctrl+Alt+F1 to F6.
+"""
+# The same system as images/fenriros.toml (keep the two in step). Not base-net: it depends on dhcpcd, and NetworkManager does the DHCP.
+packages = [
+    # the live disc only
+    "live-initramfs", "dkinstaller",
+    # the system
+    "base", "dksysconf", "openssh", "openssh-server", "curl", "linux", "kernel-keep", "dkinitramfs", "elogind",
+    "firmware-linux-meta", "cpu-microcode", "sof-firmware", "intel-media-driver", "libva-utils",
+    "cron-maintenance", "base-doc", "groff", "uchardet", "tree", "tree-doc", "vim", "shellcheck",
+    "firewalld", "libselinux", "policycoreutils", "selinux-python", "selinux-policy-targeted",
+    "ncurses", "iputils", "net-tools", "iproute2", "iw", "traceroute", "ntfs-3g",
+    "dklilo", "dklilo-doc", "grub", "grub-i386-pc", "grub-x86_64-efi", "grub-doc", "systemd-boot", "efibootmgr",
+    # what the DKDE system gets from desktop-dkde and every desktop needs: printing, Bluetooth and clock sync (their services are listed
+    # below), drives, the file system tools the installer and the desktop offer, sound, portals, X11 programs, a few tools
+    "cups", "cups-filters", "bluez", "chrony", "udisks", "sudo", "htop", "tmux", "parted", "e2fsprogs", "dosfstools", "exfatprogs",
+    "xfsprogs", "btrfs-progs", "pipewire", "wireplumber", "xdg-desktop-portal", "xdg-desktop-portal-gtk", "xwayland",
+    # fonts: every script, and the metric-compatible stand-ins for the Microsoft fonts (for the office suite)
+    "fonts-dejavu", "fonts-noto", "fonts-noto-cjk", "fonts-noto-emoji-ttf", "fonts-unifont",
+    "fonts-liberation", "fonts-carlito-ttf", "fonts-caladea-ttf",
+    # the applications
+    "firefox", "thunderbird", "flatpak", "keepassxc", "libreoffice", "vlc",
+    # the desktop
+    "desktop-cosmic", "greetd",
+]
+# never installed, even as a dependency (apk stops with a conflict if something needs it)
+unwanted = ["dhcpcd"]
+services = ["udevd", "udev-trigger", "udev-settle", "modules", "keymap", "sysctl", "crond", "zram-swap", "chronyd", "bluetoothd",
+            "syslogd", "elogind", "dbus", "networkmanager", "firewalld", "greetd", "dkinstall-auto"]
+output    = ["iso"]
+console   = "agetty"
+login     = "greetd"
+seat      = "elogind"   # elogind registers the session (XDG_RUNTIME_DIR, Shut Down and Restart without a password)
+autologin = "live"
+session   = "start-cosmic"
+
+[[users]]
+name     = "live"
+groups   = ["wheel", "video", "render", "audio", "input", "plugdev"]
+password = "empty"
