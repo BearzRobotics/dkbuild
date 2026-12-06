@@ -1,0 +1,105 @@
+# Tela icon theme: vinceliuice/Tela-icon-theme, release tag 2026-07-07
+# (https://github.com/vinceliuice/Tela-icon-theme). Pure data. Upstream's install.sh (bash) is not
+# run; the install step below reproduces what "./install.sh" does by default: the standard
+# (blue, #5294e2) colour with its three brightness variants Tela, Tela-light and Tela-dark.
+# Other colour variants (black, blue, brown, ... nord) are only a sed of the folder colour and are
+# not installed; the elementary-only overlay is skipped as well. No icon cache is shipped
+# (themes work without one). Licence: GPL-3.0 (COPYING; AUTHORS credits numix-circle and
+# papirus, both GPL).
+name = "tela-icon-theme"
+version = "2026.07.07"
+release = 1
+summary = "Flat colourful icon theme (Tela)"
+license = "GPL-3.0-only"
+homepage = "https://github.com/vinceliuice/Tela-icon-theme"
+hostdeps = []
+builddeps = []
+rundeps = ["hicolor-icon-theme", "adwaita-icon-theme", "breeze-icons"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/vinceliuice/Tela-icon-theme/archive/refs/tags/2026-07-07.tar.gz", sha256 = "6b8c28f637067a15551459ab90e6720c5aba1215b777b6f1f506fea188a1ddf9" },
+]
+
+setup = '''
+true
+'''
+build = '''
+true
+'''
+install = '''
+icons="$pkgdir/usr/share/icons"
+std="$icons/Tela"
+light="$icons/Tela-light"
+dark="$icons/Tela-dark"
+
+# relative symlink $1/$2 -> the same path in Tela (common icons shared by the variants)
+shared() {
+    case "$2" in
+        */*) ln -s "../../Tela/$2" "$1/$2" ;;
+        *) ln -s "../Tela/$2" "$1/$2" ;;
+    esac
+}
+
+# standard variant (Tela)
+install -d "$std"
+install -m644 src/index.theme "$std/index.theme"
+sed -i 's/%NAME%/Tela/g' "$std/index.theme"
+for d in 16 22 24 32 scalable symbolic; do
+    cp -a "src/$d" "$std/"
+    cp -a "links/$d/." "$std/$d/"
+done
+
+# light variant: only the panel icons differ (darker glyph colour), the rest links to Tela
+install -d "$light/16" "$light/22" "$light/24"
+install -m644 src/index.theme "$light/index.theme"
+sed -i 's/%NAME%/Tela light/g' "$light/index.theme"
+for s in 16 22 24; do
+    cp -a "src/$s/panel" "$light/$s/"
+    # darker glyph colour for light panels (as upstream's install.sh does; before the links are
+    # added, so sed -i never replaces a symlink)
+    sed -i 's/#dfdfdf/#505050/g' "$light/$s/panel/"*.svg
+    cp -a "links/$s/panel/." "$light/$s/panel/"
+done
+for t in scalable 32 16/actions 16/apps 16/devices 16/places 16/status \
+    22/actions 22/categories 22/devices 22/emblems 22/places \
+    24/actions 24/animations 24/devices 24/places symbolic; do
+    shared "$light" "$t"
+done
+
+# dark variant: actions/devices/places/symbolic recoloured, the rest links to Tela
+install -d "$dark/16" "$dark/22" "$dark/24" "$dark/symbolic"
+install -m644 src/index.theme "$dark/index.theme"
+sed -i 's/%NAME%/Tela dark/g' "$dark/index.theme"
+for s in 16 22 24; do
+    for k in actions devices places; do
+        cp -a "src/$s/$k" "$dark/$s/"
+    done
+    sed -i 's/#565656/#aaaaaa/g' "$dark/$s/actions/"*.svg
+    sed -i 's/#727272/#aaaaaa/g' "$dark/$s/places/"*.svg "$dark/$s/devices/"*.svg
+    for k in actions devices places; do
+        cp -a "links/$s/$k/." "$dark/$s/$k/"
+    done
+done
+cp -a src/symbolic/. "$dark/symbolic/"
+sed -i 's/#565656/#aaaaaa/g' "$dark/symbolic/"*/*.svg
+cp -a links/symbolic/. "$dark/symbolic/"
+for t in scalable 32 16/apps 16/panel 16/status 22/categories 22/emblems 22/panel \
+    24/animations 24/panel; do
+    shared "$dark" "$t"
+done
+
+# HiDPI directories listed in index.theme are the same files
+for th in "$std" "$light" "$dark"; do
+    for s in 16 22 24 32 scalable; do
+        ln -s "$s" "$th/$s@2x"
+    done
+done
+
+# upstream ships one dangling symlink (symbolic/apps/xsi-addon-symbolic.svg points to a file
+# that is not in the repository): drop it
+find "$icons" -xtype l -delete
+
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/tela-icon-theme/COPYING"
+install -Dm644 AUTHORS "$pkgdir/usr/share/licenses/tela-icon-theme/AUTHORS"
+'''
