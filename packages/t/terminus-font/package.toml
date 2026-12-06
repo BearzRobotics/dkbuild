@@ -1,0 +1,27 @@
+# Terminus Font 4.49.1 (Dimitar Zhekov): the bitmap font dkconsole's and the Linux console's users know. Upstream's own build:
+# the Linux console fonts (PSF, gzipped, /usr/share/consolefonts: `setfont ter-v16n`) and the X11/fontconfig bitmaps (PCF, gzipped,
+# /usr/share/fonts/terminus). Requested by the user 2026-12-06 (dkconsole 0.4.0 ships Spleen built in, and its `font` setting can take system fonts).
+# 75-yes-terminus.conf (upstream's fontconfig file that lets fontconfig use the bitmaps, which its default 70-no-bitmaps hides) is installed to
+# /etc/fonts/conf.avail but not enabled: link it into /etc/fonts/conf.d to use Terminus in fontconfig applications.
+name = "terminus-font"
+version = "4.49.1"
+release = 1
+summary = "Terminus bitmap font (Linux console PSF and X11 PCF)"
+license = "OFL-1.1"
+homepage = "https://terminus-font.sourceforge.net"
+hostdeps = ["bdftopcf", "gzip"]
+options = ["!check"]
+
+source = [
+    { url = "https://downloads.sourceforge.net/project/terminus-font/terminus-font-4.49/terminus-font-4.49.1.tar.gz", sha256 = "d961c1b781627bf417f9b340693d64fc219e0113ad3a3af1a3424c7aa373ef79" },
+]
+
+build = '''
+./configure --prefix=/usr
+make -j$jobs
+'''
+install = '''
+make DESTDIR="$pkgdir" install
+install -Dm644 75-yes-terminus.conf "$pkgdir/etc/fonts/conf.avail/75-yes-terminus.conf"
+install -Dm644 OFL.TXT "$pkgdir/usr/share/licenses/terminus-font/OFL.TXT"
+'''
