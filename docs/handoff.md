@@ -40,8 +40,12 @@ Read this section first.
 
 ## Open problems and decisions
 
-- `desktop-cosmic`'s post-install script replaces the DKDE greeter with cosmic-greeter in greetd's config, also on
-  a DKDE machine that installs it. **Decide whether that is wanted.**
+- Login screens (decided by the user, 2026-12-06; not implemented). The COSMIC image uses cosmic-greeter. When a
+  second login manager or greeter is installed, it triggers dksysconf, which asks which one to use (as Debian and
+  Ubuntu do): a simple TUI, with a plain-text fallback, which is important. Until then `desktop-cosmic`'s
+  post-install script still switches greetd to cosmic-greeter without asking, also on a DKDE machine: replace it
+  with that question, and set cosmic-greeter for the COSMIC image itself. To check first: whether an apk script has
+  a terminal to ask on; without one (image builds, unattended installs) keep the current choice and say how to change it.
 - `greetd` has `dkde` in its rundeps, so every desktop ISO pulls in all of DKDE and the login screen preselects it.
   Move the dependency to the DKDE desktop packages.
 - No sound in the KDE and Lomiri sessions: nothing starts PipeWire there.
