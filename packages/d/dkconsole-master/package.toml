@@ -1,0 +1,31 @@
+# TEMPORARY (2026-12-06): dkconsole master at e91ad1f ("Use Zig's allocator for the console, not libc malloc"), built for upstream to test their
+# fix for the abort in malloc_usable_size on this system (musl with mimalloc), see packages/d/dkconsole-debug. Not a release; not installed in any image.
+#   /usr/lib/dkconsole-master/dkconsole-master-debug   Debug, not stripped
+#   /usr/lib/dkconsole-master/dkconsole-master-safe    --release=safe, not stripped
+# Remove this recipe once the fix is in a dkconsole release.
+name = "dkconsole-master"
+version = "0.4.0_rc2.git20261206"
+release = 1
+summary = "dkconsole master build for testing (temporary)"
+license = "GPL-2.0-or-later"
+homepage = "https://github.com/BearzRobotics/dkconsole"
+archs = ["x86_64"]
+hostdeps = ["zig"]
+options = ["zigdeps", "!check", "!strip"]
+
+source = [
+    { url = "https://github.com/BearzRobotics/dkconsole/archive/e91ad1f877b44e4edc09959e55b82679e4b064e4.tar.gz", sha256 = "d0f4a17795d7787b11f9006bf50bf84d9ee7e6eabc23716d92c6866a88e07d85" },
+]
+
+install = '''
+for p in zig-pkg/*; do
+    [ -L "$p" ] || continue
+    t=$(readlink -f "$p"); rm "$p"; cp -a "$t" "$p"
+done
+d=$pkgdir/usr/lib/dkconsole-master
+mkdir -p "$d"
+DESTDIR=$PWD/out-debug zig build --prefix /usr -Dcpu=baseline -Dstrip=false --system zig-pkg -j$jobs
+install -m755 out-debug/usr/bin/dkconsole "$d/dkconsole-master-debug"
+DESTDIR=$PWD/out-safe zig build --release=safe --prefix /usr -Dcpu=baseline -Dstrip=false --system zig-pkg -j$jobs
+install -m755 out-safe/usr/bin/dkconsole "$d/dkconsole-master-safe"
+'''
