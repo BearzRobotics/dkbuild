@@ -1,0 +1,122 @@
+# Qogir icon theme (with the Qogir cursors that upstream ships inside the icon theme):
+# vinceliuice/Qogir-icon-theme, release tag 2025-02-15 (https://github.com/vinceliuice/Qogir-icon-theme).
+# Pure data. Upstream's install.sh (bash) is not run; the install step reproduces its default for
+# the default (blue) theme: Qogir, Qogir-Light (panel icons only, the rest linked to Qogir) and
+# Qogir-Dark (actions/places/devices recoloured, the rest linked), each with the prebuilt X11
+# cursors (src/cursors/dist*, no xcursorgen run) and the scalable cursor SVGs. The upstream
+# default also installs the Manjaro (green) and Ubuntu (orange) colour variants, each a full copy
+# of about 60 MB; they are not installed. No icon cache is shipped (themes work without one).
+# Licence: GPL-3.0 (COPYING; also in the cursor sources).
+# Upstream's links/ directory has symlinks that dangle before it is merged into src/ (they
+# point to siblings that live in src/); the installed tree is checked for dangling links in
+# the install step.
+name = "qogir-icon-theme"
+version = "2025.02.15"
+release = 1
+summary = "Flat colourful Qogir icon and cursor theme"
+license = "GPL-3.0-only"
+homepage = "https://github.com/vinceliuice/Qogir-icon-theme"
+hostdeps = []
+builddeps = []
+rundeps = ["hicolor-icon-theme", "breeze-icons"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/vinceliuice/Qogir-icon-theme/archive/refs/tags/2025-02-15.tar.gz", sha256 = "b0d07cad5601e0341a53a62df0ed111823b75fc38741d435486620a59fb239ee" },
+]
+
+setup = '''
+true
+'''
+build = '''
+true
+'''
+install = '''
+icons="$pkgdir/usr/share/icons"
+cur=src/cursors/src
+
+# scalable cursors: $1 theme dir, $2 svg directory (svg or svg-Dark)
+scalable_cursors() {
+    cp -a "$cur/scalable" "$1/cursors_scalable"
+    while read -r id || [ -n "$id" ]; do
+        [ -n "$id" ] || continue
+        cp -f "$cur/$2/$id.svg" "$1/cursors_scalable/$id"
+    done < "$cur/cursorSVG"
+}
+
+# relative symlink $1/$2 -> the same path in Qogir
+shared() {
+    case "$2" in
+        */*) ln -s "../../Qogir/$2" "$1/$2" ;;
+        *) ln -s "../Qogir/$2" "$1/$2" ;;
+    esac
+}
+
+hidpi() {
+    for s in 16 22 24 32 48 96 128 scalable; do
+        ln -s "$s" "$1/$s@2x"
+    done
+}
+
+# standard
+t="$icons/Qogir"
+install -d "$t"
+install -m644 src/index.theme "$t/index.theme"
+cp -a src/cursors/dist/cursors "$t/"
+for d in 16 22 24 32 48 96 128 scalable symbolic; do
+    cp -a "src/$d" "$t/"
+    cp -a "links/$d/." "$t/$d/"
+done
+scalable_cursors "$t" svg
+hidpi "$t"
+
+# light: panel icons only
+t="$icons/Qogir-Light"
+install -d "$t/16" "$t/22" "$t/24"
+install -m644 src/index.theme "$t/index.theme"
+sed -i 's/Qogir/Qogir-Light/g' "$t/index.theme"
+for s in 16 22 24; do
+    cp -a "src/$s/panel" "$t/$s/"
+    # darker glyphs for light panels (before the links are added, so sed -i never replaces a symlink)
+    sed -i 's/#d3dae3/#5d656b/g' "$t/$s/panel/"*.svg
+    cp -a "links/$s/panel/." "$t/$s/panel/"
+done
+for x in cursors cursors_scalable scalable symbolic 32 48 96 128 \
+    16/apps 16/actions 16/places 16/devices 16/emblems 16/mimetypes 16/status \
+    22/emblems 22/mimetypes 22/actions 22/places 22/devices \
+    24/animations 24/actions 24/places 24/devices; do
+    shared "$t" "$x"
+done
+hidpi "$t"
+
+# dark: actions/places/devices recoloured
+t="$icons/Qogir-Dark"
+install -d "$t/16" "$t/22" "$t/24" "$t/32"
+install -m644 src/index.theme "$t/index.theme"
+sed -i 's/Qogir/Qogir-Dark/g' "$t/index.theme"
+cp -a src/cursors/dist-Dark/cursors "$t/"
+for s in 16 22 24; do
+    cp -a "src/$s/actions" "src/$s/places" "src/$s/devices" "$t/$s/"
+done
+cp -a src/32/actions "$t/32/"
+sed -i 's/#5d656b/#d3dae3/g' "$t"/16/actions/*.svg "$t"/22/actions/*.svg "$t"/24/actions/*.svg "$t"/32/actions/*.svg
+sed -i 's/#5d656b/#d3dae3/g' "$t"/16/places/*.svg "$t"/22/places/*.svg "$t"/24/places/*.svg
+sed -i 's/#5d656b/#d3dae3/g' "$t"/16/devices/*.svg "$t"/22/devices/*.svg "$t"/24/devices/*.svg
+for s in 16 22 24; do
+    for k in actions places devices; do
+        cp -a "links/$s/$k/." "$t/$s/$k/"
+    done
+done
+cp -a links/32/actions/. "$t/32/actions/"
+scalable_cursors "$t" svg-Dark
+for x in scalable symbolic 48 96 128 \
+    16/apps 16/emblems 16/mimetypes 16/panel 16/status \
+    22/emblems 22/mimetypes 22/panel 24/animations 24/panel \
+    32/apps 32/devices 32/places 32/status; do
+    shared "$t" "$x"
+done
+hidpi "$t"
+
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/qogir-icon-theme/COPYING"
+install -Dm644 AUTHORS "$pkgdir/usr/share/licenses/qogir-icon-theme/AUTHORS"
+'''

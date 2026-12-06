@@ -1,0 +1,106 @@
+# Colloid icon theme: vinceliuice/Colloid-icon-theme, release tag 2026-08-10
+# (https://github.com/vinceliuice/Colloid-icon-theme). Pure data. Upstream's install.sh (bash) is
+# not run; the install step reproduces its default: the blue folder colour, default scheme,
+# with the three colour variants Colloid-Light, Colloid-Dark and Colloid (a set of links that
+# combines the Light icons with the Dark status icons). Not installed: the other folder colours
+# (purple ... grey) and colour schemes (nord, dracula, gruvbox, everforest, catppuccin), which
+# are a sed of the folder colour, the "bold" panel icons, the "notint" folders, and the
+# separate Colloid cursor sources in cursors/ (a different, prebuilt cursor theme; not part of
+# the icon theme install). No icon cache is shipped (themes work without one).
+# Licence: GPL-3.0 (LICENSE).
+name = "colloid-icon-theme"
+version = "2026.08.10"
+release = 1
+summary = "Colloid flat clean icon theme"
+license = "GPL-3.0-only"
+homepage = "https://github.com/vinceliuice/Colloid-icon-theme"
+hostdeps = []
+builddeps = []
+rundeps = ["hicolor-icon-theme", "breeze-icons"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/vinceliuice/Colloid-icon-theme/archive/refs/tags/2026-08-10.tar.gz", sha256 = "367c3ce3ab85721e41ca9aa4fccd1761ec236d1b8cd7daf65f5e9ec88c1a8a15" },
+]
+
+setup = '''
+true
+'''
+build = '''
+true
+'''
+install = '''
+icons="$pkgdir/usr/share/icons"
+light="$icons/Colloid-Light"
+dark="$icons/Colloid-Dark"
+blank="$icons/Colloid"
+
+# Colloid-Light: everything
+install -d "$light"
+install -m644 src/index.theme "$light/index.theme"
+sed -i 's/Colloid/Colloid-Light/g' "$light/index.theme"
+for d in actions apps categories devices emblems mimetypes places status; do
+    cp -a "src/$d" "$light/"
+done
+cp -a links/. "$light/"
+
+# Colloid-Dark: recoloured actions/devices/places/status, the rest linked to Colloid-Light
+install -d "$dark" "$dark/apps" "$dark/categories" "$dark/devices" "$dark/emblems" \
+    "$dark/mimetypes" "$dark/places" "$dark/status"
+install -m644 src/index.theme "$dark/index.theme"
+sed -i 's/Colloid/Colloid-Dark/g' "$dark/index.theme"
+cp -a src/actions "$dark/"
+cp -a src/apps/22 src/apps/symbolic "$dark/apps/"
+cp -a src/categories/22 src/categories/symbolic "$dark/categories/"
+cp -a src/emblems/symbolic "$dark/emblems/"
+cp -a src/mimetypes/symbolic "$dark/mimetypes/"
+for d in 16 22 24 32 symbolic; do cp -a "src/devices/$d" "$dark/devices/"; done
+for d in 16 22 24 scalable symbolic; do cp -a "src/places/$d" "$dark/places/"; done
+for d in 16 22 24 32 symbolic; do cp -a "src/status/$d" "$dark/status/"; done
+cp -a dark/*.svg "$dark/places/scalable/"
+# light glyph colour for dark panels (before the links are added, so sed -i never replaces a symlink)
+for d in actions devices places status; do
+    sed -i 's/#363636/#dedede/g' "$dark/$d/16/"*.svg "$dark/$d/22/"*.svg "$dark/$d/24/"*.svg
+done
+sed -i 's/#363636/#dedede/g' "$dark/actions/32/"*.svg "$dark/devices/32/"*.svg "$dark/status/32/"*.svg
+sed -i 's/#363636/#dedede/g' "$dark/apps/22/"*.svg "$dark/categories/22/"*.svg
+for d in actions apps categories devices emblems mimetypes places status; do
+    sed -i 's/#363636/#dedede/g' "$dark/$d/symbolic/"*.svg
+done
+for d in 16 22 24 32 symbolic; do
+    cp -a "links/actions/$d/." "$dark/actions/$d/"
+    cp -a "links/devices/$d/." "$dark/devices/$d/"
+    cp -a "links/status/$d/." "$dark/status/$d/"
+done
+for d in 16 22 24 scalable symbolic; do cp -a "links/places/$d/." "$dark/places/$d/"; done
+for d in 22 symbolic; do
+    cp -a "links/apps/$d/." "$dark/apps/$d/"
+    cp -a "links/categories/$d/." "$dark/categories/$d/"
+done
+cp -a links/emblems/symbolic/. "$dark/emblems/symbolic/"
+cp -a links/mimetypes/symbolic/. "$dark/mimetypes/symbolic/"
+for x in apps/scalable devices/scalable categories/32 emblems/16 emblems/22 mimetypes/scalable; do
+    ln -s "../../Colloid-Light/$x" "$dark/$x"
+done
+
+# Colloid: index.theme and links only
+install -d "$blank"
+install -m644 src/index.theme "$blank/index.theme"
+for d in apps actions devices emblems places categories mimetypes; do
+    ln -s "../Colloid-Light/$d" "$blank/$d"
+done
+ln -s ../Colloid-Dark/status "$blank/status"
+
+# HiDPI directories listed in index.theme are the same files
+for th in "$light" "$dark" "$blank"; do
+    for d in actions apps categories devices emblems mimetypes places status; do
+        ln -s "$d" "$th/$d@2x"
+    done
+done
+
+# upstream ships 224 symlinks whose targets are not in the repository (222 directly in status/,
+# outside every size directory, and apps/scalable/kerry.svg and org.kde.kfind.svg): drop them
+find "$icons" -xtype l -delete
+
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/colloid-icon-theme/LICENSE"
+'''
