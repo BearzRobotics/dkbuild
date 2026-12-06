@@ -1,0 +1,28 @@
+# Noto Sans/Serif Mono and related patched with Nerd Fonts glyphs (the patches are MIT, the font keeps
+# its own licence). Nerd Fonts publishes one Noto.tar.xz per family; Chimera's
+# fonts-nerd takes the same assets. The archive has no top directory, so it is
+# copied unpacked and extracted in the install step. Part of fonts-nerd-curated.
+name = "fonts-nerd-noto"
+version = "3.5.1"
+release = 1
+summary = "Noto Sans/Serif Mono and related with Nerd Font patches"
+license = "OFL-1.1 AND MIT"
+homepage = "https://www.nerdfonts.com"
+hostdeps = ["xz"]
+
+source = [
+    { url = "https://github.com/ryanoasis/nerd-fonts/releases/download/v3.5.1/Noto.tar.xz", sha256 = "818deb4370c71315986b7d7a92c0dc508dd785a8d57f7cdfa871397a3a3834ab", unpack = false },
+]
+
+install = '''
+# --no-same-owner: tar run as root keeps the archive's owner (uid 1001) and fails to chown it
+mkdir -p fonts
+tar --no-same-owner -C fonts -xf /build/sources/Noto.tar.xz
+# some families ship .ttf, some .otf
+find fonts -maxdepth 1 \( -name '*.ttf' -o -name '*.otf' \) -exec install -Dm644 -t "$pkgdir/usr/share/fonts/nerd-noto" {} +
+# the archive carries the font's licence under varying names
+for l in LICENSE LICENSE.txt LICENSE.md OFL.txt LICENSE_OFL.txt LICENCE.txt; do
+    [ -f fonts/$l ] && install -Dm644 fonts/$l "$pkgdir/usr/share/licenses/fonts-nerd-noto/$l" && break
+done
+ls "$pkgdir"/usr/share/licenses/fonts-nerd-noto/*
+'''
