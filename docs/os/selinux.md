@@ -3,7 +3,10 @@
 ## SELinux
 
 The kernel has SELinux built in. The policy comes from `selinux-policy-targeted` (Red Hat's), with the userspace in
-`libselinux`, `policycoreutils` and friends. The shipped `/etc/selinux/config` starts in **permissive** mode.
+`libselinux`, `policycoreutils` and friends. The shipped `/etc/selinux/config` is **permissive**, so live sessions and package-only installs (no installer) run permissive.
+The installer (dkinstaller 0.0.9-rc.8) defaults the installed system to **enforcing**; the user can choose permissive or disabled
+in the screens, or with `selinux = "permissive"|"enforcing"|"disabled"` in an autoinstall file. If the new system cannot be
+labelled, enforcing falls back to permissive (a soft step: it only warns).
 
 How the policy gets loaded, in order:
 1. **initramfs** (`dkinitramfs` r3 or later): hook `post-mount.d/50-selinux` writes the newest policy to
@@ -13,8 +16,8 @@ How the policy gets loaded, in order:
 
 Checks on a running system: `getenforce`, `cat /proc/1/attr/current` (should not be `kernel`), `ls -Z /`.
 
-For an installer: install the policy packages, set up the policy store, relabel the target (`setfiles`), regenerate
-the initramfs, then boot. Switching to enforcing needs correct labels first; set `SELINUX=enforcing` in the config
+What the installer does: sets up the policy store, relabels the target (`setfiles`), regenerates the initramfs and writes
+`SELINUX=` in `/etc/selinux/config`. By hand, enforcing needs correct labels first; set `SELINUX=enforcing` in the config
 or pass `enforcing=1` on the kernel command line.
 
 ## dksysconf
