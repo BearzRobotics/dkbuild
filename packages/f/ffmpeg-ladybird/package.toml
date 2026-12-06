@@ -1,0 +1,53 @@
+# FFmpeg 9.0.2 built the way Ladybird wants it (Meta/CMake/vcpkg/overlay-ports/ffmpeg and the Flatpak manifest of Ladybird 2026.49.1):
+# only the decoders, parsers and hardware accelerators LibMediaCodecs uses, with every file name carrying the suffix -ladybird
+# (libavcodec-ladybird.so.63, libavcodec-ladybird.pc ...). Ladybird finds libavcodec-ladybird, libavutil-ladybird and
+# libswresample-ladybird through pkg-config and loads libavcodec/libswresample at run time by their soname; it can also load a system
+# FFmpeg, which it checks for the layout it needs. So this lives beside the tree's `ffmpeg` (8.1.3) without a clash, and the
+# headers are in /usr/include/ffmpeg-ladybird (--incdir), not /usr/include/libavcodec. Nothing else should link this.
+# patches/0100-0104 are Ladybird's own (the overlay port's, unchanged): 0100 renames the symbol version nodes (LIBAVCODEC_LADYBIRD_MAJOR)
+# so that this and a system FFmpeg can be loaded in one process; 0101-0104 fix the Vulkan video decoding that Ladybird uses
+# (DPB images without DRM modifiers when the driver allows distinct images, AV1 unused reference MVs, a missing layout switch, a missing
+# wait before the layout transition of an exported image).
+# Left out against Ladybird's list: the vcpkg port's other patches (Windows, macOS, MSVC, bin2c for cross builds) do not matter here.
+name = "ffmpeg-ladybird"
+version = "9.0.2"
+release = 1
+summary = "FFmpeg 9 with only the decoders Ladybird uses (libraries suffixed -ladybird)"
+license = "LGPL-2.1-or-later"
+homepage = "https://ffmpeg.org"
+patches = ["0100-ladybird-symbol-version-nodes.patch", "0101-vulkan-decode-dpb-distinct-no-drm-modifiers.patch", "0102-vulkan-av1-clear-unused-ref-frame-mvs.patch", "0103-vulkan-dont-skip-switch-layout-in-prepare-frame.patch", "0104-vulkan-wait-for-decode-before-export-layout-transition.patch"]
+hostdeps = ["nasm", "perl", "pkgconf", "shaderc", "glslang"]
+builddeps = ["dav1d-devel", "libdrm-devel", "libva-devel", "libvpx-devel", "opus-devel", "vulkan-headers", "vulkan-loader-devel", "zlib-ng-compat-devel"]
+options = ["!check"]
+
+source = [
+    { url = "https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz", sha256 = "8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e" },
+]
+
+environment = '''
+export CFLAGS="${CFLAGS} -D_GNU_SOURCE"
+'''
+setup = '''
+# --disable-autodetect and then only what Ladybird's list names (it is Ladybird's list, with libvpx for the VP8 encoder: the vcpkg port
+# enables the "vpx" feature too). Shared and static libraries; the static ones go to the -static package.
+# Vulkan shaders are compiled at build time by glslc (shaderc) or glslangValidator, hence them in hostdeps.
+./configure --cc="$CC" --cxx="$CXX" --ld="$CC" --ar="${AR:-llvm-ar}" --nm="${NM:-llvm-nm}" --host-cc="$CC" --host-ld="$CC" \
+    --prefix=/usr --libdir=/usr/lib --shlibdir=/usr/lib --incdir=/usr/include/ffmpeg-ladybird \
+    --enable-shared --enable-static --enable-pic --disable-debug --disable-stripping --disable-doc \
+    --enable-runtime-cpudetect --disable-autodetect --build-suffix=-ladybird \
+    --disable-everything --disable-network \
+    --disable-ffmpeg --disable-ffplay --disable-ffprobe \
+    --enable-avcodec --disable-avdevice --disable-avformat --disable-avfilter --enable-swresample --disable-swscale \
+    --enable-libdav1d --enable-libopus --enable-libvpx --enable-zlib --enable-vulkan --enable-vaapi --enable-libdrm \
+    --enable-decoder=vp8,vp9,av1,libdav1d,theora,vorbis,opus,flac,mp3float,pcm_u8,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le,pcm_alaw,pcm_mulaw \
+    --enable-encoder=libopus,libvpx_vp8 \
+    --enable-hwaccel=vp9_vulkan,av1_vulkan,vp9_vaapi,av1_vaapi \
+    --enable-parser=vp8,vp9,av1,mpegaudio
+'''
+build = '''
+make -j$jobs
+'''
+install = '''
+make DESTDIR="$pkgdir" install
+install -Dm644 COPYING.LGPLv2.1 "$pkgdir/usr/share/licenses/ffmpeg-ladybird/COPYING.LGPLv2.1"
+'''

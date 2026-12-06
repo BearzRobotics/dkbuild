@@ -1,0 +1,88 @@
+# Skia for Ladybird. Ladybird 2026.49.1 links Skia in one process only (the Compositor) and asks pkg-config for `skia = 148`
+# (Meta/CMake/check_for_dependencies.cmake); outside vcpkg it expects a skia.pc and the headers flattened under <prefix>/include/skia
+# (#include <core/SkCanvas.h>). This is how Ladybird's own Flatpak manifest builds it (Meta/CMake/flatpak/skia/*.sh), without the
+# patches of its vcpkg port (they are for Windows, macOS, static builds and Dawn). Skia has no releases: the number is the Chrome
+# milestone, and this is the head of the `chrome/m148` branch that Ladybird pins, commit e7c90ecca9444fe09598f1630ab7cee2c0ee027a
+# (2026-04-14), as a GitHub archive. No third_party/externals are fetched: is_official_build=true makes Skia use the SYSTEM freetype,
+# harfbuzz, icu, zlib, expat, libjpeg-turbo and libwebp (and fontconfig) instead of its bundled copies (gn/skia.gni, third_party/*/BUILD.gn).
+# Choices, all Ladybird's: PNG decode/encode is off (Ladybird decodes images itself, in another process, so Skia needs no codec of
+# its own for them), DNG off (it needs piex from the network), wuffs off (Ladybird's own decoders), Vulkan on (with the system Vulkan
+# headers and Vulkan Memory Allocator, SK_USE_EXTERNAL_VULKAN_HEADERS; the Vulkan loader is dlopen()ed), component build (libskia.so,
+# libskcms.so, ...: Ladybird links -lskia -lskcms and defines SKCMS_DLL itself). Perfetto is off here (Ladybird does not set it): it is
+# only used by Skia's own tracing tools and its source is another network checkout.
+# -USK_HIDE_PATH_EDIT_METHODS: Ladybird's Flatpak passes it, so the SkPath editing methods stay in the headers.
+name = "skia"
+version = "148"
+release = 1
+summary = "2D graphics library (Chrome m148), built for Ladybird"
+license = "BSD-3-Clause"
+homepage = "https://skia.org"
+hostdeps = ["gn", "ninja", "python", "pkgconf"]
+builddeps = ["fontconfig-devel", "freetype-devel", "harfbuzz-devel", "icu-devel", "libexpat-devel", "libjpeg-turbo-devel", "libwebp-devel", "vulkan-headers", "vulkan-memory-allocator-devel", "zlib-ng-compat-devel"]
+options = ["!check", "jobs:8"]
+
+source = [
+    { url = "https://github.com/google/skia/archive/e7c90ecca9444fe09598f1630ab7cee2c0ee027a.tar.gz", sha256 = "7b5158952ebc4e2ce8de19f036b7613e266705003469579d9e98070ead62fc3b" },
+]
+
+setup = '''
+# The arguments are in a file so that $CC and $CXX (clang with --target) can go in as strings.
+mkdir -p out
+cat > out/args.gn <<GNARGS
+cc = "$CC"
+cxx = "$CXX"
+ar = "llvm-ar"
+is_official_build = true
+is_component_build = true
+is_debug = false
+skia_use_dng_sdk = false
+skia_use_libpng_decode = false
+skia_use_libpng_encode = false
+skia_use_no_png_encode = true
+skia_use_wuffs = false
+skia_use_zlib = true
+skia_use_system_zlib = true
+skia_use_harfbuzz = true
+skia_use_vulkan = true
+skia_vulkan_memory_allocator_dir = "/usr"
+skia_use_fontconfig = true
+skia_use_icu = true
+skia_use_system_icu = true
+skia_use_perfetto = false
+extra_cflags = ["-DSK_USE_EXTERNAL_VULKAN_HEADERS"]
+extra_cflags_cc = ["-DSKCMS_DLL", "-USK_HIDE_PATH_EDIT_METHODS"]
+GNARGS
+gn gen out
+'''
+build = '''
+ninja -C out -j$jobs :skia :modules
+'''
+install = '''
+# Libraries: what Ladybird's Flatpak installs (every shared library and archive the build made).
+for f in out/*.so out/*.a; do
+    [ -e "$f" ] && install -Dm755 "$f" "$pkgdir/usr/lib/$(basename "$f")"
+done
+for f in "$pkgdir"/usr/lib/*.a; do chmod 644 "$f"; done
+# Headers, under /usr/include/skia without Skia's own include/ level (Ladybird includes <core/SkCanvas.h>); modules/ stays as a directory.
+(cd include && find . -name '*.h' | while read -r f; do install -Dm644 "$f" "$pkgdir/usr/include/skia/$f"; done)
+(cd modules && find . -name '*.h' | while read -r f; do install -Dm644 "$f" "$pkgdir/usr/include/skia/modules/$f"; done)
+# Some of the headers include others as "include/..." (relative to the repository root); with the include/ level gone those names do
+# not exist, as in Ladybird's Flatpak, so the prefix is removed from the includes of every installed header.
+grep -rl '#include "include/' "$pkgdir/usr/include/skia" | while read -r f; do
+    sed -i -e 's|#include "include/|#include "|g' "$f"
+done
+mkdir -p "$pkgdir/usr/lib/pkgconfig"
+cat > "$pkgdir/usr/lib/pkgconfig/skia.pc" <<PC
+prefix=/usr
+exec_prefix=\${prefix}
+libdir=\${prefix}/lib
+includedir=\${prefix}/include/skia
+Name: skia
+Description: 2D graphic library for drawing text, geometries and images.
+URL: https://skia.org/
+Version: 148
+Libs: -L\${libdir} -lskia -lskcms
+Cflags: -I\${includedir}
+PC
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/skia/LICENSE"
+'''

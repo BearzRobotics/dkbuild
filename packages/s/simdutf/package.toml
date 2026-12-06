@@ -1,0 +1,35 @@
+# Unicode validation and transcoding with SIMD. Wanted by Ladybird (AK uses it); version 9.5.0 is the one Ladybird pins in vcpkg.json.
+name = "simdutf"
+version = "9.5.0"
+release = 1
+summary = "Unicode validation and transcoding at billions of characters per second"
+license = "Apache-2.0 OR MIT"
+homepage = "https://github.com/simdutf/simdutf"
+hostdeps = ["cmake", "ninja", "pkgconf", "python"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/simdutf/simdutf/archive/refs/tags/v9.5.0.tar.gz", sha256 = "833a71de6224a3370e7116af1a2c2e666a6a9efe63c41198e6197f7e047674b3" },
+]
+
+setup = '''
+# Tests, benchmarks and tools are off: the tests fetch their data with the network (CPM), the tools are not wanted.
+# !check for the same reason.
+%cmake \
+    -DBUILD_SHARED_LIBS=ON \
+    -DSIMDUTF_TESTS=OFF -DSIMDUTF_BENCHMARKS=OFF -DSIMDUTF_TOOLS=OFF
+# The static archive, as the -static package (position independent, so that it can go into shared objects).
+cmake -B build-static -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib \
+    -DBUILD_SHARED_LIBS=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+    -DSIMDUTF_TESTS=OFF -DSIMDUTF_BENCHMARKS=OFF -DSIMDUTF_TOOLS=OFF
+'''
+build = '''
+%cmake_build
+cmake --build build-static
+'''
+install = '''
+%cmake_install
+install -Dm644 "$(find build-static -name libsimdutf.a | head -1)" "$pkgdir/usr/lib/libsimdutf.a"
+install -Dm644 LICENSE-MIT "$pkgdir/usr/share/licenses/simdutf/LICENSE-MIT"
+install -Dm644 LICENSE-APACHE "$pkgdir/usr/share/licenses/simdutf/LICENSE-APACHE"
+'''
