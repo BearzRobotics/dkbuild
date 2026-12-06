@@ -1,0 +1,32 @@
+# Fast JSON parser. Wanted by Ladybird (LibJS/LibWeb use it); version 5.1.1 is the one Ladybird pins in vcpkg.json.
+name = "simdjson"
+version = "5.1.1"
+release = 1
+summary = "Parsing gigabytes of JSON per second"
+license = "Apache-2.0"
+homepage = "https://simdjson.org"
+hostdeps = ["cmake", "ninja", "pkgconf", "python"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/simdjson/simdjson/archive/refs/tags/v5.1.1.tar.gz", sha256 = "d669fa399613c20bbf7705f057a72984331b223cd5e8d20666ef063dbf97f3e6" },
+]
+
+setup = '''
+# SIMDJSON_DEVELOPER_MODE=OFF: no tests, benchmarks or tools (their data and dependencies come from the network); !check for the same reason.
+%cmake \
+    -DBUILD_SHARED_LIBS=ON \
+    -DSIMDJSON_DEVELOPER_MODE=OFF
+cmake -B build-static -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib \
+    -DBUILD_SHARED_LIBS=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+    -DSIMDJSON_DEVELOPER_MODE=OFF
+'''
+build = '''
+%cmake_build
+cmake --build build-static
+'''
+install = '''
+%cmake_install
+install -Dm644 "$(find build-static -name libsimdjson.a | head -1)" "$pkgdir/usr/lib/libsimdjson.a"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/simdjson/LICENSE"
+'''

@@ -1,0 +1,26 @@
+# The headers of LLVM libc that Ladybird's AK includes for its math functions (header-only: find_path(llvm-libc/shared/math.h)).
+# A commit of llvm-project's main branch (2026-11-02), not a release: Ladybird needs double sinh, cosh and tanh, which no release has yet
+# (its vcpkg port says so; "from LLVM 24 this can take the release tarball"). The archive holds all of llvm-project; only libc/ is
+# used, and of it the headers under hdr, include, shared, src/__support and src/string/memory_utils, installed under
+# /usr/include/llvm-libc/ as Ladybird's port does. Not the C library of this system (that is musl); nothing is built.
+name = "llvm-libc"
+version = "0_git20261102"
+release = 1
+summary = "Header files of LLVM's libc, for the math functions Ladybird uses"
+license = "Apache-2.0 WITH LLVM-exception"
+homepage = "https://libc.llvm.org"
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/llvm/llvm-project/archive/e54169423e7ee5d8b41c2f1b6f7a59000c901ee0.tar.gz", sha256 = "db3ee51752d716118e3ff1109c7920a32dfc29bd414112e8d18ff6280e608c1c" },
+]
+
+install = '''
+cd libc
+for d in hdr include shared src/__support src/string/memory_utils; do
+    find $d -name '*.h' | while read -r f; do
+        install -Dm644 "$f" "$pkgdir/usr/include/llvm-libc/$f"
+    done
+done
+install -Dm644 LICENSE.TXT "$pkgdir/usr/share/licenses/llvm-libc/LICENSE.TXT"
+'''

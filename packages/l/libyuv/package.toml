@@ -1,0 +1,30 @@
+# libyuv: YUV scaling and conversion. Ladybird's CameraServer uses it (find_package(libyuv) or find_library(yuv)); Ladybird pins
+# chromium revision 1916, commit d98915a654d3564e4802a0004add46221c4e4348 (2025-08-25), which is what its vcpkg overlay and Flatpak
+# manifest both build. There are no release tarballs (the Chromium project's git is the upstream), so a snapshot of that commit.
+name = "libyuv"
+version = "1916"
+release = 1
+summary = "YUV scaling and conversion functionality"
+license = "BSD-3-Clause"
+homepage = "https://chromium.googlesource.com/libyuv/libyuv"
+hostdeps = ["cmake", "ninja", "pkgconf"]
+builddeps = ["libjpeg-turbo-devel"]
+options = ["!check"]
+
+source = [
+    { url = "snapshot:git https://chromium.googlesource.com/libyuv/libyuv d98915a654d3564e4802a0004add46221c4e4348", sha256 = "b502e6429f8b83a122247eb36e4926d04dc71848e4cb161dd42f7954f23fa097" },
+]
+
+setup = '''
+# The CMake project builds the static and the shared library from one set of object files, so they must be position independent.
+# No tests (UNIT_TEST is off by default; they need googletest).
+%cmake \
+    -DCMAKE_POSITION_INDEPENDENT_CODE=ON
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+%cmake_install
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/libyuv/LICENSE"
+'''

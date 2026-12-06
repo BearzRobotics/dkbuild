@@ -1,0 +1,108 @@
+# Ladybird web browser (the independent engine: LibWeb, LibJS, ...). Qt6 user interface, Linux.
+# RELEASE: Ladybird has no stable release, but it does tag a numbered "alpha" every week (GitHub releases, e.g. "2026.49.1 (alpha)").
+# This is tag 2026.49.1 (2026-12-04), commit 621938ed4f505f31384db75d246e44a4b3b0a117, as a GitHub archive: a tag, not a commit of master.
+# The user opted in to a pre-alpha browser being in the tree (2026-12-06); the repository's rule is "no pre-releases" unless the user does.
+# CI of that tag was not checked beyond it being the project's own release tag. The build is NOT verified: nothing past `dkbuild fetch` was run.
+#
+# HOW THE BUILD GETS ITS DEPENDENCIES. Ladybird's normal build downloads and builds its libraries with vcpkg (vcpkg.json: Skia 148,
+# ANGLE, FFmpeg 9.0.2, ICU 78.3, ...) and fetches data at build time. None of that runs here (the sandbox has no network). Since 2026
+# Ladybird also builds against SYSTEM libraries without vcpkg (no CMAKE_TOOLCHAIN_FILE: check_for_dependencies.cmake falls back to
+# find_package/pkg-config; its Flatpak manifest, Meta/CMake/flatpak/org.ladybird.Ladybird.json, is the proof and the list of versions).
+# So: system libraries wherever the tree has them, and these new recipes (written for this, versions are Ladybird's pins):
+#   skia 148, angle 7258, ffmpeg-ladybird 9.0.2, simdutf, simdjson, fast-float, zmij, mimalloc, cpptrace, libdwarf, wuffs, llvm-libc, libyuv,
+#   vulkan-memory-allocator. In the tree already: Qt 6.12 (qtbase, qtpositioning), ICU 78.3 (Ladybird wants exactly 78.3), curl 8.23.0, OpenSSL,
+#   SQLite, libpsl, SDL3 3.4.20, harfbuzz, fontconfig, freetype, libjpeg-turbo, libwebp, libavif, libedit, libva, glslang, dav1d, opus, libvpx.
+# DATA, pinned as sources with sha256 (the build would download each): the HSTS preload list (Chromium's transport_security_state_static.json at
+# the commit the Flatpak uses), the FFmpeg 6.1.6, 7.1.5 and 8.1.3 release archives (only their headers are used: for the hardware video decoders
+# to work with a system FFmpeg of those versions), and PDF.js 6.5.438 (a prebuilt web viewer, with Ladybird's own patch applied). They go into
+# LADYBIRD_CACHE_DIR with ENABLE_NETWORK_DOWNLOADS=OFF, where the build looks for them before downloading. Unicode data and the public suffix
+# list come from ICU and libpsl; CA certificates are the system's (ca-certificates; curl and OpenSSL are the tree's).
+# RUST: Ladybird has a Rust workspace (481 crates in Cargo.lock): `cargodeps` vendors them, the build runs cargo offline.
+#
+# DECISIONS AND SOURCE EDITS
+#  - REVISION file: the build asks git for the commit (revision.cmake); a source archive has no history, and Ladybird's own tarballs record the
+#    commit in a REVISION file, which takes precedence. It is written here.
+#  - CMAKE_INSTALL_LIBDIR=lib/ladybird: the 100-odd libraries of the browser (liblagom-*) are internal and not versioned for anyone else,
+#    so they are in a private directory (the install rpath is $ORIGIN/../${LIBDIR}, so programs find them) instead of /usr/lib.
+#  - LADYBIRD_BASELINE_CPU_TARGET=ON: without it Ladybird compiles with -march=native. The baseline Ladybird itself ships is x86-64-v2
+#    (SSE4.2 and POPCNT, no AVX) and aarch64 armv8.2-a: slightly above this system's x86-64 baseline; it cannot be set lower without
+#    changing code that may use SSE4 unconditionally. Rust gets the same CPU (Ladybird passes it).
+#  - LADYBIRD_VERSION=2026.49.1: marks the build as the release it is (the version shown, the AppStream release).
+#  - LADYBIRD_ENABLE_UPDATE_CHECK=OFF: the browser would ask GitHub for newer releases; the package manager updates it.
+#  - ENABLE_INSTALL_HEADERS=OFF (as in Ladybird's Flatpak): nobody builds against the browser's libraries. LADYBIRD_ENABLE_CCACHE=OFF.
+#  - compile_options.cmake `-Werror` -> `-Wno-error`: Ladybird's CI uses clang 20 to 22 and gcc 14+; this tree has clang 23, whose new warnings
+#    would stop a build of a browser that moves weekly. Warnings are kept, only not fatal. For the same reason RUSTFLAGS gets
+#    --cap-lints=warn: Ladybird compiles its crates with `-Dwarnings` and pins rustc 1.98.0, the tree has 1.99.1.
+#  - PDFJS_DIR: PDF.js is unpacked and patched in the build directory (the patch is the one of Ladybird's vcpkg overlay port).
+#  - LAGOM_LINK_POOL_SIZE=2: linking the libraries and programs takes many GB each; two at a time.
+# KNOWN GAPS
+#  - Ladybird's vcpkg port patches curl (3 patches in Meta/CMake/vcpkg/overlay-ports/curl: wake all pending transfers, poll the input of idle
+#    connections, wait for the HTTP/2 stream limit). They fix hangs in its RequestServer under load and are NOT applied: the tree's curl 8.23.0
+#    is unpatched (a separate curl for the browser would be needed). Expect stalled loads with many parallel requests until that is decided.
+#  - The vcpkg build uses Ladybird's HarfBuzz 10.2.0 (pinned "to avoid conflicts with Qt"); this uses the tree's 14.x.
+#  - generate-licenses.py (about:licenses) runs `cargo metadata --offline`; if it needs a crate's license text that is not vendored it can fail.
+name = "ladybird"
+version = "2026.49.1"
+release = 1
+summary = "Ladybird, an independent web browser with its own engine (alpha)"
+description = "Ladybird is a web browser with a novel engine (LibWeb, LibJS, LibWasm) based on web standards. Alpha software: it is for developers and the curious, not for daily use."
+license = "BSD-2-Clause"
+homepage = "https://ladybird.org"
+hostdeps = ["cmake", "ninja", "pkgconf", "python", "git", "rust", "glslang", "patch", "unzip", "qt6-qtbase"]
+builddeps = [
+    "angle-devel", "cpptrace-devel", "curl-devel", "dbus-devel", "fast-float-devel", "ffmpeg-ladybird-devel", "fontconfig-devel",
+    "glib-devel", "harfbuzz-devel", "icu-devel", "libavif-devel", "libdrm-devel", "libedit-devel", "libglvnd-devel", "libjpeg-turbo-devel",
+    "libpsl-devel", "libpulse-devel", "libva-devel", "libwebp-devel", "libxcb-devel", "libyuv-devel", "llvm-libc-devel", "mimalloc-devel",
+    "openssl-devel", "pipewire-devel", "qt6-qtbase-devel", "qt6-qtpositioning-devel", "sdl3-devel", "simdjson-devel", "simdutf-devel", "skia-devel",
+    "sqlite-devel", "vulkan-headers", "vulkan-loader-devel", "vulkan-memory-allocator-devel", "wayland-devel", "wuffs-devel", "xcb-util-wm-devel",
+    "zlib-ng-compat-devel", "zmij-devel",
+]
+rundeps = ["ca-certificates", "ffmpeg-ladybird", "fonts-liberation", "libglvnd", "libva", "mesa", "qt6-qtwayland", "vulkan-loader"]
+options = ["!check", "cargodeps", "jobs:8"]
+
+source = [
+    { url = "https://github.com/LadybirdBrowser/ladybird/archive/refs/tags/2026.49.1.tar.gz", sha256 = "201dcf8b196f151b4bcc02fe2c2b87a08d51113735da4c558ff1b825b101e08d" },
+    { url = "https://raw.githubusercontent.com/chromium/chromium/aa04f175415addb04bb78936b0d8b973fbd8ea61/net/http/transport_security_state_static.json", sha256 = "4ca70f051571a198246bc337bd357f759fb8f9fdeddbe66b65960997540ee163", name = "transport_security_state_static.json" },
+    { url = "https://ffmpeg.org/releases/ffmpeg-6.1.6.tar.xz", sha256 = "d4fcb164028dd3beee5d92c0ac72e46aac6973c75ea12dc14de07bf8f407370a", unpack = false },
+    { url = "https://ffmpeg.org/releases/ffmpeg-7.1.5.tar.xz", sha256 = "de668509caf9e35e3cd162473441fdb29538c6d96ed080292b3cf9e6fc5d558f", unpack = false },
+    { url = "https://ffmpeg.org/releases/ffmpeg-8.1.3.tar.xz", sha256 = "7138d28c96d9d3e3af4ee3d8cad72741f8ffb40da90c1112235dea3ecd3178a3", unpack = false },
+    { url = "https://github.com/mozilla/pdf.js/releases/download/v6.5.438/pdfjs-6.5.438-dist.zip", sha256 = "fcbe9ba21d9911843e3502adc178a7f549a524a4055f887bedc942e5490c6ba1", unpack = false },
+]
+
+environment = '''
+export CARGO_HOME=/tmp/cargo-home CARGO_NET_OFFLINE=true
+# See the comment at the top: rustc is newer than the 1.98.0 Ladybird pins, and it builds its crates with -Dwarnings.
+export RUSTFLAGS="$RUSTFLAGS --cap-lints=warn"
+'''
+setup = '''
+# The commit of the tag, for revision.cmake and the AppStream file (see the comment at the top).
+echo 621938ed4f505f31384db75d246e44a4b3b0a117 > REVISION
+# -Werror -> -Wno-error (see the comment at the top).
+sed -i 's/add_cxx_compile_options(-Werror)/add_cxx_compile_options(-Wno-error)/' Meta/CMake/compile_options.cmake
+# Downloads, as the build looks for them with network access off (LADYBIRD_CACHE_DIR).
+mkdir -p caches/HSTSPreload caches/FFmpegHeaders
+cp ../sources/transport_security_state_static.json caches/HSTSPreload/
+cp ../sources/ffmpeg-6.1.6.tar.xz ../sources/ffmpeg-7.1.5.tar.xz ../sources/ffmpeg-8.1.3.tar.xz caches/FFmpegHeaders/
+# PDF.js with Ladybird's embedding patch (its vcpkg overlay port's: the dist has no top directory).
+mkdir pdfjs-dist
+(cd pdfjs-dist && unzip -q ../../sources/pdfjs-6.5.438-dist.zip && patch -Np1 < ../Meta/CMake/vcpkg/overlay-ports/pdfjs/0001-ladybird-embed.patch)
+%cmake \
+    -DCMAKE_INSTALL_LIBDIR=lib/ladybird \
+    -DBUILD_SHARED_LIBS=ON -DBUILD_TESTING=OFF \
+    -DLADYBIRD_VERSION=2026.49.1 \
+    -DLADYBIRD_BASELINE_CPU_TARGET=ON \
+    -DLADYBIRD_ENABLE_CCACHE=OFF -DLADYBIRD_ENABLE_UPDATE_CHECK=OFF -DENABLE_INSTALL_HEADERS=OFF \
+    -DENABLE_NETWORK_DOWNLOADS=OFF -DLADYBIRD_CACHE_DIR=$PWD/caches \
+    -DLAGOM_USE_LINKER=lld -DLAGOM_LINK_POOL_SIZE=2 \
+    -DPDFJS_DIR=$PWD/pdfjs-dist
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+%cmake_install
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/ladybird/LICENSE"
+# The developer documentation of the repository (build, architecture, patterns): -doc.
+install -dm755 "$pkgdir/usr/share/doc/ladybird"
+cp -r Documentation/. "$pkgdir/usr/share/doc/ladybird/"
+'''

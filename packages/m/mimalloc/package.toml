@@ -1,0 +1,31 @@
+# mimalloc, secure mode. Wanted by Ladybird (find_package(mimalloc CONFIG), linked into its programs); 2.2.7 is Ladybird's pin and it
+# builds it as the options below (Ladybird's vcpkg overlay port and its Flatpak manifest agree): secure, C++ API, shared, no malloc override.
+# MI_NO_PADDING: Ladybird's overlay port turns off the padding that the secure build adds after every block (it pushes many allocations
+# into the next size class); its patch pkgconfig-cxx.diff only adds C++ runtime libraries to mimalloc.pc for static users and is not applied.
+name = "mimalloc"
+version = "2.2.7"
+release = 1
+summary = "Compact general purpose allocator with excellent performance"
+license = "MIT"
+homepage = "https://github.com/microsoft/mimalloc"
+hostdeps = ["cmake", "ninja", "pkgconf"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/microsoft/mimalloc/archive/refs/tags/v2.2.7.tar.gz", sha256 = "8e0ed89907a681276bff2e49e9a048b47ba51254ab60daf6b3c220acac456a95" },
+]
+
+setup = '''
+%cmake \
+    -DMI_SECURE=ON -DMI_OVERRIDE=OFF -DMI_USE_CXX=ON -DMI_NO_PADDING=ON \
+    -DMI_BUILD_OBJECT=OFF -DMI_BUILD_TESTS=OFF \
+    -DMI_BUILD_SHARED=ON -DMI_BUILD_STATIC=ON \
+    -DMI_INSTALL_TOPLEVEL=ON
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+%cmake_install
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/mimalloc/LICENSE"
+'''

@@ -1,0 +1,102 @@
+# ANGLE for Ladybird (Chromium branch 7258, commit d9fc4a372074b1079c193c422fc4a180e79b6636, 2025-08-18). Ladybird's Compositor uses it for
+# WebGL (EGL_PLATFORM_ANGLE_TYPE_OPENGL_ANGLE, on Mesa's surfaceless EGL, on Linux) and finds it with find_package(unofficial-angle CONFIG)
+# or, failing that, an angle.pc. This builds it as Ladybird's own vcpkg overlay port does on Linux (Meta/CMake/vcpkg/overlay-ports/angle/):
+# ANGLE has no CMake build, so the port converts ANGLE's GN/GNI files with WebKit's gni-to-cmake.py (pinned WebKit commit 0742522b24...)
+# and builds with the CMake files of WebKit's ANGLE that the port keeps (cmake-buildsystem/, taken from the Ladybird source, below), the
+# OpenGL back end only. It is not the GN build with the Vulkan back end of Ladybird's Flatpak: that needs sixteen more Chromium
+# repositories and prebuilt flex/bison/glslang binaries for glibc.
+# Extra sources: the Ladybird 2026.49.1 archive itself (the port's cmake-buildsystem, angle_commit.h.in), gni-to-cmake.py and
+# include/CMakeLists.txt from WebKit, and the Chromium zlib commit ANGLE pins (only third_party/zlib/google/compression_utils_portable.*
+# is used; zlib proper is the system's; Chromium's repository has no release archives, so a snapshot).
+# Changed, with reasons:
+#  - OUTPUT_NAME of the EGL and GLESv2 libraries (CMakeLists.txt): the port names them libEGL_angle / libGLESv2_angle and CMake adds a
+#    second lib prefix on Linux ("liblibEGL_angle.so"); the prefix is taken from the names (libEGL_angle.so, libGLESv2_angle.so). The
+#    "_angle" is the port's, so that they do not clash with Mesa's libEGL and libGLESv2.
+#  - /usr/include keeps only angle/ (the port's second install of the headers): the first install puts the same files in the include root,
+#    next to Mesa's headers; Ladybird uses -I/usr/include/angle (angle.pc, as in its Flatpak) or the CMake package.
+#  - The CMake package moves from share/ to lib/cmake (the -devel package takes /usr/lib/cmake).
+# Not applied: the port's patches 001-fix-builder-error (Windows only) and 002-bsd-support.
+name = "angle"
+version = "7258"
+release = 1
+summary = "Conformant OpenGL ES implementation (ANGLE), built for Ladybird"
+license = "BSD-3-Clause"
+homepage = "https://github.com/google/angle"
+hostdeps = ["cmake", "ninja", "pkgconf", "python", "python-ply"]
+builddeps = ["libglvnd-devel", "zlib-ng-compat-devel"]
+options = ["!check", "jobs:8"]
+
+source = [
+    { url = "https://github.com/google/angle/archive/d9fc4a372074b1079c193c422fc4a180e79b6636.tar.gz", sha256 = "f79fafb41e372942f167aa7fd5c2b121bb8dfd89fd2f64b70114b40745f1cd0e" },
+    { url = "https://github.com/LadybirdBrowser/ladybird/archive/refs/tags/2026.49.1.tar.gz", sha256 = "201dcf8b196f151b4bcc02fe2c2b87a08d51113735da4c558ff1b825b101e08d" },
+    { url = "https://github.com/WebKit/WebKit/raw/0742522b24152262b04913242cb0b3c48de92ba0/Source/ThirdParty/ANGLE/gni-to-cmake.py", sha256 = "687f7099f7ca29561895e0555e6f1c9eef5b3169a75355a68a4c837dfe6168bd", unpack = false },
+    { url = "https://github.com/WebKit/WebKit/raw/0742522b24152262b04913242cb0b3c48de92ba0/Source/ThirdParty/ANGLE/include/CMakeLists.txt", sha256 = "c7855853548440805364e501c7d1522d60061fd8c650158e3e33c3b4cab54477", name = "angle-include-CMakeLists.txt" },
+    { url = "snapshot:git https://chromium.googlesource.com/chromium/src/third_party/zlib 4028ebf8710ee39d2286cb0f847f9b95c59f84d8", sha256 = "2cadbb806c6572af43f3f69b4057298b205443524528c3804220466fd2906386" },
+]
+
+setup = '''
+port=../ladybird-2026.49.1/Meta/CMake/vcpkg/overlay-ports/angle
+# angle_commit.h and ANGLEShaderProgramVersion.h, as the port's configure_file() makes them (the commit's first 12 characters; the
+# date is "invalid-date" there too; the program version hash cannot be taken from ANGLE's renderer files, so the commit is used).
+cat > /tmp/angle-gen.cmake <<GEN
+set(ANGLE_COMMIT_HASH d9fc4a372074)
+set(ANGLE_COMMIT_HASH_SIZE 12)
+set(ANGLE_COMMIT_DATE invalid-date)
+set(ANGLE_REVISION 7258)
+set(ANGLE_PROGRAM_VERSION d9fc4a372074)
+set(ANGLE_PROGRAM_VERSION_HASH_SIZE 12)
+configure_file($port/angle_commit.h.in angle_commit.h @ONLY)
+configure_file($port/angle_commit.h.in src/common/angle_commit.h @ONLY)
+configure_file($port/ANGLEShaderProgramVersion.h.in ANGLEShaderProgramVersion.h @ONLY)
+configure_file($port/ANGLEShaderProgramVersion.h.in src/common/ANGLEShaderProgramVersion.h @ONLY)
+GEN
+cmake -P /tmp/angle-gen.cmake
+cp $port/unofficial-angle-config.cmake .
+# GN/GNI files to CMake files.
+conv=../sources/gni-to-cmake.py
+python3 $conv src/compiler.gni Compiler.cmake
+python3 $conv src/libGLESv2.gni GLESv2.cmake
+for r in d3d:D3D gl:GL metal:Metal; do
+    python3 $conv src/libANGLE/renderer/${r%%:*}/BUILD.gn ${r##*:}.cmake --prepend src/libANGLE/renderer/${r%%:*}/
+done
+cp ../sources/angle-include-CMakeLists.txt include/CMakeLists.txt
+# The port's own build system.
+cp $port/cmake-buildsystem/CMakeLists.txt $port/cmake-buildsystem/*.cmake .
+mkdir -p cmake
+cp $port/cmake-buildsystem/cmake/*.cmake cmake/
+# Chromium's zlib wrapper (third_party/zlib/google).
+rm -rf third_party/zlib
+mv ../zlib-4028ebf8710ee39d2286cb0f847f9b95c59f84d8 third_party/zlib
+# Library file names without the doubled prefix (see the comment at the top).
+sed -i -e 's/OUTPUT_NAME libEGL_angle/OUTPUT_NAME EGL_angle/' -e 's/OUTPUT_NAME libGLESv2_angle/OUTPUT_NAME GLESv2_angle/' CMakeLists.txt
+%cmake \
+    -DBUILD_SHARED_LIBS=ON \
+    -DANGLE_IS_64_BIT_CPU=1 -DPORT=Linux -DUSE_METAL=OFF -DANGLE_USE_D3D11_COMPOSITOR_NATIVE_WINDOW=OFF \
+    -DVCPKG_TARGET_IS_WINDOWS=OFF
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+%cmake_install
+# Only /usr/include/angle (see the comment at the top).
+find "$pkgdir/usr/include" -mindepth 1 -maxdepth 1 ! -name angle -exec rm -rf {} +
+install -dm755 "$pkgdir/usr/lib/cmake"
+mv "$pkgdir/usr/share/unofficial-angle" "$pkgdir/usr/lib/cmake/unofficial-angle"
+rmdir "$pkgdir/usr/share" 2>/dev/null || true
+# The pkg-config file of Ladybird's Flatpak, for builds that look for angle.pc (Ladybird tries the CMake package first).
+mkdir -p "$pkgdir/usr/lib/pkgconfig"
+cat > "$pkgdir/usr/lib/pkgconfig/angle.pc" <<PC
+prefix=/usr
+exec_prefix=\${prefix}
+libdir=\${prefix}/lib
+includedir=\${prefix}/include
+Name: angle
+Description: A conformant OpenGL ES implementation for Windows, Mac, Linux, iOS and Android.
+URL: https://angleproject.org/
+Version: 7258
+Libs: -L\${libdir} -lEGL_angle -lGLESv2_angle
+Cflags: -I\${includedir}/angle
+PC
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/angle/LICENSE"
+'''

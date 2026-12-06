@@ -1,0 +1,31 @@
+# AMD's Vulkan Memory Allocator: one header. Wanted by Ladybird (find_package(VulkanMemoryAllocator CONFIG)); 3.5.0 is Ladybird's pin.
+# No library, so no -static.
+name = "vulkan-memory-allocator"
+version = "3.5.0"
+release = 1
+summary = "Vulkan memory allocation library (header only)"
+license = "MIT"
+homepage = "https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator"
+hostdeps = ["cmake", "ninja"]
+builddeps = ["vulkan-headers-devel"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator/archive/refs/tags/v3.5.0.tar.gz", sha256 = "c5f3db848fca9cb9726b41f256cc3007773321fa92a86d1e0902e66474e8a9e3" },
+]
+
+setup = '''
+%cmake
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+%cmake_install
+# The CMake package is installed in /usr/share/cmake; the -devel package takes /usr/lib/cmake only. The directory is as deep in
+# either place, so the config's relative paths (the import prefix) stay right.
+install -dm755 "$pkgdir/usr/lib/cmake"
+mv "$pkgdir/usr/share/cmake/VulkanMemoryAllocator" "$pkgdir/usr/lib/cmake/VulkanMemoryAllocator"
+rmdir "$pkgdir/usr/share/cmake"
+install -Dm644 LICENSE.txt "$pkgdir/usr/share/licenses/vulkan-memory-allocator/LICENSE.txt"
+'''
