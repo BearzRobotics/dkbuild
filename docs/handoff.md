@@ -1,6 +1,68 @@
+# Handoff (2026-12-06, before moving the computer)
+
+Read this section first.
+
+## State at shutdown
+
+- **Nothing is building.** The world is stopped, on the user's instruction (2026-12-06): do not restart it unasked.
+- All work on `new-build-machine` is committed and pushed.
+- Good ISOs, both with dkconsole 0.4.0-rc3 and boot-tested in QEMU (BIOS, toram, UEFI):
+  `out/archive/dkde-devel-20261206-1647.iso` (64 checks passed) and
+  `out/archive/dkde-devel-cli-20261206-1649.iso` (59 passed, after 3 retries of the known pre-loader firmware stall).
+  Not checked: real hardware, Secure Boot, installing, what the dkconsole screens look like.
+
+## After the move
+
+- Two drives are needed: `/stuff` (btrfs; the checkout and `repo/`) and `/mnt/dkbuild` (ext4, NVMe; `work/`,
+  `out/`, `rootfs/`). `ls repo out work` shows whether both came up.
+- The LAN package server does not come back by itself. It was
+  `cd /stuff/git/dkbuild/repo && python3 -I -m http.server 8080 --bind 192.168.0.160`. The devel images have
+  `http://192.168.0.160:8080/x86_64/Packages.adb` built in: if this PC gets another address, either reserve the old
+  one on the router or change `repositories` and `target_repositories` in the devel and wsl images and the test
+  machines' `/etc/apk/repositories`.
+- Scripts in `work/` named `*-then-world.sh` or `retry3.sh` end by starting the world. Do not reuse them.
+
+## Written on 2026-12-06 and never built
+
+- Chawan, Browsh (terminal browsers), rbw (Bitwarden CLI).
+- Ladybird 2026.49.1 with 14 libraries.
+- COSMIC 1.12.0 (41 recipes including dependencies).
+- `desktop-lxqt`, and live images `dkde`, `hyprland`, `lxqt`, `kde`, `lomiri`, `cosmic` (`images/*.toml`), on the
+  system of `images/fenriros.toml` plus KeePassXC, LibreOffice and VLC. Unbuilt recipes per image, estimated:
+  dkde 11, hyprland 39, lxqt 50, lomiri 86, kde 125, cosmic 9 plus COSMIC's own.
+
+## Next, as the user asked
+
+1. Ladybird becomes the default web browser, Firefox stays installed. It needs a first build (the user starts
+   builds, or says to). Not yet added to any image.
+2. Normal (non-devel) ISOs per desktop; get `dkde` working first and use it as the template.
+3. Chawan is in the dkde, hyprland and lxqt images; the user wanted to try it first.
+
+## Open problems and decisions
+
+- `desktop-cosmic`'s post-install script replaces the DKDE greeter with cosmic-greeter in greetd's config, also on
+  a DKDE machine that installs it. **Decide whether that is wanted.**
+- `greetd` has `dkde` in its rundeps, so every desktop ISO pulls in all of DKDE and the login screen preselects it.
+  Move the dependency to the DKDE desktop packages.
+- No sound in the KDE and Lomiri sessions: nothing starts PipeWire there.
+- The normal images configure no package repository (there is no public host yet).
+- greetd's PAM file does not load `pam_gnome_keyring` (COSMIC will ask for the keyring password).
+- musl bug, not fixed: a static Zig program that grows a buffer through `std.heap.c_allocator` faults in
+  `malloc_usable_size` (musl with mimalloc; dynamic linking is fine). dkconsole works around it in rc3.
+- dinit gives up on a text console after about 4 quick restarts, before dkconsole's own fallback to agetty can act.
+  A longer restart delay or limit in our tty services would fix that: awaiting a decision.
+- Failing and parked: abiword (old C++ against current libc++), ardour, dj64dev, brave, betterbird (rustc runs out of
+  memory), electron. Fixed but not rebuilt-checked in a world: boxed-cpp, reflection-cpp, dbus-cpp, discount, bup,
+  biometryd.
+- WSL import error: still needs the exact error text.
+- The dkconsole session was gone before it could be told that rc3 passed on the ISOs. Old dkconsole-debug and
+  dkconsole-master packages are still in `repo/` (their recipes are removed).
+
+---
+
 # Handoff (2026-12-05, before the new world)
 
-Read this section first; the 2026-11-27 one below it is still true.
+(Older: see the newer section above.)
 
 Changed since then, all on `new-build-machine`, none of it built yet: dksysconf 0.1.0-rc.2 (colour, `--color`, `NO_COLOR`),
 `dinit-services` r18 (`selinux` service), `dkinitramfs` r3 (SELinux hook), `selinux-policy-targeted` r2, `rust-bootstrap` r2
