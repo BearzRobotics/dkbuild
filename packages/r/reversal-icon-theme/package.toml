@@ -1,0 +1,127 @@
+# Reversal icon theme (macOS-like) by yeyushengfan258: the project has
+# no tags or releases, so this pins the latest commit 2c81222 (2026-03-17); version is the
+# commit date. Source: github.com/yeyushengfan258/Reversal-icon-theme (GPL-3.0).
+# upstream's install.sh needs bash, so its steps are re-implemented below in POSIX sh,
+# for "-t all" (default + 11 colours, each with a -dark variant; the colour variants are
+# slimmed down to inherit the default theme, see install_reversal_colour); gtk-update-icon-cache is
+# not run (no icon cache is shipped; themes work without one) and the symlinks are relative.
+# The theme's index.theme inherits breeze (breeze-icons) and hicolor.
+name = "reversal-icon-theme"
+version = "20260317"
+release = 1
+summary = "Reversal icon theme, macOS style"
+license = "GPL-3.0-only"
+homepage = "https://github.com/yeyushengfan258/Reversal-icon-theme"
+hostdeps = []
+builddeps = []
+rundeps = ["hicolor-icon-theme", "breeze-icons"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/yeyushengfan258/Reversal-icon-theme/archive/2c8122287e3bad5a6bf860ddd8c7e3b78cf4d451.tar.gz", sha256 = "3053cef3034a424be0dc5a81a70550c6f9653e8839b1a1bdc13fbd19fb11c344" },
+]
+
+setup = '''
+true
+'''
+build = '''
+true
+'''
+install = '''
+install_reversal() {
+  theme=$1
+  base="$pkgdir/usr/share/icons/Reversal$theme"
+  mkdir -p "$base/status"
+  cp -a COPYING AUTHORS src/index.theme "$base"
+  sed -i "s/Reversal/Reversal$theme/g" "$base/index.theme"
+  for d in actions animations apps categories devices emotes emblems mimes places preferences; do
+    cp -a src/$d "$base"
+  done
+  for d in 16 22 24 32 symbolic; do
+    cp -a src/status/$d "$base/status"
+  done
+  if [ -n "$theme" ]; then
+    cp -a colors/color$theme/*.svg "$base/places/scalable"
+  fi
+  rm -f "$base"/places/scalable/user-trash-dark.svg "$base"/places/scalable/user-trash-full-dark.svg
+  for d in actions apps categories devices emotes emblems mimes places status preferences; do
+    cp -a links/$d "$base"
+  done
+  ln -s 32 "$base/preferences/22"
+  (cd "$base" && for d in actions animations apps categories devices emotes emblems mimes places preferences status; do ln -sf $d $d@2x; done)
+
+  dark="$pkgdir/usr/share/icons/Reversal$theme-dark"
+  mkdir -p "$dark"/apps "$dark"/categories "$dark"/emblems "$dark"/devices "$dark"/mimes "$dark"/places "$dark"/status
+  cp -a COPYING AUTHORS src/index.theme "$dark"
+  sed -i "s/Reversal/Reversal$theme-dark/g" "$dark/index.theme"
+  cp -a src/actions "$dark"
+  cp -a src/apps/22 src/apps/32 src/apps/symbolic "$dark/apps"
+  cp -a src/categories/22 src/categories/symbolic "$dark/categories"
+  cp -a src/emblems/symbolic "$dark/emblems"
+  cp -a src/mimes/symbolic "$dark/mimes"
+  cp -a src/devices/16 src/devices/22 src/devices/24 src/devices/32 src/devices/symbolic "$dark/devices"
+  cp -a src/places/16 src/places/22 src/places/24 src/places/scalable src/places/symbolic "$dark/places"
+  cp -a src/status/symbolic "$dark/status"
+  if [ -n "$theme" ]; then
+    cp -a colors/color$theme/*.svg "$dark/places/scalable"
+  fi
+  mv -f "$dark/places/scalable/user-trash-dark.svg" "$dark/places/scalable/user-trash.svg"
+  mv -f "$dark/places/scalable/user-trash-full-dark.svg" "$dark/places/scalable/user-trash-full.svg"
+  # dark variant: light-grey instead of dark-grey glyph colour
+  for d in actions devices places; do
+    for s in 16 22 24; do sed -i "s/#363636/#dedede/g" "$dark"/$d/$s/*.svg; done
+  done
+  sed -i "s/#363636/#dedede/g" "$dark"/apps/22/*.svg "$dark"/apps/32/*.svg "$dark"/categories/22/*.svg "$dark"/actions/32/*.svg "$dark"/devices/32/*.svg
+  for d in actions apps categories emblems devices mimes places status; do
+    sed -i "s/#363636/#dedede/g" "$dark"/$d/symbolic/*.svg
+  done
+  cp -a links/actions/16 links/actions/22 links/actions/24 links/actions/32 links/actions/symbolic "$dark/actions"
+  cp -a links/devices/16 links/devices/22 links/devices/24 links/devices/32 links/devices/symbolic "$dark/devices"
+  cp -a links/places/16 links/places/22 links/places/24 links/places/scalable links/places/symbolic "$dark/places"
+  cp -a links/apps/22 links/apps/symbolic "$dark/apps"
+  cp -a links/categories/22 links/categories/symbolic "$dark/categories"
+  cp -a links/mimes/symbolic "$dark/mimes"
+  cp -a links/status/symbolic "$dark/status"
+  ln -s ../Reversal$theme/animations "$dark/animations"
+  ln -s ../Reversal$theme/emotes "$dark/emotes"
+  ln -s ../Reversal$theme/preferences "$dark/preferences"
+  ln -s ../../Reversal$theme/categories/32 "$dark/categories/32"
+  for s in 16 22 24; do ln -s ../../Reversal$theme/emblems/$s "$dark/emblems/$s"; done
+  for s in 16 22 scalable; do ln -s ../../Reversal$theme/mimes/$s "$dark/mimes/$s"; done
+  ln -s ../../Reversal$theme/apps/scalable "$dark/apps/scalable"
+  ln -s ../../Reversal$theme/devices/scalable "$dark/devices/scalable"
+  for s in 16 22 24 32; do ln -s ../../Reversal$theme/status/$s "$dark/status/$s"; done
+  (cd "$dark" && for d in actions animations apps categories devices emotes emblems mimes places preferences status; do ln -sf $d $d@2x; done)
+}
+
+# Colour variants (upstream "-t all") differ from the default theme only in the folder
+# icons in places/scalable. Instead of copying the whole 110 MB tree eleven times more,
+# each colour theme (and its -dark twin) holds just places/scalable and inherits the
+# default Reversal (or Reversal-dark) for everything else.
+install_reversal_colour() {
+  theme=$1
+  for kind in "" -dark; do
+    d="$pkgdir/usr/share/icons/Reversal$theme$kind"
+    mkdir -p "$d/places"
+    cp -a src/index.theme "$d"
+    sed -i -e "s/Reversal/Reversal$theme$kind/g" -e "s/^Inherits=/Inherits=Reversal$kind,/" "$d/index.theme"
+    cp -a src/places/scalable "$d/places"
+    cp -a links/places/scalable/. "$d/places/scalable"
+    cp -a colors/color$theme/*.svg "$d/places/scalable"
+    if [ -n "$kind" ]; then
+      mv -f "$d/places/scalable/user-trash-dark.svg" "$d/places/scalable/user-trash.svg"
+      mv -f "$d/places/scalable/user-trash-full-dark.svg" "$d/places/scalable/user-trash-full.svg"
+    else
+      rm -f "$d/places/scalable/user-trash-dark.svg" "$d/places/scalable/user-trash-full-dark.svg"
+    fi
+    ln -s places "$d/places@2x"
+  done
+}
+
+install_reversal ""
+for t in -black -blue -brown -cyan -green -grey -lightblue -orange -pink -purple -red; do
+    install_reversal_colour "$t"
+done
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/reversal-icon-theme/COPYING"
+install -Dm644 AUTHORS "$pkgdir/usr/share/licenses/reversal-icon-theme/AUTHORS"
+'''
