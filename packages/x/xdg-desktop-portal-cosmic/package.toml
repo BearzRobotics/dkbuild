@@ -1,0 +1,36 @@
+# COSMIC desktop portal (System76), release tag epoch-1.12.0. Crates (many are git dependencies) are vendored at fetch.
+# Screenshot, screen cast, remote desktop, file chooser and settings. D-Bus
+# activated; cosmic-comp puts WAYLAND_DISPLAY into the activation environment.
+# The systemd user unit is not shipped. util-linux: the justfile uses rev.
+name = "xdg-desktop-portal-cosmic"
+version = "1.12.0"
+release = 1
+summary = "COSMIC backend for xdg-desktop-portal"
+license = "GPL-3.0-only"
+homepage = "https://github.com/pop-os/xdg-desktop-portal-cosmic"
+hostdeps = ["rust", "just", "pkgconf", "llvm", "bindgen", "util-linux"]
+builddeps = ["libxkbcommon-devel", "wayland-devel", "glib-devel", "gstreamer-devel", "mesa-devel", "pipewire-devel", "zstd-devel", "linux-headers"]
+rundeps = ["wayland", "libxkbcommon", "mesa", "cosmic-icons", "fonts-open-sans", "fonts-noto", "xdg-desktop-portal", "xdg-desktop-portal-gtk", "pipewire"]
+options = ["!check", "cargodeps", "jobs:8"]
+
+source = [
+    { url = "https://github.com/pop-os/xdg-desktop-portal-cosmic/archive/refs/tags/epoch-1.12.0.tar.gz", sha256 = "0d858c7e4402217b22c766df0d0df347015d5dbf0d6e1f5ad36e619db64cc5dd" },
+]
+
+environment = '''
+export CARGO_HOME=/tmp/cargo-home CARGO_NET_OFFLINE=true
+# gettext-sys: use musl's own gettext instead of compiling the copy of GNU gettext in the crate
+export GETTEXT_SYSTEM=1
+export ZSTD_SYS_USE_PKG_CONFIG=1
+export LIBCLANG_PATH=/usr/lib
+'''
+build = '''
+# as upstream's build-vendored: the accessibility D-Bus XML of the vendored atspi crate
+if [ -d vendor/atspi-common/xml ]; then export LOCKSTEP_XML_PATH="$PWD/vendor/atspi-common/xml"; fi
+cargo build --release --frozen --offline -j $jobs
+'''
+install = '''
+just rootdir="$pkgdir" prefix=/usr install
+rm -rf "$pkgdir/usr/lib/systemd"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/xdg-desktop-portal-cosmic/LICENSE"
+'''

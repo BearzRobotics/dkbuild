@@ -1,0 +1,31 @@
+# needed by: pop-launcher (its file search plugin). Crates vendored at fetch; the jemalloc
+# allocator is built from the copy in its crate.
+name = "fd"
+version = "10.5.2"
+release = 1
+summary = "Simple, fast alternative to find"
+license = "MIT OR Apache-2.0"
+homepage = "https://github.com/sharkdp/fd"
+hostdeps = ["rust"]
+options = ["!check", "cargodeps"]
+
+source = [
+    { url = "https://github.com/sharkdp/fd/archive/refs/tags/v10.5.2.tar.gz", sha256 = "8991b6504cac33c00528050622dfe3f2a0db1be1a6faf99f69b46d1a8f737dc5" },
+]
+
+environment = '''
+export CARGO_HOME=/tmp/cargo-home CARGO_NET_OFFLINE=true
+'''
+build = '''
+cargo build --release --frozen --offline -j $jobs
+'''
+install = '''
+install -Dm755 target/release/fd "$pkgdir/usr/bin/fd"
+install -Dm644 doc/fd.1 "$pkgdir/usr/share/man/man1/fd.1"
+mkdir -p "$pkgdir/usr/share/bash-completion/completions" "$pkgdir/usr/share/fish/vendor_completions.d"
+target/release/fd --gen-completions bash > "$pkgdir/usr/share/bash-completion/completions/fd"
+target/release/fd --gen-completions fish > "$pkgdir/usr/share/fish/vendor_completions.d/fd.fish"
+install -Dm644 contrib/completion/_fd "$pkgdir/usr/share/zsh/site-functions/_fd"
+install -Dm644 LICENSE-MIT "$pkgdir/usr/share/licenses/fd/LICENSE-MIT"
+install -Dm644 LICENSE-APACHE "$pkgdir/usr/share/licenses/fd/LICENSE-APACHE"
+'''

@@ -1,0 +1,29 @@
+# COSMIC compositor (System76), release tag epoch-1.12.0. Crates (many are git dependencies) are vendored at fetch.
+# Features: logind (elogind) without the default "systemd" one, which imports the
+# environment with systemctl, notifies systemd and logs to the journal. libseat
+# takes the seat from elogind.
+name = "cosmic-comp"
+version = "1.12.0"
+release = 1
+summary = "COSMIC Wayland compositor"
+license = "GPL-3.0-only"
+homepage = "https://github.com/pop-os/cosmic-comp"
+hostdeps = ["rust", "just", "pkgconf"]
+builddeps = ["libxkbcommon-devel", "wayland-devel", "eudev-devel", "fontconfig-devel", "libdisplay-info-devel", "libinput-devel", "libxcb-devel", "mesa-devel", "pixman-devel", "seatd-devel"]
+rundeps = ["mesa", "wayland", "libxkbcommon", "xwayland", "elogind", "dbus", "xkeyboard-config"]
+options = ["!check", "cargodeps", "jobs:8"]
+
+source = [
+    { url = "https://github.com/pop-os/cosmic-comp/archive/refs/tags/epoch-1.12.0.tar.gz", sha256 = "09a9521fdb3622e68063031ae9738a93db5193f52b238fdf7274090682b5d695" },
+]
+
+environment = '''
+export CARGO_HOME=/tmp/cargo-home CARGO_NET_OFFLINE=true
+'''
+build = '''
+cargo build --release --frozen --offline -j $jobs --no-default-features --features logind
+'''
+install = '''
+just rootdir="$pkgdir" prefix=/usr install
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/cosmic-comp/LICENSE"
+'''

@@ -1,0 +1,35 @@
+# COSMIC settings daemon (System76), release tag epoch-1.12.0. Crates (many are git dependencies) are vendored at fetch.
+# Source edits in data/system_actions.ron (the commands behind the system key
+# bindings): "busctl --user call" (this system's elogind ships no busctl) becomes
+# dbus-send, and "systemctl suspend" becomes "loginctl suspend".
+name = "cosmic-settings-daemon"
+version = "1.12.0"
+release = 1
+summary = "COSMIC settings daemon"
+license = "GPL-3.0-only"
+homepage = "https://github.com/pop-os/cosmic-settings-daemon"
+hostdeps = ["rust", "just", "pkgconf", "llvm", "bindgen", "cmake", "perl"]
+builddeps = ["libxkbcommon-devel", "wayland-devel", "eudev-devel", "libinput-devel", "pipewire-devel", "libpulse-devel", "zstd-devel", "linux-headers"]
+rundeps = ["dbus", "elogind", "pipewire", "wireplumber", "libpulse", "alsa-utils", "geoclue", "playerctl", "adw-gtk3", "cosmic-sound-theme", "polkit"]
+options = ["!check", "cargodeps", "jobs:8"]
+
+source = [
+    { url = "https://github.com/pop-os/cosmic-settings-daemon/archive/refs/tags/epoch-1.12.0.tar.gz", sha256 = "78307226db5e1c99e638cc2be104380ecfc6c27cf1fdaf325f92f3ea8e65dce7" },
+]
+
+environment = '''
+export CARGO_HOME=/tmp/cargo-home CARGO_NET_OFFLINE=true
+export ZSTD_SYS_USE_PKG_CONFIG=1
+export LIBCLANG_PATH=/usr/lib
+'''
+build = '''
+# no busctl and no systemd here: dbus-send and elogind's loginctl (see the top)
+obj='com.system76.CosmicSettingsDaemon /com/system76/CosmicSettingsDaemon com.system76.CosmicSettingsDaemon'
+sed -i -E "s|busctl --user call $obj ([A-Za-z]+)|dbus-send --session --type=method_call --dest=com.system76.CosmicSettingsDaemon /com/system76/CosmicSettingsDaemon com.system76.CosmicSettingsDaemon.\1|; s|\"systemctl suspend\"|\"loginctl suspend\"|" data/system_actions.ron
+! grep -E 'busctl|systemctl' data/system_actions.ron
+cargo build --release --frozen --offline -j $jobs
+'''
+install = '''
+just rootdir="$pkgdir" prefix=/usr install
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/cosmic-settings-daemon/LICENSE"
+'''

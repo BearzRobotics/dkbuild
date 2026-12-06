@@ -1,0 +1,24 @@
+#!/bin/sh
+# Run by start-cosmic, inside the session's D-Bus bus: a user dinit instance for
+# the audio services, then cosmic-session; the instance ends with the session.
+
+if [ -z "${XDG_RUNTIME_DIR:-}" ]; then
+    dir=${TMPDIR:-/tmp}/runtime-$(id -u)
+    mkdir -p "$dir"
+    chmod 700 "$dir"
+    export XDG_RUNTIME_DIR="$dir"
+fi
+
+started=
+if command -v dinit >/dev/null 2>&1 && ! dinitctl --user list >/dev/null 2>&1; then
+    dinit --user --quiet -d /usr/lib/cosmic/dinit.d -d /usr/lib/dinit.d/user \
+        >"$XDG_RUNTIME_DIR/cosmic-dinit.log" 2>&1 &
+    started=yes
+fi
+
+/usr/bin/cosmic-session "$@"
+status=$?
+if [ -n "$started" ]; then
+    dinitctl --user shutdown >/dev/null 2>&1
+fi
+exit "$status"

@@ -1,0 +1,35 @@
+# needed by: gnome-keyring, which still builds on GCR 3 (gcr-base-3, gck-1).
+# Installs beside gcr (GCR 4). From Chimera's main/gcr3. Its SSH agent is left
+# out: gnome-keyring provides one here, and GCR 4 ships the newer one.
+name = "gcr3"
+version = "3.41.2"
+release = 1
+summary = "GNOME crypto library, 3.x series"
+license = "LGPL-2.0-or-later"
+homepage = "https://gitlab.gnome.org/GNOME/gcr"
+hostdeps = ["gettext-devel", "glib-devel", "gobject-introspection", "meson", "openssh", "pkgconf", "vala"]
+builddeps = ["gtk+3-devel", "libgcrypt-devel", "libsecret-devel", "libxslt-devel", "p11-kit-devel", "vala"]
+options = ["!check"]
+
+source = [
+    { url = "https://download.gnome.org/sources/gcr/3.41/gcr-3.41.2.tar.xz", sha256 = "bad10f3c553a0e1854649ab59c5b2434da22ca1a54ae6138f1f53961567e1ab7" },
+]
+
+environment = '''
+# getpass
+export CFLAGS="${CFLAGS} -D_GNU_SOURCE"
+'''
+
+setup = '''
+%meson \
+    -Dgpg_path=/usr/bin/gpg \
+    -Dsystemd=disabled \
+    -Dssh_agent=false \
+    -Dgtk_doc=false
+'''
+build = '''
+%meson_build
+'''
+install = '''
+%meson_install
+'''

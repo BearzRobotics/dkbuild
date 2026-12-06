@@ -1,0 +1,31 @@
+# COSMIC idle daemon (System76), release tag epoch-1.12.0. Crates (many are git dependencies) are vendored at fetch.
+# Source edit: the default suspend command "systemctl suspend" becomes
+# "loginctl suspend" (elogind).
+name = "cosmic-idle"
+version = "1.12.0"
+release = 1
+summary = "COSMIC idle daemon"
+license = "GPL-3.0-only"
+homepage = "https://github.com/pop-os/cosmic-idle"
+hostdeps = ["rust", "just", "pkgconf"]
+builddeps = ["libxkbcommon-devel", "wayland-devel"]
+rundeps = ["wayland", "libxkbcommon", "elogind"]
+options = ["!check", "cargodeps", "jobs:8"]
+
+source = [
+    { url = "https://github.com/pop-os/cosmic-idle/archive/refs/tags/epoch-1.12.0.tar.gz", sha256 = "894a3934d37f0041d33756af8fae73f0abad40b9174d40b2af13ead7ab916b64" },
+]
+
+environment = '''
+export CARGO_HOME=/tmp/cargo-home CARGO_NET_OFFLINE=true
+'''
+build = '''
+# no systemd: elogind's loginctl suspends
+sed -i 's/"systemctl suspend"/"loginctl suspend"/' src/main.rs
+grep -q '"loginctl suspend"' src/main.rs
+cargo build --release --frozen --offline -j $jobs
+'''
+install = '''
+just rootdir="$pkgdir" prefix=/usr install
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/cosmic-idle/LICENSE"
+'''

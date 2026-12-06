@@ -1,0 +1,35 @@
+# COSMIC file manager (System76), release tag epoch-1.12.0. Crates (many are git dependencies) are vendored at fetch.
+# Also the desktop icons (cosmic-files-applet) and the thumbnailer. Network and
+# removable locations go through gvfs.
+name = "cosmic-files"
+version = "1.12.0"
+release = 1
+summary = "COSMIC file manager"
+license = "GPL-3.0-only"
+homepage = "https://github.com/pop-os/cosmic-files"
+hostdeps = ["rust", "just", "pkgconf"]
+builddeps = ["libxkbcommon-devel", "wayland-devel", "glib-devel", "zstd-devel"]
+rundeps = ["wayland", "libxkbcommon", "mesa", "cosmic-icons", "fonts-open-sans", "fonts-noto", "gvfs", "xdg-utils", "shared-mime-info"]
+options = ["!check", "cargodeps", "jobs:8"]
+
+source = [
+    { url = "https://github.com/pop-os/cosmic-files/archive/refs/tags/epoch-1.12.0.tar.gz", sha256 = "14c8d674d4f2b4f15eb3f02b92cd45144feb02bd370ea168f9259fb4e3a137a7" },
+]
+
+environment = '''
+export CARGO_HOME=/tmp/cargo-home CARGO_NET_OFFLINE=true
+# gettext-sys: use musl's own gettext instead of compiling the copy of GNU gettext in the crate
+export GETTEXT_SYSTEM=1
+export ZSTD_SYS_USE_PKG_CONFIG=1
+# the release archive has no .git: the tag's commit and date, for the version text
+export VERGEN_GIT_SHA=f120c0cc6f994b577e88943f7cd98dd561561400 VERGEN_GIT_COMMIT_DATE=2026-11-24
+'''
+build = '''
+# as upstream's build-vendored: the accessibility D-Bus XML of the vendored atspi crate
+if [ -d vendor/atspi-common/xml ]; then export LOCKSTEP_XML_PATH="$PWD/vendor/atspi-common/xml"; fi
+cargo build --release --frozen --offline -j $jobs -p cosmic-files -p cosmic-files-applet -p cosmic-files-thumbnailer
+'''
+install = '''
+just rootdir="$pkgdir" prefix=/usr install
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/cosmic-files/LICENSE"
+'''
