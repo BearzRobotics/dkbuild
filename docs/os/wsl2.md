@@ -15,6 +15,13 @@ Report what fails.
 - WSL has its own Linux kernel. The tarballs hold no kernel, boot loader, initramfs, firmware or installer.
 - WSL runs no init: `dinit` and its services do not start. A program that needs a running service (NetworkManager, firewalld, elogind, cron)
   has to be started by hand, or is not useful here. Network, the clock and `/etc/resolv.conf` come from Windows.
+- **No dkconsole, no login console at all.** `dkconsole` (the text login console of the other images) is not in the WSL tarballs. It draws on a Linux virtual
+  terminal through the display (KMS/DRM or the framebuffer), and WSL2's kernel gives a guest neither: there are no real virtual terminals and no display
+  device to draw on (WSLg is a Wayland/X11 window system for single programs, not a console; the GPU device `/dev/dxg` is for compute and rendering, not a screen).
+  People have asked for a basic framebuffer for WSL; as far as we know it does not exist. The Windows terminal (Windows Terminal, or the console window) is the
+  terminal emulator here, as `dkde-term` or Ghostty is on a Linux desktop, and WSL starts your shell on a pseudo-terminal itself: nothing runs `agetty` either,
+  because there is no init. The `dkconsole` package is still in the repository (`apk add dkconsole`), where it does nothing useful on WSL. Every other image
+  uses it (the dkde-devel images from `tty2`, with `agetty` left on `tty1`).
 - Graphical programs show on the Windows desktop through WSLg (Windows 11, or Windows 10 with a current WSL). The dkde desktop session itself
   (`dkde-session`) is not started; run single programs.
 - There is no preset user. A fresh import starts as root; the first login runs `wsl-firstrun` (package `wsl-setup`), which asks for a user name and a password, creates the user (in wheel, video, render, audio, input and the like, so `sudo` works) and makes it WSL's default. It runs once; run `wsl-firstrun` as root and remove `/var/lib/wsl-setup/done` to ask again. The user is the default from the next start (`wsl --terminate FenrirOS` in PowerShell).
