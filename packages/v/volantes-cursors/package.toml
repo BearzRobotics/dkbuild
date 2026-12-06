@@ -1,0 +1,50 @@
+# Volantes cursors (dark and light), an xcursor theme by varlesh based on KDE Breeze.
+# Source: github.com/varlesh/volantes-cursors has no tags or releases and ships no prebuilt
+# cursors, so the latest commit (b13a4bb, 2022-08-28; version 20220828) is pinned and built
+# here. Upstream's build.sh needs bash and inkscape; the same steps are done in plain sh
+# with rsvg-convert (SVG to PNG at 24/32/48/64 px, same file names) and xcursorgen (the
+# src/config/*.cursor files), then the aliases of src/cursorList become symlinks.
+# LICENSE is GPL-2.0 (no "or later" wording anywhere in the repository).
+name = "volantes-cursors"
+version = "20220828"
+release = 1
+summary = "Volantes X cursor theme (dark and light), based on KDE Breeze"
+license = "GPL-2.0-only"
+homepage = "https://github.com/varlesh/volantes-cursors"
+hostdeps = ["librsvg", "xcursorgen"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/varlesh/volantes-cursors/archive/b13a4bbf6bd1d7e85fadf7f2ecc44acc198f8d01.tar.gz", sha256 = "24a8b82fb99011032669c8721e11ddb05350b57baff7f2b3751853b6868acce1" },
+]
+
+setup = '''
+true
+'''
+build = '''
+for t in volantes_cursors volantes_light_cursors; do
+    mkdir -p "build/$t" "dist/$t/cursors"
+    for svg in src/$t/*.svg; do
+        b=$(basename "$svg" .svg)
+        for s in 24 32 48 64; do
+            rsvg-convert -w $s -h $s -o "build/$t/${b}_$s.png" "$svg"
+        done
+    done
+    for c in src/config/*.cursor; do
+        n=$(basename "$c" .cursor)
+        xcursorgen -p "build/$t" "$c" "dist/$t/cursors/$n"
+    done
+    while read -r link target; do
+        [ -e "dist/$t/cursors/$link" ] && continue
+        ln -sf "$target" "dist/$t/cursors/$link"
+    done < src/cursorList
+    cp src/$t/index.theme src/$t/cursor.theme "dist/$t/"
+done
+'''
+install = '''
+mkdir -p "$pkgdir/usr/share/icons"
+for t in volantes_cursors volantes_light_cursors; do
+    cp -a "dist/$t" "$pkgdir/usr/share/icons/$t"
+done
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/volantes-cursors/LICENSE"
+'''

@@ -1,0 +1,38 @@
+# Yaru icon themes (Yaru, Yaru-dark and the accent colours sage, olive, prussiangreen, blue,
+# purple, magenta, red, yellow, wartybrown, each with a -dark twin: upstream's default set;
+# bark, viridian and the MATE flavours are off by default upstream and stay off) and the Yaru
+# cursor theme. Source: tag 27.04.0 of github.com/ubuntu/yaru (the newest numbered tag; the
+# old rNN tags are the pre-2019 Suru repository). The tarball already holds the rendered icons
+# (icons/Yaru*/), so nothing is rendered: upstream's meson.build installs them, generates each
+# index.theme and replaces duplicate files by symlinks. The accent flavours need the GTK
+# component's colour definitions at configure time, which means the GTK theme is configured
+# and built too (sassc); only its output under share/themes is thrown away, GTK/shell/sound
+# themes are not part of this package. Licence: icons/* is CC-BY-SA-4.0 (debian/copyright);
+# the scripts under icons/src are GPL/LGPL but are not installed.
+name = "yaru-icon-theme"
+version = "27.04.0"
+release = 1
+summary = "Yaru icon and cursor themes of Ubuntu, with accent colour variants"
+license = "CC-BY-SA-4.0"
+homepage = "https://github.com/ubuntu/yaru"
+hostdeps = ["meson", "pkgconf", "python", "sassc", "bash", "glib-devel"]
+rundeps = ["hicolor-icon-theme"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/ubuntu/yaru/archive/refs/tags/27.04.0.tar.gz", sha256 = "81001ff7dd1e6cd992f3b5db393e56993377d852e95d3538660ddeedd430a58a" },
+]
+
+setup = '''
+%meson -Dgnome-shell=false -Dgtksourceview=false -Dmetacity=false -Dsounds=false -Dsessions=false
+'''
+build = '''
+%meson_build
+'''
+install = '''
+%meson_install
+# Icons only: drop the GTK themes that had to be built for the accent colours.
+rm -rf "$pkgdir/usr/share/themes"
+install -Dm644 LICENSE_CCBYSA "$pkgdir/usr/share/licenses/yaru-icon-theme/LICENSE_CCBYSA"
+install -Dm644 icons/COPYING "$pkgdir/usr/share/licenses/yaru-icon-theme/COPYING"
+'''

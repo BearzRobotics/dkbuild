@@ -1,0 +1,35 @@
+# Adwaita legacy icons (the old full-colour GNOME icon set, installed as the AdwaitaLegacy
+# theme, which inherits hicolor and is the fallback of old GTK apps). Source: the 46.2
+# release tarball from download.gnome.org (gitlab.gnome.org/GNOME/adwaita-icon-theme-legacy,
+# newest tag). Built with upstream's meson.build, as in packages/a/adwaita-icon-theme, with
+# two edits (see setup). Licences: LGPL-3.0 or CC-BY-SA-3.0 (COPYING, COPYING_LGPL,
+# COPYING_CCBYSA3).
+name = "adwaita-icon-theme-legacy"
+version = "46.2"
+release = 1
+summary = "Legacy full-colour Adwaita icons for old apps"
+license = "LGPL-3.0-or-later OR CC-BY-SA-3.0"
+homepage = "https://gitlab.gnome.org/GNOME/adwaita-icon-theme-legacy"
+hostdeps = ["meson", "pkgconf"]
+options = ["!check"]
+
+source = [
+    { url = "https://download.gnome.org/sources/adwaita-icon-theme-legacy/46/adwaita-icon-theme-legacy-46.2.tar.xz", sha256 = "548480f58589a54b72d18833b755b15ffbd567e3187249d74e2e1f8f99f22fb4" },
+]
+
+setup = '''
+# Edit 1: upstream runs gtk-update-icon-cache at install time (skipped under DESTDIR, but
+# find_program(required: true) fails at configure time without GTK); no icon cache is
+# shipped, as for adwaita-icon-theme. Drop everything from that call to the end of the file.
+sed -i '/^gtk_update_icon_cache = /,$d' meson.build
+# Edit 2: upstream installs its licence files into share/licenses/adwaita-icon-theme, the
+# directory of the main adwaita-icon-theme package (same file names); use our own.
+sed -i "s|'licenses' / 'adwaita-icon-theme'|'licenses' / 'adwaita-icon-theme-legacy'|" meson.build
+%meson
+'''
+build = '''
+%meson_build
+'''
+install = '''
+%meson_install
+'''
