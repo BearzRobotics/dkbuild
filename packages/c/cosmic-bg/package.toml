@@ -1,0 +1,26 @@
+# COSMIC wallpaper service (System76), release tag epoch-1.12.0. Crates (many are git dependencies) are vendored at fetch.
+name = "cosmic-bg"
+version = "1.12.0"
+release = 1
+summary = "COSMIC wallpaper service"
+license = "MPL-2.0"
+homepage = "https://github.com/pop-os/cosmic-bg"
+hostdeps = ["rust", "just", "pkgconf"]
+builddeps = ["libxkbcommon-devel", "wayland-devel", "dav1d-devel"]
+rundeps = ["wayland", "libxkbcommon", "cosmic-wallpapers"]
+options = ["!check", "cargodeps", "jobs:8"]
+
+source = [
+    { url = "https://github.com/pop-os/cosmic-bg/archive/refs/tags/epoch-1.12.0.tar.gz", sha256 = "bd4e423c95671e2c8aaa26ad41d74146272dc6e5d73b6b520e1d98c6e1ff36f6" },
+]
+
+environment = '''
+export CARGO_HOME=/tmp/cargo-home CARGO_NET_OFFLINE=true
+'''
+build = '''
+cargo build --release --frozen --offline -j $jobs
+'''
+install = '''
+just rootdir="$pkgdir" prefix=/usr install
+install -Dm644 LICENSE.md "$pkgdir/usr/share/licenses/cosmic-bg/LICENSE.md"
+'''

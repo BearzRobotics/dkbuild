@@ -1,0 +1,36 @@
+# needed by: COSMIC (battery applet and power settings).
+# Source edit (as Alpine's 0001-dbus-no-systemd.patch): the D-Bus service file
+# runs the daemon instead of /bin/false, so D-Bus can start it without systemd.
+# files/: a dinit service, not enabled by the package. The systemd unit is not shipped.
+name = "power-profiles-daemon"
+version = "0.30"
+release = 1
+summary = "Power profile switching over D-Bus"
+license = "GPL-3.0-or-later"
+homepage = "https://gitlab.freedesktop.org/upower/power-profiles-daemon"
+hostdeps = ["glib-devel", "meson", "pkgconf", "python"]
+builddeps = ["glib-devel", "libgudev-devel", "polkit-devel", "upower-devel"]
+rundeps = ["dbus", "polkit", "upower", "python", "python-gobject"]
+options = ["!check"]
+
+source = [
+    { url = "https://gitlab.freedesktop.org/upower/power-profiles-daemon/-/archive/0.30/power-profiles-daemon-0.30.tar.gz", sha256 = "90f2c95024861d9f4062abedd514084939224e7a49edd468f001af7260ec8e6c" },
+]
+
+setup = '''
+# no systemd: D-Bus starts the daemon itself (see the top)
+sed -i 's|^Exec=/bin/false$|Exec=/usr/libexec/power-profiles-daemon|' data/power-profiles-daemon.dbus.service.in
+grep -q '^Exec=/usr/libexec/power-profiles-daemon$' data/power-profiles-daemon.dbus.service.in
+%meson \
+    -Dsystemdsystemunitdir=/usr/lib/systemd/system \
+    -Dpylint=disabled \
+    -Dtests=false
+'''
+build = '''
+%meson_build
+'''
+install = '''
+%meson_install
+rm -rf "$pkgdir/usr/lib/systemd"
+install -Dm644 $pkgfiles/power-profiles-daemon "$pkgdir/etc/dinit.d/power-profiles-daemon"
+'''

@@ -1,0 +1,26 @@
+# COSMIC screenshot tool (System76), release tag epoch-1.12.0. Crates (many are git dependencies) are vendored at fetch.
+# Takes the picture through the screenshot portal.
+name = "cosmic-screenshot"
+version = "1.12.0"
+release = 1
+summary = "COSMIC screenshot tool"
+license = "GPL-3.0-only"
+homepage = "https://github.com/pop-os/cosmic-screenshot"
+hostdeps = ["rust", "just", "pkgconf"]
+rundeps = ["xdg-desktop-portal-cosmic", "cosmic-icons"]
+options = ["!check", "cargodeps", "jobs:8"]
+
+source = [
+    { url = "https://github.com/pop-os/cosmic-screenshot/archive/refs/tags/epoch-1.12.0.tar.gz", sha256 = "096f72fd4c361e778d5e22118485883c84e1fe42af435ced4bfdc25f5ea2b7eb" },
+]
+
+environment = '''
+export CARGO_HOME=/tmp/cargo-home CARGO_NET_OFFLINE=true
+'''
+build = '''
+cargo build --release --frozen --offline -j $jobs
+'''
+install = '''
+just rootdir="$pkgdir" prefix=/usr install
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/cosmic-screenshot/LICENSE"
+'''

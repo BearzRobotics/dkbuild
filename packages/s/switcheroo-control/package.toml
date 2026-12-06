@@ -1,0 +1,36 @@
+# needed by: COSMIC (choosing the GPU for a program on dual-GPU machines).
+# files/: a dinit service (not enabled by the package) and a D-Bus activation file,
+# which upstream leaves to its systemd unit. The unit is not shipped.
+name = "switcheroo-control"
+version = "3.0"
+release = 1
+summary = "D-Bus service for dual-GPU machines"
+license = "GPL-3.0-or-later"
+homepage = "https://gitlab.freedesktop.org/hadess/switcheroo-control"
+hostdeps = ["glib-devel", "meson", "pkgconf", "python"]
+builddeps = ["eudev-devel", "glib-devel", "libdrm-devel", "libgudev-devel", "linux-headers"]
+rundeps = ["dbus", "python", "python-gobject"]
+options = ["!check"]
+
+source = [
+    { url = "https://gitlab.freedesktop.org/hadess/switcheroo-control/-/archive/3.0/switcheroo-control-3.0.tar.gz", sha256 = "7c690b8e01a88493c43f760f6ab317ea7200e87d17cdeb796a6f4ce81f323537" },
+]
+
+setup = '''
+%meson \
+    -Dsystemdsystemunitdir=/usr/lib/systemd/system \
+    -Dhwdbdir=/usr/lib/udev/hwdb.d \
+    -Drulesdir=/usr/lib/udev/rules.d \
+    -Dlibdrm=enabled \
+    -Dlibdrm_amdgpu=enabled \
+    -Dlibdrm_nouveau=enabled
+'''
+build = '''
+%meson_build
+'''
+install = '''
+%meson_install
+rm -rf "$pkgdir/usr/lib/systemd"
+install -Dm644 $pkgfiles/switcheroo-control "$pkgdir/etc/dinit.d/switcheroo-control"
+install -Dm644 $pkgfiles/net.hadess.SwitcherooControl.service "$pkgdir/usr/share/dbus-1/system-services/net.hadess.SwitcherooControl.service"
+'''

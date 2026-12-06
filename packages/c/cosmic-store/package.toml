@@ -1,0 +1,33 @@
+# COSMIC software centre (System76), release tag epoch-1.12.0. Crates (many are git dependencies) are vendored at fetch.
+# Default features: Flatpak. The PackageKit backend is off upstream and there is
+# no PackageKit for apk here.
+name = "cosmic-store"
+version = "1.12.0"
+release = 1
+summary = "COSMIC software store (Flatpak)"
+license = "GPL-3.0-only"
+homepage = "https://github.com/pop-os/cosmic-store"
+hostdeps = ["rust", "just", "pkgconf", "cmake", "perl"]
+builddeps = ["libxkbcommon-devel", "wayland-devel", "flatpak-devel", "glib-devel", "zstd-devel"]
+rundeps = ["wayland", "libxkbcommon", "mesa", "cosmic-icons", "fonts-open-sans", "fonts-noto", "flatpak"]
+options = ["!check", "cargodeps", "jobs:8"]
+
+source = [
+    { url = "https://github.com/pop-os/cosmic-store/archive/refs/tags/epoch-1.12.0.tar.gz", sha256 = "edacee33e7a0e9d111fc9d200048c044fbfe37676434e90c6330ef32ec967252" },
+]
+
+environment = '''
+export CARGO_HOME=/tmp/cargo-home CARGO_NET_OFFLINE=true
+# gettext-sys: use musl's own gettext instead of compiling the copy of GNU gettext in the crate
+export GETTEXT_SYSTEM=1
+export ZSTD_SYS_USE_PKG_CONFIG=1
+'''
+build = '''
+# as upstream's build-vendored: the accessibility D-Bus XML of the vendored atspi crate
+if [ -d vendor/atspi-common/xml ]; then export LOCKSTEP_XML_PATH="$PWD/vendor/atspi-common/xml"; fi
+cargo build --release --frozen --offline -j $jobs
+'''
+install = '''
+just rootdir="$pkgdir" prefix=/usr install
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/cosmic-store/LICENSE"
+'''
