@@ -1,0 +1,30 @@
+# Adapted from Chimera Linux cports (BSD-2-Clause, Copyright (c) Chimera Linux contributors).
+# The X.Org font tarballs ship a configure script, so no autoreconf.
+# The font index (fonts.dir/fonts.scale) is not made here: like Chimera, the install passes
+# MKFONTDIR=: MKFONTSCALE=: FCCACHE=: so nothing runs against the host; mkfontscale's apk
+# trigger is meant to index /usr/share/fonts/* when the package is installed.
+name = "font-winitzki-cyrillic"
+version = "1.0.4"
+release = 1
+summary = "X.org winitzki cyrillic font"
+license = "custom"
+homepage = "https://xorg.freedesktop.org"
+hostdeps = ["bdftopcf", "font-util", "gzip", "mkfontscale", "pkgconf"]
+rundeps = ["encodings", "font-alias", "mkfontscale"]
+
+source = [
+    { url = "https://www.x.org/releases/individual/font/font-winitzki-cyrillic-1.0.4.tar.gz", sha256 = "de3b63aae144093e32ee10087d807c4377a8bde2442f0c6a3df817fd47d54f54" },
+]
+
+setup = '''
+%configure \
+    --with-mapfiles=/usr/share/fonts/util \
+    --with-fontdir=/usr/share/fonts/cyrillic
+'''
+build = '''
+%make
+'''
+install = '''
+%make_install MKFONTDIR=: MKFONTSCALE=: FCCACHE=:
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/font-winitzki-cyrillic/COPYING"
+'''
