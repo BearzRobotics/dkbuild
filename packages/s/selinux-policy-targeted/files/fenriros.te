@@ -7,3 +7,11 @@ policy_module(fenriros, 1.0.0)
 # files). Domain transitions for dinit's services are NOT written: dinit runs everything it starts
 # in the init domain until the services get their own (permissive mode logs what a domain
 # would need: audit2allow on that log is how the rules are written).
+
+# dkinitramfs loads the policy, enforcing, while /init is still running from the initramfs (rootfs, root_t). /init then has
+# to run busybox once more to mount and switch_root; without this the boot hung before dinit started (the test machine,
+# 2026-12-06: execute_no_trans denied to kernel_t on /bin/busybox in every permissive boot).
+gen_require(`
+	type kernel_t, root_t;
+')
+allow kernel_t root_t:file execute_no_trans;

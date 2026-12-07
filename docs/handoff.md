@@ -54,6 +54,27 @@ Read this section first.
   default browser.
 - 35 recipes moved from wip/queue to packages/; what stayed and why is in wip/queue/README.md.
 
+## Test machine, 2026-12-06 late (192.168.1.157, installed from the new devel ISO)
+
+- It cannot reach the package server: firewalld on the build PC refuses port 8080 (needs the user's sudo).
+- ping was broken (iputils r2 fixes it, not built or committed).
+- firewalld on it is in a failed state: "python-nftables failed ... No such file or directory" while loading its rules,
+  also with the stock fallback. The refused rule is not found: syslog cuts the ruleset off. Next: run firewalld by hand
+  with --debug there (changes its firewall state; ask first).
+- nftables, sndiod, dktty8 and dktty9 are enabled though the image's service list does not name them (ticked in the
+  installer? not checked).
+
+### SELinux on the test machine (with the dkinstaller session)
+
+- Written, not built: selinux-policy-targeted r3 (path aliases, dinit/elogind labels, rebuild on upgrade), dinit-services
+  r19 (relabel /dev, /run, /tmp; selinux-dev), selinux-python r3.
+- OPEN: an enforcing boot still hangs before dinit's first line. Likely (not proven): dkinitramfs loads the policy
+  enforcing and its own /init may no longer run busybox (AVC execute_no_trans, kernel_t on root_t). dkinstaller proposes
+  loading permissive and having the selinux service switch to enforcing; the alternative is one allow rule in fenriros.te.
+  The user chose the allow rule (written, untested). The dkinstaller recipe is on 0.0.9-rc.9
+  (fetched, not built).
+- Services, agreed with dkinstaller: tty1 fixed, the live disc's boot.d is the preselection, services.d only an override.
+
 ## Written on 2026-12-06 and never built
 
 - Chawan, Browsh (terminal browsers), rbw (Bitwarden CLI).

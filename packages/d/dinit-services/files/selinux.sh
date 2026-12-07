@@ -14,8 +14,18 @@
 # and what it started before stay in the kernel's initial context; services started after the load get their domains by the policy's
 # transitions.
 
+PATH=/usr/bin:/usr/sbin:/bin:/sbin
+# Nothing relabels the filesystems that are made new at each boot (/dev/null was device_t), so it is done here. Does
+# nothing when SELinux is not running or restorecon is missing, and never fails.
+relabel() {
+    [ -e /sys/fs/selinux/enforce ] && command -v restorecon >/dev/null 2>&1 || return 0
+    restorecon -RF "$@" || :
+}
+
+# `selinux-dev`: again for /dev once udev has made the device nodes
+if [ "$1" = dev ]; then relabel /dev; exit 0; fi
+
 if [ "$1" = start ]; then
-    PATH=/usr/bin:/usr/sbin:/bin:/sbin
     say() { echo "selinux: $*"; }
 
     SELINUX='' SELINUXTYPE=targeted
@@ -31,7 +41,7 @@ if [ "$1" = start ]; then
     ctx=$(tr -d '\000' < /proc/self/attr/current 2>/dev/null)
     if [ -n "$ctx" ] && [ "$ctx" != kernel ] && [ -e /sys/fs/selinux/enforce ]; then
         mode=permissive; [ "$(cat /sys/fs/selinux/enforce)" = 1 ] && mode=enforcing
-        say "policy already loaded (by the initramfs), $mode"; exit 0
+        say "policy already loaded (by the initramfs), $mode"; relabel /dev /run /tmp; exit 0
     fi
     if ! command -v load_policy >/dev/null 2>&1; then say "load_policy is not installed (policycoreutils)"; exit 0; fi
     policy=
@@ -42,6 +52,7 @@ if [ "$1" = start ]; then
         mode=unknown
         [ -r /sys/fs/selinux/enforce ] && { [ "$(cat /sys/fs/selinux/enforce)" = 1 ] && mode=enforcing || mode=permissive; }
         say "policy $policy loaded, $mode"
+        relabel /dev /run /tmp
     else
         say "load_policy -i failed (status $?); SELinux stays without a policy"
     fi
