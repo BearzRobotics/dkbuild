@@ -18,7 +18,11 @@
 # Not applied: the port's patches 001-fix-builder-error (Windows only) and 002-bsd-support.
 name = "angle"
 version = "7258"
-release = 1
+# r2 (2026-12-06): the CMake package is generated in /usr/lib/cmake/unofficial-angle. r1 moved it there from /usr/share after
+# the install, which broke the prefix it computes from its own place ("/usr/lib64/lib/libEGL_angle.so": Ladybird's configure).
+# r3 (2026-12-06): the CMake package's targets name /usr/include/angle. The headers are only there (see the top), and the
+# targets did not say so: Ladybird's compositor did not find <GLES2/gl2ext_angle.h>.
+release = 3
 summary = "Conformant OpenGL ES implementation (ANGLE), built for Ladybird"
 license = "BSD-3-Clause"
 homepage = "https://github.com/google/angle"
@@ -69,6 +73,9 @@ rm -rf third_party/zlib
 mv ../zlib-4028ebf8710ee39d2286cb0f847f9b95c59f84d8 third_party/zlib
 # Library file names without the doubled prefix (see the comment at the top).
 sed -i -e 's/OUTPUT_NAME libEGL_angle/OUTPUT_NAME EGL_angle/' -e 's/OUTPUT_NAME libGLESv2_angle/OUTPUT_NAME GLESv2_angle/' CMakeLists.txt
+# the CMake package's place (see r2)
+sed -i 's|share/unofficial-angle|lib/cmake/unofficial-angle|g' CMakeLists.txt
+grep -q 'lib/cmake/unofficial-angle' CMakeLists.txt
 %cmake \
     -DBUILD_SHARED_LIBS=ON \
     -DANGLE_IS_64_BIT_CPU=1 -DPORT=Linux -DUSE_METAL=OFF -DANGLE_USE_D3D11_COMPOSITOR_NATIVE_WINDOW=OFF \
@@ -81,9 +88,12 @@ install = '''
 %cmake_install
 # Only /usr/include/angle (see the comment at the top).
 find "$pkgdir/usr/include" -mindepth 1 -maxdepth 1 ! -name angle -exec rm -rf {} +
-install -dm755 "$pkgdir/usr/lib/cmake"
-mv "$pkgdir/usr/share/unofficial-angle" "$pkgdir/usr/lib/cmake/unofficial-angle"
-rmdir "$pkgdir/usr/share" 2>/dev/null || true
+test -f "$pkgdir/usr/lib/cmake/unofficial-angle/unofficial-angle-config.cmake"
+# the include directory (see r3)
+cat >> "$pkgdir/usr/lib/cmake/unofficial-angle/unofficial-angle-config.cmake" <<'CMAKE'
+
+set_property(TARGET unofficial::angle::libEGL unofficial::angle::libGLESv2 APPEND PROPERTY INTERFACE_INCLUDE_DIRECTORIES /usr/include/angle)
+CMAKE
 # The pkg-config file of Ladybird's Flatpak, for builds that look for angle.pc (Ladybird tries the CMake package first).
 mkdir -p "$pkgdir/usr/lib/pkgconfig"
 cat > "$pkgdir/usr/lib/pkgconfig/angle.pc" <<PC

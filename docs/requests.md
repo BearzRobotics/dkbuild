@@ -410,4 +410,5 @@ State words: built (an apk of the current recipe is in the repo), not built.
   written. Neither new release is built.
 - **Build disk** (2026-11-25): source stays in `/stuff/git/dkbuild`; build tree and repository on `/mnt/dkbuild`.
 - **dkbuild itself** (2026-11-25): toml-zig 0.3.0; the embedded scripts moved to `src/scripts/`.
-
+- **OpenRGB** (2026-12-07): openrgb 1.1 and hidapi-hotplug written and fetched, not built. Motherboard and memory lighting
+  CONFIG_I2C_CHARDEV (linux r8, linux-lts r4) and reading modules-load.d (dinit-services r20) added 2026-12-07, not built.

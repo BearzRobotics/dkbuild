@@ -2,6 +2,7 @@
 # 1.0.4 is Ladybird's pin. Built with the system libdwarf and zstd, as Ladybird's vcpkg port and Flatpak manifest do.
 # Unwinding is with LLVM's libunwind (2026-12-06): Quickshell's crash handler needs unwinding that is safe in a signal handler.
 # The vcpkg port's patches (emscripten-platform.diff, delay.patch) are for Emscripten and Windows and are not applied.
+# LIBDWARF_LIBRARIES names the shared libdwarf: left to itself cpptrace prefers libdwarf's static target.
 name = "cpptrace"
 version = "1.0.4"
 release = 1
@@ -19,10 +20,10 @@ source = [
 setup = '''
 %cmake \
     -DBUILD_SHARED_LIBS=ON \
-    -DCPPTRACE_USE_EXTERNAL_LIBDWARF=ON -DCPPTRACE_USE_EXTERNAL_ZSTD=ON -DCPPTRACE_UNWIND_WITH_LIBUNWIND=ON
+    -DCPPTRACE_USE_EXTERNAL_LIBDWARF=ON -DCPPTRACE_USE_EXTERNAL_ZSTD=ON -DCPPTRACE_UNWIND_WITH_LIBUNWIND=ON -DLIBDWARF_LIBRARIES=libdwarf::dwarf
 cmake -B build-static -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib \
     -DBUILD_SHARED_LIBS=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
-    -DCPPTRACE_USE_EXTERNAL_LIBDWARF=ON -DCPPTRACE_USE_EXTERNAL_ZSTD=ON -DCPPTRACE_UNWIND_WITH_LIBUNWIND=ON
+    -DCPPTRACE_USE_EXTERNAL_LIBDWARF=ON -DCPPTRACE_USE_EXTERNAL_ZSTD=ON -DCPPTRACE_UNWIND_WITH_LIBUNWIND=ON -DLIBDWARF_LIBRARIES=libdwarf::dwarf
 '''
 build = '''
 %cmake_build

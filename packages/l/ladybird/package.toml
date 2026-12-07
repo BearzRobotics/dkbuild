@@ -79,6 +79,10 @@ setup = '''
 echo 621938ed4f505f31384db75d246e44a4b3b0a117 > REVISION
 # -Werror -> -Wno-error (see the comment at the top).
 sed -i 's/add_cxx_compile_options(-Werror)/add_cxx_compile_options(-Wno-error)/' Meta/CMake/compile_options.cmake
+# rust_crate.cmake replaces the list of ninja job pools with its own ("${JOB_POOLS}" is an empty variable), which drops
+# link_pool (LAGOM_LINK_POOL_SIZE below): "ninja: error: unknown pool name 'link_pool'". Append instead.
+sed -i 's|^set_property(GLOBAL PROPERTY JOB_POOLS "${JOB_POOLS};cargo=1")$|set_property(GLOBAL APPEND PROPERTY JOB_POOLS cargo=1)|' Meta/CMake/rust_crate.cmake
+grep -qx 'set_property(GLOBAL APPEND PROPERTY JOB_POOLS cargo=1)' Meta/CMake/rust_crate.cmake
 # Downloads, as the build looks for them with network access off (LADYBIRD_CACHE_DIR).
 mkdir -p caches/HSTSPreload caches/FFmpegHeaders
 cp ../sources/transport_security_state_static.json caches/HSTSPreload/

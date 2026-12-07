@@ -24,6 +24,7 @@
 # usr/lib/kernel-keep/linux-lts.manifest tells it which files are the kernel). The newest keeps its file names; docs/os/kernels.md.
 # r4 (2026-12-06, the user's uncle): the old ext2 driver is built in (CONFIG_EXT2_FS=y, with xattr, POSIX ACL and security labels), like ext4, btrfs and XFS: an ext2 root boots with no
 # initramfs. The kernel marks it deprecated (no time stamps past 2038). Until now ext4 answered to ext2 mounts (EXT4_USE_FOR_EXT2); that option cannot be set with the real driver, so it is gone.
+# Also r4 (2026-12-07, the user): I2C_CHARDEV as a module, as in linux r8.
 name = "linux-lts"
 version = "6.18.65"
 release = 4
@@ -51,7 +52,7 @@ setup = '''
 cp $pkgfiles/config .config
 sh scripts/kconfig/merge_config.sh -m .config $pkgfiles/hardware.config
 make LLVM=1 olddefconfig
-for o in I2C_DESIGNWARE_PLATFORM PINCTRL_AMD PINCTRL_ALDERLAKE I2C_HID_ACPI HID_MULTITOUCH HID_ASUS MFD_INTEL_LPSS_PCI BT_HCIBTUSB SND_HDA_CODEC_REALTEK ASUS_WMI USB_VIDEO_CLASS MICROCODE DRM_AMDGPU HSA_AMD X86_AMD_PSTATE SENSORS_K10TEMP AMD_PMC DRM_NOUVEAU DRM_I915 DRM_XE HID_LOGITECH HID_PLAYSTATION ZRAM WIREGUARD USB4; do
+for o in I2C_CHARDEV I2C_DESIGNWARE_PLATFORM PINCTRL_AMD PINCTRL_ALDERLAKE I2C_HID_ACPI HID_MULTITOUCH HID_ASUS MFD_INTEL_LPSS_PCI BT_HCIBTUSB SND_HDA_CODEC_REALTEK ASUS_WMI USB_VIDEO_CLASS MICROCODE DRM_AMDGPU HSA_AMD X86_AMD_PSTATE SENSORS_K10TEMP AMD_PMC DRM_NOUVEAU DRM_I915 DRM_XE HID_LOGITECH HID_PLAYSTATION ZRAM WIREGUARD USB4; do
     grep -Eq "^CONFIG_$o=[ym]$" .config || { echo "kernel config: CONFIG_$o was not enabled (hardware.config)"; exit 1; }
 done
 '''
