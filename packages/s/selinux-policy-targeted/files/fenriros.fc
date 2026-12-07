@@ -6,8 +6,10 @@
 /usr/bin/dinit-monitor		--	gen_context(system_u:object_r:init_exec_t,s0)
 /usr/bin/dinitctl			--	gen_context(system_u:object_r:init_exec_t,s0)
 /usr/bin/dinitcheck			--	gen_context(system_u:object_r:init_exec_t,s0)
-# dinit's service descriptions and boot scripts (not executed by anyone else)
+# dinit's service descriptions
 /etc/dinit\.d(/.*)?			gen_context(system_u:object_r:etc_t,s0)
+# the boot scripts dinit runs: init scripts, so that they leave init's own domain (as etc_t an enforcing boot stopped in rcboot.sh)
+/etc/dinit\.d/[^/]*\.sh		--	gen_context(system_u:object_r:initrc_exec_t,s0)
 /usr/lib/dinit(/.*)?			gen_context(system_u:object_r:lib_t,s0)
 # elogind is systemd-logind outside systemd
 /usr/lib/elogind/elogind		--	gen_context(system_u:object_r:systemd_logind_exec_t,s0)

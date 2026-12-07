@@ -8,4 +8,8 @@ case "${2:-}" in
             [ -L "/etc/dinit.d/boot.d/dktty$n" ] || ln -sfn "../tty$n" "/etc/dinit.d/boot.d/tty$n"
         done ;;
 esac
+# new script files take the directory's SELinux label; the policy wants them labelled as init scripts
+if [ -e /sys/fs/selinux/enforce ] && command -v restorecon >/dev/null 2>&1; then
+    restorecon -RF /etc/dinit.d || :
+fi
 exit 0

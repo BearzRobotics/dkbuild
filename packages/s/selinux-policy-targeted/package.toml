@@ -27,7 +27,12 @@ version = "41.34"
 #   - scripts/post-upgrade: the policy is rebuilt on upgrade too, not only on first install.
 #   - fenriros.te: the initramfs's /init (kernel_t) may run busybox (root_t); an enforcing boot hung without it.
 #     Not built; the enforcing boot is untested.
-release = 3
+# r4 (2026-12-07, the user; found on the test machine by dkinstaller): /etc/dinit.d/*.sh are initrc_exec_t. They ran as init_t, which may not create utmp, and the enforcing boot stopped
+# in rcboot.sh. The installed scripts have to be relabelled (scripts/post-upgrade). Not built, not booted.
+#   Also r4: the fenriros module is in the package for the first time. dist/targeted/modules.conf ends without a newline, so the line added to it was glued to the last one
+#   (`go_fdo_server = modulefenriros = module`) and both modules were left out: none of fenriros.te or .fc was ever in a policy (r3 and before). The module was compiled and
+#   linked into a copy of the test machine's policy store; the build now fails without fenriros.pp.
+release = 4
 summary = "SELinux targeted policy (Fedora/Red Hat), permissive by default"
 license = "GPL-2.0-or-later"
 homepage = "https://github.com/fedora-selinux/selinux-policy"
@@ -48,7 +53,8 @@ cp ../container-selinux-2.251.0/container.if ../container-selinux-2.251.0/contai
 cp dist/targeted/modules.conf dist/targeted/booleans.conf policy/
 # FenrirOS's own module (musl, dinit; files/fenriros.*), built with the others
 cp $pkgfiles/fenriros.te $pkgfiles/fenriros.fc $pkgfiles/fenriros.if policy/modules/contrib/
-printf 'fenriros = module\n' >> policy/modules.conf
+# the leading newline matters: Fedora's file ends without one (see r4)
+printf '\nfenriros = module\n' >> policy/modules.conf
 '''
 build = '''
 make NAME=targeted TYPE=mcs DISTRO=redhat UBAC=n DIRECT_INITRC=n MONOLITHIC=n UNK_PERMS=allow MLS_CATS=1024 MCS_CATS=1024 -j$jobs base modules
@@ -63,4 +69,5 @@ grep -q '^/usr/sbin[[:space:]]*/usr/bin$' "$pkgdir/etc/selinux/targeted/contexts
 install -Dm644 dist/targeted/setrans.conf "$pkgdir/etc/selinux/targeted/setrans.conf"
 install -Dm644 COPYING "$pkgdir/usr/share/licenses/selinux-policy-targeted/COPYING"
 test -f "$pkgdir/usr/share/selinux/targeted/base.pp"
+test -f "$pkgdir/usr/share/selinux/targeted/fenriros.pp"
 '''
