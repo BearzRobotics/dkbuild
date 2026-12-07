@@ -29,6 +29,14 @@ init_stream_connect(systemd_logind_t)
 # dbus-daemon starts as root and makes its socket in /run/dbus, which belongs to the dbus user
 allow system_dbusd_t self:capability dac_override;
 
+# The end of a shutdown or reboot: PID 1 replaces itself with `shutdown --system`, which moves it from init_t to
+# unconfined_service_t while it shares state with another task. Refused, nothing powers the machine off: it sits
+# with every service stopped (an installed system in QEMU, enforcing, 2026-12-07; the rule was tried there).
+gen_require(`
+	type unconfined_service_t;
+')
+allow init_t unconfined_service_t:process share;
+
 # dinit stops the kernel's messages from covering the console
 allow init_t kernel_t:system syslog_console;
 

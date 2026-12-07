@@ -54,13 +54,17 @@ Read this section first.
   default browser.
 - 35 recipes moved from wip/queue to packages/; what stayed and why is in wip/queue/README.md.
 
-## SELinux, 2026-12-07
+## SELinux and the ISOs, 2026-12-07
 
-- Until selinux-policy-targeted r4 the fenriros module was never in the package (no newline at the end of Fedora's modules.conf).
-- Built, not yet installed on 192.168.1.157: selinux-policy-targeted r5, dinit-services r21, openssh r8, elogind r9. After the upgrade: `restorecon -RF /usr /etc /var /root /home`
-  (21000 files had old labels), boot permissive, read the denials, then enforcing.
-- Open: apk gives new files their directory's label, so labels go wrong after every upgrade until something relabels (a trigger or a dksysconf rule is needed).
-- Open: linux-pam has no pam_selinux; the desktop and console login domains are permissive until it does (rebuilding linux-pam rebuilds much of the tree).
+- Built: selinux-policy-targeted r7, dinit-services r22, elogind r10, openssh r8, dksysconf 0.1.0-rc.3, dkinstaller
+  0.0.9-rc.10, dkconsole 0.5.0, linux r8. ISOs: `out/archive/dkde-devel-20261207-0911.iso` and `-cli-20261207-0913.iso`.
+- r7: enforcing, reboot and power off hung with every service stopped (`init_t` may not `share` with
+  `unconfined_service_t`). Found and checked in a QEMU install switched to enforcing; `tests/iso-install.py` does not boot
+  enforcing yet (worth adding, with a `loginctl reboot`).
+- Left in an enforcing boot: restorecon reading /dev/null before it is labelled (harmless). xdm_t and local_login_t
+  are permissive until pam_selinux.
+- Test machine .157: has r6, not r7 (it is to be reinstalled). firewalld failed there but starts on a fresh VM install.
+- Not built: linux-lts r4, openrgb, hidapi-hotplug, quickshell r2.
 
 ## ISOs of 2026-12-07 (built from the packages of that night)
 
