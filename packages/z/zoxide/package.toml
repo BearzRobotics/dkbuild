@@ -1,0 +1,28 @@
+# needed by: yazi (jumping to a directory used before). A smarter cd; it does nothing until a shell's start file runs `zoxide init`.
+name = "zoxide"
+version = "0.11.0"
+release = 1
+summary = "A cd that remembers the directories you use"
+license = "MIT"
+homepage = "https://github.com/ajeetdsouza/zoxide"
+hostdeps = ["rust"]
+options = ["!check", "cargodeps"]
+
+source = [
+    { url = "https://github.com/ajeetdsouza/zoxide/archive/refs/tags/v0.11.0.tar.gz", sha256 = "86f29b85c02341f05d41407357bb061934ad0e9cb4c620cb14be39bf45a36508" },
+]
+
+environment = '''
+export CARGO_HOME=/tmp/cargo-home CARGO_NET_OFFLINE=true
+'''
+build = '''
+cargo build --release --frozen --offline -j $jobs
+'''
+install = '''
+install -Dm755 target/release/zoxide "$pkgdir/usr/bin/zoxide"
+for f in man/man1/*.1; do install -Dm644 "$f" "$pkgdir/usr/share/man/man1/${f##*/}"; done
+install -Dm644 contrib/completions/zoxide.bash "$pkgdir/usr/share/bash-completion/completions/zoxide"
+install -Dm644 contrib/completions/_zoxide "$pkgdir/usr/share/zsh/site-functions/_zoxide"
+install -Dm644 contrib/completions/zoxide.fish "$pkgdir/usr/share/fish/vendor_completions.d/zoxide.fish"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/zoxide/LICENSE"
+'''
