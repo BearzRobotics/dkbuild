@@ -115,6 +115,17 @@ fi
 if [ -s "$W/devmods" ]; then sed 's|.*/||; s|\.ko$||' "$W/devmods" | sort -u > "$R/etc/modules.devices"; else : > "$R/etc/modules.devices"; fi
 echo "$RELEASE" > "$R/etc/release"
 
+# ---- the keyboard layout ----------------------------------------------------------------------------------------
+# what the installed system's `keymap` service loads (loadkeys -q LAYOUT [MAPS]), in the binary form busybox's loadkmap reads. Only for the running
+# system (--root has no loadkeys of its own to run); without it the console is US.
+if [ -z "$ROOT" ] && [ -f /etc/dinit.d/keymap ] && command -v loadkeys > /dev/null 2>&1; then
+    maps=$(sed -n 's/^command[ \t]*=[ \t]*[^ \t]*loadkeys[ \t]*//p' /etc/dinit.d/keymap | sed 's/^-q[ \t]*//')
+    if [ -n "$maps" ]; then
+        # shellcheck disable=SC2086  # one or more map names
+        loadkeys -q -b $maps > "$R/etc/keymap.bin" 2> /dev/null || { rm -f "$R/etc/keymap.bin"; say "could not convert the keyboard layout ($maps): the initramfs console is US"; }
+    fi
+fi
+
 # ---- hooks ------------------------------------------------------------------------------------------------------
 for base in "$ROOT/usr/lib/dkinitramfs/hooks" "$ROOT/etc/dkinitramfs/hooks"; do
     for stage in pre-mount.d post-mount.d; do

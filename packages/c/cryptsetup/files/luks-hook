@@ -1,0 +1,54 @@
+#needs: /usr/sbin/cryptsetup.static
+# dkinitramfs pre-mount hook: open the encrypted volumes the kernel command line names, before the root is looked for.
+# It is sourced by init (which provides say, info, emergency and load_devices) and runs again after an emergency shell.
+#
+#   rd.luks.uuid=UUID           open it as /dev/mapper/luks-UUID   (then: root=/dev/mapper/luks-UUID)
+#   rd.luks.name=UUID=NAME      open it as /dev/mapper/NAME
+#   rd.luks.options=discard     pass TRIM through to the disk (off by default: it shows which blocks are unused)
+#
+# UUID is the LUKS header's own (cryptsetup luksUUID), not that of the file system inside.
+
+luks_list='' luks_flags=''
+for arg in $(cat /proc/cmdline); do
+    case $arg in
+        rd.luks.uuid=*) u=${arg#rd.luks.uuid=}; luks_list="$luks_list $u=luks-$u" ;;
+        rd.luks.name=*=*) luks_list="$luks_list ${arg#rd.luks.name=}" ;;
+        rd.luks.options=discard) luks_flags=--allow-discards ;;
+    esac
+done
+
+# The one place that asks for a passphrase (a splash screen will ask here later).
+luks_unlock() { # DEVICE NAME
+    # shellcheck disable=SC2086  # empty or one option
+    /usr/sbin/cryptsetup.static open --tries 3 $luks_flags "$1" "$2"
+}
+
+# keyboards that are not built into the kernel (some wireless receivers) must work before the first question
+[ -n "$luks_list" ] && load_devices
+
+luks_find() { # UUID: the block device with that LUKS header
+    for sys in /sys/class/block/*; do
+        d=/dev/${sys##*/}
+        [ -b "$d" ] && [ "$(/usr/sbin/cryptsetup.static luksUUID "$d" 2> /dev/null)" = "$1" ] && { echo "$d"; return 0; }
+    done
+    return 1
+}
+
+for entry in $luks_list; do
+    uuid=${entry%%=*} name=${entry#*=}
+    [ -b "/dev/mapper/$name" ] && continue
+    for m in dm_mod dm_crypt xts; do modprobe -q "$m" 2> /dev/null; done
+    mkdir -p /run/cryptsetup
+    waited=0
+    until ldev=$(luks_find "$uuid"); do
+        if [ "$waited" -ge 30 ]; then ldev=; break; fi
+        sleep 1
+        waited=$((waited + 1))
+    done
+    if [ -z "$ldev" ]; then
+        emergency "no encrypted volume with the UUID $uuid"
+        continue
+    fi
+    luks_unlock "$ldev" "$name" ||
+        emergency "could not open $ldev (by hand: cryptsetup.static open $ldev $name)"
+done
