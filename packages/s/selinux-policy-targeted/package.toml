@@ -19,7 +19,15 @@
 # creation at install time. Not built (queued, wip/queue): expect first-build fixes.
 name = "selinux-policy-targeted"
 version = "41.34"
-release = 2
+# r3 (2026-12-06, found on the test machine with dkinstaller):
+#   - config/file_contexts.subs_dist is installed. `make install-appconfig` leaves it out, so /usr/sbin was not read as
+#     /usr/bin and sshd, syslogd, NetworkManager, udevd, firewalld, crond, avahi and agetty were all bin_t. Its `*` lines
+#     (systemd extension directories) are dropped: libselinux 3.11 may refuse the whole file over them.
+#   - fenriros.fc: dinit under /usr/bin, where it is installed; elogind gets systemd-logind's label.
+#   - scripts/post-upgrade: the policy is rebuilt on upgrade too, not only on first install.
+#   - fenriros.te: the initramfs's /init (kernel_t) may run busybox (root_t); an enforcing boot hung without it.
+#     Not built; the enforcing boot is untested.
+release = 3
 summary = "SELinux targeted policy (Fedora/Red Hat), permissive by default"
 license = "GPL-2.0-or-later"
 homepage = "https://github.com/fedora-selinux/selinux-policy"
@@ -48,6 +56,10 @@ make NAME=targeted TYPE=mcs DISTRO=redhat UBAC=n DIRECT_INITRC=n MONOLITHIC=n UN
 install = '''
 make NAME=targeted TYPE=mcs DISTRO=redhat UBAC=n DIRECT_INITRC=n MONOLITHIC=n UNK_PERMS=allow MLS_CATS=1024 MCS_CATS=1024 DESTDIR="$pkgdir" install install-headers install-appconfig
 install -Dm644 $pkgfiles/config "$pkgdir/etc/selinux/config"
+# path aliases (see r3): every line but the ones with a `*` component
+mkdir -p "$pkgdir/etc/selinux/targeted/contexts/files"
+sed '/^[^#]*\*/d' config/file_contexts.subs_dist > "$pkgdir/etc/selinux/targeted/contexts/files/file_contexts.subs_dist"
+grep -q '^/usr/sbin[[:space:]]*/usr/bin$' "$pkgdir/etc/selinux/targeted/contexts/files/file_contexts.subs_dist"
 install -Dm644 dist/targeted/setrans.conf "$pkgdir/etc/selinux/targeted/setrans.conf"
 install -Dm644 COPYING "$pkgdir/usr/share/licenses/selinux-policy-targeted/COPYING"
 test -f "$pkgdir/usr/share/selinux/targeted/base.pp"
