@@ -63,7 +63,10 @@ Read this section first.
   enforcing yet (worth adding, with a `loginctl reboot`).
 - Left in an enforcing boot: restorecon reading /dev/null before it is labelled (harmless). xdm_t and local_login_t
   are permissive until pam_selinux.
-- Test machine .157: has r6, not r7 (it is to be reinstalled). firewalld failed there but starts on a fresh VM install.
+- Test machine .157: reinstalled from the 0911 desktop ISO on 2026-12-07, enforcing, desktop login works.
+- OPEN: firewalld is broken there (`firewall-cmd --state` says failed; python-nftables "No such file or directory", then
+  the stock configuration fails the same way), although the service shows as started. Suspect a missing kernel nftables
+  option; not investigated. The VM test only looked at the service.
 - Not built: linux-lts r4, openrgb, hidapi-hotplug, quickshell r2.
 
 ## ISOs of 2026-12-07 (built from the packages of that night)
