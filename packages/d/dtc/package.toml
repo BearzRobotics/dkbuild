@@ -4,7 +4,7 @@
 # dependency names (they are Chimera's) before building.
 name = "dtc"
 version = "1.7.2"
-release = 11
+release = 12
 summary = "Device Tree Compiler"
 license = "GPL-2.0-only"
 homepage = "https://git.kernel.org/pub/scm/utils/dtc/dtc.git"
@@ -16,11 +16,12 @@ source = [
     { url = "https://git.kernel.org/pub/scm/utils/dtc/dtc.git/snapshot/v1.7.2.tar.gz", sha256 = "04a30bd38b426ed771b8a8b5d9b773e54976d4f5d51a80a9e76a45b20c9a8272" },
 ]
 
-# 2026-12-04: the generated libfdt_wrap.c calls Python 2's PyString_FromString (removed from Python 3.14): the Python 3 name instead (untested)
-environment = '''
-export CFLAGS="$CFLAGS -DPyString_FromString=PyUnicode_FromString"
-'''
+# r12 (2026-12-06): pylibfdt/libfdt.i writes Python 2 C calls into the wrapper (PyString_FromString, PyString_AsString,
+# PyInt_AsLong), which Python 3.14 does not declare: the Python 3 names instead. r11 defined only the first one. Not built.
 setup = '''
+sed -i -e 's/PyString_FromString/PyUnicode_FromString/g' \
+    -e 's/PyString_AsString(\$input)/(char *)PyUnicode_AsUTF8($input)/' \
+    -e 's/PyInt_AsLong/PyLong_AsLong/g' pylibfdt/libfdt.i
 %meson \
     -Dpython=enabled \
     -Ddefault_library=shared

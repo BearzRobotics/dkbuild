@@ -52,6 +52,21 @@ cleanup() {
 }
 trap cleanup EXIT TERM INT HUP
 
+# sound: nothing else starts PipeWire here. Skipped when it already runs for this user.
+if [ ! -S "$XDG_RUNTIME_DIR/pipewire-0" ] && command -v pipewire >/dev/null; then
+    pipewire >> "$log_dir/pipewire.log" 2>&1 &
+    pids="$pids $!"
+    n=0
+    while [ ! -S "$XDG_RUNTIME_DIR/pipewire-0" ] && [ "$n" -lt 10 ]; do
+        sleep 1
+        n=$((n + 1))
+    done
+    for svc in wireplumber pipewire-pulse; do
+        "$svc" >> "$log_dir/$svc.log" 2>&1 &
+        pids="$pids $!"
+    done
+fi
+
 # the indicator services: each is /usr/libexec/<name>/<name>-service (the shell's panel shows
 # the menus they export on D-Bus). One that is not installed is skipped.
 for ind in ayatana-indicator-session ayatana-indicator-power ayatana-indicator-notifications \

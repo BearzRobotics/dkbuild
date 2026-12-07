@@ -11,7 +11,7 @@
 # wv-devel: configure requires wv-1.0 (the Word importer).
 name = "abiword"
 version = "3.0.8"
-release = 4
+release = 5
 summary = "Word processor"
 license = "GPL-2.0-or-later"
 homepage = "https://gitlab.gnome.org/World/AbiWord"
@@ -31,8 +31,11 @@ source = [
 # r3 (2026-12-06): std::pointer_to_unary_function and std::ptr_fun (removed in C++17, gone from this libc++, even behind the compatibility
 # macro) are used in xap_UnixDialogHelper.h/.cpp (a callback argument, called as (*f)(0)) and ap_UnixDialog_Lists.cpp; replaced with
 # std::function<gboolean(int)> (source edit: sed, grep -q checks each file; untested).
+# r5 (2026-12-06): `register` is an error in C++17 (ut_string.cpp): -Wno-register. UT_StringImpl declares a constructor from
+# std::basic_string<char_type>, which for the UCS-4 instantiation names std::char_traits<unsigned int>, gone from libc++: the
+# constructor becomes a template over the traits and allocator, so the type is only formed where it is used (source edit: sed). Not built.
 environment = '''
-export CXXFLAGS="$CXXFLAGS -Wno-dynamic-exception-spec"
+export CXXFLAGS="$CXXFLAGS -Wno-dynamic-exception-spec -Wno-register"
 '''
 setup = '''
 # configure.ac asks pkg-config for `enchant >= 1.2.0`; the tree has Enchant 2, whose file is enchant-2.pc ("Package 'enchant' not found").
@@ -43,6 +46,10 @@ sed -i 's/std::pointer_to_unary_function<int, gboolean>/std::function<gboolean(i
     src/af/xap/gtk/xap_UnixDialogHelper.h src/af/xap/gtk/xap_UnixDialogHelper.cpp src/wp/ap/gtk/ap_UnixDialog_Lists.cpp
 sed -i 's/std::ptr_fun(s_update)/std::function<gboolean(int)>(s_update)/' src/wp/ap/gtk/ap_UnixDialog_Lists.cpp
 ! grep -rq 'pointer_to_unary_function\|ptr_fun' src
+sed -i -e 's/^\tUT_StringImpl(const std::basic_string<char_type> &s);$/\ttemplate <typename Traits, typename Alloc> UT_StringImpl(const std::basic_string<char_type, Traits, Alloc> \&s);/' \
+    -e 's/^UT_StringImpl<char_type>::UT_StringImpl(const std::basic_string<char_type> &s)$/template <typename Traits, typename Alloc>\nUT_StringImpl<char_type>::UT_StringImpl(const std::basic_string<char_type, Traits, Alloc> \&s)/' \
+    src/af/util/xp/ut_stringbuf.h
+test "$(grep -c 'typename Traits, typename Alloc' src/af/util/xp/ut_stringbuf.h)" = 2
 ./autogen-common.sh
 autoreconf --force --install
 %configure \

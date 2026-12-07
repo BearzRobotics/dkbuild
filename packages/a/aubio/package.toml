@@ -1,7 +1,7 @@
 # After Chimera main/aubio.
 name = "aubio"
 version = "0.4.9"
-release = 1
+release = 2
 summary = "Library for audio and music analysis (onset, pitch, tempo, beat tracking)"
 license = "GPL-3.0-or-later"
 homepage = "https://aubio.org"
@@ -9,6 +9,7 @@ hostdeps = ["pkgconf", "python"]
 builddeps = ["ffmpeg-devel", "fftw-devel", "libsamplerate-devel", "libsndfile-devel", "pipewire-devel"]
 # The tests run as part of the waf build and need audio test files from the network.
 options = ["!check"]
+patches = ["ffmpeg5.patch", "ffmpeg7.patch", "ffmpeg8.patch"]
 
 source = [
     { url = "https://aubio.org/pub/aubio-0.4.9.tar.bz2", sha256 = "d48282ae4dab83b3dc94c16cf011bcb63835c1c02b515490e1883049c3d1f3da" },
@@ -17,9 +18,8 @@ source = [
     { url = "https://waf.io/waf-2.0.25", sha256 = "21199cd220ccf60434133e1fd2ab8c8e5217c3799199c82722543970dc8e38d5" },
 ]
 
-# --disable-avcodec: src/io/source_avcodec.c is written for FFmpeg 3 (AVStream->codec, AVCodecContext->channels, avcodec_decode_audio4,
-# av_get_default_channel_layout, ...), all removed in FFmpeg 5 to 8; the tree has FFmpeg 8. Reading media files through FFmpeg is the only
-# thing lost (libsndfile, wavread and the rest stay). In docs/disabled-features.md.
+# r2 (2026-12-06): reading media through FFmpeg is back on. ffmpeg5.patch and ffmpeg7.patch are aubio's own later commits, as Alpine
+# carries them; ffmpeg8.patch is ours. source_avcodec.c was compile-checked against FFmpeg 8.1.3's headers; not built.
 setup = '''
 # waf runs a test-helper script with "python"; only python3 exists here ("/bin/sh: 1: python: not found")
 mkdir -p /tmp/pybin && ln -sf /usr/bin/python3 /tmp/pybin/python
@@ -30,7 +30,7 @@ chmod +x waf
 python3 ./waf configure --prefix=/usr --libdir=/usr/lib \
     --enable-fftw3f --enable-fftw3 \
     --disable-docs --disable-tests --disable-examples \
-    --disable-avcodec
+    --enable-avcodec
 '''
 build = '''
 export PATH="/tmp/pybin:$PATH"

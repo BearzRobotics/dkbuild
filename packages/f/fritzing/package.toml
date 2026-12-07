@@ -2,7 +2,7 @@
 # (fritzing-parts of 2026-07-23; it has no tags for 1.0).
 name = "fritzing"
 version = "1.0.6"
-release = 1
+release = 2
 summary = "Electronics design: breadboard, schematic and PCB"
 license = "GPL-3.0-or-later"
 homepage = "https://fritzing.org"
@@ -18,7 +18,10 @@ source = [
 # the libgit2 build deps (openssl, pcre2, libssh2, heimdal, llhttp) are build deps here too: qmake's packagesExist(libgit2) is `pkg-config --exists`,
 # which also checks libgit2.pc's private requirements, and fails without them (then the pri falls back to a ../libgit2 checkout:
 # "libgit2 include path not found in .../../libgit2/include")
+# r2 (2026-12-06): phoenix.pro sets LIBGIT_STATIC = true, so libgit2detect.pri looked for a ../libgit2 checkout whatever
+# pkg-config said; the line is removed and the system libgit2 is used. Not built.
 setup = '''
+sed -i '/^LIBGIT_STATIC = true$/d' phoenix.pro
 qmake6 PREFIX=/usr phoenix.pro
 '''
 build = '''
