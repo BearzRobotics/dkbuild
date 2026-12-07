@@ -1,0 +1,38 @@
+# Yazi: a console file manager in Rust with image previews (the user, 2026-12-07). Two programs, yazi and its helper ya. Lua 5.5 is built from the copy
+# in the mlua crate (upstream's default feature) and jemalloc from its crate. YAZI_NO_GITCL: no git repository in the tag archive. YAZI_GEN_COMPLETIONS:
+# the build scripts write the shell completions. The run dependencies are the programs upstream's installation page names for previews, search and jumping.
+name = "yazi"
+version = "26.9.1"
+release = 1
+summary = "Fast console file manager with previews"
+license = "MIT"
+homepage = "https://yazi-rs.github.io"
+hostdeps = ["rust", "perl", "make"]
+rundeps = ["file", "ffmpeg", "7zip", "jq", "poppler", "fd", "ripgrep", "fzf", "zoxide", "resvg", "imagemagick", "chafa"]
+options = ["!check", "cargodeps"]
+
+source = [
+    { url = "https://github.com/sxyazi/yazi/archive/refs/tags/v26.9.1.tar.gz", sha256 = "66857f1b670469daf258edd0bb2ea51d9ad3e2cab4eea9684028c80059fd6862" },
+]
+
+environment = '''
+export CARGO_HOME=/tmp/cargo-home CARGO_NET_OFFLINE=true
+export YAZI_NO_GITCL=1 YAZI_GEN_COMPLETIONS=1
+'''
+build = '''
+cargo build --release --frozen --offline -j $jobs
+'''
+install = '''
+install -Dm755 target/release/yazi "$pkgdir/usr/bin/yazi"
+install -Dm755 target/release/ya "$pkgdir/usr/bin/ya"
+for p in yazi:yazi-boot ya:yazi-cli; do
+    n=${p%:*} d=${p#*:}/completions
+    install -Dm644 "$d/$n.bash" "$pkgdir/usr/share/bash-completion/completions/$n"
+    install -Dm644 "$d/_$n" "$pkgdir/usr/share/zsh/site-functions/_$n"
+    install -Dm644 "$d/$n.fish" "$pkgdir/usr/share/fish/vendor_completions.d/$n.fish"
+done
+install -Dm644 assets/yazi.desktop "$pkgdir/usr/share/applications/yazi.desktop"
+install -Dm644 assets/logo.png "$pkgdir/usr/share/pixmaps/yazi.png"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/yazi/LICENSE"
+install -Dm644 LICENSE-ICONS "$pkgdir/usr/share/licenses/yazi/LICENSE-ICONS"
+'''
