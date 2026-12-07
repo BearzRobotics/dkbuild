@@ -18,6 +18,22 @@ fixed there.
   with shellcheck).
 - Move with `git mv wip/queue/packages/x/name packages/x/name` and update this file.
 
+## 2026-12-06: moved to packages/ (not built)
+ahmia-crawler, ahmia-index, ahmia-site, apache-tika, cgltf, cockpit, elasticsearch, embree, enforza-cockpit, ispc,
+libieee1284, lucene, marginalia-search, mitcad, mitcad-cycles, mitcad-occt, net-cpp, nutch, oidn, onionshare,
+onionshare-cli, openjdk26, pgvector, privoxy, python3.12, qdrant, quassel, searxng, sqlite-vec, stormcrawler,
+tantivy-cli, ufw, xclip, yacy, zookeeper. Older notes below still describe some of them as queued.
+
+Still here, and why:
+- skeletons (no buildable recipe yet): akkoma, briar-desktop, diaspora, friendica, jami, jicofo, jitsi-videobridge,
+  mailspring, misskey, onlyoffice-desktopeditors, pixelfed, platypus, rocketchat, session-desktop, simplex-chat,
+  spacebar-server, tuta, wire-desktop, zulip.
+- onnxruntime's repository still answers 404: onnxruntime, calibre, mineru, python-docling-ocr, python-fastembed,
+  python-rapidocr, typesense.
+- rediwm, xdg-desktop-portal-wlr: held on the user's word (2026-11-29).
+- chromium: needs `rustc-dev`, which no recipe provides.
+- hakuneko: an untested port to Electron, which does not build yet.
+
 Written so far (2026-11-15; ufw added later):
 - pgvector, sqlite-vec.
 - Qt 5.15 for Lomiri (KDE's 5.15 branch via Alpine's snapshots and patches; installs in /usr/lib/qt5 beside
