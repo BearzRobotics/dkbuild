@@ -2,9 +2,10 @@
 # r4: static libraries too (in lvm2-static), for fully static programs on musl.
 # libnvme-devel, eudev-devel declared: the old build image had what the build uses; without it the feature was left out
 # silently (2026-11-30, comparing the rebuild's packages with the old ones).
+# r8 (2026-12-07): libdevmapper.a really is made now (r4 meant to; without --enable-static_link the build makes none). Needed by the static cryptsetup.
 name      = "lvm2"
 version   = "2.03.35"
-release = 7
+release = 8
 summary   = "Logical Volume Manager"
 license   = "GPL-2.0-only AND LGPL-2.1-only"
 homepage  = "https://sourceware.org/lvm2/"
@@ -25,9 +26,12 @@ setup = '''
 '''
 build = '''
 %make
+# the static device-mapper library, from the same objects (--enable-static_link would also link static tools)
+%make -C libdm LIB_STATIC=ioctl/libdevmapper.a ioctl/libdevmapper.a
 '''
 install = '''
 %make_install
+install -Dm644 libdm/ioctl/libdevmapper.a "$pkgdir/usr/lib/libdevmapper.a"
 # lvm.conf: lock memory with mlockall, as Alpine's lvm2 does on musl
 sed -i 's/^\(\s*\)# use_mlockall = 0/\1use_mlockall = 1/' $pkgdir/etc/lvm/lvm.conf
 grep -q 'use_mlockall = 1' $pkgdir/etc/lvm/lvm.conf
