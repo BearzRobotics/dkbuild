@@ -14,7 +14,7 @@ it (that is `README.md`, `SPEC.md` and `docs/handoff.md`). Each page says what w
 | [installing.md](installing.md) | installing with `dkinstall`: what it asks, what it sets up, what was checked |
 | [manual-install.md](manual-install.md) | installing by hand, step by step, for when `dkinstall` does not work; written from the installer's log, not yet run by hand end to end |
 | [flatpak.md](flatpak.md) | Flatpak and Flathub: what is set up, what runs, what does not yet |
-| [selinux.md](selinux.md) | SELinux (policy loading from the initramfs and dinit, permissive by default) and dksysconf; not yet tested on a running system |
+| [selinux.md](selinux.md) | SELinux (policy loading, fixing labels with restorecon, reading refusals) and dksysconf; an enforcing boot reached the desktop on 2026-12-07 |
 
 Related, older pages: `docs/install.md` (installing by hand), `docs/initramfs.md` (the design for installed systems), `docs/dklilo-secure-boot.md`.
 The people who run the system also have manual pages (`man dklilo`, `man dklilo.conf`, `man apk`).
