@@ -1,0 +1,32 @@
+# hidapi-hotplug: OpenRGB's fork of HIDAPI with notification of devices being plugged in and removed. Its files are all
+# named hidapi-hotplug, beside hidapi's. The commit of the tag is the one OpenRGB's Flatpak manifest pins.
+name = "hidapi-hotplug"
+version = "0.15.0"
+release = 1
+summary = "HIDAPI with device hotplug notification"
+license = "BSD-3-Clause OR custom:hidapi OR GPL-3.0-only"
+homepage = "https://gitlab.com/OpenRGBDevelopers/hidapi-hotplug"
+hostdeps = ["cmake", "ninja", "pkgconf"]
+builddeps = ["eudev-devel", "libusb-devel", "linux-headers"]
+
+source = [
+    { url = "https://gitlab.com/OpenRGBDevelopers/hidapi-hotplug/-/archive/hidapi-hotplug-0.15.0/hidapi-hotplug-hidapi-hotplug-0.15.0.tar.gz", sha256 = "f710a750f008a2d5e875d789739b85e9719e78b7847db701ee2ed84a04dec493" },
+]
+
+setup = '''
+%cmake \
+    -DBUILD_SHARED_LIBS=ON
+cmake -B build-static -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib \
+    -DBUILD_SHARED_LIBS=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON
+'''
+build = '''
+%cmake_build
+cmake --build build-static
+'''
+install = '''
+%cmake_install
+for a in $(find build-static -name 'libhidapi-hotplug-*.a'); do install -Dm644 "$a" "$pkgdir/usr/lib/$(basename "$a")"; done
+test -f "$pkgdir/usr/lib/libhidapi-hotplug-hidraw.a"
+install -Dm644 LICENSE-bsd.txt "$pkgdir/usr/share/licenses/hidapi-hotplug/LICENSE-bsd.txt"
+install -Dm644 LICENSE-orig.txt "$pkgdir/usr/share/licenses/hidapi-hotplug/LICENSE-orig.txt"
+'''

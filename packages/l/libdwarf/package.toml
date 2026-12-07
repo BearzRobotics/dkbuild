@@ -1,7 +1,9 @@
 # libdwarf: DWARF debug information reader. Wanted by cpptrace (stack traces with line numbers), which Ladybird uses; 2.3.3 is Ladybird's pin.
 name = "libdwarf"
 version = "2.3.3"
-release = 1
+# r2 (2026-12-06): libdwarf.a was not position independent despite PIC_ALWAYS: upstream sets the property to a generator
+# expression, which CMake does not evaluate there (cpptrace's link failed on it). setup writes the plain value.
+release = 2
 summary = "Library to read and write DWARF debugging information"
 license = "LGPL-2.1-only"
 homepage = "https://github.com/davea42/libdwarf-code"
@@ -17,6 +19,8 @@ setup = '''
 # BUILD_DWARFDUMP=OFF as Ladybird does: only the library is wanted. The project always builds the shared and the static library;
 # INSTALL_STATIC_LIBRARIES puts libdwarf.a into the install (-static), PIC_ALWAYS makes it position independent so that it can
 # go into shared objects.
+sed -i 's|POSITION_INDEPENDENT_CODE $<$<BOOL:${PIC_ALWAYS}>:ON>|POSITION_INDEPENDENT_CODE ${PIC_ALWAYS}|' src/lib/libdwarf/CMakeLists.txt
+grep -q 'POSITION_INDEPENDENT_CODE ${PIC_ALWAYS}' src/lib/libdwarf/CMakeLists.txt
 %cmake \
     -DINSTALL_STATIC_LIBRARIES=ON -DPIC_ALWAYS=ON -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
     -DBUILD_DWARFDUMP=OFF

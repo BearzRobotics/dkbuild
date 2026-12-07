@@ -28,7 +28,8 @@
 # initramfs. The kernel marks it deprecated (no time stamps past 2038). Until now ext4 answered to ext2 mounts (EXT4_USE_FOR_EXT2); that option cannot be set with the real driver, so it is gone.
 name = "linux"
 version = "7.3.6"
-release = 7
+# r8 (2026-12-07, the user): I2C_CHARDEV as a module (hardware.config): /dev/i2c-* for OpenRGB (motherboard and memory lighting) and ddcutil (monitor settings).
+release = 8
 summary = "The Linux kernel and its modules"
 license = "GPL-2.0-only WITH Linux-syscall-note"
 homepage = "https://kernel.org"
@@ -65,7 +66,7 @@ for o in $(sed -n 's/^CONFIG_\([A-Za-z0-9_]*\)=[ym]$/\1/p' $pkgfiles/general.con
     grep -Eq "^CONFIG_$o=[ym]$" .config || miss="$miss $o"
 done
 [ -z "$miss" ] || { echo "kernel config: not enabled after olddefconfig (general.config):$miss"; exit 1; }
-for o in I2C_DESIGNWARE_PLATFORM PINCTRL_AMD PINCTRL_ALDERLAKE I2C_HID_ACPI HID_MULTITOUCH HID_ASUS MFD_INTEL_LPSS_PCI BT_HCIBTUSB SND_HDA_CODEC_REALTEK ASUS_WMI USB_VIDEO_CLASS MICROCODE DRM_AMDGPU HSA_AMD X86_AMD_PSTATE SENSORS_K10TEMP AMD_PMC DRM_NOUVEAU DRM_I915 DRM_XE HID_LOGITECH HID_PLAYSTATION ZRAM WIREGUARD USB4 NFT_LOG NFT_LIMIT NFT_REDIR NFT_QUOTA NFT_FLOW_OFFLOAD; do
+for o in I2C_CHARDEV I2C_DESIGNWARE_PLATFORM PINCTRL_AMD PINCTRL_ALDERLAKE I2C_HID_ACPI HID_MULTITOUCH HID_ASUS MFD_INTEL_LPSS_PCI BT_HCIBTUSB SND_HDA_CODEC_REALTEK ASUS_WMI USB_VIDEO_CLASS MICROCODE DRM_AMDGPU HSA_AMD X86_AMD_PSTATE SENSORS_K10TEMP AMD_PMC DRM_NOUVEAU DRM_I915 DRM_XE HID_LOGITECH HID_PLAYSTATION ZRAM WIREGUARD USB4 NFT_LOG NFT_LIMIT NFT_REDIR NFT_QUOTA NFT_FLOW_OFFLOAD; do
     grep -Eq "^CONFIG_$o=[ym]$" .config || { echo "kernel config: CONFIG_$o was not enabled (hardware.config)"; exit 1; }
 done
 # these have to be built in

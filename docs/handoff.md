@@ -54,10 +54,16 @@ Read this section first.
   default browser.
 - 35 recipes moved from wip/queue to packages/; what stayed and why is in wip/queue/README.md.
 
+## ISOs of 2026-12-07 (built from the packages of that night)
+
+- `out/archive/dkde-devel-20261207-0024.iso` (22 file, 64 boot checks passed) and `dkde-devel-cli-20261207-0050.iso`
+  (22 file, 59 boot checks). Ladybird, consoles in boot.d, installer rc.9, SELinux fixes. NOT tested: installing,
+  real hardware, Ladybird running, an enforcing boot. The four superseded ISOs were deleted.
+
 ## Test machine, 2026-12-06 late (192.168.1.157, installed from the new devel ISO)
 
-- It cannot reach the package server: firewalld on the build PC refuses port 8080 (needs the user's sudo).
-- ping was broken (iputils r2 fixes it, not built or committed).
+- It could not reach the package server: firewalld on the build PC refused port 8080 (opened since; not retested from the test machine).
+- ping was broken (iputils r2 fixes it, in the 12-07 ISOs; not tried on a machine).
 - firewalld on it is in a failed state: "python-nftables failed ... No such file or directory" while loading its rules,
   also with the stock fallback. The refused rule is not found: syslog cuts the ruleset off. Next: run firewalld by hand
   with --debug there (changes its firewall state; ask first).
@@ -73,6 +79,9 @@ Read this section first.
   loading permissive and having the selinux service switch to enforcing; the alternative is one allow rule in fenriros.te.
   The user chose the allow rule (written, untested). The dkinstaller recipe is on 0.0.9-rc.9
   (fetched, not built).
+- 2026-12-07: dkinstaller tried the rule on the test machine (CIL module): no kernel_t denial left in a permissive boot.
+  NOT yet tried enforcing (the user picks a boot entry for it). New AVC to watch: system_dbusd_t capability dac_override,
+  which could stop dbus under enforcing.
 - Services, agreed with dkinstaller: tty1 fixed, the live disc's boot.d is the preselection, services.d only an override.
 
 ## Written on 2026-12-06 and never built
