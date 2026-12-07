@@ -41,9 +41,12 @@
 # errors that say why, games that grab the mouse, a crash when a screen is unplugged), a smaller snap overlay, an icons-only taskbar, a first Software app.
 # 0.3.9-rc3 (2026-12-05, the user gave the release; a release candidate again): round 2 of upstream's bug hunt (Task Manager, Calculator, Calendar, Snip fixes; Screenshot toolbar
 # stays beside the selection). Only the version changed in build.zig.zon: no new dependency or build option.
+# r2 (2026-12-06, the user): the login screen is its own package, dkde-greeter (at the end), so that greetd and the other
+# desktops' images do not bring in all of DKDE. style.css goes with it (the greeter reads it, as every DKDE program does),
+# so dkde depends on dkde-greeter. Not built.
 name = "dkde"
 version = "0.3.9_rc3"
-release = 1
+release = 2
 summary = "A Wayland desktop shell in Zig on GTK4 and labwc"
 license = "GPL-2.0-or-later"
 homepage = "https://github.com/BearzRobotics/dkde"
@@ -54,7 +57,7 @@ builddeps = ["gtk4-devel", "gtk4-layer-shell-devel", "wayland-devel", "wayland-p
 # gvfs (Files: phones, cameras, servers, Google Drive), gnome-online-accounts (Settings:
 # Online accounts, calendars) and NetworkManager (Settings > Network, the full page; without
 # it Settings falls back to wpa_cli and dhcpcd.conf).
-rundeps = ["labwc", "seatd", "dbus", "polkit", "gvfs", "gnome-online-accounts", "networkmanager"]
+rundeps = ["dkde-greeter", "labwc", "seatd", "dbus", "polkit", "gvfs", "gnome-online-accounts", "networkmanager"]
 options = ["zigdeps", "!check"]
 
 source = [
@@ -71,3 +74,10 @@ done
 %zig_build -Dcompositor=false -Dwm=false
 install -Dm644 LICENSE "$pkgdir/usr/share/licenses/dkde/LICENSE"
 '''
+
+# What greetd runs: dkde-greeter-session starts a compositor in kiosk mode (dkde-compositor when it is installed, which it is
+# not without DKDE; else labwc) with dkde-greeter in it.
+[subpackages.greeter]
+summary = "DKDE login screen for greetd"
+paths = ["/usr/bin/dkde-greeter", "/usr/bin/dkde-greeter-session", "/usr/bin/dkde-greeter-start", "/usr/share/dkde/labwc-greeter", "/usr/share/dkde/style.css"]
+depends = ["labwc", "seatd", "adwaita-icon-theme", "fonts-dejavu"]

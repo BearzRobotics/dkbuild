@@ -1,0 +1,11 @@
+#!/bin/sh
+# $2 is the version upgraded from. Up to 1-r18 the boot service listed tty2 to tty6 itself; from 1-r19 they are links in
+# boot.d, made here once. Later upgrades leave the links alone, so a console that was disabled stays disabled. A console
+# already given to dkconsole is left to it.
+case "${2:-}" in
+    1-r[0-9] | 1-r1[0-8])
+        for n in 2 3 4 5 6; do
+            [ -L "/etc/dinit.d/boot.d/dktty$n" ] || ln -sfn "../tty$n" "/etc/dinit.d/boot.d/tty$n"
+        done ;;
+esac
+exit 0

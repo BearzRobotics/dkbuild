@@ -23,6 +23,7 @@ The desktop is on console 7: press Ctrl+Alt+F7. Text consoles: Ctrl+Alt+F1 to F6
 \\e{yellow}AFTER LOGGING IN\\e{reset}
   \\e{lightcyan}sudo dkinstall\\e{reset}             install FenrirOS onto a disk (live disc only)
   \\e{lightcyan}nmtui\\e{reset}                      set up the network (wired or Wi-Fi)
+  \\e{lightcyan}ladybird --headless=terminal URL\\e{reset}   browse the web (on tty2 to tty6, or in dkde-term)
   \\e{lightcyan}dkde-session\\e{reset}               start the desktop by hand (Wayland)
   \\e{lightcyan}dkde-session --x11\\e{reset}         start the desktop by hand (X11)
   \\e{lightcyan}man NAME\\e{reset}                   read the manual for a command
@@ -38,6 +39,7 @@ The desktop is on console 7: press Ctrl+Alt+F7. Text consoles: Ctrl+Alt+F1 to F6
 target_issue = """
 FenrirOS \\r (\\l): desktop system. This is a text console.
 Log in with the account you made during the install. The desktop is on console 7 (Ctrl+Alt+F7); text consoles: Ctrl+Alt+F1 to F6.
+Web browser, on tty2 to tty6 or in dkde-term:  ladybird --headless=terminal URL
 """
 # not base-net: it depends on dhcpcd, and NetworkManager does the DHCP (two DHCP clients fight); OpenSSH and curl are listed instead.
 # firewalld: the firewall (the fenriros zone is its default); dkde has its own front end, so not firewalld-gui.
@@ -45,12 +47,12 @@ packages = [
             # the live disc only: its initramfs and the installer
             "live-initramfs", "dkinstaller",
             # from here: the list of images/fenriros.toml, unchanged
-            "base", "dksysconf", "openssh", "openssh-server", "curl", "linux", "kernel-keep", "dkinitramfs", "elogind",
+            "base", "dksysconf", "openssh", "openssh-server", "curl", "linux", "kernel-keep", "dkinitramfs", "dkconsole", "elogind",
             "firmware-linux-meta", "cpu-microcode", "sof-firmware", "intel-media-driver", "libva-utils",
             "cron-maintenance", "base-doc", "groff", "uchardet", "tree", "tree-doc", "vim", "shellcheck",
             "desktop-dkde", "firewalld", "xserver-xorg", "xserver-xorg-input-libinput", "xinit",
             "libselinux", "policycoreutils", "selinux-python", "selinux-policy-targeted",
-            "firefox", "thunderbird", "flatpak",
+            "firefox", "ladybird", "thunderbird", "flatpak",
             # (2026-12-06, the user) passwords, office, media player, and a browser for the terminal
             "keepassxc", "libreoffice", "vlc", "chawan",
             "ncurses", "iputils", "net-tools", "iproute2", "iw", "traceroute", "ntfs-3g",
@@ -61,7 +63,10 @@ unwanted = ["dhcpcd"]
 services = ["udevd", "udev-trigger", "udev-settle", "modules", "keymap", "sysctl", "crond", "zram-swap", "chronyd", "bluetoothd",
             "syslogd", "elogind", "dbus", "networkmanager", "firewalld", "greetd", "dkinstall-auto"]
 output    = ["iso"]
-console   = "agetty"
+# dkconsole on tty2 to tty6; tty1 stays on agetty (the user, 2026-12-06), as does ttyS0. dkconsole 0.4.0-rc3 no longer crashes at start.
+console       = "dkconsole"
+console_first = 2
+console_vts   = 6
 login     = "greetd"
 seat      = "elogind"   # elogind registers the session (XDG_RUNTIME_DIR, Shut Down and Restart without a password)
 autologin = "live"

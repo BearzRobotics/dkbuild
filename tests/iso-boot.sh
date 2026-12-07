@@ -134,10 +134,10 @@ try "fonts: ja, ko and zh text uses Noto Sans CJK" sh -c 'for l in ja ko zh-cn z
 if [ -x /usr/bin/dkconsole ]; then
     try "dkconsole runs" dkconsole version
     # the package is installed in every image; the text consoles use it only with console = "dkconsole" (2026-12-04: all agetty for now)
-    if grep -q "dkconsole --vt" /etc/dinit.d/tty2; then
-        try "tty2 to tty6 start dkconsole, tty1 agetty" sh -c 'grep -q "agetty" /etc/dinit.d/tty1 && for n in 2 3 4 5 6; do grep -q "dkconsole --vt $n" /etc/dinit.d/tty$n || exit 1; done'
-        # started is not enough: rc2 aborted at start and dinit gave up (2026-12-06), so ask for the running processes and show what they logged
-        try "dkconsole is running on tty2 to tty6" sh -c 'sleep 5; for n in 2 3 4 5 6; do sudo dinitctl status tty$n | grep -q "State: STARTED" && pgrep -f "dkconsole --vt $n" >/dev/null || { echo "tty$n:"; sudo dinitctl status tty$n; exit 1; }; done'
+    if [ -L /etc/dinit.d/boot.d/dktty2 ]; then
+        try "tty2 to tty6 are given to dkconsole, tty1 to agetty" sh -c 'grep -q "agetty" /etc/dinit.d/tty1 && for n in 2 3 4 5 6; do [ -L /etc/dinit.d/boot.d/dktty$n ] && [ ! -e /etc/dinit.d/boot.d/tty$n ] || exit 1; done'
+        # a dkconsole that crashes at start shows as a service that is not started, or no process
+        try "dkconsole is running on tty2 to tty6" sh -c 'sleep 5; for n in 2 3 4 5 6; do sudo dinitctl status dktty$n | grep -q "State: STARTED" && pgrep -f "dkconsole --vt $n" >/dev/null || { echo "dktty$n:"; sudo dinitctl status dktty$n; exit 1; }; done'
         info "dkconsole processes: $(pgrep -af 'dkconsole --vt' | tr '\n' ';')"
         sudo grep -a 'dkconsole\[' /var/log/messages 2>/dev/null | tail -30
     else
