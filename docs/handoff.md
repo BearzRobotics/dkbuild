@@ -54,6 +54,12 @@ Read this section first.
   default browser.
 - 35 recipes moved from wip/queue to packages/; what stayed and why is in wip/queue/README.md.
 
+## SELinux, 2026-12-07
+
+- Until selinux-policy-targeted r4 (not built) the fenriros module was never in the package (no newline at the end of Fedora's modules.conf).
+- On 192.168.1.157, after r4 is installed: `semodule -r dk_initramfs` and delete `/etc/selinux/targeted/contexts/files/file_contexts.local` (written by hand
+  by dkinstaller, so semanage does not know it). Boot permissive first and read the denials before enforcing.
+
 ## ISOs of 2026-12-07 (built from the packages of that night)
 
 - `out/archive/dkde-devel-20261207-0024.iso` (22 file, 64 boot checks passed) and `dkde-devel-cli-20261207-0050.iso`

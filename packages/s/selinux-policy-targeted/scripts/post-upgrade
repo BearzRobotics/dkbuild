@@ -12,4 +12,8 @@ for m in "$d"/*.pp; do
     set -- "$@" -i "$m"
 done
 semodule "$@" || echo "selinux-policy: semodule failed; run it by hand: semodule -s targeted -b $d/base.pp -i ..." >&2
+# the boot scripts' label changed (r4): nothing else relabels files that are already installed
+if [ -e /sys/fs/selinux/enforce ] && command -v restorecon >/dev/null 2>&1; then
+    restorecon -RF /etc/dinit.d || :
+fi
 exit 0
