@@ -25,6 +25,7 @@ From the desktop, get here with  \\e{lightcyan}sudo chvt 1\\e{reset}  in a termi
 \\e{yellow}AFTER LOGGING IN\\e{reset}
   \\e{lightcyan}sudo dkinstall\\e{reset}             install FenrirOS onto a disk (live disc only)
   \\e{lightcyan}nmtui\\e{reset}                      set up the network (wired or Wi-Fi)
+  \\e{lightcyan}ladybird --headless=terminal URL\\e{reset}   browse the web (on tty2 to tty6, or in dkde-term)
   \\e{lightcyan}dkde-session --x11\\e{reset}         start the desktop by hand (X11)
   \\e{lightcyan}dkde-session\\e{reset}               start the desktop by hand (Wayland)
   \\e{lightcyan}man NAME\\e{reset}                   read the manual for a command
@@ -40,6 +41,7 @@ From the desktop, get here with  \\e{lightcyan}sudo chvt 1\\e{reset}  in a termi
 target_issue = """
 FenrirOS \\r (\\l): desktop system. This is a text console.
 Log in with the account you made during the install. The desktop is on console 7 (Ctrl+Alt+F7); text consoles: Ctrl+Alt+F1 to F6.
+Web browser, on tty2 to tty6 or in dkde-term:  ladybird --headless=terminal URL
 """
 label    = "FENRIROS_DKDE"
 # not base-net: it depends on dhcpcd, and NetworkManager does the DHCP here (two DHCP clients
@@ -52,7 +54,7 @@ label    = "FENRIROS_DKDE"
 # "claude-code" Is added for now So I can spin up an instance to help debug on the running system.
 packages = ["base", "dksysconf", "openssh", "openssh-server", "curl", "linux", "kernel-keep", "dkinitramfs", "dkconsole", "live-initramfs", "elogind", "dkinstaller", "firmware-linux-meta", "cron-maintenance", "base-doc", "groff", "uchardet", "intel-media-driver", "libva-utils", "cpu-microcode", "sof-firmware", 
 "desktop-dkde", "firewalld", "claude-code", "base-devel", "xserver-xorg", "xserver-xorg-input-libinput", "xinit", "libselinux", 
-"policycoreutils", "selinux-python", "selinux-policy-targeted", "firefox", "thunderbird", "flatpak", "libfyaml", "libraw", "ncurses", "iputils", "net-tools", "iproute2", "iw", 
+"policycoreutils", "selinux-python", "selinux-policy-targeted", "firefox", "ladybird", "thunderbird", "flatpak", "libfyaml", "libraw", "ncurses", "iputils", "net-tools", "iproute2", "iw", 
 "traceroute", "vim", "shellcheck", "gcc", "dos2unix", "rescue-tools",
 # GRUB's BIOS and 64-bit EFI modules: dkinstaller offers GRUB on a BIOS machine only when /usr/lib/grub/i386-pc is on the live disc; the
 # EFI modules are for GRUB on UEFI (grub itself comes with rescue-tools)
@@ -112,8 +114,8 @@ services = ["udevd", "udev-trigger", "udev-settle", "modules", "keymap", "sysctl
 # TESTING ONLY: the build machine's local repository (served by `python3 -m http.server 8080` in /mnt/dkbuild/repo),
 # so `apk update`, `apk search` and `apk upgrade` work without --repository. Before 1.0 this must point at a real
 # repository: `tests/release-check.sh` fails while it does.
-repositories = ["http://192.168.0.160:8080/x86_64/Packages.adb"]
-target_repositories = ["http://192.168.0.160:8080/x86_64/Packages.adb"]
+repositories = ["http://192.168.1.234:8080/x86_64/Packages.adb"]
+target_repositories = ["http://192.168.1.234:8080/x86_64/Packages.adb"]
 output   = ["iso"]
 # dkconsole 0.4.0-rc1 on tty2 to tty6 (the user's test, 2026-12-06); tty1 stays on agetty, as does ttyS0. dkconsole hands a VT to agetty itself if it cannot start.
 console       = "dkconsole"

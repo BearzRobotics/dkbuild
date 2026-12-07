@@ -1215,12 +1215,14 @@ package may not be in both lists.
 Optional keys: `autologin = "user"` (that user logs in on tty1 at boot),
 `session = "dkde-session"` (the command tty1 runs), `issue = """..."""` (the
 text of `/etc/issue`, which agetty and dkconsole print before `login:`), and
-`console = "agetty"` (default) or `"dkconsole"`. With `dkconsole` (experimental)
-the image gets the package and tty1-tty5 run `dkconsole --vt N`; tty6 and the
-serial console stay on agetty, so there is always a login if it fails (dkconsole
-also hands a VT to agetty by itself when it cannot start or crashes three times).
-The autologin VT stays on agetty: dkconsole's `login-program` is a path, not a
-command that can log a user in.
+`console = "agetty"` (default) or `"dkconsole"`. With `dkconsole` the image gets
+the package and, on tty2 to tty6 (`console_first` and `console_vts` narrow the
+range), links dkconsole's services `dktty2`.. into `boot.d` in place of the agetty
+services `tty2`.. (`dinit-services` 1-r19 or later, which starts only tty1 by
+itself). tty1 and the serial console stay on agetty, so there is always a plain
+login (dkconsole also hands a VT to agetty by itself when it cannot start or
+crashes three times), and the autologin console is unaffected. Service files are
+not edited, so the installer's list and the installed system match the live disc.
 
 `login = "console"` (default) or `"greetd"`. With `greetd` the graphical login
 is the greetd package (the DKDE greeter) rather than tty1: `autologin` and

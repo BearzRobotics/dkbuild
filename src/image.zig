@@ -64,16 +64,15 @@ pub const Image = struct {
     target_issue: []const u8 = "",
     target_repositories: []const []const u8 = &.{},
     /// The login program on the text consoles: "agetty" (the default) or
-    /// "dkconsole" (experimental). With dkconsole the image gets the package, and
-    /// tty1-tty5 run `dkconsole --vt N` (`console_first`/`console_vts` choose the range); tty6 and the serial console stay on
-    /// agetty as the way in if it fails (dkconsole also hands a VT to agetty by
-    /// itself when it cannot start). The autologin VT (tty1) stays on agetty:
-    /// dkconsole's login-program is only a path, with no way to log a user in.
+    /// "dkconsole". With dkconsole the image gets the package, and on tty2 to tty6
+    /// (`console_first`/`console_vts` choose the range) its services dktty2.. are
+    /// linked into boot.d instead of the agetty services tty2.. (dinit-services
+    /// 1-r19 or later). tty1 and the serial console stay on agetty.
     console: []const u8 = "agetty",
-    /// Last VT dkconsole takes over (default 5); the rest stay on agetty. Few at first so a dkconsole fault leaves working logins.
-    console_vts: u8 = 5,
-    /// First VT dkconsole takes over (default 1). 2 leaves tty1 on agetty, with dkconsole on tty2 up to `console_vts`.
-    console_first: u8 = 1,
+    /// Last VT dkconsole takes over (default 6); the rest stay on agetty.
+    console_vts: u8 = 6,
+    /// First VT dkconsole takes over (default 2; tty1 always stays on agetty).
+    console_first: u8 = 2,
     /// How the graphical session is reached: "console" (the default: `autologin`
     /// and `session` act on tty1, above) or "greetd": the image has greetd
     /// (the package; enable the service) and `autologin` + `session` become
@@ -127,11 +126,11 @@ fn parseChecked(arena: Allocator, text: []const u8, diag: *Diagnostic) cfg.Error
     if (try cfg.optString(arena, diag, root, "session")) |c| img.session = c;
     if (try cfg.optString(arena, diag, root, "console")) |c| img.console = c;
     if (root.get("console_vts")) |v| {
-        if (v != .integer or v.integer < 1 or v.integer > 6) return cfg.fail(arena, diag, "'console_vts' must be a number from 1 to 6", .{});
+        if (v != .integer or v.integer < 2 or v.integer > 6) return cfg.fail(arena, diag, "'console_vts' must be a number from 2 to 6", .{});
         img.console_vts = @intCast(v.integer);
     }
     if (root.get("console_first")) |v| {
-        if (v != .integer or v.integer < 1 or v.integer > 6) return cfg.fail(arena, diag, "'console_first' must be a number from 1 to 6", .{});
+        if (v != .integer or v.integer < 2 or v.integer > 6) return cfg.fail(arena, diag, "'console_first' must be a number from 2 to 6 (tty1 stays on agetty)", .{});
         img.console_first = @intCast(v.integer);
     }
     if (!std.mem.eql(u8, img.console, "agetty") and !std.mem.eql(u8, img.console, "dkconsole"))
@@ -311,15 +310,14 @@ pub fn script(arena: Allocator, img: Image) Allocator.Error![]const u8 {
     }
 
     if (std.mem.eql(u8, img.console, "dkconsole")) {
-        // tty1-tty5 run dkconsole (tty1 stays agetty when it logs a user in at boot);
-        // tty6 and ttyS0 keep agetty as the independent way in
+        // boot.d gets dkttyN in place of ttyN; tty1 (fixed in the boot service) and ttyS0 keep agetty
         try s.appendSlice(arena, "echo '==> console (dkconsole)'\n[ -x /target/usr/bin/dkconsole ] || { echo \"error: no /usr/bin/dkconsole (the package did not install it)\" >&2; exit 1; }\n");
-        // (greetd's autologin does not use tty1)
-        const autologin_skip: u8 = if (img.autologin.len > 0 and !greetd) 2 else 1;
-        var n: u8 = @max(img.console_first, autologin_skip);
+        var n: u8 = img.console_first;
         while (n <= img.console_vts) : (n += 1) try w.add(arena, &s,
-            \\[ -f /target/etc/dinit.d/tty{0d} ] || {{ echo "error: no /etc/dinit.d/tty{0d} to run dkconsole on (add dinit-services)" >&2; exit 1; }}
-            \\sed -i 's|^command = .*|command = /usr/bin/dkconsole --vt {0d}|' /target/etc/dinit.d/tty{0d}
+            \\[ -f /target/etc/dinit.d/dktty{0d} ] || {{ echo "error: no /etc/dinit.d/dktty{0d} (the dkconsole package ships it)" >&2; exit 1; }}
+            \\if grep -qx 'depends-ms: tty{0d}' /target/etc/dinit.d/boot; then echo "error: the boot service still starts tty{0d} itself: dinit-services 1-r19 or later is needed" >&2; exit 1; fi
+            \\rm -f /target/etc/dinit.d/boot.d/tty{0d}
+            \\ln -sfn ../dktty{0d} /target/etc/dinit.d/boot.d/dktty{0d}
             \\
         , .{n});
     }
@@ -846,8 +844,8 @@ test "image values that reach a command or a config file are checked or escaped 
     const img = try parse(a, base ++ "session = \"sh -c \\\"dkde-session\\\"\"\n[[users]]\nname = \"u\"\n", &diag);
     const s = try script(a, img);
     try std.testing.expect(std.mem.indexOf(u8, s, "command = \"sh -c \\\"dkde-session\\\"\"\n") != null);
-    // greetd's autologin does not use tty1, so dkconsole gets it
-    try std.testing.expect(std.mem.indexOf(u8, s, "dkconsole --vt 1|' /target/etc/dinit.d/tty1") != null);
+    // tty1 stays on agetty
+    try std.testing.expect(std.mem.indexOf(u8, s, "dktty1") == null);
 }
 
 test "an image's issue text is written to /etc/issue" {
@@ -861,30 +859,27 @@ test "an image's issue text is written to /etc/issue" {
     try std.testing.expectError(error.InvalidImage, parse(a, "name = \"x\"\npackages = [\"a\"]\noutput = [\"tar\"]\nissue = \"DKISSUE_EOF\"\n", &diag));
 }
 
-test "console = dkconsole adds the package and moves tty1-tty5 off agetty, keeping tty6" {
+test "console = dkconsole swaps tty2-tty6 in boot.d for dktty2-dktty6, keeping tty1 on agetty" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const a = arena_state.allocator();
     var diag: Diagnostic = .{};
-    const img = try parse(a, "name = \"x\"\npackages = [\"a\"]\noutput = [\"tar\"]\nconsole = \"dkconsole\"\n", &diag);
-    const s = try script(a, img);
+    const head = "name = \"x\"\npackages = [\"a\"]\noutput = [\"tar\"]\n";
+    const s = try script(a, try parse(a, head ++ "console = \"dkconsole\"\n", &diag));
     try std.testing.expect(std.mem.indexOf(u8, s, " dkconsole") != null);
-    try std.testing.expect(std.mem.indexOf(u8, s, "dkconsole --vt 1|' /target/etc/dinit.d/tty1") != null);
-    try std.testing.expect(std.mem.indexOf(u8, s, "dkconsole --vt 5|' /target/etc/dinit.d/tty5") != null);
-    try std.testing.expect(std.mem.indexOf(u8, s, "dinit.d/tty6") == null);
-    const few = try parse(a, "name = \"x\"\npackages = [\"a\"]\noutput = [\"tar\"]\nconsole = \"dkconsole\"\nconsole_vts = 2\n", &diag);
-    const s3 = try script(a, few);
-    try std.testing.expect(std.mem.indexOf(u8, s3, "dkconsole --vt 2|") != null);
-    try std.testing.expect(std.mem.indexOf(u8, s3, "dinit.d/tty3") == null);
-    const auto = try parse(a, "name = \"x\"\npackages = [\"a\"]\noutput = [\"tar\"]\nconsole = \"dkconsole\"\nautologin = \"u\"\n[[users]]\nname = \"u\"\n", &diag);
-    const s2 = try script(a, auto);
-    try std.testing.expect(std.mem.indexOf(u8, s2, "dkconsole --vt 1|' /target/etc/dinit.d/tty1") == null);
-    const from2 = try parse(a, "name = \"x\"\npackages = [\"a\"]\noutput = [\"tar\"]\nconsole = \"dkconsole\"\nconsole_first = 2\nconsole_vts = 6\n", &diag);
-    const s4 = try script(a, from2);
-    try std.testing.expect(std.mem.indexOf(u8, s4, "dinit.d/tty1") == null);
-    try std.testing.expect(std.mem.indexOf(u8, s4, "dkconsole --vt 2|' /target/etc/dinit.d/tty2") != null);
-    try std.testing.expect(std.mem.indexOf(u8, s4, "dkconsole --vt 6|' /target/etc/dinit.d/tty6") != null);
-    try std.testing.expectError(error.InvalidImage, parse(a, "name = \"x\"\npackages = [\"a\"]\noutput = [\"tar\"]\nconsole = \"mingetty\"\n", &diag));
+    try std.testing.expect(std.mem.indexOf(u8, s, "rm -f /target/etc/dinit.d/boot.d/tty2\n") != null);
+    try std.testing.expect(std.mem.indexOf(u8, s, "ln -sfn ../dktty2 /target/etc/dinit.d/boot.d/dktty2\n") != null);
+    try std.testing.expect(std.mem.indexOf(u8, s, "ln -sfn ../dktty6 /target/etc/dinit.d/boot.d/dktty6\n") != null);
+    try std.testing.expect(std.mem.indexOf(u8, s, "dktty1") == null);
+    // nothing rewrites a service file
+    try std.testing.expect(std.mem.indexOf(u8, s, "command = /usr/bin/dkconsole") == null);
+    const few = try script(a, try parse(a, head ++ "console = \"dkconsole\"\nconsole_vts = 3\n", &diag));
+    try std.testing.expect(std.mem.indexOf(u8, few, "boot.d/dktty3") != null);
+    try std.testing.expect(std.mem.indexOf(u8, few, "dktty4") == null);
+    const agetty = try script(a, try parse(a, head, &diag));
+    try std.testing.expect(std.mem.indexOf(u8, agetty, "dktty") == null);
+    try std.testing.expectError(error.InvalidImage, parse(a, head ++ "console = \"dkconsole\"\nconsole_first = 1\n", &diag));
+    try std.testing.expectError(error.InvalidImage, parse(a, head ++ "console = \"mingetty\"\n", &diag));
 }
 
 test "login = greetd writes initial_session and a nullok PAM file instead of the tty1 autologin" {

@@ -13,6 +13,10 @@ Read this section first.
 
 ## After the move
 
+- **Done 2026-12-06:** this PC is now `192.168.1.234`; the images, `tests/serve-repo.sh` and `docs/os/updating.md` use it. Start the
+  server with `tests/serve-repo.sh start`. The ISOs in `out/archive` still carry the old `.0.160` line. The ISP static IP is not usable
+  yet: the gateway's WAN address is `100.82.30.223` (carrier-grade NAT).
+
 - Two drives are needed: `/stuff` (btrfs; the checkout and `repo/`) and `/mnt/dkbuild` (ext4, NVMe; `work/`,
   `out/`, `rootfs/`). `ls repo out work` shows whether both came up.
 - The LAN package server does not come back by itself. It was
@@ -21,6 +25,34 @@ Read this section first.
   one on the router or change `repositories` and `target_repositories` in the devel and wsl images and the test
   machines' `/etc/apk/repositories`.
 - Scripts in `work/` named `*-then-world.sh` or `retry3.sh` end by starting the world. Do not reuse them.
+
+## Evening of 2026-12-06: recipe fixes and the WIP merge (nothing built, not committed)
+
+- Current ISOs (new LAN address; they have none of the changes below): `out/archive/dkde-devel-20261206-1923.iso` (64 boot
+  checks passed) and `out/archive/dkde-devel-cli-20261206-1926.iso` (59 passed, one firmware stall retried). The older
+  untagged ISOs were removed; the tagged ones and dkrescue.iso are kept.
+- Fixed after their failures: dtc r12, fish r3, fritzing r2, evolution-data-server r3, abiword r5 (it stopped partway:
+  expect more), boost r6 with ardour r8 (boost rebuilds its dependents). git-annex and hledger had been fixed already;
+  blender's log is empty (the build was cut off).
+- Not touched: electron, brave, betterbird, dj64dev (its 32-bit ncurses probably needs a 32-bit libc, which the
+  i686 wrappers do not have: not confirmed).
+- Also (not built): KDE and Lomiri start PipeWire (desktop-plasma r2, lomiri-session r2); greetd r3 loads
+  pam_gnome_keyring; quickshell r2 has its crash handler (cpptrace now unwinds with libunwind); new libshumate, and
+  granite r3 builds its demo; aubio r2 reads media through FFmpeg again.
+- The login screen is now the dkde-greeter subpackage (dkde r2) and greetd depends on it, not on dkde (not built).
+  To check on the first boot: the greeter on labwc without DKDE installed (the non-DKDE desktop images).
+- Consoles (decided by the user, not built): the boot service starts only tty1; tty2 to tty6 are links in boot.d
+  (dinit-services r19). `console = "dkconsole"` now links dktty2 to dktty6 there instead of rewriting the tty files, so
+  images need dinit-services r19 first. `zig build test` passes; no image or boot test run yet.
+- For dkinstaller: tty1 should stay fixed. Its markTtySwaps makes it switchable because dktty1 exists, though no boot.d
+  link controls it. Its services.d presets were being written by another session; dkbuild ships no such file.
+- A system installed from an earlier devel ISO keeps its rewritten tty2 to tty6 (they still run dkconsole after upgrading).
+- Consoles in dkde and fenriros, as in the devel images: agetty on tty1, dkconsole on tty2 to tty6. Ladybird's terminal
+  mode needs Kitty graphics (dkconsole and dkde-term have it, agetty's console does not).
+- Ladybird is in the dkde, dkde-devel, dkde-devel-cli and fenriros images, with `ladybird --headless=terminal` in their
+  /etc/issue texts. **These images cannot be made again until ladybird and its libraries are built.** Not yet the
+  default browser.
+- 35 recipes moved from wip/queue to packages/; what stayed and why is in wip/queue/README.md.
 
 ## Written on 2026-12-06 and never built
 

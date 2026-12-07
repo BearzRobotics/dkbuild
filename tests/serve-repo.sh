@@ -2,7 +2,7 @@
 # Serve the local package repository over HTTP for test machines (read-only, LAN).
 #   tests/serve-repo.sh start [ADDRESS] [PORT]   default: this PC's first LAN address, 8080
 #   tests/serve-repo.sh stop | status | restart
-# The images' test `repositories` line is http://192.168.0.160:8080/x86_64/Packages.adb;
+# The images' test `repositories` line is http://192.168.1.234:8080/x86_64/Packages.adb;
 # if this PC's address changes, change that line (tests/release-check.sh fails before 1.0 while it exists).
 # Serves the directory the repo/ link of the checkout points to, resolved at start: after a
 # tree move or merge, `restart` (a server keeps the old directory open and then lists nothing).
