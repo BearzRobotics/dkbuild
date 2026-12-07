@@ -15,3 +15,30 @@ gen_require(`
 	type kernel_t, root_t;
 ')
 allow kernel_t root_t:file execute_no_trans;
+
+# The rest was read off the test machine's log with this module loaded (2026-12-07, permissive).
+
+# The desktop's reboot and shut down: elogind runs dinit's `shutdown`, which asks dinit over /run/dinitctl.
+gen_require(`
+	type systemd_logind_t, system_dbusd_t, NetworkManager_t, init_t, kernel_t, var_run_t, xdm_t, local_login_t;
+')
+corecmd_exec_bin(systemd_logind_t)
+allow systemd_logind_t var_run_t:sock_file write;
+init_stream_connect(systemd_logind_t)
+
+# dbus-daemon starts as root and makes its socket in /run/dbus, which belongs to the dbus user
+allow system_dbusd_t self:capability dac_override;
+
+# dinit stops the kernel's messages from covering the console
+allow init_t kernel_t:system syslog_console;
+
+# refused without harm; kept out of the log
+dontaudit NetworkManager_t self:capability2 perfmon;
+dontaudit systemd_logind_t self:capability fsetid;
+
+# linux-pam is built without SELinux support, so nothing moves a login into the user's domain: the desktop session stays
+# in greetd's (xdm_t) and a console login in local_login_t, where a user can do next to nothing. These two domains are
+# permissive (logged, not enforced) until pam_selinux is there; SSH logins already get unconfined_t. (unconfined_domain
+# for xdm_t does not link: its type transitions conflict with xserver's.)
+permissive xdm_t;
+permissive local_login_t;

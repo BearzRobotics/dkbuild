@@ -56,9 +56,11 @@ Read this section first.
 
 ## SELinux, 2026-12-07
 
-- Until selinux-policy-targeted r4 (not built) the fenriros module was never in the package (no newline at the end of Fedora's modules.conf).
-- On 192.168.1.157, after r4 is installed: `semodule -r dk_initramfs` and delete `/etc/selinux/targeted/contexts/files/file_contexts.local` (written by hand
-  by dkinstaller, so semanage does not know it). Boot permissive first and read the denials before enforcing.
+- Until selinux-policy-targeted r4 the fenriros module was never in the package (no newline at the end of Fedora's modules.conf).
+- Built, not yet installed on 192.168.1.157: selinux-policy-targeted r5, dinit-services r21, openssh r8, elogind r9. After the upgrade: `restorecon -RF /usr /etc /var /root /home`
+  (21000 files had old labels), boot permissive, read the denials, then enforcing.
+- Open: apk gives new files their directory's label, so labels go wrong after every upgrade until something relabels (a trigger or a dksysconf rule is needed).
+- Open: linux-pam has no pam_selinux; the desktop and console login domains are permissive until it does (rebuilding linux-pam rebuilds much of the tree).
 
 ## ISOs of 2026-12-07 (built from the packages of that night)
 

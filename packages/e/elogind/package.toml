@@ -15,7 +15,9 @@ version = "255.17"
 # r7: the readiness patch wrote "READY=1" without a newline; dinit 0.23 counts the service as ready only when the notification
 # holds one, so it ignored the message, saw the pipe close, logged "readiness pipe not readable" and killed the service
 # (found booting the dkde-devel ISO of 2026-11-24 in QEMU: elogind failed, and greetd with it: no desktop). The patch line now writes "READY=1\n".
-release = 8
+# r9 (2026-12-07, the user: reboot from the desktop did nothing): reboot and halt are in /usr/sbin (dinit's shutdown), not /usr/bin, so elogind ran programs that were not there.
+# r10 (2026-12-07): the elogind-prepare service makes and labels /run/systemd for SELinux (from dinit-services r21, which did it at every boot, also on systems that use seatd).
+release = 10
 summary = "Standalone version of logind"
 license = "GPL-2.0-or-later AND LGPL-2.0-or-later"
 homepage = "https://github.com/elogind/elogind"
@@ -35,8 +37,8 @@ setup = '''
 %meson \
     --libexecdir=/usr/lib/elogind \
     -Dman=disabled \
-    -Dhalt-path=/usr/bin/halt \
-    -Dreboot-path=/usr/bin/reboot \
+    -Dhalt-path=/usr/sbin/halt \
+    -Dreboot-path=/usr/sbin/reboot \
     -Dcgroup-controller=elogind \
     -Ddefault-hierarchy=unified \
     -Ddefault-kill-user-processes=false \
@@ -61,6 +63,8 @@ install -Dm644 src/systemd/sd-id128.h "$pkgdir/usr/include/sd-id128.h"
 install -Dm644 src/systemd/_sd-common.h "$pkgdir/usr/include/_sd-common.h"
 # service file
 install -Dm644 $pkgfiles/elogind "$pkgdir/etc/dinit.d/elogind"
+install -Dm644 $pkgfiles/elogind-prepare "$pkgdir/etc/dinit.d/elogind-prepare"
+install -Dm755 $pkgfiles/elogind-prepare.sh "$pkgdir/etc/dinit.d/elogind-prepare.sh"
 # busctl provided by tangle
 rm -rf "$pkgdir/usr/bin/busctl"
 rm -rf "$pkgdir/usr/share/man/man1/busctl.1"
