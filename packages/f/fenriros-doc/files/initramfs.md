@@ -51,7 +51,8 @@ After installing or removing any of these packages, run `dkinitramfs` again (as 
   PARTUUID on a GPT partition (an asymmetric GUID, so a byte-order error fails); `rw`; `rootfstype=`; the messages and the shell when the root is missing, `root=` is absent, the root has no `/sbin/init`; `rd.break=mount`.
 - `kernel-keep` with a fake generator (`tests/kernel-keep.sh`, 14 checks): written for the newest kernel, kept and linked for the retained one, pruned with its kernel, a failing generator does not stop an upgrade.
 - 2026-12-07, QEMU: a LUKS root (right and wrong passphrase, a German keyboard layout; `tests/initramfs-luks.py`); the splash screen's passphrase prompt; a ZFS root, plain and encrypted, with a minimal root file system.
-- Not checked: a real machine; LUKS or ZFS through a boot loader or the installer; a full system on ZFS; the splash on a full or SELinux-enforcing system; the `fenriros.text` service; f2fs, LVM or RAID roots.
+- 2026-12-08, QEMU, installed from `dkde-devel-20261208-0549` through dklilo (BIOS): a full system on ZFS (permissive, enforcing, a desktop login under enforcing); an encrypted ext4 root from an answers file with only a public key, unlocked at the prompt; the text-login entry on ext4 and ZFS.
+- Not checked: a real machine; UEFI with an encrypted or ZFS root; an encrypted ZFS root, or an encrypted system under enforcing, when installed; the graphical splash on an installed system; f2fs, LVM or RAID roots.
 
 ## SELinux
 

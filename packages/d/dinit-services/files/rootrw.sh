@@ -8,4 +8,10 @@ if [ "$(findmnt -n -o FSTYPE -M /)" = overlay ]; then
   exit 0
 fi
 
+# ZFS with SELinux: mount hands the helper mount.zfs the options now in force, and it refuses "seclabel". -i asks the
+# kernel directly.
+if [ "$(findmnt -n -o FSTYPE -M /)" = zfs ]; then
+  exec mount -n -i -o remount,rw /
+fi
+
 exec mount -n -o remount,rw /
