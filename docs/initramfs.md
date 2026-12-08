@@ -4,7 +4,8 @@ Status: **milestone 1 written and tested (2026-12-02), not yet in an ISO.** `dki
 `kernel-keep` calls it after a kernel is installed and keeps the retained kernels' initramfs files; `tests/initramfs.sh` boots it in QEMU (root by device name, UUID, LABEL, PARTUUID on virtio, NVMe,
 SATA and USB; the messages when the root is missing or has no init). LUKS root works since 2026-12-07 (package `cryptsetup-initramfs`: `rd.luks.uuid=`, `rd.luks.name=UUID=NAME`,
 `rd.luks.options=discard`; the installed keyboard layout is in the image; `tests/initramfs-luks.py`; not yet through a boot loader or in the installer).
-Not done: host-only mode, LVM, RAID, f2fs and multi-device btrfs checks, resume, fsck, ZFS. dklilo loads
+ZFS root (package `zfs-initramfs`) and the plymouth splash were added the same day; see `docs/os/initramfs.md` for how they are used and what was tested.
+Not done: host-only mode, LVM, RAID, f2fs and multi-device btrfs checks, resume, fsck. dklilo loads
 `/boot/microcode.img` as a separate `initrd =` line, so early microcode needs nothing in the image. Below: the design as written 2026-11-20.
 
 Design status of 2026-11-20: design, not implemented. btrfs and XFS are built into the kernel from linux r4 / linux-lts r4 (decided 2026-11-20; both kernels have since been built; booting from a btrfs or XFS root is not tested), so a single-disk btrfs or XFS root already boots without it; the initramfs is for what has to be assembled first. The live ISOs already have an
@@ -51,8 +52,7 @@ and 6c; `dkinstaller` writes them itself).
   looks for (it adds an `initrd` line when the file exists) and what GRUB's
   `grub-mkconfig` finds. dklilo needs an `initrd =` line in its config.
 - **What goes in:** a static BusyBox, the modules the system needs and their
-  dependencies (`modules.dep`), and static helper programs; no shared libraries
-  from the root. Compressed with zstd (the kernel already has `RD_ZSTD`).
+  dependencies (`modules.dep`), and helper programs; since 2026-12-07 a hook may bring dynamically linked ones, with their libraries. Compressed with zstd (the kernel already has `RD_ZSTD`).
 - **Two modes:** *host-only* (default: reads `/etc/fstab`, `/etc/crypttab` and the
   devices under `/`, and includes only the modules those need; small) and
   *generic* (every storage and file system module; for moving the disk to
@@ -99,35 +99,15 @@ and 6c; `dkinstaller` writes them itself).
 
 ## ZFS root
 
-Yes, the initramfs is where a ZFS root belongs: ZFS is not in the kernel (its
-licence), so it is an out-of-tree module that is prebuilt per kernel flavor
-(the `zfs` recipes, for linux-lts only today) and has to be loaded, and the pool
-imported, before the root can mount. The initramfs needs:
-
-- the **`zfs` module for exactly that kernel** (and `spl`/dependencies) and the
-  `zpool` and `zfs` programs, static or with their libraries copied in;
-- a `zfs` hook: parse `root=ZFS=<pool>/<dataset>` (or `root=zfs:<dataset>`), then
-  `zpool import -N -d /dev/disk/by-id <pool>` (using `/etc/zfs/zpool.cache` or a
-  scan), `zfs load-key` for native encryption (the same passphrase prompt as
-  LUKS), mount the dataset, and export or leave imported cleanly;
-- **the hostid**: ZFS refuses a pool last used by another host, so `/etc/hostid`
-  is copied into the image and must match the installed system's;
-- **regeneration** whenever the kernel *or* the `zfs` package is upgraded, because
-  the module is tied to the kernel version: the kernel hook runs on a `linux-lts`
-  upgrade and a `zfs` package hook runs it again.
-
-Limits: dklilo cannot read ZFS, so `/boot` is a separate partition (ext4 or
-FAT); GRUB can read a pool only if it was made with `-o compatibility=grub2`
-(and not with newer feature flags). The live disc must run linux-lts with the
-module to create the pool. ZFS is therefore last in the priority list above
-("Later"), after the pieces it shares with LUKS (prompts, keymap) exist.
+Implemented 2026-12-07 (`packages/z/zfs/files/initramfs-*`): the hook replaces init's `resolve_root` and `mount_root` for `root=ZFS=` and `root=zfs:`, imports with `zpool import -N` (no zpool.cache),
+loads the key of an encrypted dataset, and mounts with `mount.zfs`. `modules.d/zfs` names the modules (`spl`, `zfs`); the generator copies the programs with their libraries. ZFS 2.4.5 builds modules for
+`linux` (7.3) and `linux-lts`. Open: a `zfs` package upgrade does not regenerate the initramfs by itself; dklilo cannot read ZFS, so `/boot` is a separate partition.
 
 ## Also needed outside the initramfs
 
 - **The installer** (`dkinstaller`) only made an ext4 root: since 0.0.6 it
   offers ext2/3/4, btrfs and XFS (XFS only with GRUB or systemd-boot) and shows
-  each one's missing tools or reason (dkinstaller SPEC 5.3.4); ZFS is listed but unavailable until this initramfs
-  exists. Still to do there: a btrfs subvolume layout (`@`, `@home`) with
+  each one's missing tools or reason (dkinstaller SPEC 5.3.4); ZFS root support in the installer is being written for 0.0.9-rc.11. Still to do there: a btrfs subvolume layout (`@`, `@home`) with
   `rootflags=subvol=@` in the loader config.
 - **dklilo** reads btrfs but not XFS: with an XFS root, `/boot` must be a
   separate ext4 or FAT partition (or use GRUB).

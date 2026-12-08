@@ -4,7 +4,7 @@
 
 The kernel has SELinux built in. The policy comes from `selinux-policy-targeted` (Red Hat's), with the userspace in
 `libselinux`, `policycoreutils` and friends. The shipped `/etc/selinux/config` is **permissive**, so live sessions and package-only installs (no installer) run permissive.
-The installer (dkinstaller 0.0.9-rc.8) defaults the installed system to **enforcing**; the user can choose permissive or disabled
+The installer (since dkinstaller 0.0.9-rc.9) defaults the installed system to **permissive**; the user can choose enforcing or disabled
 in the screens, or with `selinux = "permissive"|"enforcing"|"disabled"` in an autoinstall file. If the new system cannot be
 labelled, enforcing falls back to permissive (a soft step: it only warns).
 

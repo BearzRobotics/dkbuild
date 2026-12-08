@@ -54,6 +54,17 @@ Read this section first.
   default browser.
 - 35 recipes moved from wip/queue to packages/; what stayed and why is in wip/queue/README.md.
 
+## Afternoon of 2026-12-07: encryption, ZFS, splash, text boot (committed and pushed through f9c573f5)
+
+- **Next ISO waits for dkinstaller 0.0.9-rc.11** (the user: "Don't build the next iso until we get a new rc canidate for the installer"). The installer session is writing encrypted root, ZFS root and the
+  text-login choice, and will send version and sha256. Then: update the recipe, build both dkde-devel images, run the ISO tests.
+- Built: linux 7.3.6-r10, linux-lts r5 (boot logo, BLK_DEV_RAM), zfs 2.4.5-r2, dkinitramfs r6, cryptsetup r3, plymouth r2, dinit-services r23, selinux-policy-targeted r8, dksysconf rc.4,
+  util-core 0.4.0, util-unix 0.6.0. fenriros-doc needs a build for the new handbook pages.
+- The image lists have cryptsetup, cryptsetup-initramfs, plymouth, zfs and zfs-initramfs (ZFS on the ISO: the user's yes). Asked of the installer: remove zfs from installs that do not use it.
+- To test on the next ISO: `fenriros.text` (the -text entry), the splash on an installed system and under enforcing (plymouth-quit talks to a daemon started before the policy), ZFS on a full
+  install (rootfscheck runs fsck on a dataset name), `dksysconf utils use zig` on a machine.
+- Open: no splash on the live ISO (live-initramfs runs no hooks); firewall fix needs `apk upgrade linux` on the test machine (not confirmed).
+
 ## SELinux and the ISOs, 2026-12-07
 
 - Built: selinux-policy-targeted r7, dinit-services r22, elogind r10, openssh r8, dksysconf 0.1.0-rc.3, dkinstaller
