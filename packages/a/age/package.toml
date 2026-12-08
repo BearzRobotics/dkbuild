@@ -1,0 +1,31 @@
+# age: file encryption with small keys, to its own or to SSH public keys (ssh-ed25519, ssh-rsa). Added 2026-12-07 (the user):
+# for unattended encrypted installs, where the answers file holds only a public key and the installer encrypts the generated
+# disk passphrase to it. Pure Go, static; Go modules from the shared module cache (godeps). BSD-3-Clause (LICENSE).
+name = "age"
+version = "1.4.0"
+release = 1
+summary = "Simple file encryption, also to SSH keys"
+license = "BSD-3-Clause"
+homepage = "https://age-encryption.org"
+hostdeps = ["go"]
+options = ["!check", "godeps"]
+
+source = [
+    { url = "https://github.com/FiloSottile/age/archive/refs/tags/v1.4.0.tar.gz", sha256 = "9f0d15f26b5cc6c8f5770ba7442c3d42196eb8a10f9ac136c8dae06408a74a72" },
+]
+
+environment = '''
+export GOTOOLCHAIN=local GOFLAGS="-mod=mod -trimpath -buildvcs=false" GOCACHE=/tmp/go-cache GOPATH=/tmp/go CGO_ENABLED=0
+'''
+build = '''
+for b in age age-keygen age-inspect age-plugin-batchpass; do
+    go build -ldflags "-s -w -X main.Version=v$version" -o $b ./cmd/$b
+done
+'''
+install = '''
+for b in age age-keygen age-inspect age-plugin-batchpass; do
+    install -Dm755 $b "$pkgdir/usr/bin/$b"
+    install -Dm644 doc/$b.1 "$pkgdir/usr/share/man/man1/$b.1"
+done
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/age/LICENSE"
+'''
