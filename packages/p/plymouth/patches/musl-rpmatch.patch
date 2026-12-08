@@ -1,0 +1,20 @@
+--- a/src/libply/ply-command-parser.c	2026-12-07 18:53:05.558681690 -0500
++++ b/src/libply/ply-command-parser.c	2026-12-07 18:53:05.568175051 -0500
+@@ -32,6 +32,17 @@
+ #include "ply-list.h"
+ #include "ply-utils.h"
+ 
++/* musl has no rpmatch(); this is its C locale behavior: 1 for yes, 0 for no, -1 for neither. */
++static int
++rpmatch (const char *response)
++{
++        if (response[0] == 'y' || response[0] == 'Y')
++                return 1;
++        if (response[0] == 'n' || response[0] == 'N')
++                return 0;
++        return -1;
++}
++
+ typedef union
+ {
+         bool  as_boolean;

@@ -1,0 +1,35 @@
+--- a/src/main.c	2026-12-07 18:54:41.491564071 -0500
++++ b/src/main.c	2026-12-07 18:54:41.676917590 -0500
+@@ -2202,7 +2202,11 @@
+ 
+ #include <termios.h>
+ #include <unistd.h>
++/* musl has no execinfo.h: the crash report then has the memory map but no backtrace */
++#if __has_include(<execinfo.h>)
+ #include <execinfo.h>
++#define HAVE_EXECINFO 1
++#endif
+ 
+ #define BACKTRACE_SIZE 1024
+ #define MAPS_SIZE 8192
+@@ -2249,6 +2253,7 @@
+         close (fd);
+ }
+ 
++#ifdef HAVE_EXECINFO
+ static void
+ write_backtrace (int output_fd)
+ {
+@@ -2265,6 +2270,12 @@
+                               number_of_addresses - BACKTRACE_FRAMES_TO_SKIP,
+                               output_fd);
+ }
++#else
++static void
++write_backtrace (int output_fd)
++{
++}
++#endif
+ 
+ static void
+ on_crash (int signum)
