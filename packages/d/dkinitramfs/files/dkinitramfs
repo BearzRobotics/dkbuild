@@ -9,7 +9,8 @@
 # dklilo pairs vmlinuz-VER with initrd.img-VER; RELEASE is the directory in /usr/lib/modules (7.3.6-FenrirOS). Both default to the running kernel's release.
 #
 # Hooks: files in /usr/lib/dkinitramfs/hooks/pre-mount.d and post-mount.d (and the same under /etc/dkinitramfs/hooks) are copied in and sourced by init at those
-# points. A line "#needs: /path" in a hook names a program it uses (it must be static): it is copied in, and a missing one stops the build of the image.
+# points. A line "#needs: /path" in a hook names a program it uses: it is copied in with its libraries, and a missing one stops the build of the image.
+# Files in hooks/build.d are sourced here, while the image is made; files in modules.d name further kernel modules.
 #
 # The same inputs give the same image: files are added in sorted order with the time of SOURCE_DATE_EPOCH (else 0). Runs as any user (the output must be writable).
 set -eu
@@ -36,7 +37,7 @@ while [ $# -gt 0 ]; do
         --busybox) [ $# -ge 2 ] || die "--busybox needs a file"; BB=$2; shift 2 ;;
         --list) LIST=1; shift ;;
         --verbose | -v) VERBOSE=1; shift ;;
-        -h | --help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h | --help) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) die "unknown option: $1 (see --help)" ;;
     esac
 done
@@ -87,6 +88,16 @@ for d in $FS_DIRS $CRYPTO_DIRS; do
     elif [ -f "$MODDIR/kernel/$d" ]; then echo "kernel/$d" >> "$W/allmods"; fi
 done
 cat "$W/devmods" >> "$W/allmods"
+# modules a package asks for by name (one per line in a modules.d file), such as ZFS's, which are not under kernel/
+for f in "$ROOT"/usr/lib/dkinitramfs/modules.d/* "$ROOT"/etc/dkinitramfs/modules.d/*; do
+    [ -f "$f" ] || continue
+    while read -r n; do
+        case $n in '' | '#'*) continue ;; esac
+        found=$(cd "$MODDIR" && find . -name "$n.ko" -type f | sed 's|^\./||')
+        [ -n "$found" ] || die "no module $n for $RELEASE (${f##*/} asks for it)"
+        printf '%s\n' "$found" >> "$W/allmods"
+    done < "$f"
+done
 sort -u "$W/allmods" > "$W/want"
 # with what they need (modules.dep: "kernel/x.ko: kernel/dep1.ko kernel/dep2.ko")
 awk -v dep="$MODDIR/modules.dep" '
@@ -126,17 +137,47 @@ if [ -z "$ROOT" ] && [ -f /etc/dinit.d/keymap ] && command -v loadkeys > /dev/nu
     fi
 fi
 
+# ---- what hooks bring with them -----------------------------------------------------------------------------------
+# add_file PATH [AS]: a file or directory of the system, at the same place in the image (links are followed).
+add_file() {
+    [ -e "$ROOT$1" ] || die "$1 is not in $ROOT/ (a hook needs it)"
+    mkdir -p "$R$(dirname "${2:-$1}")"
+    cp -RL "$ROOT$1" "$R${2:-$1}"
+}
+# add_binary PATH: a program or plugin with the shared libraries it needs, as musl's loader lists them (a static program needs none).
+add_binary() {
+    add_file "$1"
+    # the loader is libc.so under its other name; that name is an absolute link, which leads nowhere under --root
+    ld=$ROOT/usr/lib/libc.so
+    for l in "$ROOT"/usr/lib/ld-musl-*.so.1; do ldname=${l##*/}; done
+    [ -f "$ld" ] && [ "$ldname" != 'ld-musl-*.so.1' ] || die "no musl loader in $ROOT/usr/lib (needed for the libraries of $1)"
+    # a plugin's list ends in errors about the symbols its host provides: the libraries are listed before them
+    "$ld" --library-path "$ROOT/usr/lib:$ROOT/lib" --list "$ROOT$1" 2> /dev/null | sed -n 's/.* => \(\/[^ ]*\) .*/\1/p' > "$W/libs"
+    [ -s "$W/libs" ] || return 0
+    [ -e "$R/lib/$ldname" ] || { mkdir -p "$R/lib"; cp "$ld" "$R/lib/$ldname"; }
+    while IFS= read -r lib; do
+        case ${lib##*/} in ld-musl-*) continue ;; esac
+        [ -e "$R/usr/lib/${lib##*/}" ] || { mkdir -p "$R/usr/lib"; cp -L "$lib" "$R/usr/lib/${lib##*/}"; }
+    done < "$W/libs"
+}
+
 # ---- hooks ------------------------------------------------------------------------------------------------------
+# build.d files run here, in the generator, and may call add_file and add_binary; pre-mount.d and post-mount.d go into the image.
 for base in "$ROOT/usr/lib/dkinitramfs/hooks" "$ROOT/etc/dkinitramfs/hooks"; do
+    for h in "$base"/build.d/*; do
+        # shellcheck disable=SC1090  # the hooks of the system the image is for
+        [ -f "$h" ] && . "$h"
+    done
     for stage in pre-mount.d post-mount.d; do
         [ -d "$base/$stage" ] || continue
         for h in "$base/$stage"/*; do
             [ -f "$h" ] || continue
             cp "$h" "$R/hooks/$stage/${h##*/}"; chmod 755 "$R/hooks/$stage/${h##*/}"
-            sed -n 's/^#needs: *//p' "$h" | while IFS= read -r need; do
-                [ -n "$need" ] || continue
+            # a here-document, not a pipe: die must stop the generator
+            needs=$(sed -n 's/^#needs: *//p' "$h")
+            for need in $needs; do
                 [ -x "$ROOT$need" ] || die "hook ${h##*/} needs $need, which is not in $ROOT/"
-                mkdir -p "$R${need%/*}"; cp "$ROOT$need" "$R$need"
+                add_binary "$need"
             done
         done
     done

@@ -1,0 +1,16 @@
+# dkinitramfs pre-mount hook: start the splash screen when the kernel command line has `splash` (and not `nosplash`).
+ply_want=''
+for arg in $(cat /proc/cmdline); do
+    case $arg in
+        splash) ply_want=1 ;;
+        nosplash) ply_want=; break ;;
+    esac
+done
+if [ -n "$ply_want" ] && ! /usr/bin/plymouth --ping 2> /dev/null; then
+    mkdir -p /dev/pts /run/plymouth
+    grep -q ' /dev/pts ' /proc/mounts || mount -t devpts -o mode=0620,gid=5,nosuid,noexec devpts /dev/pts
+    # no udevd here: open the screen directly, and use the firmware's frame buffer (the GPU's own driver is not loaded yet)
+    /usr/sbin/plymouthd --mode=boot --attach-to-session --pid-file=/run/plymouth/pid \
+        --kernel-command-line="$(cat /proc/cmdline) plymouth.ignore-udev plymouth.use-simpledrm" &&
+        /usr/bin/plymouth show-splash
+fi

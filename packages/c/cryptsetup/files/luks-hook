@@ -19,6 +19,13 @@ done
 
 # The one place that asks for a passphrase (a splash screen will ask here later).
 luks_unlock() { # DEVICE NAME
+    if [ -x /usr/bin/plymouth ] && /usr/bin/plymouth --ping 2> /dev/null; then
+        # the splash screen asks; the typed line reaches cryptsetup without a newline, as at the console
+        case $2 in luks-*) luks_prompt='Passphrase for the encrypted disk' ;; *) luks_prompt="Passphrase for $2" ;; esac
+        /usr/bin/plymouth ask-for-password --prompt="$luks_prompt" --number-of-tries=3 \
+            --command="/usr/sbin/cryptsetup.static open --key-file=- $luks_flags $1 $2"
+        return
+    fi
     # shellcheck disable=SC2086  # empty or one option
     /usr/sbin/cryptsetup.static open --tries 3 $luks_flags "$1" "$2"
 }

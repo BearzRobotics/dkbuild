@@ -1,0 +1,29 @@
+# dkinitramfs build hook: what plymouthd needs in the initramfs. Sourced by the generator (add_file, add_binary, ROOT, R, say).
+ply_theme=$(sed -n 's/^Theme=//p' "$ROOT/etc/plymouth/plymouthd.conf" 2> /dev/null | tail -n 1)
+[ -n "$ply_theme" ] || ply_theme=$(sed -n 's/^Theme=//p' "$ROOT/usr/share/plymouth/plymouthd.defaults")
+ply_conf=/usr/share/plymouth/themes/$ply_theme/$ply_theme.plymouth
+[ -f "$ROOT$ply_conf" ] || die "plymouth: no theme $ply_theme"
+ply_plugin=$(sed -n 's/^ModuleName=//p' "$ROOT$ply_conf")
+
+add_binary /usr/sbin/plymouthd
+add_binary /usr/bin/plymouth
+add_binary /usr/libexec/plymouth/plymouthd-fd-escrow
+# the theme's plugin, the text fallbacks, the text drawing for the passphrase prompt, and the screen drivers
+for p in "$ply_plugin" text details label-freetype renderers/drm renderers/frame-buffer; do add_binary "/usr/lib/plymouth/$p.so"; done
+add_file /usr/share/plymouth/plymouthd.defaults
+add_file /etc/plymouth/plymouthd.conf
+for t in "$ply_theme" text details; do add_file "/usr/share/plymouth/themes/$t"; done
+add_file /usr/share/plymouth/bizcom.png
+[ -f "$ROOT/etc/os-release" ] && add_file /etc/os-release
+
+# one font, under the names the freetype label plugin looks for
+ply_font=
+for n in DejaVuSans.ttf LiberationSans-Regular.ttf NotoSans-Regular.ttf '*.ttf'; do
+    ply_font=$(find "$ROOT/usr/share/fonts" -name "$n" 2> /dev/null | sort | head -n 1)
+    [ -n "$ply_font" ] && break
+done
+if [ -n "$ply_font" ]; then
+    for n in Plymouth Plymouth-bold Plymouth-monospace Plymouth-monospace-bold; do add_file "${ply_font#"$ROOT"}" "/usr/share/fonts/$n.ttf"; done
+else
+    say "plymouth: no TrueType font, the splash screen will show no text"
+fi
