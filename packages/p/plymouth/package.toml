@@ -2,17 +2,18 @@
 # Without systemd (no such thing here) and without GTK (its X11 renderer, for developing themes only). Text, and so the passphrase prompt, is drawn
 # with pango at runtime and with freetype in the initramfs.
 # Source edits: patches/musl-rpmatch.patch gives musl the rpmatch() that ply-command-parser.c calls; patches/musl-execinfo.patch leaves the backtrace out of the crash report (musl has no execinfo.h); scripts/generate-version.sh reads the version from the name of the source directory when there is no git; it is replaced by the version.
-# NOT done yet: nothing starts it. It needs a dkinitramfs hook (plymouthd and its plugins are dynamic, so the generator has to learn to copy
-# libraries), a boot service to quit it before the login screen, the FenrirOS theme, and `splash` / `nosplash` on the kernel command line.
+# r2: it starts and ends. dkinitramfs hooks (files/*-hook) start it when the kernel command line has `splash` (not with `nosplash`); the dinit service
+# plymouth-quit (linked into boot.d on install) closes it before the logins. The theme is upstream's default, spinner; a FenrirOS theme comes later.
 name = "plymouth"
 version = "26.134.222"
-release = 1
+release = 2
 summary = "Boot splash screen"
 license = "GPL-2.0-or-later"
 homepage = "https://www.freedesktop.org/wiki/Software/Plymouth/"
 patches = ["musl-rpmatch.patch", "musl-execinfo.patch"]
 hostdeps = ["meson", "ninja", "pkgconf", "gettext-devel", "libxslt", "docbook-xsl"]
 builddeps = ["libpng-devel", "libdrm-devel", "libevdev-devel", "libxkbcommon-devel", "xkeyboard-config", "eudev-devel", "pango-devel", "cairo-devel", "freetype-devel", "linux-headers"]
+rundeps = ["dkinitramfs"]
 options = ["!check"]
 
 source = [
@@ -35,4 +36,11 @@ build = '''
 install = '''
 %meson_install
 install -Dm644 COPYING "$pkgdir/usr/share/licenses/plymouth/COPYING"
+h="$pkgdir/usr/lib/dkinitramfs/hooks"
+install -Dm644 $pkgfiles/build-hook "$h/build.d/10-plymouth"
+install -Dm644 $pkgfiles/pre-mount-hook "$h/pre-mount.d/10-plymouth"
+install -Dm644 $pkgfiles/post-mount-hook "$h/post-mount.d/90-plymouth"
+install -Dm644 $pkgfiles/plymouth-quit "$pkgdir/etc/dinit.d/plymouth-quit"
+# next to the service: SELinux runs /etc/dinit.d/*.sh as init scripts, and refuses init a script under /usr/lib
+install -Dm755 $pkgfiles/quit.sh "$pkgdir/etc/dinit.d/plymouth-quit.sh"
 '''

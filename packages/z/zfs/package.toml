@@ -11,20 +11,23 @@
 # mounts their datasets at boot; `zed` is the event daemon.
 # Based on Chimera Linux cports (BSD-2-Clause): main/zfs, with its musl
 # strftime patch.
+# 2.4.5 (2026-12-07, the user: ZFS root): supports kernel 7.3, so `linux` gets modules too (zfs-kmod; zfs-kmod-lts as before). The userspace is built once, with
+# the long-term kernel's modules; the modules for `linux` are built from a copy of the tree (--with-config=kernel). The checksum is the release's.
+# zfs-initramfs (2026-12-07): the dkinitramfs hook for a root on ZFS (files/initramfs-*); installed by choice (the installer).
 name = "zfs"
-version = "2.4.4"
-release = 5
+version = "2.4.5"
+release = 1
 summary = "OpenZFS filesystem and volume manager"
 license = "CDDL-1.0"
 homepage = "https://openzfs.github.io/openzfs-docs"
 archs = ["x86_64"]
 patches = ["musl-strftime.patch"]
 hostdeps = ["autoconf", "automake", "libtool", "pkgconf", "python"]
-builddeps = ["linux-lts-devel", "attr-devel", "libtirpc-devel", "linux-pam-devel", "openssl-devel", "eudev-devel", "util-linux-devel", "zlib-ng-compat-devel", "linux-headers"]
+builddeps = ["linux-lts-devel", "linux-devel", "attr-devel", "libtirpc-devel", "linux-pam-devel", "openssl-devel", "eudev-devel", "util-linux-devel", "zlib-ng-compat-devel", "linux-headers"]
 options = ["!check"]
 
 source = [
-    { url = "https://github.com/openzfs/zfs/releases/download/zfs-2.4.4/zfs-2.4.4.tar.gz", sha256 = "2a3c70d55a37cc71618a95a60e81ad66530201eb118d37741dc92efcf848c8b1" },
+    { url = "https://github.com/openzfs/zfs/releases/download/zfs-2.4.5/zfs-2.4.5.tar.gz", sha256 = "d67b9492c4457e0825fe9265e5a5fd4d7563b0d0a75ca91e5bcf9674f1d3dfec" },
 ]
 
 environment = '''
@@ -34,8 +37,11 @@ export KERNEL_LLVM=1 LLVM=1
 '''
 setup = '''
 autoreconf -fi
-krel=$(ls /usr/src | sed -n 's/^linux-//p' | head -n1)
-test -n "$krel"
+krel=$(ls /usr/src | sed -n 's/^linux-\(6\.18\..*\)/\1/p')
+main=$(ls /usr/src | sed -n 's/^linux-\(7\..*\)/\1/p')
+test -n "$krel" && test -n "$main"
+cp -a . /tmp/zfs-main
+(cd /tmp/zfs-main && ./configure --with-config=kernel --with-linux=/usr/src/linux-$main KERNEL_LLVM=1)
 %configure \
     --with-config=all \
     --with-linux=/usr/src/linux-$krel \
@@ -50,23 +56,28 @@ test -n "$krel"
 '''
 build = '''
 %make
+make -C /tmp/zfs-main -j$jobs
 '''
 install = '''
 %make_install
 # mount.zfs must be where mount(8) looks (/sbin, here /usr/sbin): configure puts it there (--with-mounthelperdir)
 test -e "$pkgdir/usr/sbin/mount.zfs"
+make -C /tmp/zfs-main/module DESTDIR="$pkgdir" modules_install
 # the modules under /usr/lib (/lib is a link to it)
 if [ -d "$pkgdir/lib/modules" ]; then
     mkdir -p "$pkgdir/usr/lib"
     mv "$pkgdir/lib/modules" "$pkgdir/usr/lib/"
     rmdir "$pkgdir/lib" 2>/dev/null || true
 fi
-ls "$pkgdir"/usr/lib/modules/*/extra/zfs.ko* "$pkgdir"/usr/lib/modules/*/extra/spl.ko* >/dev/null
+for k in 6 7; do ls "$pkgdir"/usr/lib/modules/$k.*/extra/zfs.ko* "$pkgdir"/usr/lib/modules/$k.*/extra/spl.ko* >/dev/null; done
 # depmod's files belong to linux (its trigger rebuilds them)
 rm -f "$pkgdir"/usr/lib/modules/*/modules.*
 rm -rf "$pkgdir/usr/share/zfs/zfs-tests" "$pkgdir/etc/init.d" "$pkgdir/usr/share/initramfs-tools" \
     "$pkgdir/usr/share/pam-configs" "$pkgdir/usr/lib/dracut"
 install -Dm755 $pkgfiles/zfs-boot "$pkgdir/usr/lib/zfs-boot"
+install -Dm644 $pkgfiles/initramfs-hook "$pkgdir/usr/lib/dkinitramfs/hooks/pre-mount.d/40-zfs"
+install -Dm644 $pkgfiles/initramfs-build "$pkgdir/usr/lib/dkinitramfs/hooks/build.d/20-zfs"
+install -Dm644 $pkgfiles/initramfs-modules "$pkgdir/usr/lib/dkinitramfs/modules.d/zfs"
 install -Dm644 $pkgfiles/zfs "$pkgdir/etc/dinit.d/zfs"
 install -Dm644 $pkgfiles/zed "$pkgdir/etc/dinit.d/zed"
 for f in COPYRIGHT LICENSE NOTICE; do install -Dm644 $f "$pkgdir/usr/share/licenses/zfs/$f"; done
@@ -75,8 +86,19 @@ for f in COPYRIGHT LICENSE NOTICE; do install -Dm644 $f "$pkgdir/usr/share/licen
 # the kernel modules, for FenrirOS's long-term kernel; installed with zfs and
 # linux-lts, pinned to the exact kernel build the modules were made for
 # (dkbuild turns linux-lts=@built into linux-lts=<the version in the build root>)
+[subpackages.initramfs]
+summary = "Boot from a root file system on ZFS (dkinitramfs hook)"
+paths   = ["/usr/lib/dkinitramfs"]
+depends = ["zfs", "dkinitramfs"]
+
+[subpackages.kmod]
+summary = "OpenZFS kernel modules for linux"
+paths   = ["/usr/lib/modules/7.*"]
+depends = ["linux=@built"]
+install_if = ["zfs", "linux"]
+
 [subpackages.kmod-lts]
 summary = "OpenZFS kernel modules for linux-lts"
-paths   = ["/usr/lib/modules"]
+paths   = ["/usr/lib/modules/6.18.*"]
 depends = ["linux-lts=@built"]
 install_if = ["zfs", "linux-lts"]

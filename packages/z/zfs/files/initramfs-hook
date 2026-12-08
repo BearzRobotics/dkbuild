@@ -1,0 +1,49 @@
+# dkinitramfs pre-mount hook: a root on ZFS, named as root=ZFS=POOL/DATASET or root=zfs:POOL/DATASET.
+# zfs.force on the kernel command line imports a pool that another host (or a crash before a hostid existed) last used.
+#needs: /usr/sbin/zpool
+#needs: /usr/sbin/zfs
+#needs: /usr/sbin/mount.zfs
+case $root in
+    ZFS=* | zfs:*)
+        zfs_root=${root#ZFS=}
+        zfs_root=${zfs_root#zfs:}
+        zfs_force=''
+        for arg in $(cat /proc/cmdline); do [ "$arg" = zfs.force ] && zfs_force=-f; done
+        export ZPOOL_IMPORT_UDEV_TIMEOUT_MS=0 # no udevd here
+        modprobe -q zfs || say "cannot load the zfs module"
+        load_devices
+
+        # the passphrase of an encrypted dataset, on the splash screen when there is one
+        zfs_unlock() { # ENCRYPTION-ROOT
+            if [ -x /usr/bin/plymouth ] && /usr/bin/plymouth --ping 2> /dev/null; then
+                /usr/bin/plymouth ask-for-password --prompt='Passphrase for the encrypted disk' --number-of-tries=3 --command="/usr/sbin/zfs load-key $1"
+                return
+            fi
+            n=0
+            while [ "$n" -lt 3 ]; do
+                /usr/sbin/zfs load-key "$1" && return 0
+                n=$((n + 1))
+            done
+            return 1
+        }
+
+        # these two replace init's: a dataset is not a block device. Called until the pool shows up.
+        resolve_root() {
+            dev=$zfs_root
+            /usr/sbin/zpool list "${zfs_root%%/*}" > /dev/null 2>&1 && return 0
+            # shellcheck disable=SC2086  # empty or one option
+            /usr/sbin/zpool import -N $zfs_force "${zfs_root%%/*}" > /run/zfs-import.log 2>&1
+        }
+        mount_root() {
+            er=$(/usr/sbin/zfs get -H -o value encryptionroot "$zfs_root" 2> /dev/null)
+            if [ -n "$er" ] && [ "$er" != - ] && [ "$(/usr/sbin/zfs get -H -o value keystatus "$er")" = unavailable ]; then
+                zfs_unlock "$er" || { say "the key of $er was not loaded"; return 1; }
+            fi
+            # zfsutil: also a dataset whose mountpoint property is / , not only a legacy one
+            opts=$rwmode,zfsutil
+            [ "$(/usr/sbin/zfs get -H -o value mountpoint "$zfs_root" 2> /dev/null)" = legacy ] && opts=$rwmode
+            [ -n "$rootflags" ] && opts="$opts,$rootflags"
+            /usr/sbin/mount.zfs -o "$opts" "$zfs_root" /newroot
+        }
+        ;;
+esac

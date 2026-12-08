@@ -442,6 +442,11 @@ pub fn script(arena: Allocator, img: Image) Allocator.Error![]const u8 {
                 \\    label  = {0s}-serial
                 \\    append = "root=live:LABEL={1s} console=tty0 console=ttyS0,115200 fenriros.build=@BUILDID@"
                 \\    initrd = /boot/initrd.img
+                \\
+                \\image   = /boot/vmlinuz
+                \\    label  = {0s}-text
+                \\    append = "root=live:LABEL={1s} nosplash fenriros.text fenriros.build=@BUILDID@"
+                \\    initrd = /boot/initrd.img
                 \\EOF
                 \\sed -i "s/@BUILDID@/$buildid/g" "$t/boot/dklilo.conf"
                 \\if [ -f "$t/boot/microcode.img" ]; then
@@ -774,7 +779,8 @@ test "image files parse; bad outputs, excluded packages and odd names are refuse
     try std.testing.expect(std.mem.indexOf(u8, ls, "default = base\n") != null);
     // the disc and every menu entry carry the same new ID
     try std.testing.expect(std.mem.indexOf(u8, ls, "\necho \"$buildid\" > \"$t/live/build.id\"\n") != null);
-    try std.testing.expectEqual(@as(usize, 4), std.mem.count(u8, ls, " fenriros.build=@BUILDID@\"\n"));
+    try std.testing.expectEqual(@as(usize, 5), std.mem.count(u8, ls, " fenriros.build=@BUILDID@\"\n"));
+    try std.testing.expect(std.mem.indexOf(u8, ls, "nosplash fenriros.text") != null);
     try std.testing.expect(std.mem.indexOf(u8, ls, "\nsed -i \"s/@BUILDID@/$buildid/g\" \"$t/boot/dklilo.conf\"\n") != null);
     // the system and the disc say which build they are, with the same ID as the boot entries
     try std.testing.expect(std.mem.indexOf(u8, ls, "\nprintf 'IMAGE=base\\nBUILT=%s\\nBUILD_ID=%s\\n' \"$DKIMAGE_STAMP\" \"$buildid\" > /target/etc/fenriros-image\ncp /target/etc/fenriros-image \"$t/live/image.info\"\n") != null);

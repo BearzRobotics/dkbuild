@@ -39,6 +39,7 @@ info() { [ -n "$quiet" ] || say "$*"; }
 
 # a shell on the console, for the reason in $1; when it exits, the caller tries again
 emergency() {
+    [ -x /usr/bin/plymouth ] && /usr/bin/plymouth quit 2> /dev/null   # the splash screen must not cover the reason
     echo
     say "$1"
     say "a shell follows (type exit to try again). root=$root, kernel $(cat /etc/release 2> /dev/null), modules in /lib/modules"
@@ -60,7 +61,13 @@ load_devices() {
     devices_loaded=1
     [ -s /etc/modules.devices ] || return 0
     info "the root is not there yet: loading the storage and USB drivers"
-    while read -r m; do modprobe -q "$m" 2> /dev/null; done < /etc/modules.devices
+    # the Hyper-V drivers only under Hyper-V: elsewhere their bus refuses to load, and each of them then fills the screen with "Unknown symbol"
+    hyperv=''
+    modprobe -q hv_vmbus 2> /dev/null && hyperv=1
+    while read -r m; do
+        case $m in hv_* | *hyperv*) [ -n "$hyperv" ] || continue ;; esac
+        modprobe -q "$m" 2> /dev/null
+    done < /etc/modules.devices
 }
 
 # busybox's findfs knows LABEL= and UUID= but not PARTUUID=, so the partition table is read here. PARTUUID=VALUE: a GPT partition's unique GUID, or MSDOS-ID-NN (the
