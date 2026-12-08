@@ -2,7 +2,9 @@
 
 Status: **milestone 1 written and tested (2026-12-02), not yet in an ISO.** `dkinitramfs` (package `dkinitramfs`; generic mode only) writes `/boot/initrd.img-<kernel image suffix>`;
 `kernel-keep` calls it after a kernel is installed and keeps the retained kernels' initramfs files; `tests/initramfs.sh` boots it in QEMU (root by device name, UUID, LABEL, PARTUUID on virtio, NVMe,
-SATA and USB; the messages when the root is missing or has no init). Not done: host-only mode, LUKS, LVM, RAID, f2fs and multi-device btrfs checks, resume, fsck, ZFS. dklilo loads
+SATA and USB; the messages when the root is missing or has no init). LUKS root works since 2026-12-07 (package `cryptsetup-initramfs`: `rd.luks.uuid=`, `rd.luks.name=UUID=NAME`,
+`rd.luks.options=discard`; the installed keyboard layout is in the image; `tests/initramfs-luks.py`; not yet through a boot loader or in the installer).
+Not done: host-only mode, LVM, RAID, f2fs and multi-device btrfs checks, resume, fsck, ZFS. dklilo loads
 `/boot/microcode.img` as a separate `initrd =` line, so early microcode needs nothing in the image. Below: the design as written 2026-11-20.
 
 Design status of 2026-11-20: design, not implemented. btrfs and XFS are built into the kernel from linux r4 / linux-lts r4 (decided 2026-11-20; both kernels have since been built; booting from a btrfs or XFS root is not tested), so a single-disk btrfs or XFS root already boots without it; the initramfs is for what has to be assembled first. The live ISOs already have an
