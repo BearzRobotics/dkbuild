@@ -160,7 +160,7 @@ if has "/boot/config-${krel%%-*}-${krel#*-}" || [ -n "$(awk '$2 ~ /^\/boot\/conf
     cfg=$(awk '$1 == "-" && $2 ~ /^\/boot\/config-/ { print $2; exit }' "$W/list")
     fetch "${cfg#/}"
     miss=
-    for o in CONFIG_EXT4_FS=y CONFIG_EXT2_FS=y 'CONFIG_NTFS3_FS=[ym]' 'CONFIG_FUSE_FS=[ym]' 'CONFIG_VFAT_FS=[ym]' CONFIG_MODULES=y CONFIG_DEVTMPFS_MOUNT=y; do
+    for o in CONFIG_EXT4_FS=y CONFIG_EXT4_USE_FOR_EXT2=y 'CONFIG_NTFS3_FS=[ym]' 'CONFIG_FUSE_FS=[ym]' 'CONFIG_VFAT_FS=[ym]' CONFIG_MODULES=y CONFIG_DEVTMPFS_MOUNT=y; do
         grep -Eq "^$o\$" "$W/r$cfg" || miss="$miss $o"
     done
     if [ -z "$miss" ]; then ok "the kernel config has ext2 (through ext4), ext4, ntfs3, fuse, vfat and modules"
