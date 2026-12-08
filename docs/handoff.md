@@ -1,3 +1,15 @@
+# Handoff (2026-12-08): encrypted and ZFS installs work
+
+- ISOs `out/archive/dkde-devel-20261208-0549.iso` and `dkde-devel-cli-20261208-0553.iso` (dkinstaller rc.13, `dinit-services`
+  r24) passed the standard tests: install 72 and 18 checks, boot 64 and 59. The first CLI boot run had one UEFI USB boot of
+  five without a login prompt (cause not seen); the rerun passed.
+- Installed in QEMU with no workarounds: ZFS (with a desktop login under enforcing), public-key encrypted ext4, plain ext4;
+  labels right, `dksysconf check` clean. What is not checked: `docs/os/initramfs.md`.
+- Not built: `fenriros-doc` r5 (this text's handbook page), `msedit` r5 (dksh highlighting; recipe not committed).
+- Open, minor: under enforcing, `restorecon` is refused a read of `/dev/null` early in boot. The desktop session runs in
+  `xdm_t`, which only logs: SELinux does not confine it.
+- Waiting for the user: whether to build and boot-test dkconsole 0.7.0-rc1 (asked by its session; a pre-release).
+
 # Handoff (2026-12-06, before moving the computer)
 
 Read this section first.

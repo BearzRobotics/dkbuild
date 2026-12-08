@@ -3,7 +3,13 @@ export PATH=/usr/bin:/usr/sbin:/bin:/sbin
 
 if [ "$1" != "stop" ]; then
 
-  ROOTDEV=`findmnt -v -o SOURCE -n -M /`
+  # ZFS has no fsck. Given a dataset name, fsck runs checkers that print their usage, and the status has the bit for
+  # "repaired, reboot": a ZFS root rebooted on every start.
+  if [ "$(findmnt -n -o FSTYPE -M /)" = zfs ]; then
+    exit 0
+  fi
+
+  ROOTDEV=$(findmnt -v -o SOURCE -n -M /)
 
   echo "Checking root file system (^C to skip)..."
   if [ -x /sbin/fsck ]; then
@@ -17,7 +23,7 @@ if [ "$1" != "stop" ]; then
       echo "A maintenance shell will now be started; system will then be rebooted."
       /sbin/sulogin
       /sbin/reboot --use-passed-cfd -r
-    elif [ $(($fsckresult & 2)) -eq 2 ]; then
+    elif [ $((fsckresult & 2)) -eq 2 ]; then
       echo "***********************"
       echo "WARNING WARNING WARNING"
       echo "***********************"
