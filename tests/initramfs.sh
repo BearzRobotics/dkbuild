@@ -1,5 +1,5 @@
 #!/bin/sh
-# dkinitramfs against a real kernel: builds the initramfs from the kernel, modules and busybox of a built live ISO, then boots it in QEMU (kernel and initramfs given
+# dkinitramfs against a real kernel: builds the initramfs from the kernel, modules and programs of a built live ISO (generator, init and program list from this tree), then boots it in QEMU (kernel and initramfs given
 # directly, no boot loader) with the root on small test disks, and checks what it prints. No root needed: the disks are made with mke2fs -d and sfdisk.
 #
 #   sh tests/initramfs.sh ISO
@@ -21,11 +21,16 @@ echo "== the kernel and what the generator needs, from $(basename "$iso")"
 xorriso -osirrox on -indev "$iso" -extract /live/rootfs.sfs "$W/rootfs.sfs" -extract /boot/vmlinuz "$W/vmlinuz" > /dev/null 2>&1
 [ -s "$W/rootfs.sfs" ] && [ -s "$W/vmlinuz" ] || { echo "the ISO lacks live/rootfs.sfs or boot/vmlinuz" >&2; exit 2; }
 chmod u+rw "$W/rootfs.sfs" "$W/vmlinuz"
-unsquashfs -no-xattrs -q -f -d "$W/root" "$W/rootfs.sfs" usr/lib/modules usr/bin/busybox > /dev/null 2>&1
+unsquashfs -no-xattrs -q -f -d "$W/root" "$W/rootfs.sfs" usr/lib usr/bin usr/sbin usr/share/keymaps usr/share/terminfo > /dev/null 2>&1
 chmod -R u+rwX "$W/root"
 release=$(ls "$W/root/usr/lib/modules" | head -n 1)
 [ -n "$release" ] && [ -x "$W/root/usr/bin/busybox" ] || { echo "no modules or busybox in the root" >&2; exit 2; }
 echo "release $release"
+F=packages/d/dkinitramfs/files
+# only this package's hooks: the others have their own tests
+rm -rf "$W/root/usr/lib/dkinitramfs"; mkdir -p "$W/root/usr/lib/dkinitramfs/hooks/post-mount.d"
+cp "$F/init" "$F/programs" "$W/root/usr/lib/dkinitramfs/"
+cp "$F/selinux-hook" "$W/root/usr/lib/dkinitramfs/hooks/post-mount.d/50-selinux"
 
 echo "== the generator"
 export SOURCE_DATE_EPOCH=1700000000
@@ -34,12 +39,10 @@ else bad "dkinitramfs failed: $(cat "$W/gen.err")"; exit 1; fi
 sh "$GEN" --root "$W/root" --release "$release" --name test --output "$W/initrd2.img" 2> /dev/null
 [ "$(sha256sum < "$W/initrd.img")" = "$(sha256sum < "$W/initrd2.img")" ] && ok "the same inputs give the same image" || bad "two runs differ"
 sh "$GEN" --root "$W/root" --release "$release" --list > "$W/list" 2> /dev/null
-for f in init bin/busybox sbin/modprobe etc/modules.devices "lib/modules/$release/modules.dep" hooks/pre-mount.d; do
+for f in init usr/bin/dash usr/bin/sh usr/bin/busybox usr/bin/edit usr/bin/msedit usr/sbin/modprobe usr/sbin/switch_root usr/lib/libmount.so.1 usr/lib/libblkid.so.1 etc/modules.devices "usr/lib/modules/$release/modules.dep" "usr/lib/modules/$release/modules.dep.bin" hooks/pre-mount.d; do
     grep -qx "$f" "$W/list" && ok "the image has $f" || bad "the image lacks $f"
 done
-grep -q "^lib/modules/$release/kernel/" "$W/list" && ok "the image has kernel modules" || bad "the image has no kernel modules"
-dep_ok=$(awk -v r="lib/modules/$release/" 'NR==FNR { if (index($0, r "kernel/") == 1) have[substr($0, length(r) + 1)] = 1; next } { i = index($0, ":"); m = substr($0, 1, i - 1); if (!(m in have)) { print "missing " m; exit } }' "$W/list" "$W/root/usr/lib/modules/$release/modules.dep" 2> /dev/null)
-: "$dep_ok"
+grep -q "^usr/lib/modules/$release/kernel/" "$W/list" && ok "the image has kernel modules" || bad "the image has no kernel modules"
 if sh "$GEN" --root "$W/root" --release nonexistent --output "$W/x.img" > /dev/null 2>&1; then bad "an unknown release was accepted"; else ok "an unknown release is refused"; fi
 
 echo "== test disks"
@@ -49,6 +52,8 @@ cat > "$W/tiny/sbin/init" <<'INIT'
 #!/bin/busybox sh
 /bin/busybox mount -t proc proc /proc
 /bin/busybox echo "DKTEST-INIT-OK $(/bin/busybox cat /proc/cmdline)"
+# the hand-over: init must have /dev/console as its input and output
+/bin/busybox echo "DKTEST-CONSOLE $(/bin/busybox readlink /proc/$$/fd/0) $(/bin/busybox readlink /proc/$$/fd/1)"
 /bin/busybox poweroff -f
 INIT
 chmod 755 "$W/tiny/sbin/init"
@@ -76,6 +81,7 @@ expect() { # NAME PATTERN WHAT
 VIRTIO="-drive file=$W/ext4.img,if=virtio,format=raw"
 echo "== booting"
 run dev "$VIRTIO" "root=/dev/vda rootwait"; expect dev "DKTEST-INIT-OK" "root=/dev/vda (virtio)"
+expect dev "DKTEST-CONSOLE /dev/console /dev/console" "the new init has /dev/console"
 run uuid "$VIRTIO" "root=UUID=$UUID rootwait"; expect uuid "DKTEST-INIT-OK" "root=UUID= (virtio)"
 run label "$VIRTIO" "root=LABEL=dkroot rootwait"; expect label "DKTEST-INIT-OK" "root=LABEL= (virtio)"
 run nvme "-drive file=$W/ext4.img,if=none,id=n0,format=raw -device nvme,drive=n0,serial=dk1" "root=UUID=$UUID rootwait"; expect nvme "DKTEST-INIT-OK" "root=UUID= on NVMe"

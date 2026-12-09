@@ -3,7 +3,7 @@
 
     python3 -I tests/initramfs-luks.py ISO
 
-The kernel, modules and busybox come from a built live ISO; the generator and init from this tree; cryptsetup.static and the hook from the newest
+The kernel, modules and programs come from a built live ISO; the generator and init from this tree; cryptsetup.static and the hook from the newest
 cryptsetup-initramfs in repo/. The encrypted disk is made without root: the same static cryptsetup encrypts a small ext4 image in place.
 Needs KVM, qemu-system-x86_64, xorriso, unsquashfs, mke2fs, zstd. Work files: work/initramfs-luks/. Exit status: 0 passed, 1 a check failed, 2 could not run.
 """
@@ -103,14 +103,16 @@ def main():
     run("xorriso", "-osirrox", "on", "-indev", iso, "-extract", "/live/rootfs.sfs", f"{W}/rootfs.sfs", "-extract", "/boot/vmlinuz", f"{W}/vmlinuz")
     os.chmod(f"{W}/rootfs.sfs", 0o600)
     os.chmod(f"{W}/vmlinuz", 0o600)
-    run("unsquashfs", "-no-xattrs", "-q", "-f", "-d", f"{W}/root", f"{W}/rootfs.sfs", "usr/lib/modules", "usr/bin/busybox")
+    run("unsquashfs", "-no-xattrs", "-q", "-f", "-d", f"{W}/root", f"{W}/rootfs.sfs", "usr/lib", "usr/bin", "usr/sbin", "usr/share/keymaps", "usr/share/terminfo")
     run("chmod", "-R", "u+rwX", f"{W}/root")
     release = os.listdir(f"{W}/root/usr/lib/modules")[0]
     apk_extract(newest(f"{ROOT}/repo/x86_64/cryptsetup-initramfs-*.apk"), f"{W}/pkg")
+    shutil.rmtree(f"{W}/root/usr/lib/dkinitramfs", ignore_errors=True)   # only the hooks under test
     shutil.copytree(f"{W}/pkg/usr/sbin", f"{W}/root/usr/sbin", dirs_exist_ok=True)
     shutil.copytree(f"{W}/pkg/usr/lib/dkinitramfs", f"{W}/root/usr/lib/dkinitramfs", dirs_exist_ok=True)
     files = f"{ROOT}/packages/d/dkinitramfs/files"
-    shutil.copy(f"{files}/init", f"{W}/root/usr/lib/dkinitramfs/init")
+    for f in ("init", "programs"):
+        shutil.copy(f"{files}/{f}", f"{W}/root/usr/lib/dkinitramfs/{f}")
     run("sh", f"{files}/dkinitramfs", "--root", f"{W}/root", "--release", release, "--name", "test", "--output", f"{W}/initrd.img")
     check(True, f"dkinitramfs wrote an image with the hook ({os.path.getsize(f'{W}/initrd.img') >> 20} MiB)")
 
@@ -127,7 +129,7 @@ def main():
     crypt = f"{W}/pkg/usr/sbin/cryptsetup.static"
     # --key-file - with no newline is how the installer sets it; the boot prompt takes a typed line without one
     run(crypt, "reencrypt", "--encrypt", "--type", "luks2", "--batch-mode", "--disable-locks", "--reduce-device-size", "32M", "--uuid", LUKS_UUID,
-        "--pbkdf", "argon2id", "--pbkdf-memory", "65536", "--pbkdf-force-iterations", "4", "--key-file", "-", f"{W}/disk.img", input=PASSPHRASE.encode())
+        "--pbkdf", "argon2id", "--pbkdf-memory", "65536", "--pbkdf-force-iterations", "4", "--key-file", "-", f"{W}/disk.img", input=PASSPHRASE.encode(), cwd=W)   # its temporary header goes to the current directory
     check(run(crypt, "luksUUID", f"{W}/disk.img").stdout.decode().strip() == LUKS_UUID, "an encrypted ext4 disk made")
 
     args = f"rd.luks.uuid={LUKS_UUID} root=/dev/mapper/luks-{LUKS_UUID} rootwait"

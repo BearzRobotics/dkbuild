@@ -5,6 +5,7 @@ Status: **milestone 1 written and tested (2026-12-02), not yet in an ISO.** `dki
 SATA and USB; the messages when the root is missing or has no init). LUKS root works since 2026-12-07 (package `cryptsetup-initramfs`: `rd.luks.uuid=`, `rd.luks.name=UUID=NAME`,
 `rd.luks.options=discard`; the installed keyboard layout is in the image; `tests/initramfs-luks.py`; not yet through a boot loader or in the installer).
 ZFS root (package `zfs-initramfs`) and the plymouth splash were added the same day; see `docs/os/initramfs.md` for how they are used and what was tested.
+Since r7 (2026-12-08) the image is not a busybox system: dash, util-linux, kmod and coreutils programs with their libraries, and `files/programs` for the recovery shell; busybox is only a command of its own. The live ISO's initramfs (`live-initramfs`) is still busybox.
 Not done: host-only mode, LVM, RAID, f2fs and multi-device btrfs checks, resume, fsck. dklilo loads
 `/boot/microcode.img` as a separate `initrd =` line, so early microcode needs nothing in the image. Below: the design as written 2026-11-20.
 
