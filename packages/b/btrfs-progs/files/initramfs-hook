@@ -1,0 +1,8 @@
+#needs: /usr/bin/btrfs
+# dkinitramfs pre-mount hook: a btrfs file system over several disks can be mounted only after the kernel has been told about all
+# of them. init calls the functions in rootwaiters once a second while the root is missing or will not mount.
+# A subvolume as the root needs no hook: rootflags=subvol=NAME on the kernel command line.
+
+btrfs_scan() { btrfs device scan > /dev/null 2>&1; return 0; }
+btrfs_scan
+rootwaiters="$rootwaiters btrfs_scan"

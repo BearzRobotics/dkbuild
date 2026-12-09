@@ -2,7 +2,7 @@
 
 An initramfs is a small system the kernel starts first. Its job here is to find the root file system and hand over to the installed system's init. Without one, the kernel mounts the
 root itself, which only works for `root=/dev/...` and `root=PARTUUID=...` on a file system and drivers built into the kernel. With one: `root=UUID=` and `root=LABEL=`, roots that need a
-module (f2fs), encrypted (LUKS) and ZFS roots, and, as hooks are added, LVM and RAID. It also gives a shell with the reason on the console when the root cannot be mounted, instead of a kernel panic.
+module (f2fs), encrypted (LUKS), ZFS, software RAID, LVM and multi-disk btrfs roots. It also gives a shell with the reason on the console when the root cannot be mounted, instead of a kernel panic.
 
 ## What is there (milestone 1, 2026-12-02)
 
@@ -20,7 +20,7 @@ module (f2fs), encrypted (LUKS) and ZFS roots, and, as hooks are added, LVM and 
 - **To boot:** `dash` (as `sh`), `mount`, `umount`, `switch_root`, `setsid`, `blkid`, `mountpoint` (util-linux), `modprobe` (kmod), and `cat`, `sleep`, `mkdir`, `dd`, `stat`, `tr`, `grep`, `sed`. A missing one stops the build of the image.
 - **For the recovery shell:** the names in `/usr/lib/dkinitramfs/programs`: the editor `edit`, `bash`, `less`, `find`, `awk`, the usual file commands, `tar` and the compressors, `lsblk`, `findmnt`, `fdisk`, `sfdisk`, `wipefs`, the `fsck` tools, `btrfs`, `mdadm`, `lvm`, `dmesg`, `ps` and more. One the system does not have is left out.
 - **Your own:** put names, one per line, in a file under `/etc/dkinitramfs/programs.d/`, then run `dkinitramfs`.
-- `busybox` is there too, only to be called by name (`busybox vi`, `busybox ifconfig`); nothing depends on it. `reboot`, `poweroff` and `halt` use it, because the system's own talk to dinit.
+- `reboot`, `poweroff` and `halt` ask the kernel directly (`/proc/sysrq-trigger`), because the system's own talk to dinit. There is no busybox in the image.
 - The kernel modules with an index made by `depmod`, the `init` script, the hooks, and the keyboard layout of the `keymap` service (loaded with `loadkeys`).
 
 The image is a compressed cpio archive; `zstd -dc /boot/initrd.img-... | cpio -idm` in an empty directory unpacks it, and `dkinitramfs --list` prints what a new one would hold.
@@ -33,7 +33,29 @@ stage), `rd.debug` (every command is printed). A shell that follows a failure re
 
 Other words `init` reads: `quiet` (fewer messages). From the packages below: `rd.luks.uuid=`, `rd.luks.name=`, `rd.luks.options=discard`, `zfs.force`, `splash`, `nosplash`, `selinux=0`, `enforcing=0|1`.
 
-To boot by hand: in the shell, mount your root on `/newroot` and type `exit`. `init` does the hand-over itself and gives the new init `/dev/console`. Do not run `switch_root` yourself. (The live ISO's shell is different: it is process 1 and ends with `cd /newroot && exec switch_root /newroot /sbin/init <dev/console >dev/console 2>&1`; without the redirections dinit waits for the console for ever.)
+To boot by hand: in the shell, mount your root on `/newroot` and type `exit`. `init` does the hand-over itself and gives the new init `/dev/console`. Do not run `switch_root` yourself. The live ISO's recovery shell works the same way.
+
+## Which drivers go in
+
+By default every storage, USB, RAID, device-mapper and crypto driver, so the image boots wherever the disk is moved. For a smaller image with only what this machine is using
+(loaded modules, the devices in `/sys`, the file systems mounted or in `fstab`, plus keyboard, USB controller and crypto drivers):
+
+    dkinitramfs --modules host            # once
+    echo MODULES=host >> /etc/dkinitramfs/config     # every time, kernel upgrades included
+
+Such an image may not boot after the disk moves to other hardware, or from a controller that was not in use when it was made. The previous kernel's image is not remade by an upgrade, so it
+stays as a fallback; after changing hardware, use `--modules all` first.
+
+## Software RAID, LVM and btrfs roots
+
+The hooks come with the tools: installing `mdadm`, `lvm2` or `btrfs-progs` next to `dkinitramfs` also installs `mdadm-initramfs`, `lvm2-initramfs` or `btrfs-progs-initramfs`. Run
+`dkinitramfs` afterwards. `/boot` must be a plain partition (ext4, FAT, or btrfs): dklilo reads neither RAID nor LVM.
+
+- **RAID:** every array found is assembled; `ARRAY` lines in `/etc/mdadm.conf` keep their names. Use `root=UUID=` or `root=LABEL=`. With a disk missing, the root's array is started degraded
+  after 8 seconds (`rd.md.degraded=N`); `rd.md=0` leaves arrays alone. A degraded array that does not hold the root is not started: nothing waits for it.
+- **LVM:** all volume groups are activated, so `root=/dev/VG/LV`, `/dev/mapper/VG-LV`, `UUID=` and `LABEL=` work, and so do other volumes in `fstab`. `rd.lvm=0` turns it off. LVM on RAID and
+  LVM on LUKS work in that order; LUKS inside a logical volume is not handled.
+- **btrfs:** a subvolume root needs only `rootflags=subvol=NAME`. A file system over several disks needs the hook.
 
 ## Encrypted root (LUKS)
 
@@ -68,7 +90,8 @@ After installing or removing any of these packages, run `dkinitramfs` again (as 
 - `kernel-keep` with a fake generator (`tests/kernel-keep.sh`, 14 checks): written for the newest kernel, kept and linked for the retained one, pruned with its kernel, a failing generator does not stop an upgrade.
 - 2026-12-07, QEMU: a LUKS root (right and wrong passphrase, a German keyboard layout; `tests/initramfs-luks.py`); the splash screen's passphrase prompt; a ZFS root, plain and encrypted, with a minimal root file system.
 - 2026-12-08, QEMU, installed from `dkde-devel-20261208-0549` through dklilo (BIOS): a full system on ZFS (permissive, enforcing, a desktop login under enforcing); an encrypted ext4 root from an answers file with only a public key, unlocked at the prompt; the text-login entry on ext4 and ZFS.
-- Not checked: a real machine; UEFI with an encrypted or ZFS root; an encrypted ZFS root, or an encrypted system under enforcing, when installed; the graphical splash on an installed system; f2fs, LVM or RAID roots.
+- 2026-12-08, QEMU, the version without busybox (generator, init and hooks from the tree): `tests/initramfs.sh`, `tests/initramfs-luks.py`; `tests/initramfs-storage.sh`: RAID 1 (also with a disk missing), LVM over two disks, LVM on RAID, a btrfs subvolume over two disks, and a `--modules host` image.
+- Not checked: a real machine; UEFI with an encrypted or ZFS root; an encrypted ZFS root, or an encrypted system under enforcing, when installed; the graphical splash on an installed system; f2fs roots; RAID, LVM or btrfs roots installed by hand or by the installer.
 
 ## SELinux
 

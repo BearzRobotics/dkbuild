@@ -24,7 +24,7 @@ chmod u+rw "$W/rootfs.sfs" "$W/vmlinuz"
 unsquashfs -no-xattrs -q -f -d "$W/root" "$W/rootfs.sfs" usr/lib usr/bin usr/sbin usr/share/keymaps usr/share/terminfo > /dev/null 2>&1
 chmod -R u+rwX "$W/root"
 release=$(ls "$W/root/usr/lib/modules" | head -n 1)
-[ -n "$release" ] && [ -x "$W/root/usr/bin/busybox" ] || { echo "no modules or busybox in the root" >&2; exit 2; }
+[ -n "$release" ] && [ -x "$W/root/usr/bin/dash" ] || { echo "no modules or dash in the root" >&2; exit 2; }
 echo "release $release"
 F=packages/d/dkinitramfs/files
 # only this package's hooks: the others have their own tests
@@ -39,7 +39,7 @@ else bad "dkinitramfs failed: $(cat "$W/gen.err")"; exit 1; fi
 sh "$GEN" --root "$W/root" --release "$release" --name test --output "$W/initrd2.img" 2> /dev/null
 [ "$(sha256sum < "$W/initrd.img")" = "$(sha256sum < "$W/initrd2.img")" ] && ok "the same inputs give the same image" || bad "two runs differ"
 sh "$GEN" --root "$W/root" --release "$release" --list > "$W/list" 2> /dev/null
-for f in init usr/bin/dash usr/bin/sh usr/bin/busybox usr/bin/edit usr/bin/msedit usr/sbin/modprobe usr/sbin/switch_root usr/lib/libmount.so.1 usr/lib/libblkid.so.1 etc/modules.devices "usr/lib/modules/$release/modules.dep" "usr/lib/modules/$release/modules.dep.bin" hooks/pre-mount.d; do
+for f in init usr/bin/dash usr/bin/sh usr/bin/edit usr/bin/msedit usr/sbin/modprobe usr/sbin/switch_root usr/lib/libmount.so.1 usr/lib/libblkid.so.1 etc/modules.devices "usr/lib/modules/$release/modules.dep" "usr/lib/modules/$release/modules.dep.bin" hooks/pre-mount.d; do
     grep -qx "$f" "$W/list" && ok "the image has $f" || bad "the image lacks $f"
 done
 grep -q "^usr/lib/modules/$release/kernel/" "$W/list" && ok "the image has kernel modules" || bad "the image has no kernel modules"
@@ -47,14 +47,19 @@ if sh "$GEN" --root "$W/root" --release nonexistent --output "$W/x.img" > /dev/n
 
 echo "== test disks"
 mkdir -p "$W/tiny/bin" "$W/tiny/sbin" "$W/tiny/dev" "$W/tiny/proc" "$W/tiny/sys" "$W/tiny/run" "$W/tiny/etc"
-cp "$W/root/usr/bin/busybox" "$W/tiny/bin/busybox"
+cp "$W/root/usr/bin/dash" "$W/tiny/bin/sh"
+cp "$W/root/usr/bin/mount" "$W/tiny/bin/mount"   # both static
 cat > "$W/tiny/sbin/init" <<'INIT'
-#!/bin/busybox sh
-/bin/busybox mount -t proc proc /proc
-/bin/busybox echo "DKTEST-INIT-OK $(/bin/busybox cat /proc/cmdline)"
+#!/bin/sh
+/bin/mount -t proc proc /proc
+read -r cmdline < /proc/cmdline
+echo "DKTEST-INIT-OK $cmdline"
 # the hand-over: init must have /dev/console as its input and output
-/bin/busybox echo "DKTEST-CONSOLE $(/bin/busybox readlink /proc/$$/fd/0) $(/bin/busybox readlink /proc/$$/fd/1)"
-/bin/busybox poweroff -f
+console=no
+[ /proc/$$/fd/0 -ef /dev/console ] && [ /proc/$$/fd/1 -ef /dev/console ] && console=yes
+echo "DKTEST-CONSOLE $console"
+echo o > /proc/sysrq-trigger
+read -r _ < /dev/console
 INIT
 chmod 755 "$W/tiny/sbin/init"
 UUID=11111111-2222-3333-4444-555555555555
@@ -81,7 +86,7 @@ expect() { # NAME PATTERN WHAT
 VIRTIO="-drive file=$W/ext4.img,if=virtio,format=raw"
 echo "== booting"
 run dev "$VIRTIO" "root=/dev/vda rootwait"; expect dev "DKTEST-INIT-OK" "root=/dev/vda (virtio)"
-expect dev "DKTEST-CONSOLE /dev/console /dev/console" "the new init has /dev/console"
+expect dev "DKTEST-CONSOLE yes" "the new init has /dev/console"
 run uuid "$VIRTIO" "root=UUID=$UUID rootwait"; expect uuid "DKTEST-INIT-OK" "root=UUID= (virtio)"
 run label "$VIRTIO" "root=LABEL=dkroot rootwait"; expect label "DKTEST-INIT-OK" "root=LABEL= (virtio)"
 run nvme "-drive file=$W/ext4.img,if=none,id=n0,format=raw -device nvme,drive=n0,serial=dk1" "root=UUID=$UUID rootwait"; expect nvme "DKTEST-INIT-OK" "root=UUID= on NVMe"

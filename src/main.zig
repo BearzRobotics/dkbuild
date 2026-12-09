@@ -25,9 +25,9 @@ const usage =
     \\  check [name|file.toml]...   validate recipes (all of them if none given)
     \\  fetch [name]...            download sources into cache/sources and check them
     \\  enqueue [name]...          ask a running pkg or world to build these next (no name: make a new plan from the recipes as they are now)
-    \\  pkg [-j N] [-P N] [--key FILE] [--keep-root] [--no-check] [--stage2] [--keep-going] [--force] [--dry-run] [--color=auto|always|never] [--arch=ARCH] <name>...
+    \\  pkg [-j N] [-P N] [--key FILE] [--keep-root] [--no-check] [--stage2] [--keep-going] [--force] [--twice] [--dry-run] [--color=auto|always|never] [--arch=ARCH] <name>...
     \\                             build packages and the dependencies in the tree
-    \\  world [-j N] [-P N] [--key FILE] [--keep-root] [--no-check] [--stage2] [--keep-going] [--force] [--dry-run] [--color=auto|always|never]
+    \\  world [-j N] [-P N] [--key FILE] [--keep-root] [--no-check] [--stage2] [--keep-going] [--force] [--twice] [--dry-run] [--color=auto|always|never]
     \\                             build every recipe in the tree that is out of date
     \\                             (-j: jobs per build; -P: builds at once, default 1)
     \\  image [-v|--verbose] [--date] <file.toml>
@@ -434,6 +434,8 @@ pub fn main(init: std.process.Init) !void {
                 keep_going = true; // the plan lists what is wrong instead of stopping at the first
             } else if (std.mem.eql(u8, rest[k], "--stage2")) {
                 opts.stage2 = true;
+            } else if (std.mem.eql(u8, rest[k], "--twice")) {
+                opts.twice = true;
             } else if (std.mem.eql(u8, rest[k], "--force")) {
                 force = true;
             } else if (std.mem.startsWith(u8, rest[k], "--arch=")) {
@@ -574,6 +576,7 @@ pub fn main(init: std.process.Init) !void {
                 if (opts.key.len > 0) try argv.appendSlice(arena, &.{ "--key", opts.key });
                 if (keep_going) try argv.append(arena, "--keep-going");
                 if (opts.no_check) try argv.append(arena, "--no-check");
+                if (opts.twice) try argv.append(arena, "--twice");
                 if (opts.stage2) try argv.append(arena, "--stage2");
                 if (!std.mem.eql(u8, opts.arch, build.native_arch)) try argv.append(arena, try std.fmt.allocPrint(arena, "--arch={s}", .{opts.arch}));
                 if (color_mode) |c| try argv.append(arena, try std.fmt.allocPrint(arena, "--color={s}", .{c}));

@@ -308,6 +308,11 @@ pub const Part = struct { name: []const u8, dir: []const u8 };
 /// counts as its soname and exported symbols, not its code: what a program
 /// built against it can see. A library whose ELF can't be read counts whole.
 pub fn outputHash(arena: Allocator, io: std.Io, parts: []const Part) !Produced {
+    return outputHashListing(arena, io, parts, null);
+}
+
+/// `outputHash`, also writing into `listing` one line for each file: package, path, and what went into the hash.
+pub fn outputHashListing(arena: Allocator, io: std.Io, parts: []const Part, listing: ?*std.ArrayList(u8)) !Produced {
     const Entry = struct { path: []const u8, kind: std.Io.File.Kind };
     var h = Sha256.init(.{});
     var hi = Sha256.init(.{});
@@ -356,6 +361,7 @@ pub fn outputHash(arena: Allocator, io: std.Io, parts: []const Part) !Produced {
                 x.update(e.path);
                 x.update("\x00");
             }
+            if (listing) |l| try l.print(arena, "{s}/{s} {s}\n", .{ p.name, e.path, line });
             h.update(line);
             hi.update(iface orelse line);
             h.update("\n");

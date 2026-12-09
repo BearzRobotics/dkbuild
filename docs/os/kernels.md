@@ -1,5 +1,38 @@
 # Kernels: installing a new one
 
+## Building your own kernel
+
+**Give it a name of its own.** Our config ends the release in `-FenrirOS`. A kernel you build with that ending, of a version we also ship, shares `/usr/lib/modules/<release>` with ours: a
+package upgrade can overwrite your modules, and the pruning of old kernels can delete your image. Set `CONFIG_LOCALVERSION` to something else (below: `-mine`) and our upgrades leave your kernel,
+its modules and its initramfs alone.
+
+    apk add base-devel
+    # in the unpacked kernel source, starting from the running distribution kernel's configuration
+    cp /boot/config-7.3-FenrirOS .config
+    scripts/config --set-str LOCALVERSION -mine --disable LOCALVERSION_AUTO
+    make olddefconfig          # then `make menuconfig` for your own changes
+    make -j"$(nproc)"
+    rel=$(make -s kernelrelease)          # 7.3.6-mine
+    # as root:
+    make modules_install                  # /usr/lib/modules/$rel
+    cp arch/x86/boot/bzImage /boot/vmlinuz-$rel
+    cp System.map /boot/System.map-$rel
+    cp .config /boot/config-$rel
+    dkinitramfs --release "$rel"          # /boot/initrd.img-$rel; not needed for a plain root on built-in drivers
+    dklilo config --add-missing           # a boot entry; with systemd-boot: gen-systemd-boot
+
+Copy the files by hand as above and not with `make install`, so you know the names. Keep a distribution kernel installed and in the menu, to boot when yours does not.
+
+Keep in the configuration: `DEVTMPFS` with `DEVTMPFS_MOUNT`, `BLK_DEV_INITRD`, `MAGIC_SYSRQ` (the recovery shell's `reboot`), the SELinux options if you use it, and your disk controller and root
+file system (built in, if you boot without an initramfs). `BLK_DEV_RAM` (`/dev/ram0`; ours has it built in, `brd.rd_size=` in KiB sets the size) is for RAM disks.
+
+What still touches your kernel:
+
+- `depmod` runs for every installed kernel when a package adds modules. It only rewrites the index.
+- With dklilo, the next upgrade of our kernel may add a menu entry for yours. `ADD_ENTRIES=no` in `/etc/kernel-keep.conf` stops that.
+- With systemd-boot, every upgrade of our kernel **deletes and rewrites `loader/entries/fenriros-*.conf`**, for all kernels in `/boot`. Keep a hand-written entry under another file name.
+- Out-of-tree modules (ZFS, for one) are built for our kernels only. A root on ZFS needs you to build them for yours.
+
 ## What the `linux` package puts on the disk
 
 - `/boot/vmlinuz-<series>-FenrirOS`, `/boot/System.map-<series>-FenrirOS` and `/boot/config-<series>-FenrirOS`, where `<series>` is the version without its last part:

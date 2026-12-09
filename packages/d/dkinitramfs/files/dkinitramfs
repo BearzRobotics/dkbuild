@@ -1,13 +1,17 @@
 #!/bin/sh
 # dkinitramfs: writes the initramfs of an installed FenrirOS system (docs/initramfs.md in the dkbuild repository).
 #
-#   dkinitramfs [--root DIR] [--release RELEASE] [--name SUFFIX] [--output FILE] [--compress zstd|gzip|none] [--busybox FILE] [--list] [--verbose]
+#   dkinitramfs [--root DIR] [--release RELEASE] [--name SUFFIX] [--output FILE] [--modules all|host] [--compress zstd|gzip|none] [--list] [--verbose]
 #
 # It writes /boot/initrd.img-SUFFIX: dash as the shell, the util-linux, coreutils and kmod programs the boot needs, programs for the recovery shell
-# (/usr/lib/dkinitramfs/programs and /etc/dkinitramfs/programs.d/, among them the editor `edit`), a busybox that nothing depends on, the kernel modules that can be needed before the root file system is mounted (every storage, USB, block, RAID,
-# device-mapper and crypto module, and the file systems that are modules, with what they need: "generic" mode, the only mode so far), the init script
+# (/usr/lib/dkinitramfs/programs and /etc/dkinitramfs/programs.d/, among them the editor `edit`), the kernel modules that can be needed before the root file system is mounted (every storage, USB, block, RAID,
+# device-mapper and crypto module, and the file systems that are modules, with what they need), the init script
 # (/usr/lib/dkinitramfs/init) and any hooks. SUFFIX is the name of the kernel image after "vmlinuz-" (7.3-FenrirOS for /boot/vmlinuz-7.3-FenrirOS), because
 # dklilo pairs vmlinuz-VER with initrd.img-VER; RELEASE is the directory in /usr/lib/modules (7.3.6-FenrirOS). Both default to the running kernel's release.
+#
+# --modules all (the default) makes an image that boots on any machine. --modules host takes only the drivers this machine is using
+# now (loaded modules, the devices in /sys, the file systems mounted or in fstab), plus keyboard, USB controller and crypto modules:
+# smaller, and it may not boot after the disk moves to other hardware. MODULES=host in /etc/dkinitramfs/config makes it permanent.
 #
 # Hooks: files in /usr/lib/dkinitramfs/hooks/pre-mount.d and post-mount.d (and the same under /etc/dkinitramfs/hooks) are copied in and sourced by init at those
 # points. A line "#needs: /path" in a hook names a program it uses: it is copied in with its libraries, and a missing one stops the build of the image.
@@ -21,7 +25,7 @@ RELEASE=
 NAME=
 OUT=
 COMP=zstd
-BB=
+MODULES=
 LIST=0
 VERBOSE=0
 
@@ -35,10 +39,10 @@ while [ $# -gt 0 ]; do
         --name) [ $# -ge 2 ] || die "--name needs a value"; NAME=$2; shift 2 ;;
         --output) [ $# -ge 2 ] || die "--output needs a file"; OUT=$2; shift 2 ;;
         --compress) [ $# -ge 2 ] || die "--compress needs zstd, gzip or none"; COMP=$2; shift 2 ;;
-        --busybox) [ $# -ge 2 ] || die "--busybox needs a file"; BB=$2; shift 2 ;;
+        --modules) [ $# -ge 2 ] || die "--modules needs all or host"; MODULES=$2; shift 2 ;;
         --list) LIST=1; shift ;;
         --verbose | -v) VERBOSE=1; shift ;;
-        -h | --help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h | --help) sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) die "unknown option: $1 (see --help)" ;;
     esac
 done
@@ -50,6 +54,11 @@ case $ROOT in
     *) ROOT=$(cd "$ROOT" && pwd) || die "no directory $ROOT" ;;
 esac
 [ -n "$ROOT" ] || ROOT=
+if [ -z "$MODULES" ] && [ -f "$ROOT/etc/dkinitramfs/config" ]; then
+    MODULES=$(sed -n 's/^MODULES=//p' "$ROOT/etc/dkinitramfs/config" | tail -n 1)
+fi
+[ -n "$MODULES" ] || MODULES=all
+case $MODULES in all | host) ;; *) die "--modules (or MODULES= in /etc/dkinitramfs/config): all or host, not '$MODULES'" ;; esac
 
 if [ -z "$RELEASE" ]; then
     if [ -z "$ROOT" ] && [ -d "/usr/lib/modules/$(uname -r)" ]; then RELEASE=$(uname -r)
@@ -61,9 +70,7 @@ MODDIR=$ROOT/usr/lib/modules/$RELEASE
 [ -d "$MODDIR" ] || die "no modules for $RELEASE in $MODDIR"
 [ -n "$NAME" ] || NAME=$RELEASE
 [ -n "$OUT" ] || OUT=$ROOT/boot/initrd.img-$NAME
-[ -n "$BB" ] || { for c in "$ROOT/usr/bin/busybox" "$ROOT/bin/busybox"; do [ -x "$c" ] && { BB=$c; break; }; done; }
-[ -n "$BB" ] && [ -x "$BB" ] || die "no busybox ($ROOT/usr/bin/busybox): it must be the static one"
-case $BB in /*) ;; *) BB=$(pwd)/$BB ;; esac   # used after a cd
+command -v cpio > /dev/null 2>&1 || die "cpio is needed"
 INIT=$ROOT/usr/lib/dkinitramfs/init
 [ -f "$INIT" ] || INIT=$(dirname "$0")/../lib/dkinitramfs/init
 [ -f "$INIT" ] || INIT=$(dirname "$0")/init
@@ -138,10 +145,10 @@ for f in "$ROOT/usr/lib/dkinitramfs/programs" "$ROOT"/etc/dkinitramfs/programs.d
         if p=$(find_program "$n"); then add_program "$p"; else say "not on this system, left out: $n"; fi
     done < "$f"
 done
-cp "$BB" "$R/usr/bin/busybox"; chmod 755 "$R/usr/bin/busybox"
-# the system's own reboot and poweroff talk to dinit, which is not running here
-for n in reboot poweroff halt; do
-    printf '#!/bin/sh\nexec busybox %s -f\n' "$n" > "$R/usr/sbin/$n"; chmod 755 "$R/usr/sbin/$n"
+# the system's own reboot and poweroff talk to dinit, which is not running here: ask the kernel (the magic SysRq file)
+for n in reboot:b poweroff:o halt:o; do
+    printf '#!/bin/sh\nsync\nmountpoint -q /newroot && umount -R /newroot\necho %s > /proc/sysrq-trigger\nsleep 10\n' "${n#*:}" > "$R/usr/sbin/${n%:*}"
+    chmod 755 "$R/usr/sbin/${n%:*}"
 done
 # what the screen programs (less, clear) need for the console and a serial line
 for t in l/linux v/vt100 v/vt220; do [ -f "$ROOT/usr/share/terminfo/$t" ] && add_file "/usr/share/terminfo/$t"; done
@@ -162,6 +169,29 @@ for d in $FS_DIRS $CRYPTO_DIRS; do
     elif [ -f "$MODDIR/kernel/$d" ]; then echo "kernel/$d" >> "$W/allmods"; fi
 done
 cat "$W/devmods" >> "$W/allmods"
+if [ "$MODULES" = host ]; then
+    SYS=${DKINITRAMFS_SYS:-/sys}
+    PROC=${DKINITRAMFS_PROC:-/proc}
+    [ -d "$SYS/devices" ] && [ -r "$PROC/modules" ] || die "--modules host needs $SYS and $PROC of the machine the image is for"
+    MODPROBE=$(command -v modprobe 2> /dev/null) || MODPROBE=/usr/sbin/modprobe
+    {
+        sed 's/ .*//' "$PROC/modules"
+        # what the devices of this machine ask for, answered by the new kernel's own alias table
+        find "$SYS/devices" -name modalias -exec cat {} + 2> /dev/null | sort -u |
+            while IFS= read -r a; do [ -z "$a" ] || "$MODPROBE" -d "$ROOT/" -S "$RELEASE" --resolve-alias -- "$a" 2> /dev/null || :; done
+        # file systems mounted now or listed in fstab
+        awk '{ print $3 }' "$PROC/mounts"
+        [ -f "$ROOT/etc/fstab" ] && awk '$1 !~ /^#/ && NF > 2 { print $3 }' "$ROOT/etc/fstab"
+    } | tr - _ | sort -u > "$W/hostnames"
+    for list in devmods allmods; do
+        # always: what a keyboard (to type a passphrase), a USB controller, encryption and file names need
+        awk -v names="$W/hostnames" '
+            BEGIN { while ((getline n < names) > 0) want[n] = 1 }
+            /^kernel\/(drivers\/(hid|input\/keyboard|usb\/host)|crypto|arch\/x86\/crypto|lib|fs\/nls)\// { print; next }
+            { n = $0; sub(/.*\//, "", n); sub(/\.ko$/, "", n); gsub(/-/, "_", n); if (n in want) print }' "$W/$list" > "$W/$list.host"
+        mv "$W/$list.host" "$W/$list"
+    done
+fi
 # modules a package asks for by name (one per line in a modules.d file), such as ZFS's, which are not under kernel/
 for f in "$ROOT"/usr/lib/dkinitramfs/modules.d/* "$ROOT"/etc/dkinitramfs/modules.d/*; do
     [ -f "$f" ] || continue
@@ -243,7 +273,8 @@ sde=${SOURCE_DATE_EPOCH:-0}
 outdir=$(dirname "$OUT")
 mkdir -p "$outdir" 2> /dev/null || true
 tmp=$OUT.part.$$
-(cd "$R" && find . | sort | "$BB" cpio -o -H newc -R 0:0 2> /dev/null) > "$W/image.cpio" || die "cpio failed"
+# --reproducible: no inode or device numbers of the work directory in the image
+(cd "$R" && find . | LC_ALL=C sort | cpio -o -H newc -R 0:0 --reproducible --quiet) > "$W/image.cpio" || die "cpio failed"
 case $COMP in
     zstd) zstd -q -19 -T1 -c "$W/image.cpio" > "$tmp" ;;
     gzip) gzip -9n -c "$W/image.cpio" > "$tmp" ;;
