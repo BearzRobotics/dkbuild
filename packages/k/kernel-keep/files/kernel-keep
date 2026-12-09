@@ -9,6 +9,8 @@
 #                             keep the old names of the image working, and remove the retained kernels beyond the limit
 #   kernel-keep list PKG      what is installed and what is retained
 #   kernel-keep prune PKG     apply the limit now
+#   kernel-keep initramfs     remake the initramfs of the installed distribution kernels (dksysconf runs this when a hook, the policy or the splash
+#                             changes). Only images that exist; kernels you built and the retained ones keep theirs. ADD_INITRAMFS=no stops it.
 #
 # The newest kernel keeps its file names (boot/vmlinuz-<series>-FenrirOS), which the installer and the image builder find it by. A retained kernel is
 # boot/vmlinuz-<release>, boot/System.map-<release>, boot/config-<release> and usr/lib/modules/<release>; the previous one is also boot/<image>.old for a boot
@@ -214,8 +216,39 @@ cmd_prune() { # PKG
     prune_retained "$STATE/$1"
 }
 
-[ $# -ge 1 ] || die "usage: kernel-keep stash|finish|list|prune PACKAGE"
+# unlike after a kernel install, a failure here is the exit status: dksysconf records it
+cmd_initramfs() {
+    [ "$INITRAMFS" = no ] && return 0
+    command -v dkinitramfs > /dev/null 2>&1 || return 0
+    rc=0
+    for m in "$ROOT"/usr/lib/kernel-keep/*.manifest; do
+        [ -f "$m" ] || continue
+        pkg=${m##*/}; pkg=${pkg%.manifest}
+        parse "$pkg"
+        [ -n "$IMG" ] && [ -n "$REL" ] || continue
+        ird=initrd.img-${IMG#vmlinuz-}
+        [ -f "$ROOT/boot/$ird" ] || continue
+        if ! dkinitramfs --root "${ROOT:-/}" --release "$REL" --name "${IMG#vmlinuz-}"; then
+            echo "kernel-keep: dkinitramfs could not remake the initramfs of $REL: the one there stays" >&2
+            rc=1
+            continue
+        fi
+        # the names of older series are links to the newest initramfs, and the new file is not the one they point at
+        if [ -f "$STATE/$pkg/compat" ]; then
+            while read -r c; do
+                [ -n "$c" ] && [ "$c" != "$IMG" ] && ln -f "$ROOT/boot/$ird" "$ROOT/boot/initrd.img-${c#vmlinuz-}"
+            done < "$STATE/$pkg/compat"
+        fi
+    done
+    return $rc
+}
+
+[ $# -ge 1 ] || die "usage: kernel-keep stash|finish|list|prune PACKAGE, or kernel-keep initramfs"
 cmd=$1; shift
+if [ "$cmd" = initramfs ]; then
+    cmd_initramfs
+    exit
+fi
 [ $# -ge 1 ] || die "usage: kernel-keep $cmd PACKAGE"
 case $cmd in
     stash) cmd_stash "$1" ;;

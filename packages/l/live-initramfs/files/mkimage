@@ -1,0 +1,59 @@
+#!/bin/sh
+# mkimage ROOT FILES OUTPUT: the live ISO's initramfs, from the programs of the system in ROOT ("" or / for this one).
+# FILES is the directory with init, fstab.live and programs. Used by the recipe, and by tests/live-initramfs.sh.
+set -eu
+ROOT=${1%/}
+FILES=$2
+OUT=$3
+W=$(mktemp -d)
+trap 'rm -rf "$W"' EXIT
+R=$W/root
+mkdir -p "$R/usr/bin" "$R/usr/sbin" "$R/usr/lib" "$R/dev" "$R/proc" "$R/sys" "$R/run" "$R/newroot" "$R/etc" "$R/root" "$R/tmp" "$R/usr/share/terminfo/l" "$R/usr/share/terminfo/v"
+ln -s usr/bin "$R/bin"; ln -s usr/sbin "$R/sbin"; ln -s usr/lib "$R/lib"
+loader=
+for l in "$ROOT"/usr/lib/ld-musl-*.so.1; do loader=${l##*/}; done
+
+# add PATH: the program, as a link if it is one, with its shared libraries
+add() {
+    if [ -e "$R$1" ] || [ -L "$R$1" ]; then return 0; fi
+    if [ -L "$ROOT$1" ]; then
+        t=$(readlink "$ROOT$1")
+        ln -s "$t" "$R$1"
+        case $t in /*) add "$t" ;; *) add "${1%/*}/$t" ;; esac
+        return 0
+    fi
+    cp "$ROOT$1" "$R$1"
+    # musl's loader is libc.so; a static program lists nothing
+    "$ROOT/usr/lib/libc.so" --library-path "$ROOT/usr/lib" --list "$ROOT$1" 2> /dev/null | sed -n 's/.* => \(\/[^ ]*\) .*/\1/p' > "$W/libs" || :
+    [ -s "$W/libs" ] || return 0
+    [ -e "$R/usr/lib/$loader" ] || cp "$ROOT/usr/lib/libc.so" "$R/usr/lib/$loader"
+    while IFS= read -r lib; do
+        case ${lib##*/} in ld-musl-*) continue ;; esac
+        [ -e "$R/usr/lib/${lib##*/}" ] || cp -L "$lib" "$R/usr/lib/${lib##*/}"
+    done < "$W/libs"
+}
+
+while read -r n; do
+    case $n in '' | '#'* | reboot) continue ;; esac
+    p=
+    for d in /usr/bin /usr/sbin; do
+        if [ -e "$ROOT$d/$n" ] || [ -L "$ROOT$d/$n" ]; then p=$d/$n; break; fi
+    done
+    [ -n "$p" ] || { echo "mkimage: no $n in $ROOT/usr/bin or /usr/sbin" >&2; exit 1; }
+    add "$p"
+done < "$FILES/programs"
+ln -s dash "$R/usr/bin/sh"
+# no init system here to ask: the kernel is told directly
+for n in reboot:b poweroff:o; do
+    printf '#!/bin/sh\nsync\necho %s > /proc/sysrq-trigger\nsleep 10\n' "${n#*:}" > "$R/usr/sbin/${n%:*}"
+    chmod 755 "$R/usr/sbin/${n%:*}"
+done
+for t in l/linux v/vt100 v/vt220; do [ -f "$ROOT/usr/share/terminfo/$t" ] && cp "$ROOT/usr/share/terminfo/$t" "$R/usr/share/terminfo/$t"; done
+echo 'root:x:0:0:root:/root:/bin/sh' > "$R/etc/passwd"
+echo 'root:x:0:' > "$R/etc/group"
+ln -s /proc/self/mounts "$R/etc/mtab"
+cp "$FILES/init" "$R/init"; chmod 755 "$R/init"
+cp "$FILES/fstab.live" "$R/fstab.live"
+find "$R" -exec touch -h -d "@${SOURCE_DATE_EPOCH:-0}" {} +
+(cd "$R" && find . | LC_ALL=C sort | cpio -o -H newc -R 0:0 --reproducible --quiet) > "$W/image.cpio"
+zstd -19 -q -c "$W/image.cpio" > "$OUT"

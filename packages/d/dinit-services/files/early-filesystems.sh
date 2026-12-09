@@ -7,10 +7,10 @@ if [ "$1" = start ]; then
     PATH=/usr/bin:/usr/sbin:/bin:/sbin
 
     # If this fails, /proc still has to be there: sulogin shows no prompt without it, and recovery and single-user
-    # mode start with it. mount(8) needs the shared C library; this shell and busybox are static.
+    # mode start with it. This shell and mount(8) are static, so this works with a broken C library.
     rescue_proc() {
         status=$?
-        [ "$status" = 0 ] || [ -e /proc/self ] || /usr/bin/busybox mount -t proc -o nosuid,nodev,noexec proc /proc
+        [ "$status" = 0 ] || [ -e /proc/self ] || /usr/bin/mount -n -t proc -o nosuid,nodev,noexec proc /proc
         exit "$status"
     }
     trap rescue_proc EXIT

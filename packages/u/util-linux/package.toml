@@ -13,14 +13,16 @@
 # console ever showed the issue file (only `agetty --issue-file /etc/issue` did). The patch reads the plain /etc/issue in that case.
 # eudev-devel, file-devel declared: the old build image had what the build uses; without it the feature was left out
 # silently (2026-11-30, comparing the rebuild's packages with the old ones).
+# r7 (2026-12-08, the user): the other util-linux programs of the initramfs and recovery work are static too (switch_root, setsid, mountpoint, lsblk, findmnt,
+# findfs, blockdev, wipefs, swapon, swapoff, dmesg). lsblk and findmnt use libudev: eudev-static. Not built yet.
 name = "util-linux"
 version = "2.42.4"
-release = 6
+release = 7
 summary = "Miscellaneous system utilities"
 license = "GPL-2.0-or-later"
 homepage = "https://github.com/util-linux/util-linux"
 patches = ["agetty-issue-without-scandirat.patch"]
-builddeps = ["ncurses-devel", "zlib-ng-compat-devel", "linux-headers", "musl-devel", "musl-static", "ncurses-static", "readline-devel", "readline-static", "eudev-devel", "file-devel"]
+builddeps = ["ncurses-devel", "zlib-ng-compat-devel", "linux-headers", "musl-devel", "musl-static", "ncurses-static", "readline-devel", "readline-static", "eudev-devel", "eudev-static", "file-devel"]
 options = ["!check"]
 
 source = [
@@ -57,7 +59,7 @@ setup = '''
 build = '''
 %make
 # the repair programs once more, fully static (libtool's -all-static); the package is not made if one still wants a loader
-repair="sulogin mount umount blkid fdisk sfdisk fsck losetup"
+repair="sulogin mount umount blkid fdisk sfdisk fsck losetup switch_root setsid mountpoint lsblk findmnt findfs blockdev wipefs swapon swapoff dmesg"
 rm -f $repair
 make LDFLAGS="${LDFLAGS} -all-static" $repair
 for p in $repair; do

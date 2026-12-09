@@ -20,9 +20,9 @@ Only commands the system already has are switched, `/usr/bin/env` included. Pack
 
 Start without `--shell`: boot scripts run under `/bin/sh`.
 
-**If the system stops working**, from any shell, a recovery shell included, one command switches everything back (busybox is statically linked and is never switched):
+**If the system stops working**, from any shell, a recovery shell included, one command switches everything back (the kept GNU `ln` is called by its own path, so a broken replacement is not in the way):
 
-    busybox ln -sfn sets/gnu /usr/lib/utils/current
+    /usr/lib/utils/gnu/ln -sfn sets/gnu /usr/lib/utils/current
 
 With SELinux, use `selinux-policy-targeted` 41.34-r8 or later, which labels `/usr/lib/utils` as programs. On a system that switched before that update: `restorecon -R /usr/lib/utils`.
 

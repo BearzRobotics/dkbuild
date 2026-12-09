@@ -3,8 +3,9 @@
 # (root=live:LABEL=..., default FENRIROS), or an .iso file on an exFAT, NTFS,
 # FAT, UDF or ext partition (Ventoy and the like), mounts /live/rootfs.sfs
 # under a RAM overlay and switches to dinit. `fenriros.shell` on the kernel
-# command line stops in a shell first. Runs on a static BusyBox; only the
-# kernel's built-in drivers are used (it carries no modules).
+# command line stops in a shell first. Runs on dash and the util-linux and
+# coreutils programs (files/programs, built by files/mkimage); only the kernel's
+# built-in drivers are used (it carries no modules).
 # r2: no /run in the live fstab: the /run the initramfs moved into the root holds /run/live (the disc), and a second tmpfs would hide it.
 # r6 also: it boots only the system image that has its ISO's build ID. Before, a boot stick slower than 3 seconds made it
 # take the first .iso file on any drive that held a live system, whatever its label or age, and keep that drive mounted.
@@ -14,21 +15,15 @@
 name = "live-initramfs"
 version = "1"
 # r9 (2026-12-08): the new init is given /dev/console, and the recovery shell's printed hand-over says so (a user's machine needed it).
-release = 9
+# r10 (2026-12-08, the user): no busybox. The recovery shell is a child of init: mount a system on /newroot and type exit.
+release = 10
 summary = "Initramfs for FenrirOS live ISOs"
 license = "MIT"
 homepage = "https://github.com/BearzRobotics/dkbuild"
-hostdeps = ["busybox", "zstd"]
+hostdeps = ["cpio", "zstd", "dash", "util-linux", "coreutils", "grep", "sed", "less", "msedit", "e2fsprogs", "ncurses"]
 options = ["!check", "!strip"]
 
 install = '''
-r=$(mktemp -d)
-mkdir -p "$r/bin" "$r/dev" "$r/proc" "$r/sys" "$r/run" "$r/newroot"
-install -m755 /usr/bin/busybox "$r/bin/busybox"
-ln -s busybox "$r/bin/sh"
-install -m755 "$pkgfiles/init" "$r/init"
-install -m644 "$pkgfiles/fstab.live" "$r/fstab.live"
 mkdir -p "$pkgdir/usr/lib/live"
-( cd "$r" && find . | sort | busybox cpio -o -H newc 2>/dev/null ) | zstd -19 -q > "$pkgdir/usr/lib/live/initrd.img"
-rm -rf "$r"
+sh "$pkgfiles/mkimage" / "$pkgfiles" "$pkgdir/usr/lib/live/initrd.img"
 '''

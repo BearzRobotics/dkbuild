@@ -1569,6 +1569,7 @@ inside a namespace the installed root runs `apk --version`, `sh`, `ls` and
 | `--key FILE` | `pkg`, `world`, `prune`, `discs`: the private signing key (default `~/.config/dkbuild/signing.rsa`); for `discs` a file that is not there is an error, and no disc may carry this key or the default one |
 | `--keep-root` | Keeps the build root after the build |
 | `--no-check` | Skips every recipe's `check` step |
+| `--twice` | Reproducibility check, off by default (it doubles the build time): every package the run builds is built a second time from a clean build root. If the two differ the package fails, the differing files are listed and nothing is published |
 | `--keep-going` | A failure does not stop the run: what depends on it is skipped, the rest builds, and a recipe changed without a `release` bump is listed instead of stopping it (5.5) |
 | `--force` | Builds a recipe whose own inputs changed without a `release` bump (7.2) |
 | `--color=auto\|always\|never` | Colors in the progress lines (5.5) |

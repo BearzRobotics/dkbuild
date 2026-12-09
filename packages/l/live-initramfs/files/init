@@ -1,33 +1,54 @@
 #!/bin/sh
 # FenrirOS live init: find the disc, mount the squashfs on it, lay a RAM
 # layer over it, and hand over to dinit.
-PATH=/bin
-export PATH
+export PATH=/usr/bin:/usr/sbin HOME=/root
 
-/bin/busybox mount -t proc -o nosuid,nodev,noexec proc /proc
-/bin/busybox --install -s /bin
+mount -t proc -o nosuid,nodev,noexec proc /proc
 mount -t sysfs    -o nosuid,nodev,noexec sysfs /sys
 mount -t devtmpfs devtmpfs /dev
 mount -t tmpfs -o mode=0755,nosuid,nodev tmpfs /run
 
+# a shell on the console, as a child of this script, so that Ctrl+C and job control work and init stays PID 1
+shell() {
+    t=$(cat /sys/class/tty/console/active 2>/dev/null)
+    t=${t##* }
+    case $t in '' | tty0) t=tty1 ;; esac
+    [ -c "/dev/$t" ] || t=console
+    case $t in ttyS*) term=vt220 ;; *) term=linux ;; esac
+    TERM=$term setsid -c -w sh -i < "/dev/$t" > "/dev/$t" 2>&1
+}
+
+# the new system is on /newroot: start it
+hand_over() {
+    cp /fstab.live /newroot/etc/fstab
+    # util-linux's switch_root takes /dev, /proc, /sys and /run along (/run carries the disc and the RAM layer). The new
+    # init gets /dev/console outright (started with a shell's terminal, dinit waits for the console for ever)
+    cd /newroot || return 1
+    exec switch_root /newroot /sbin/init < /dev/console > /dev/console 2>&1
+}
+
+# recovery: shells until a system has been mounted on /newroot by hand; leaving the shell then starts it
+recover() {
+    while :; do
+        echo "fenriros: to boot a system, mount it on /newroot and type exit (reboot and poweroff work here)."
+        shell
+        mountpoint -q /newroot && hand_over
+    done
+}
+
 fail() {
     echo "fenriros: $1"
-    echo "fenriros: starting a shell. Fix the problem, then do the rest of"
-    echo "fenriros: /init's steps by hand (less /init shows them), ending with:"
-    echo "    for fs in dev proc sys run; do mount -o move /\$fs /newroot/\$fs; done"
-    echo "    cd /newroot && exec switch_root /newroot /sbin/init <dev/console >dev/console 2>&1"
-    # setsid and cttyhack give the shell a controlling terminal, so job
-    # control and Ctrl+C work in it.
-    exec setsid cttyhack sh
+    echo "fenriros: starting a shell. Fix the problem; less /init shows the steps."
+    recover
 }
 
 # fenriros.shell on the kernel command line: stop here, before anything is
-# searched for or mounted, with every tool BusyBox has.
+# searched for or mounted.
 case " $(cat /proc/cmdline) " in
     *" fenriros.shell "*)
         echo "fenriros: fenriros.shell given. Leave this shell (exit or Ctrl+D)"
         echo "fenriros: to continue booting."
-        setsid cttyhack sh
+        shell
         ;;
 esac
 
@@ -45,7 +66,7 @@ case " $(cat /proc/cmdline) " in
         echo "fenriros:   - set root=PARTUUID=... (blkid shows it); add rootwait for a USB drive"
         echo "fenriros: Kernel command line: $(cat /proc/cmdline)"
         echo "fenriros: Starting a shell for a look around. Nothing has been mounted from your disks."
-        exec setsid cttyhack sh
+        recover
         ;;
 esac
 
@@ -215,15 +236,4 @@ mount -t overlay overlay \
     -o lowerdir=/run/live/rootfs,upperdir=/run/live/rw/upper,workdir=/run/live/rw/work \
     /newroot || fail "cannot mount the overlay"
 
-cp /fstab.live /newroot/etc/fstab
-
-# BusyBox's switch_root, unlike util-linux's, doesn't move the mounts into
-# the new root. Move them first: /run carries the disc and the RAM layer,
-# which stay visible at /run/live.
-for fs in dev proc sys run; do
-    mount -o move /$fs /newroot/$fs || fail "cannot move /$fs"
-done
-
-# the new init gets /dev/console outright (started with a recovery shell's terminal, dinit waits for the console for ever)
-cd /newroot || fail "no /newroot"
-exec switch_root /newroot /sbin/init < dev/console > dev/console 2>&1
+hand_over || fail "cannot switch to /newroot"

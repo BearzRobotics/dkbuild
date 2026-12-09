@@ -1,3 +1,12 @@
+# Handoff (2026-12-08, evening): no busybox, RAID/LVM/btrfs roots
+
+- ISO `out/archive/dkde-devel-20261208-2210.iso` has no busybox (system or initramfs) and passed: 22 file checks, 72 install checks, 64 boot checks, enforcing reboot and poweroff. It has dkinstaller rc.14.
+- `dkinitramfs` r7: dash and the real tools, `--modules host`, hooks in `mdadm`/`lvm2`/`btrfs-progs`. QEMU tests: `tests/initramfs.sh`, `initramfs-luks.py`, `initramfs-storage.sh`, `live-initramfs.sh`.
+- `dkbuild --twice` builds each package a second time and compares (off by default).
+- Committed but not built: `dkinstaller` rc.15 (next ISO; its session asks for second-disk, blank-disk, NTFS and ZFS-/home install tests).
+- `dksysconf` has `configs`, `restarts`, the `initramfs` task and the snapshot design (spec 13-15), committed in its repository with no release tag: the package is still rc.4.
+- Next, in order: rc.15 ISO and those tests; dksysconf as root in a VM; `dksysconf snapshot` (btrfs, ZFS; ZFS /var/log ordering first); services to /usr/lib/dinit.d; dkconsole and dkde pre-release tests; then LVM thin and XFS snapshots.
+
 # Handoff (2026-12-08): encrypted and ZFS installs work
 
 - ISOs `out/archive/dkde-devel-20261208-0549.iso` and `dkde-devel-cli-20261208-0553.iso` (dkinstaller rc.13, `dinit-services`

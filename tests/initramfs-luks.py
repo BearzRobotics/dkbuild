@@ -119,9 +119,10 @@ def main():
     # a root whose init says it ran, in a file system that is then encrypted in place
     for d in ("bin", "dev", "proc", "sys", "run"):
         os.makedirs(f"{W}/tiny/{d}")
-    shutil.copy(f"{W}/root/usr/bin/busybox", f"{W}/tiny/bin/busybox")
+    shutil.copy(f"{W}/root/usr/bin/dash", f"{W}/tiny/bin/sh")  # both static
+    shutil.copy(f"{W}/root/usr/bin/mount", f"{W}/tiny/bin/mount")
     with open(f"{W}/tiny/sbin/init", "w") as f:
-        f.write('#!/bin/busybox sh\n/bin/busybox mount -t proc proc /proc\n/bin/busybox echo "DKTEST-INIT-OK $(/bin/busybox grep " / " /proc/mounts | /bin/busybox tail -n 1)"\n/bin/busybox poweroff -f\n')
+        f.write('#!/bin/sh\n/bin/mount -t proc proc /proc\nroot=\nwhile read -r line; do case $line in *" / "*) root=$line ;; esac; done < /proc/mounts\necho "DKTEST-INIT-OK $root"\necho o > /proc/sysrq-trigger\nread -r _ < /dev/console\n')
     os.chmod(f"{W}/tiny/sbin/init", 0o755)
     run("mke2fs", "-q", "-t", "ext4", "-d", f"{W}/tiny", f"{W}/disk.img", "64M")
     with open(f"{W}/disk.img", "r+b") as f:

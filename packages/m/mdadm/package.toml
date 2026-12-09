@@ -1,10 +1,10 @@
 # Imported from Chimera Linux cports: work/cports/main/mdadm/template.py
 # cports is BSD-2-Clause, Copyright (c) Chimera Linux contributors.
-# needed by: rescue-tools (software RAID). No dinit service or initramfs hooks
-# (Chimera's are for its initramfs-tools); mdadm --assemble by hand or from fstab.
+# needed by: rescue-tools (software RAID). No dinit service.
+# r2 (2026-12-08): mdadm-initramfs, our dkinitramfs hooks (files/initramfs-hook, files/initramfs-build): arrays are assembled at boot.
 name = "mdadm"
 version = "4.3"
-release = 1
+release = 2
 summary = "Tool for handling Linux md arrays"
 license = "GPL-2.0-or-later"
 homepage = "https://raid.wiki.kernel.org/index.php/A_guide_to_mdadm"
@@ -33,4 +33,12 @@ install = '''
 make install DESTDIR="$pkgdir" PREFIX=/usr BINDIR=/usr/bin STRIP= UDEVDIR=/usr/lib/udev
 install -Dm644 mdadm.conf-example "$pkgdir/etc/mdadm.conf"
 install -Dm644 $pkgfiles/modprobe.conf "$pkgdir/usr/lib/modprobe.d/mdadm.conf"
+install -Dm644 $pkgfiles/initramfs-hook "$pkgdir/usr/lib/dkinitramfs/hooks/pre-mount.d/20-mdadm"
+install -Dm644 $pkgfiles/initramfs-build "$pkgdir/usr/lib/dkinitramfs/hooks/build.d/20-mdadm"
 '''
+
+[subpackages.initramfs]
+summary = "Assemble software RAID arrays at boot"
+depends = ["mdadm", "dkinitramfs"]
+install_if = ["mdadm", "dkinitramfs"]
+paths   = ["/usr/lib/dkinitramfs/hooks/pre-mount.d/20-mdadm", "/usr/lib/dkinitramfs/hooks/build.d/20-mdadm"]

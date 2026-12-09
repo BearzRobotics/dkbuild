@@ -63,6 +63,12 @@ pub const Options = struct {
     /// DKBUILD_FAST_WORK: build roots of recipes that are not heavy go here
     /// (a faster disk), while it has 30 GB free (buildWorkDir).
     fast_work: ?[]const u8 = null,
+    /// --twice: every package is built a second time, from a clean build root, and the two have to be the same.
+    twice: bool = false,
+    /// The first of those two builds: stop after listing what it produced, and publish nothing.
+    listing_out: ?*[]const u8 = null,
+    /// The second: the listing it has to match.
+    must_match: ?[]const u8 = null,
 };
 
 /// Top-level directories a package may install into (SPEC.md 7 step 4).
@@ -974,6 +980,44 @@ fn archivePreviousLog(arena: Allocator, io: std.Io, logdir: []const u8, id: []co
 /// last build is not published (its package stays, at its release); one that
 /// differs gets the next release first (SPEC.md 7.2).
 pub fn buildOne(arena: Allocator, io: std.Io, r_in: recipe.Recipe, opts: Options, rebuild: ?Rebuild) BuildError!Built {
+    if (!opts.twice) return buildPass(arena, io, r_in, opts, rebuild);
+    var first: []const u8 = "";
+    var o = opts;
+    o.twice = false;
+    o.listing_out = &first;
+    _ = try buildPass(arena, io, r_in, o, null);
+    out("    {s}: building it a second time, to compare\n", .{r_in.name});
+    o.listing_out = null;
+    o.must_match = first;
+    return buildPass(arena, io, r_in, o, rebuild);
+}
+
+/// The lines of `a` that are not in `b`, both sorted listings, at most `max` of them.
+fn onlyIn(arena: Allocator, a: []const u8, b: []const u8, max: usize) Allocator.Error![]const u8 {
+    var have: std.StringHashMapUnmanaged(void) = .empty;
+    var lb = std.mem.tokenizeScalar(u8, b, '\n');
+    while (lb.next()) |line| try have.put(arena, line, {});
+    var found: std.ArrayList(u8) = .empty;
+    var n: usize = 0;
+    var la = std.mem.tokenizeScalar(u8, a, '\n');
+    while (la.next()) |line| {
+        if (have.contains(line)) continue;
+        n += 1;
+        if (n <= max) try found.print(arena, "      {s}\n", .{line});
+    }
+    if (n > max) try found.print(arena, "      ... and {d} more\n", .{n - max});
+    return found.items;
+}
+
+test "the differences between two builds' listings" {
+    var a = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer a.deinit();
+    try std.testing.expectEqualStrings("", try onlyIn(a.allocator(), "x 1\ny 2\n", "x 1\ny 2\n", 5));
+    try std.testing.expectEqualStrings("      y 2\n", try onlyIn(a.allocator(), "x 1\ny 2\n", "x 1\ny 3\n", 5));
+    try std.testing.expectEqualStrings("      x\n      ... and 1 more\n", try onlyIn(a.allocator(), "x\ny\n", "", 1));
+}
+
+fn buildPass(arena: Allocator, io: std.Io, r_in: recipe.Recipe, opts: Options, rebuild: ?Rebuild) BuildError!Built {
     var r = r_in;
     const id = try std.fmt.allocPrint(arena, "{s}-{s}-r{d}", .{ r.name, r.version, r.release });
     out("==> {s}\n", .{id});
@@ -1717,10 +1761,24 @@ pub fn buildOne(arena: Allocator, io: std.Io, r_in: recipe.Recipe, opts: Options
     var parts: std.ArrayList(inputs.Part) = .empty;
     try parts.append(arena, .{ .name = r.name, .dir = destdir_abs });
     for (moved) |m| try parts.append(arena, .{ .name = try std.fmt.allocPrint(arena, "{s}-{s}", .{ r.name, m.name }), .dir = try std.fs.path.join(arena, &.{ subs_abs, m.name }) });
-    var produced = inputs.outputHash(arena, io, parts.items) catch |err| {
+    var listing: std.ArrayList(u8) = .empty;
+    const wanted = opts.listing_out != null or opts.must_match != null;
+    var produced = inputs.outputHashListing(arena, io, parts.items, if (wanted) &listing else null) catch |err| {
         out("error: {s}: hashing what it produced failed: {s}\n", .{ r.name, @errorName(err) });
         return error.BuildFailed;
     };
+    if (opts.listing_out) |first| {
+        first.* = listing.items;
+        return .{ .produced = produced, .release = r.release, .published = false };
+    }
+    if (opts.must_match) |first| {
+        if (!std.mem.eql(u8, first, listing.items)) {
+            out("error: {s}: not reproducible: two builds of the same recipe differ; nothing is published; log: {s}\n", .{ id, logpath });
+            out("    in the first build only:\n{s}    in the second only:\n{s}", .{ try onlyIn(arena, first, listing.items, 20), try onlyIn(arena, listing.items, first, 20) });
+            return error.BuildFailed;
+        }
+        out("    {s}: both builds came out the same\n", .{id});
+    }
     // The versions that `=@built` depends resolve to are in the packages' metadata, not their files: a build with
     // the same files and another pin is not the same, and must be published.
     {

@@ -185,5 +185,20 @@ rm -f "$T/bin/dkinitramfs"; PATH=$T/bin:$PATH
 upgrade 7.8 7.8.2 7.8 7.8.3 7.8.3 && ok "initramfs: without dkinitramfs installed nothing happens" || bad "initramfs: failed without the generator"
 PATH=$OLDPATH
 
+# `initramfs`: the packaged kernel's image is remade, only where there is one; the manifest says which
+printf '#!/bin/sh\necho "$*" >> %s/remade\n[ ! -e %s/dkinitramfs.fail ]\n' "$T" "$T" > "$T/bin/dkinitramfs"; chmod 755 "$T/bin/dkinitramfs"
+mkdir -p "$T/usr/lib/kernel-keep"; cp "$T/list" "$T/usr/lib/kernel-keep/linux.manifest"
+rm -f "$T/boot/initrd.img-7.8-FenrirOS" "$T/remade"
+PATH=$T/bin:$PATH
+sh "$KK" initramfs
+[ ! -e "$T/remade" ] && ok "initramfs command: none is made where there was none" || bad "initramfs command: made one: $(cat "$T/remade")"
+: > "$T/boot/initrd.img-7.8-FenrirOS"; : > "$T/boot/initrd.img-7.8.3-mine"
+sh "$KK" initramfs
+[ "$(wc -l < "$T/remade" | tr -d ' ')" = 1 ] && grep -q -- "--release 7.8.3-FenrirOS --name 7.8-FenrirOS" "$T/remade" && ok "initramfs command: only the packaged kernel's is remade" || bad "initramfs command: $(cat "$T/remade" 2>/dev/null)"
+: > "$T/dkinitramfs.fail"
+if sh "$KK" initramfs 2> /dev/null; then bad "initramfs command: a failure was not reported"; else ok "initramfs command: a failure is the exit status"; fi
+rm -f "$T/dkinitramfs.fail"
+PATH=$OLDPATH
+
 echo; [ "$fail" -eq 0 ] && echo "all kernel-keep tests passed" || echo "$fail kernel-keep test(s) FAILED"
 exit "$fail"

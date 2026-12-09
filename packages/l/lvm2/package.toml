@@ -3,9 +3,10 @@
 # libnvme-devel, eudev-devel declared: the old build image had what the build uses; without it the feature was left out
 # silently (2026-11-30, comparing the rebuild's packages with the old ones).
 # r8 (2026-12-07): libdevmapper.a really is made now (r4 meant to; without --enable-static_link the build makes none). Needed by the static cryptsetup.
+# r9 (2026-12-08): lvm2-initramfs, the dkinitramfs hook (files/initramfs-hook): a root on a logical volume.
 name      = "lvm2"
 version   = "2.03.35"
-release = 8
+release = 9
 summary   = "Logical Volume Manager"
 license   = "GPL-2.0-only AND LGPL-2.1-only"
 homepage  = "https://sourceware.org/lvm2/"
@@ -35,4 +36,11 @@ install -Dm644 libdm/ioctl/libdevmapper.a "$pkgdir/usr/lib/libdevmapper.a"
 # lvm.conf: lock memory with mlockall, as Alpine's lvm2 does on musl
 sed -i 's/^\(\s*\)# use_mlockall = 0/\1use_mlockall = 1/' $pkgdir/etc/lvm/lvm.conf
 grep -q 'use_mlockall = 1' $pkgdir/etc/lvm/lvm.conf
+install -Dm644 $pkgfiles/initramfs-hook "$pkgdir/usr/lib/dkinitramfs/hooks/pre-mount.d/40-lvm"
 '''
+
+[subpackages.initramfs]
+summary = "A root file system on a logical volume"
+depends = ["lvm2", "dkinitramfs"]
+install_if = ["lvm2", "dkinitramfs"]
+paths   = ["/usr/lib/dkinitramfs/hooks/pre-mount.d/40-lvm"]
