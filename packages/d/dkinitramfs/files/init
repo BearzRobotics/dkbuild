@@ -174,8 +174,11 @@ while :; do
     break
 done
 
+# What the kernel did not recognise on its command line reaches this script as arguments (words without "=" and everything after "--"; KEY=value
+# words arrive in the environment, which exec keeps). They are meant for the real init: dinit reads `single`, `--quiet`, `-t SERVICE`. Nothing above
+# changes the positional parameters, so they are handed on as they came.
 # util-linux's switch_root takes /dev, /proc, /sys and /run along. The new init is given /dev/console outright: started with anything
 # else (the terminal of a recovery shell), dinit's console services wait for the console for ever.
 cd /newroot || emergency "no /newroot"
-[ -c /dev/console ] && exec switch_root /newroot "$initprog" < /dev/console > /dev/console 2>&1
-exec switch_root /newroot "$initprog"
+[ -c /dev/console ] && exec switch_root /newroot "$initprog" "$@" < /dev/console > /dev/console 2>&1
+exec switch_root /newroot "$initprog" "$@"

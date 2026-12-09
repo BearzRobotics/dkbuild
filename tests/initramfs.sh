@@ -54,6 +54,7 @@ cat > "$W/tiny/sbin/init" <<'INIT'
 /bin/mount -t proc proc /proc
 read -r cmdline < /proc/cmdline
 echo "DKTEST-INIT-OK $cmdline"
+echo "DKTEST-ARGS [$*] FOO=${FOO:-unset}"
 # the hand-over: init must have /dev/console as its input and output
 console=no
 [ /proc/$$/fd/0 -ef /dev/console ] && [ /proc/$$/fd/1 -ef /dev/console ] && console=yes
@@ -93,6 +94,7 @@ run nvme "-drive file=$W/ext4.img,if=none,id=n0,format=raw -device nvme,drive=n0
 run sata "-device ahci,id=ahci -drive file=$W/ext4.img,if=none,id=s0,format=raw -device ide-hd,drive=s0,bus=ahci.0" "root=LABEL=dkroot rootwait"; expect sata "DKTEST-INIT-OK" "root=LABEL= on SATA (AHCI)"
 run usb "-device qemu-xhci -drive file=$W/ext4.img,if=none,id=u0,format=raw -device usb-storage,drive=u0" "root=UUID=$UUID rootwait" 90; expect usb "DKTEST-INIT-OK" "root=UUID= on a USB stick (rootwait)"
 run part "-drive file=$W/gpt.img,if=virtio,format=raw" "root=PARTUUID=$PUUID rootwait"; expect part "DKTEST-INIT-OK" "root=PARTUUID= (GPT partition)"
+run args "$VIRTIO" "root=UUID=$UUID rootwait FOO=bar single -- --quiet -t extra"; expect args "DKTEST-ARGS \\[single --quiet -t extra\\] FOO=bar" "the kernel's leftover arguments and variables reach the real init"
 run rw "$VIRTIO" "root=UUID=$UUID rootwait rw"; expect rw "DKTEST-INIT-OK" "rw is accepted"
 run fstype "$VIRTIO" "root=/dev/vda rootfstype=ext4 rootwait"; expect fstype "DKTEST-INIT-OK" "rootfstype= is used"
 echo "== what it says when it cannot"

@@ -1,3 +1,12 @@
+# Handoff (2026-12-09): test ISO with the pre-releases; recipes held for the rebuild
+
+- ISO `out/archive/dkde-devel-20261209-0616.iso`: dkconsole 0.7.0-rc2, dkde 0.3.9-rc7, dkinstaller 0.0.9-rc.16, util-terminal 0.1.0-rc.2 (all pre-releases the user opted into; util-terminal rc.3 is out, not taken). Its standard tests were still running when this was written (check `t.log` in the session scratchpad, or rerun `tests/iso-*.sh`).
+- `libgphoto2` r2: the curl package ships `/usr/lib/libcurl.la` listing a `libcares.la` that nothing ships, which stops libtool; the build root's copy is removed. The real fix (drop the .la in curl) rebuilds everything that uses curl: left for the user.
+- dksysconf 0.1.0-rc.5 is released (pre-release on GitHub, tested as root in a VM). The dkbuild recipe still ships rc.4: bump it, add triggers `/usr/lib/dkinitramfs`, `/usr/lib/dkinitramfs/hooks/*`, `/usr/share/plymouth/themes/*` and the notice lines.
+- Written, NOT built (the user holds the rebuild): util-core 0.5.0, util-unix 0.7.0, dkman 0.7.3 (licence GPL-3.0-or-later); linux-pam r2 (-Dselinux=enabled), openssh r9 (--with-selinux), linux-pam-base r2 (pam_selinux, `optional`, ssh stack only); dkinitramfs r8 and live-initramfs r11 (the kernel's leftover arguments, such as `single` and `--quiet`, now reach the real init; test `args` in `tests/initramfs.sh`, not run yet).
+- Audit of hardening (all 5151 packages, newest builds): PIE 94%, RELRO 96%, BIND_NOW 94%. Without RELRO: Go and Dart programs, guile, aisleriot. Not PIE: GCC toolchains, ghc, fpc, incus, dkde and util-terminal (Zig). The user was asked whether to add PIE and -fstack-clash-protection to the defaults at the full rebuild.
+- Open: snapshots (design in dksysconf's spec section 15; the installer rc.16 makes the layout); LVM thin / XFS snapshots after; the ZFS service must mount /var/log before anything logs; `dksysconf snapshot` must detect the layout; services to /usr/lib/dinit.d.
+
 # Handoff (2026-12-08, evening): no busybox, RAID/LVM/btrfs roots
 
 - ISO `out/archive/dkde-devel-20261208-2210.iso` has no busybox (system or initramfs) and passed: 22 file checks, 72 install checks, 64 boot checks, enforcing reboot and poweroff. It has dkinstaller rc.14.

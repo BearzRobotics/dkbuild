@@ -2,9 +2,12 @@
 # cports is BSD-2-Clause, Copyright (c) Chimera Linux contributors.
 # DRAFT, made by `dkbuild import-cbuild`: review every "TODO(cbuild)" and the
 # dependency names (they are Chimera's) before building.
+# r2 (2026-12-09): the curl package ships /usr/lib/libcurl.la, which lists /usr/lib/libcares.la, a file no package has (c-ares ships no .la).
+# libtool reads it when lumix.la is linked with -lcurl and stops ("not a valid libtool archive"). The build root's copy is removed before configure:
+# nothing here needs it. The real fix is in curl (drop the .la); that rebuilds everything that depends on curl, so it is left for the user to decide.
 name = "libgphoto2"
 version = "2.5.34"
-release = 1
+release = 2
 summary = "Digital camera access library"
 license = "LGPL-2.1-or-later"
 homepage = "http://www.gphoto.org"
@@ -16,6 +19,7 @@ source = [
 ]
 
 setup = '''
+rm -f /usr/lib/libcurl.la
 autoreconf -if -W none
 %configure \
     --disable-static \
