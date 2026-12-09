@@ -9,12 +9,14 @@
 #     server (sshd, sftp-server, its dinit services) is openssh-server.
 name = "openssh"
 version = "10.6_p2"
+# r9 (2026-12-09, the user: SELinux support): built --with-selinux (libselinux), so sshd sets the login's SELinux context, with pam_selinux in the sshd PAM stack
+# (linux-pam-base). Before, an ssh shell stayed in sshd_t: no setpgid (no job control), no writes to the user's state directory.
 # r8 (2026-12-07): sshd-keys starts after rcboot; it ran at once, before / was writable and before SELinux had labelled /dev.
-release = 8
+release = 9
 summary = "OpenSSH client and server"
 license = "SSH-OpenSSH"
 homepage = "https://www.openssh.com"
-builddeps = ["openssl-devel", "zlib-ng-compat-devel", "linux-headers", "linux-pam-devel"]
+builddeps = ["openssl-devel", "zlib-ng-compat-devel", "linux-headers", "linux-pam-devel", "libselinux-devel"]
 options = ["!check"]
 
 # groupadd and useradd (shadow) and the files they edit (base-files) must be there before pre-install runs
@@ -34,7 +36,7 @@ setup = '''
     --with-pid-dir=/run \
     --with-mantype=doc \
     --with-pam \
-    --without-selinux \
+    --with-selinux \
     --disable-wtmp \
     --disable-utmp \
     --disable-strip

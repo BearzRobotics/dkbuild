@@ -19,12 +19,13 @@ shell() {
 }
 
 # the new system is on /newroot: start it
+# The arguments the kernel did not take (`single`, `--quiet`, anything after "--") go on to the live system's init: the caller passes them.
 hand_over() {
     cp /fstab.live /newroot/etc/fstab
     # util-linux's switch_root takes /dev, /proc, /sys and /run along (/run carries the disc and the RAM layer). The new
     # init gets /dev/console outright (started with a shell's terminal, dinit waits for the console for ever)
     cd /newroot || return 1
-    exec switch_root /newroot /sbin/init < /dev/console > /dev/console 2>&1
+    exec switch_root /newroot /sbin/init "$@" < /dev/console > /dev/console 2>&1
 }
 
 # recovery: shells until a system has been mounted on /newroot by hand; leaving the shell then starts it
@@ -236,4 +237,4 @@ mount -t overlay overlay \
     -o lowerdir=/run/live/rootfs,upperdir=/run/live/rw/upper,workdir=/run/live/rw/work \
     /newroot || fail "cannot mount the overlay"
 
-hand_over || fail "cannot switch to /newroot"
+hand_over "$@" || fail "cannot switch to /newroot"

@@ -1,0 +1,27 @@
+# util-terminal 0.1.0-rc.2 (2026-12-09, the user: add it to the test ISO; upstream's pre-release, released by its session for this).
+# Terminal programs on util-core. Only the five dkconsole's picture preview uses are built (-Dcommands): fm (file manager, previews
+# images), iview, icat, iinfo, ithumb. The tarball carries zig-pkg, so the build is offline (upstream built it with an empty global
+# cache). It builds against util-core 0.4.1. ffmpeg is optional at run time (WebP, video, interlaced PNG, CMYK JPEG): dkconsole has it.
+# -Dman=false: upstream's manual pages are markdown, not man pages.
+name = "util-terminal"
+version = "0.1.0_rc2"
+release = 1
+summary = "Terminal file manager and image viewer programs (fm, iview, icat, iinfo, ithumb)"
+license = "GPL-3.0-or-later"
+homepage = "https://github.com/BearzRobotics/util-terminal"
+archs = ["x86_64"]
+hostdeps = ["zig"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/BearzRobotics/util-terminal/releases/download/v0.1.0-rc.2/util-terminal-0.1.0-rc.2.tar.gz", sha256 = "d47993e159c183fae6b5f4e8666a242c84b9763419d24a810ca4bb7830c37499" },
+]
+
+install = '''
+# zig-pkg entries that are links into the shared store are copied, as in dkconsole (a generator runs through ../..)
+for p in zig-pkg/*; do
+    [ -L "$p" ] || continue
+    t=$(readlink -f "$p"); rm "$p"; cp -a "$t" "$p"
+done
+%zig_build -Dcommands=fm,iview,icat,iinfo,ithumb -Dman=false
+'''
