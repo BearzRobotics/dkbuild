@@ -4,7 +4,7 @@
 # OVMF, xorriso, mkntfs, mke2fs and python3. About 4 GB of memory (6 GB for the -toram boot). Secure Boot, real hardware and installing are NOT
 # tested.
 #
-#   tests/iso-boot.sh out/archive/dkde-devel-cli-YYYYMMDD-HHMM.iso
+#   tests/iso-boot.sh out/archive/dkde-devel-YYYYMMDD-HHMM.iso
 #
 # Boot 1: BIOS, the default entry, with a blank NTFS, ext2 and ext4 disk; the guest script below prints one
 # "CHECK ok|FAIL|info" line per check. Boot 2: BIOS, the -toram entry, chosen with the keyboard at the boot menu.

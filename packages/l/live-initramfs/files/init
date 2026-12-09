@@ -15,7 +15,7 @@ fail() {
     echo "fenriros: starting a shell. Fix the problem, then do the rest of"
     echo "fenriros: /init's steps by hand (less /init shows them), ending with:"
     echo "    for fs in dev proc sys run; do mount -o move /\$fs /newroot/\$fs; done"
-    echo "    exec switch_root /newroot /sbin/init"
+    echo "    cd /newroot && exec switch_root /newroot /sbin/init <dev/console >dev/console 2>&1"
     # setsid and cttyhack give the shell a controlling terminal, so job
     # control and Ctrl+C work in it.
     exec setsid cttyhack sh
@@ -224,4 +224,6 @@ for fs in dev proc sys run; do
     mount -o move /$fs /newroot/$fs || fail "cannot move /$fs"
 done
 
-exec switch_root /newroot /sbin/init
+# the new init gets /dev/console outright (started with a recovery shell's terminal, dinit waits for the console for ever)
+cd /newroot || fail "no /newroot"
+exec switch_root /newroot /sbin/init < dev/console > dev/console 2>&1

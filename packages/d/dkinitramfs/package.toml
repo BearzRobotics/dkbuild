@@ -8,16 +8,20 @@
 name = "dkinitramfs"
 version = "1"
 # r6: modules.d (packages name further modules, for ZFS); the Hyper-V drivers load only under Hyper-V.
-release = 6
+# r7 (2026-12-08, the user): no longer a busybox system. dash is the shell; mount, switch_root, blkid, setsid and modprobe are the real ones; the keyboard
+# layout is loaded with loadkeys; programs for the recovery shell (files/programs, with the editor `edit`) and the system's additions in
+# /etc/dkinitramfs/programs.d. busybox stays only as a command of its own. The new init gets /dev/console (a user's machine needed it).
+release = 7
 summary = "Initramfs generator for installed systems"
 license = "MIT"
 homepage = "https://github.com/BearzRobotics/dkbuild"
-rundeps = ["busybox", "zstd"]
+rundeps = ["busybox", "zstd", "dash", "util-linux", "kmod", "coreutils", "grep", "sed", "kbd", "msedit"]
 options = ["!check"]
 
 install = '''
 install -Dm755 $pkgfiles/dkinitramfs "$pkgdir/usr/sbin/dkinitramfs"
 install -Dm755 $pkgfiles/init "$pkgdir/usr/lib/dkinitramfs/init"
+install -Dm644 $pkgfiles/programs "$pkgdir/usr/lib/dkinitramfs/programs"
 install -dm755 "$pkgdir/usr/lib/dkinitramfs/hooks/build.d" "$pkgdir/usr/lib/dkinitramfs/hooks/pre-mount.d" "$pkgdir/usr/lib/dkinitramfs/hooks/post-mount.d"
 install -Dm644 $pkgfiles/selinux-hook "$pkgdir/usr/lib/dkinitramfs/hooks/post-mount.d/50-selinux"
 '''

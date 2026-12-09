@@ -7,17 +7,33 @@ module (f2fs), encrypted (LUKS) and ZFS roots, and, as hooks are added, LVM and 
 ## What is there (milestone 1, 2026-12-02)
 
 - `dkinitramfs` (package `dkinitramfs`) writes `/boot/initrd.img-<suffix>`, where the suffix is the name of the kernel image after `vmlinuz-` (`7.3-FenrirOS` for `/boot/vmlinuz-7.3-FenrirOS`), because dklilo
-  pairs `vmlinuz-X` with `initrd.img-X`. Contents: a static busybox, the kernel's storage, USB, block, RAID, device-mapper and crypto modules and the file systems that are modules, with what they need, and the
-  init script. About 3 MB compressed without the packages below, which add to it. The same inputs give the same file. `dkinitramfs --help`.
+  pairs `vmlinuz-X` with `initrd.img-X`. Contents (see "How it is put together"): the shell and programs, the kernel's storage, USB, block, RAID, device-mapper and crypto modules and the file systems that are modules, with what they need, and the
+  init script. About 11 MB compressed, 23 MB with the splash, encryption and ZFS packages. The same inputs give the same file. `dkinitramfs --help`.
 - `kernel-keep` runs it after a kernel is installed or upgraded (`ADD_INITRAMFS=no` in `/etc/kernel-keep.conf` stops that), keeps the initramfs of each retained kernel (`initrd.img-<release>`), and links
   `initrd.img-<suffix>.old` to the previous kernel's.
 - `dklilo config` and `dklilo config --add-missing` find `initrd.img-<suffix>` themselves and add the `initrd =` line.
+
+## How it is put together
+
+`dkinitramfs` copies the installed system's own programs into the image, each with the libraries it needs:
+
+- **To boot:** `dash` (as `sh`), `mount`, `umount`, `switch_root`, `setsid`, `blkid`, `mountpoint` (util-linux), `modprobe` (kmod), and `cat`, `sleep`, `mkdir`, `dd`, `stat`, `tr`, `grep`, `sed`. A missing one stops the build of the image.
+- **For the recovery shell:** the names in `/usr/lib/dkinitramfs/programs`: the editor `edit`, `bash`, `less`, `find`, `awk`, the usual file commands, `tar` and the compressors, `lsblk`, `findmnt`, `fdisk`, `sfdisk`, `wipefs`, the `fsck` tools, `btrfs`, `mdadm`, `lvm`, `dmesg`, `ps` and more. One the system does not have is left out.
+- **Your own:** put names, one per line, in a file under `/etc/dkinitramfs/programs.d/`, then run `dkinitramfs`.
+- `busybox` is there too, only to be called by name (`busybox vi`, `busybox ifconfig`); nothing depends on it. `reboot`, `poweroff` and `halt` use it, because the system's own talk to dinit.
+- The kernel modules with an index made by `depmod`, the `init` script, the hooks, and the keyboard layout of the `keymap` service (loaded with `loadkeys`).
+
+The image is a compressed cpio archive; `zstd -dc /boot/initrd.img-... | cpio -idm` in an empty directory unpacks it, and `dkinitramfs --list` prints what a new one would hold.
 
 ## The kernel command line
 
 `root=` takes `/dev/NAME`, `UUID=`, `LABEL=`, `PARTUUID=` (GPT, or MSDOS `ID-NN`) and `PARTLABEL=`; `rootfstype=`, `rootflags=`, `ro` (the default) or `rw`, `init=`, `rootwait` (wait for the device as long
 as it takes: USB drives), `rootdelay=N` (seconds to wait without `rootwait`; the default is 10). For trouble: `rd.shell` (a shell before anything is mounted), `rd.break=premount|mount|pre-switch` (a shell at that
 stage), `rd.debug` (every command is printed). A shell that follows a failure returns to the search when you type `exit`.
+
+Other words `init` reads: `quiet` (fewer messages). From the packages below: `rd.luks.uuid=`, `rd.luks.name=`, `rd.luks.options=discard`, `zfs.force`, `splash`, `nosplash`, `selinux=0`, `enforcing=0|1`.
+
+To boot by hand: in the shell, mount your root on `/newroot` and type `exit`. `init` does the hand-over itself and gives the new init `/dev/console`. Do not run `switch_root` yourself. (The live ISO's shell is different: it is process 1 and ends with `cd /newroot && exec switch_root /newroot /sbin/init <dev/console >dev/console 2>&1`; without the redirections dinit waits for the console for ever.)
 
 ## Encrypted root (LUKS)
 

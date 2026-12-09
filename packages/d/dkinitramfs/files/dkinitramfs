@@ -3,7 +3,8 @@
 #
 #   dkinitramfs [--root DIR] [--release RELEASE] [--name SUFFIX] [--output FILE] [--compress zstd|gzip|none] [--busybox FILE] [--list] [--verbose]
 #
-# It writes /boot/initrd.img-SUFFIX: a static busybox, the kernel modules that can be needed before the root file system is mounted (every storage, USB, block, RAID,
+# It writes /boot/initrd.img-SUFFIX: dash as the shell, the util-linux, coreutils and kmod programs the boot needs, programs for the recovery shell
+# (/usr/lib/dkinitramfs/programs and /etc/dkinitramfs/programs.d/, among them the editor `edit`), a busybox that nothing depends on, the kernel modules that can be needed before the root file system is mounted (every storage, USB, block, RAID,
 # device-mapper and crypto module, and the file systems that are modules, with what they need: "generic" mode, the only mode so far), the init script
 # (/usr/lib/dkinitramfs/init) and any hooks. SUFFIX is the name of the kernel image after "vmlinuz-" (7.3-FenrirOS for /boot/vmlinuz-7.3-FenrirOS), because
 # dklilo pairs vmlinuz-VER with initrd.img-VER; RELEASE is the directory in /usr/lib/modules (7.3.6-FenrirOS). Both default to the running kernel's release.
@@ -37,12 +38,17 @@ while [ $# -gt 0 ]; do
         --busybox) [ $# -ge 2 ] || die "--busybox needs a file"; BB=$2; shift 2 ;;
         --list) LIST=1; shift ;;
         --verbose | -v) VERBOSE=1; shift ;;
-        -h | --help) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h | --help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) die "unknown option: $1 (see --help)" ;;
     esac
 done
 case $COMP in zstd | gzip | none) ;; *) die "--compress: zstd, gzip or none" ;; esac
 ROOT=${ROOT%/}
+# absolute: the loader prints libraries by the path it was given, and only absolute ones are picked up
+case $ROOT in
+    '' | /*) ;;
+    *) ROOT=$(cd "$ROOT" && pwd) || die "no directory $ROOT" ;;
+esac
 [ -n "$ROOT" ] || ROOT=
 
 if [ -z "$RELEASE" ]; then
@@ -67,13 +73,81 @@ if [ "$COMP" = zstd ]; then command -v zstd > /dev/null 2>&1 || die "zstd is nee
 
 W=$(mktemp -d "${TMPDIR:-/tmp}/dkinitramfs.XXXXXX") || die "cannot make a work directory"
 trap 'rm -rf "$W"' EXIT
-mkdir -p "$W/root/bin" "$W/root/sbin" "$W/root/dev" "$W/root/proc" "$W/root/sys" "$W/root/run" "$W/root/newroot" "$W/root/etc" "$W/root/lib/modules/$RELEASE" "$W/root/hooks/pre-mount.d" "$W/root/hooks/post-mount.d"
+# one directory for programs and one for libraries, as on the installed system: /bin, /sbin and /lib are links
+mkdir -p "$W/root/usr/bin" "$W/root/usr/sbin" "$W/root/usr/lib" "$W/root/dev" "$W/root/proc" "$W/root/sys" "$W/root/run" "$W/root/newroot" "$W/root/etc" "$W/root/root" "$W/root/tmp" \
+    "$W/root/usr/lib/modules/$RELEASE" "$W/root/hooks/pre-mount.d" "$W/root/hooks/post-mount.d"
 R=$W/root
+ln -s usr/bin "$R/bin"; ln -s usr/sbin "$R/sbin"; ln -s usr/lib "$R/lib"
 
-# ---- busybox and init -------------------------------------------------------------------------------------------
-cp "$BB" "$R/bin/busybox"; chmod 755 "$R/bin/busybox"
-ln -s busybox "$R/bin/sh"
-ln -s ../bin/busybox "$R/sbin/modprobe"   # the kernel runs /sbin/modprobe to load a module it needs (a file system, for mount -t)
+# ---- copying programs ---------------------------------------------------------------------------------------------
+# add_file PATH [AS]: a file or directory of the system, at the same place in the image (links are followed).
+add_file() {
+    [ -e "$ROOT$1" ] || die "$1 is not in $ROOT/ (a hook needs it)"
+    mkdir -p "$R$(dirname "${2:-$1}")"
+    cp -RL "$ROOT$1" "$R${2:-$1}"
+}
+# add_binary PATH: a program or plugin with the shared libraries it needs, as musl's loader lists them (a static program needs none).
+add_binary() {
+    add_file "$1"
+    # the loader is libc.so under its other name; that name is an absolute link, which leads nowhere under --root
+    ld=$ROOT/usr/lib/libc.so
+    ldname=
+    for l in "$ROOT"/usr/lib/ld-musl-*.so.1; do ldname=${l##*/}; done
+    [ -f "$ld" ] && [ "$ldname" != 'ld-musl-*.so.1' ] || die "no musl loader in $ROOT/usr/lib (needed for the libraries of $1)"
+    # a plugin's list ends in errors about the symbols its host provides: the libraries are listed before them
+    "$ld" --library-path "$ROOT/usr/lib:$ROOT/lib" --list "$ROOT$1" 2> /dev/null | sed -n 's/.* => \(\/[^ ]*\) .*/\1/p' > "$W/libs"
+    [ -s "$W/libs" ] || return 0
+    [ -e "$R/usr/lib/$ldname" ] || cp "$ld" "$R/usr/lib/$ldname"
+    while IFS= read -r lib; do
+        case ${lib##*/} in ld-musl-*) continue ;; esac
+        [ -e "$R/usr/lib/${lib##*/}" ] || cp -L "$lib" "$R/usr/lib/${lib##*/}"
+    done < "$W/libs"
+}
+# find_program NAME: where the system has it
+find_program() {
+    for d in /usr/bin /usr/sbin; do
+        if [ -e "$ROOT$d/$1" ] || [ -L "$ROOT$d/$1" ]; then echo "$d/$1"; return 0; fi
+    done
+    return 1
+}
+# add_program PATH: add_binary, keeping a link as a link (modprobe to kmod, edit to msedit) with what it points to
+add_program() {
+    if [ -e "$R$1" ] || [ -L "$R$1" ]; then return 0; fi
+    if [ -L "$ROOT$1" ]; then
+        t=$(readlink "$ROOT$1")
+        mkdir -p "$R${1%/*}"
+        ln -s "$t" "$R$1"
+        case $t in /*) add_program "$t" ;; *) add_program "${1%/*}/$t" ;; esac
+    else
+        add_binary "$1"
+    fi
+}
+
+# ---- the programs ---------------------------------------------------------------------------------------------------
+# what init and the hooks of this package run: the image is not made without them
+for n in dash mount umount switch_root setsid blkid mountpoint kmod modprobe cat sleep mkdir dd stat grep sed tr; do
+    p=$(find_program "$n") || die "no $n in $ROOT/usr/bin or /usr/sbin (booting needs it)"
+    add_program "$p"
+done
+ln -s dash "$R/usr/bin/sh"
+# for the recovery shell: the list the package ships and the system's own additions
+for f in "$ROOT/usr/lib/dkinitramfs/programs" "$ROOT"/etc/dkinitramfs/programs.d/*; do
+    [ -f "$f" ] || continue
+    while read -r n; do
+        case $n in '' | '#'*) continue ;; esac
+        if p=$(find_program "$n"); then add_program "$p"; else say "not on this system, left out: $n"; fi
+    done < "$f"
+done
+cp "$BB" "$R/usr/bin/busybox"; chmod 755 "$R/usr/bin/busybox"
+# the system's own reboot and poweroff talk to dinit, which is not running here
+for n in reboot poweroff halt; do
+    printf '#!/bin/sh\nexec busybox %s -f\n' "$n" > "$R/usr/sbin/$n"; chmod 755 "$R/usr/sbin/$n"
+done
+# what the screen programs (less, clear) need for the console and a serial line
+for t in l/linux v/vt100 v/vt220; do [ -f "$ROOT/usr/share/terminfo/$t" ] && add_file "/usr/share/terminfo/$t"; done
+echo 'root:x:0:0:root:/root:/bin/sh' > "$R/etc/passwd"
+echo 'root:x:0:' > "$R/etc/group"
+ln -s /proc/self/mounts "$R/etc/mtab"
 cp "$INIT" "$R/init"; chmod 755 "$R/init"
 
 # ---- the modules ------------------------------------------------------------------------------------------------
@@ -110,56 +184,35 @@ say "$nmods modules for $RELEASE"
 if [ "$nmods" -gt 0 ]; then
     while IFS= read -r m; do
         [ -f "$MODDIR/$m" ] || die "modules.dep names $m, which is not in $MODDIR"
-        mkdir -p "$R/lib/modules/$RELEASE/${m%/*}"
-        cp "$MODDIR/$m" "$R/lib/modules/$RELEASE/$m"
+        mkdir -p "$R/usr/lib/modules/$RELEASE/${m%/*}"
+        cp "$MODDIR/$m" "$R/usr/lib/modules/$RELEASE/$m"
     done < "$W/files"
 fi
-# the index files busybox's modprobe reads: only the modules that are in
-awk 'NR == FNR { have[$0] = 1; next } { i = index($0, ":"); m = substr($0, 1, i - 1); if (m in have) print }' "$W/files" "$MODDIR/modules.dep" > "$R/lib/modules/$RELEASE/modules.dep"
-for f in modules.builtin modules.order; do [ -f "$MODDIR/$f" ] && cp "$MODDIR/$f" "$R/lib/modules/$RELEASE/$f"; done
-# alias lines for the modules that are in (module names use - and _ alike)
-sed 's|.*/||; s|\.ko$||; s|-|_|g' "$W/files" | sort -u > "$W/names"
-if [ -f "$MODDIR/modules.alias" ]; then
-    awk 'NR == FNR { have[$0] = 1; next } $1 == "alias" { n = $3; gsub("-", "_", n); if (n in have) print }' "$W/names" "$MODDIR/modules.alias" > "$R/lib/modules/$RELEASE/modules.alias"
-fi
+# the index files modprobe reads, made for exactly the modules that are in
+for f in modules.builtin modules.builtin.modinfo modules.order; do [ -f "$MODDIR/$f" ] && cp "$MODDIR/$f" "$R/usr/lib/modules/$RELEASE/$f"; done
+DEPMOD=$(command -v depmod 2> /dev/null) || DEPMOD=/usr/sbin/depmod
+[ -x "$DEPMOD" ] || die "depmod is needed"
+"$DEPMOD" -b "$R" "$RELEASE" || die "depmod failed"
 # the device drivers init loads when the root is not there yet
 if [ -s "$W/devmods" ]; then sed 's|.*/||; s|\.ko$||' "$W/devmods" | sort -u > "$R/etc/modules.devices"; else : > "$R/etc/modules.devices"; fi
 echo "$RELEASE" > "$R/etc/release"
 
 # ---- the keyboard layout ----------------------------------------------------------------------------------------
-# what the installed system's `keymap` service loads (loadkeys -q LAYOUT [MAPS]), in the binary form busybox's loadkmap reads. Only for the running
-# system (--root has no loadkeys of its own to run); without it the console is US.
-if [ -z "$ROOT" ] && [ -f /etc/dinit.d/keymap ] && command -v loadkeys > /dev/null 2>&1; then
-    maps=$(sed -n 's/^command[ \t]*=[ \t]*[^ \t]*loadkeys[ \t]*//p' /etc/dinit.d/keymap | sed 's/^-q[ \t]*//')
-    if [ -n "$maps" ]; then
-        # shellcheck disable=SC2086  # one or more map names
-        loadkeys -q -b $maps > "$R/etc/keymap.bin" 2> /dev/null || { rm -f "$R/etc/keymap.bin"; say "could not convert the keyboard layout ($maps): the initramfs console is US"; }
+# what the installed system's `keymap` service loads (loadkeys -q LAYOUT [MAPS]), so a passphrase is typed as the user set it up
+if [ -f "$ROOT/etc/dinit.d/keymap" ]; then
+    maps=$(sed -n 's/^command[ \t]*=[ \t]*[^ \t]*loadkeys[ \t]*//p' "$ROOT/etc/dinit.d/keymap" | sed 's/^-q[ \t]*//')
+    if [ -n "$maps" ] && p=$(find_program loadkeys) && [ -d "$ROOT/usr/share/keymaps" ]; then
+        add_program "$p"
+        if p=$(find_program gzip); then add_program "$p"; fi
+        add_file /usr/share/keymaps
+        for m in $maps; do
+            case $m in /usr/share/keymaps/*) ;; /*) [ -f "$ROOT$m" ] && add_file "$m" ;; esac
+        done
+        echo "$maps" > "$R/etc/keymap"
+    elif [ -n "$maps" ]; then
+        say "no loadkeys or keymaps: the initramfs console is US"
     fi
 fi
-
-# ---- what hooks bring with them -----------------------------------------------------------------------------------
-# add_file PATH [AS]: a file or directory of the system, at the same place in the image (links are followed).
-add_file() {
-    [ -e "$ROOT$1" ] || die "$1 is not in $ROOT/ (a hook needs it)"
-    mkdir -p "$R$(dirname "${2:-$1}")"
-    cp -RL "$ROOT$1" "$R${2:-$1}"
-}
-# add_binary PATH: a program or plugin with the shared libraries it needs, as musl's loader lists them (a static program needs none).
-add_binary() {
-    add_file "$1"
-    # the loader is libc.so under its other name; that name is an absolute link, which leads nowhere under --root
-    ld=$ROOT/usr/lib/libc.so
-    for l in "$ROOT"/usr/lib/ld-musl-*.so.1; do ldname=${l##*/}; done
-    [ -f "$ld" ] && [ "$ldname" != 'ld-musl-*.so.1' ] || die "no musl loader in $ROOT/usr/lib (needed for the libraries of $1)"
-    # a plugin's list ends in errors about the symbols its host provides: the libraries are listed before them
-    "$ld" --library-path "$ROOT/usr/lib:$ROOT/lib" --list "$ROOT$1" 2> /dev/null | sed -n 's/.* => \(\/[^ ]*\) .*/\1/p' > "$W/libs"
-    [ -s "$W/libs" ] || return 0
-    [ -e "$R/lib/$ldname" ] || { mkdir -p "$R/lib"; cp "$ld" "$R/lib/$ldname"; }
-    while IFS= read -r lib; do
-        case ${lib##*/} in ld-musl-*) continue ;; esac
-        [ -e "$R/usr/lib/${lib##*/}" ] || { mkdir -p "$R/usr/lib"; cp -L "$lib" "$R/usr/lib/${lib##*/}"; }
-    done < "$W/libs"
-}
 
 # ---- hooks ------------------------------------------------------------------------------------------------------
 # build.d files run here, in the generator, and may call add_file and add_binary; pre-mount.d and post-mount.d go into the image.

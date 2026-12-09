@@ -4,7 +4,7 @@
 # loading modules, mounting drives, compiling in the image) it lists at the end as NOT CHECKED: a pass here is not a
 # tested ISO.
 #
-#   tests/iso-check.sh [--repo DIR] [--no-report] out/dkde-devel-cli/dkde-devel-cli.iso
+#   tests/iso-check.sh [--repo DIR] [--no-report] out/dkde-devel/dkde-devel.iso
 #
 # It compares the ISO with this tree (the dinit-services boot files) and with the package repository it was made
 # from (--repo, default repo/x86_64). Needs xorriso and unsquashfs. The report goes beside the ISO as <iso>.check.txt.

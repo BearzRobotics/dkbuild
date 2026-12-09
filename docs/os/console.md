@@ -13,7 +13,7 @@
 - **agetty** on every console (util-linux): the default so far.
 - **dkconsole** (`/stuff/git/dkconsole`, package `dkconsole`, 0.4.0-rc2) draws the login on the display (KMS/DRM, no X or Wayland), runs the
   login on a pseudo-terminal with a terminal emulator, and hands the console to a plain getty when it cannot start or crashes three times in a minute. The images
-  `dkde-devel` and `dkde-devel-cli` use it for `tty2` to `tty6` (`console = "dkconsole"`, `console_first = 2`, `console_vts = 6`), with `tty1` staying on agetty
+  `dkde-devel` uses it for `tty2` to `tty6` (`console = "dkconsole"`, `console_first = 2`, `console_vts = 6`), with `tty1` staying on agetty
   as the way in if it fails. The one console that logs a user in at boot stays on agetty. The WSL2 tarballs do not use it: WSL has no virtual terminals or display
   to draw on (see `wsl2.md`).
 - Settings: `/etc/dkconsole/config.toml` (`[console]` for all, `[vt.N]` for one); `dkconsole config list|get|set|reset`, `dkconsole report` (as root) for a bug report,

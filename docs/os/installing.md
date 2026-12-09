@@ -1,6 +1,6 @@
 # Installing FenrirOS with the installer
 
-Boot a live ISO (`dkde-devel`, `dkde-devel-cli`, `dkde`, `base`, `rescue`, `hyprland`) and run `sudo dkinstall` (the live user `live` has no password). The installer
+Boot a live ISO (`dkde-devel`, `dkde`, `base`, `rescue`, `hyprland`) and run `sudo dkinstall` (the live user `live` has no password). The installer
 (`dkinstaller`) is a text program: it **erases the disk you choose**, or uses partitions you pick. The by-hand version of the same steps is `docs/install.md`.
 
 ## What it asks, in order
