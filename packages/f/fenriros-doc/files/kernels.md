@@ -83,6 +83,8 @@ and a rebuild of the modules; it is only as old as the LTS series is.
   and compare it with the file in use.
 - Asked of dklilo (docs/requests-2026-12-01-dkinstaller-dklilo.md): a command that adds the kernels missing from the configuration and leaves the rest as it is.
 
+The initramfs of a distribution kernel is remade by `dksysconf` when something it carries changes (updating.md). For a kernel you built, you make it: `dkinitramfs` with your release name (initramfs.md), and add a `dklilo` entry (`dklilo config --add-missing`).
+
 ## Checked
 
 - 2026-12-02: the file names and the install steps above were read from the `linux` recipe and from `/boot` on a G3S installed from `dkde-devel-20261202-0749`
