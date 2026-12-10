@@ -17,9 +17,15 @@
 # (r11). Effect worth knowing: with it, native Zig builds link FenrirOS's own musl, not Zig's bundled one, so a libc or allocator difference
 # shows up only in packages built here (dkconsole 0.4.0-rc2, 2026-12-06: a crash in malloc_usable_size under std.heap.c_allocator).
 # r15: this note only; no change to what is built.
+# r16 (2026-12-10, the user): patches/libc-detection-compiler-rt-crt.patch, the proposed fix for ziglang/zig#36919 (a comment by subnut on the issue, written for master). Zig's
+# native libc detection then also tries clang_rt.crtbegin.o and clang_rt.crtbegin-<arch>.o, which `cc -print-file-name=` finds in the compiler-rt directory here (checked
+# 2026-12-10: the arch-suffixed name resolves, crtbeginS.o only through llvm's r11 symlinks; the patch applies to 0.17.1, offset 1). NOT BUILT, NOT TESTED. The llvm r11
+# symlinks stay until this is tested; the test is a zig built with the patch, in a build root without those symlinks, compiling a program that links libc.
+# If it passes, drop the symlinks from llvm (rebuilds zig and everything after it) and report the result on the issue (the author asked BearzRobotics to test the arch-suffixed case).
 name = "zig"
 version = "0.17.1"
-release = 15
+release = 16
+patches = ["libc-detection-compiler-rt-crt.patch"]
 summary = "Zig compiler, for building packages in this repository"
 description = "The Zig version the repository's Zig packages are built with. Install zvm or anyzig for general development."
 license = "MIT"
