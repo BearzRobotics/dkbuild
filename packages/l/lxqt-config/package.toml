@@ -14,7 +14,13 @@ source = [
     { url = "https://github.com/lxqt/lxqt-config/releases/download/2.4.0/lxqt-config-2.4.0.tar.xz", sha256 = "8943a0d61993e068fa71aac85eb1eb93ac32064928ee1c8c1ff9666b45e1610e" },
 ]
 
+# Source edit (2026-12-09, the first build stopped: "member access into incomplete type 'KScreen::Screen'" in monitorpicture.cpp and kscreenutils.cpp): libkscreen 6.8 only
+# forward-declares Screen in its other headers, so the two files that use it include <KScreen/Screen> themselves.
 setup = '''
+sed -i '0,/#include <KScreen\/Mode>/s//#include <KScreen\/Mode>\n#include <KScreen\/Screen>/' lxqt-config-monitor/monitorpicture.cpp
+sed -i '0,/#include <KScreen\/Mode>/s//#include <KScreen\/Mode>\n#include <KScreen\/Screen>/' lxqt-config-monitor/kscreenutils.cpp
+grep -q 'KScreen/Screen' lxqt-config-monitor/monitorpicture.cpp
+grep -q 'KScreen/Screen' lxqt-config-monitor/kscreenutils.cpp
 %cmake
 '''
 build = '''
