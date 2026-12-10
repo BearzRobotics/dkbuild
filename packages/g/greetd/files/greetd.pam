@@ -14,11 +14,16 @@ account  optional pam_permit.so
 password required pam_unix.so try_first_pass sha512 shadow
 password optional pam_permit.so
 
+# pam_selinux moves the session into the user's SELinux domain (the default context of the user's seuser). Without it the whole desktop ran in xdm_t, the
+# greeter's own domain (test machine, 2026-12-09: denials for creating ~/Desktop and ~/.bash_history, opening /dev/ptmx, reading /proc/irq), and an enforcing boot
+# failed. `optional`, so that a context it cannot find leaves the session as it was and does not lock anyone out; `close` first and `open` last, as its manual says.
+session  optional pam_selinux.so close
 session  optional pam_loginuid.so
 session  optional pam_keyinit.so force revoke
 session  optional pam_umask.so usergroups
 session  required pam_limits.so
 session  required pam_unix.so
 session  required pam_env.so
+session  optional pam_selinux.so open
 session  optional pam_permit.so
 -session optional pam_gnome_keyring.so auto_start
