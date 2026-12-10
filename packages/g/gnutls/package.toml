@@ -3,9 +3,13 @@
 # cports is BSD-2-Clause, Copyright (c) Chimera Linux contributors.
 # DRAFT, made by `dkbuild import-cbuild`: review every "TODO(cbuild)" and the
 # dependency names (they are Chimera's) before building.
+# r3 (2026-12-09): the build root now has musl-bsd-headers (linux-pam r2 needs libselinux, whose closure brings it in). Its /usr/include/error.h has a 5-argument
+# error_at_line that clashes with the gnulib copy in gnutls's tests (test-error.c: "too few arguments"), which failed the check and with it curl, rust and msedit.
+# The build root's error.h is removed before configure: nothing in gnutls uses it (configure already finds no error.h). The real cause, the header reaching
+# build roots through libselinux, is not found yet.
 name = "gnutls"
 version = "3.8.14"
-release = 2
+release = 3
 summary = "GNU Transport Layer Security library"
 license = "LGPL-2.1-or-later"
 homepage = "https://gnutls.org"
@@ -20,6 +24,7 @@ source = [
 ]
 
 setup = '''
+rm -f /usr/include/error.h
 autoreconf -if -W none
 %configure \
     --disable-rpath \

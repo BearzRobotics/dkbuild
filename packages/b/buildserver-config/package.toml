@@ -1,0 +1,24 @@
+# buildserver-config (2026-12-09, the user: the old i7 machine becomes the dedicated build server and the package repository; ssh by key only, SELinux and firewalld
+# properly set). Written, NOT built or tested. Files only, no source (as base-files is). It is for the maintainers' build server: a machine that is not
+# a build server does not install it. What it does:
+#  - /etc/ssh/sshd_config.d/00-buildserver.conf: public keys only, no root, wheel only (read before the installer's 10-dkinstall.conf; sshd takes the first value).
+#  - the firewalld zone `buildserver` (target DROP; ssh, port 8080 and ping from the private address ranges only); the post-install sets the default zone to `drop`.
+#  - /etc/nginx/http.d/repo.conf: /srv/dkbuild/repo (read only) on port 8080. The services are the image's to enable (images/buildserver.toml).
+#  - /usr/sbin/buildserver-label and an hourly cron job: SELinux label httpd_sys_content_t on the repository tree (a file moved in keeps its old label).
+name = "buildserver-config"
+version = "1"
+release = 1
+summary = "FenrirOS build server: ssh by key only, firewall zone, package repository site"
+license = "MIT"
+homepage = "https://github.com/BearzRobotics/dkbuild"
+archs = ["x86_64"]
+options = ["!check"]
+rundeps = ["openssh-server", "firewalld", "nginx", "cronie", "policycoreutils", "selinux-python"]
+
+install = '''
+install -Dm644 $pkgfiles/00-buildserver.conf "$pkgdir/etc/ssh/sshd_config.d/00-buildserver.conf"
+install -Dm644 $pkgfiles/buildserver.xml "$pkgdir/etc/firewalld/zones/buildserver.xml"
+install -Dm644 $pkgfiles/repo.conf "$pkgdir/etc/nginx/http.d/repo.conf"
+install -Dm755 $pkgfiles/buildserver-label "$pkgdir/usr/sbin/buildserver-label"
+install -Dm644 $pkgfiles/buildserver.cron "$pkgdir/etc/cron.d/buildserver"
+'''

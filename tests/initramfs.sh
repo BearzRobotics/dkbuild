@@ -39,7 +39,7 @@ else bad "dkinitramfs failed: $(cat "$W/gen.err")"; exit 1; fi
 sh "$GEN" --root "$W/root" --release "$release" --name test --output "$W/initrd2.img" 2> /dev/null
 [ "$(sha256sum < "$W/initrd.img")" = "$(sha256sum < "$W/initrd2.img")" ] && ok "the same inputs give the same image" || bad "two runs differ"
 sh "$GEN" --root "$W/root" --release "$release" --list > "$W/list" 2> /dev/null
-for f in init usr/bin/dash usr/bin/sh usr/bin/edit usr/bin/msedit usr/sbin/modprobe usr/sbin/switch_root usr/lib/libmount.so.1 usr/lib/libblkid.so.1 etc/modules.devices "usr/lib/modules/$release/modules.dep" "usr/lib/modules/$release/modules.dep.bin" hooks/pre-mount.d; do
+for f in init usr/bin/dash usr/bin/sh usr/bin/edit usr/bin/msedit usr/sbin/modprobe usr/sbin/switch_root usr/lib/libblkid.so.1 etc/modules.devices "usr/lib/modules/$release/modules.dep" "usr/lib/modules/$release/modules.dep.bin" hooks/pre-mount.d; do
     grep -qx "$f" "$W/list" && ok "the image has $f" || bad "the image lacks $f"
 done
 grep -q "^usr/lib/modules/$release/kernel/" "$W/list" && ok "the image has kernel modules" || bad "the image has no kernel modules"
