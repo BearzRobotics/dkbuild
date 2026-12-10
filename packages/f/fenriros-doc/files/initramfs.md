@@ -33,6 +33,8 @@ stage), `rd.debug` (every command is printed). A shell that follows a failure re
 
 Other words `init` reads: `quiet` (fewer messages). From the packages below: `rd.luks.uuid=`, `rd.luks.name=`, `rd.luks.options=discard`, `zfs.force`, `splash`, `nosplash`, `selinux=0`, `enforcing=0|1`.
 
+The kernel hands PID 1 the words it does not recognise: those without `=`, and everything after `--`, as arguments; `KEY=value` words go into the environment. `init` passes them on to the real init (since `dkinitramfs` r8 and `live-initramfs` r11). dinit understands `single` (the service of that name starts instead of `boot`), `--quiet`, `--console-level LEVEL` and `-t SERVICE`; it ignores other plain words such as `auto` or `splash`. Example: `root=... single`, or `root=... -- --quiet`. Before those releases the arguments were dropped. Covered by the `args` case of `tests/initramfs.sh` (written 2026-12-09, **not yet run**).
+
 To boot by hand: in the shell, mount your root on `/newroot` and type `exit`. `init` does the hand-over itself and gives the new init `/dev/console`. Do not run `switch_root` yourself. The live ISO's recovery shell works the same way.
 
 ## Which drivers go in

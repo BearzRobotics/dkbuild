@@ -28,6 +28,14 @@ packages are checked against it.
 - It does not reinstall the boot loader, rewrite `/boot/dklilo.conf`, or change files you edited in `/etc` (see `apk audit`; packages keep your version).
 - A `linux` upgrade installs the new kernel and modules; the loader finds it through `/boot/dklilo.conf` (see boot-loader.md).
 
+## After an upgrade: configuration files, restarts, the initramfs
+
+- Files you changed in `/etc` keep your version; the package's new one is left as `FILE.apk-new`. `dksysconf configs` lists them and lets you keep, override, diff or edit (selinux.md).
+- A running program keeps using the files it started with. `dksysconf restarts` shows which services and processes run replaced files, and whether a newer kernel is installed; restart services with `dinitctl restart NAME`, reboot for a kernel or init.
+- When a package changes what goes into the initramfs (a `dkinitramfs` hook, the SELinux policy, the splash theme), `dksysconf` remakes the initramfs of the distribution's kernels. Kernels you built yourself are left alone (kernels.md).
+- Not there yet: a snapshot before an upgrade and a way back (btrfs and ZFS first). The design is in `ai/DKSYSCONF-SPEC.md` of the dksysconf repository; until it is built, nothing is rolled back for you.
+- Without a network: repository-iso.md.
+
 ## Checked
 
 - 2026-12-02, GMKtec G3S, installed from `dkde-devel-20261202-0749`: `apk update` from the build PC's repository; `apk list -u`; `apk upgrade --simulate` for the whole
