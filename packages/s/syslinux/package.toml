@@ -1,0 +1,37 @@
+# syslinux 6.04-pre1 (2026-12-09, the user: "we need a syslinux package"). WRITTEN FROM THE SOURCE, NOT YET BUILT: expect the first build to need fixes (see below).
+# What it is: the BIOS boot loaders ISOLINUX (CD/ISO), SYSLINUX (FAT), EXTLINUX (ext2/3/4, btrfs, XFS), PXELINUX (network), the menu and other modules
+# (/usr/lib/syslinux/bios/*.c32, *.bin), the UEFI loader (efi64), and the installers `syslinux` and `extlinux`. It does not replace dklilo, which is the default loader here.
+# Upstream: the last release is 6.04-pre1 (2016, kernel.org, Testing/6.04); distributions carry later git snapshots with patches. This is the unpatched release.
+# Why GCC: it is built with the GNU toolchain only (GNU ld linker scripts, a bundled gnu-efi, 16-bit and 32-bit code); `gcc` pulls in GNU binutils (ld = ld.bfd). No hardening flags:
+# the boot code is freestanding (no stack protector, no PIE, no RELRO), and upstream's makefiles set what they need. `-fcommon`: GCC 10 and later refuse the duplicate
+# definitions the code relies on. -j1: upstream's makefiles race. No strip: the boot images are not ELF files. Make is given CC on the command line because the
+# makefiles assign it. (Known trouble with newer GCC that distributions patch: -fcf-protection, missing includes in the bundled gnu-efi; if the build fails on those, the fix goes here with its reason.)
+name = "syslinux"
+version = "6.04_pre1"
+release = 1
+summary = "Boot loaders for BIOS and UEFI: ISOLINUX, SYSLINUX, EXTLINUX, PXELINUX"
+license = "GPL-2.0-or-later"
+homepage = "https://www.syslinux.org"
+archs = ["x86_64"]
+hostdeps = ["nasm", "perl", "util-linux-devel"]
+builddeps = ["util-linux-devel"]
+rundeps = ["mtools"]
+options = ["!check", "gcc", "!hardening", "!lto", "!strip"]
+
+source = [
+    { url = "https://www.kernel.org/pub/linux/utils/boot/syslinux/Testing/6.04/syslinux-6.04-pre1.tar.xz", sha256 = "3f6d50a57f3ed47d8234fd0ab4492634eb7c9aaf7dd902f33d3ac33564fd631d" },
+]
+
+environment = '''
+export CFLAGS="-fcommon -fno-pie -fcf-protection=none"
+unset CPPFLAGS LDFLAGS
+'''
+build = '''
+make -j1 CC="$CC -fcommon -fcf-protection=none" bios
+make -j1 CC="$CC -fcommon -fcf-protection=none" efi64
+'''
+install = '''
+make -j1 CC="$CC -fcommon -fcf-protection=none" prefix=/usr INSTALLROOT="$pkgdir" bios install
+make -j1 CC="$CC -fcommon -fcf-protection=none" prefix=/usr INSTALLROOT="$pkgdir" efi64 install
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/syslinux/COPYING"
+'''
