@@ -1,0 +1,44 @@
+#!/bin/sh
+# Build the web page and the package browser data of the build server (run hourly from cron as the build user; see /etc/cron.d/buildserver).
+#   1. dkpkgs reads the repository and writes the package data to SITE/packages/data.
+#   2. If a checkout of fenriros-web is in SRC/fenriros-web and zine is installed, the page is rendered into SITE (the data directory is kept).
+# Reruns are cheap: dkpkgs caches each package's file list, and a run on an unchanged repository takes about a second.
+set -eu
+base=${DKBUILD_DIR:-/srv/dkbuild}
+repo=$base/repo
+site=$base/site
+src=${DKBUILD_SRC:-$base/src}
+lock=$base/work/buildserver-site.lock
+[ -d "$repo" ] || { echo "buildserver-site: no $repo" >&2; exit 1; }
+mkdir -p "$site/packages/data" "$base/work"
+exec 9> "$lock"
+command -v flock > /dev/null 2>&1 && { flock -n 9 || exit 0; }
+if [ -d "$src/fenriros-web" ] && command -v zine > /dev/null 2>&1; then
+    tmp=$(mktemp -d "$base/work/site.XXXXXX")
+    if (cd "$src/fenriros-web" && zine release -f -o "$tmp") > "$tmp.log" 2>&1; then
+        # replace the rendered pages, keep the package data
+        for f in "$tmp"/*; do
+            n=$(basename "$f")
+            [ "$n" = packages ] && continue
+            rm -rf "${site:?}/$n"
+            mv "$f" "$site/$n"
+        done
+        mkdir -p "$site/packages"
+        for f in "$tmp"/packages/*; do
+            [ -e "$f" ] || continue
+            n=$(basename "$f")
+            [ "$n" = data ] && continue
+            rm -rf "${site:?}/packages/$n"
+            mv "$f" "$site/packages/$n"
+        done
+    else
+        echo "buildserver-site: zine failed, see $tmp.log" >&2
+        rm -rf "$tmp"
+        exit 1
+    fi
+    rm -rf "$tmp" "$tmp.log"
+fi
+logs=
+[ -d "$base/logs" ] && logs="--logs $base/logs"
+# shellcheck disable=SC2086
+dkpkgs --repo "$repo" --out "$site/packages/data" $logs

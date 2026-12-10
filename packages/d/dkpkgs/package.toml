@@ -1,0 +1,25 @@
+# dkpkgs 0.1.0-rc.1 (2026-12-09, the user: the package browser of the FenrirOS web page). Writes the data (JSON, a sharded file index) that the static
+# page /packages/ reads from an apk repository; the build server runs it hourly (buildserver-config). Written, NOT built.
+# Pre-release: the source is the commit that the version was written in, not a tag (the project has no tag yet, 2026-12-09); the user's own project, so
+# it is shipped. When v0.1.0 is tagged, switch the source to the tag archive.
+# Needs `apk` on the machine it runs on (it reads the index with `apk adbdump`), so apk-tools is a runtime dependency. No Zig dependencies.
+name = "dkpkgs"
+version = "0.1.0_rc1"
+release = 1
+summary = "Static package browser data for an apk repository"
+license = "GPL-2.0-or-later"
+homepage = "https://github.com/BearzRobotics/dkpkgs"
+hostdeps = ["zig"]
+rundeps = ["apk-tools"]
+options = ["!check"]  # zig builds static executables itself; its tests were run upstream (11 pass)
+
+source = [
+    { url = "https://github.com/BearzRobotics/dkpkgs/archive/3fcc07a6671cb13e03078178cd61c7a633ca9fde.tar.gz", sha256 = "5a3d953d3cb774f60feb19e8c5b3f9a0fe21b3bfd40ca8dfe69e2d52152571f2" },
+]
+
+install = '''
+%zig_build
+install -Dm644 dkpkgs.1 "$pkgdir/usr/share/man/man1/dkpkgs.1"
+install -Dm644 README.md "$pkgdir/usr/share/doc/dkpkgs/README.md"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/dkpkgs/LICENSE"
+'''
