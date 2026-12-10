@@ -1,0 +1,39 @@
+# FenrirOS for the dedicated build server and package repository (written 2026-12-09, NOT built or tested): a text-console live disc that installs with `dkinstall`
+# onto the old i7 machine (BIOS or early UEFI, SATA boot disk, the build tree on a second disk). For the maintainers only: it holds no keys and no secrets,
+# but its settings (buildserver-config) assume a private network and ssh keys. See docs/build-server.md.
+# What is in it: the base system and the development tools dkbuild needs on a host (docs/setup-ubuntu.md lists them by Ubuntu name), SELinux with the targeted
+# policy, firewalld, nginx for the repository, chrony, cron, monitoring tools. No desktop, no greeter.
+name     = "buildserver"
+arch     = "x86_64"
+hostname = "fenrir-build"
+label    = "FENRIRBUILD"
+packages = [
+    "base", "base-net", "dksysconf", "openssh", "openssh-server", "curl", "linux", "kernel-keep", "dkinitramfs", "live-initramfs", "dkinstaller",
+    "firmware-linux-meta", "cpu-microcode", "cron-maintenance", "base-doc", "base-devel-doc", "dkman", "msedit",
+    # the build: compilers, the languages dkbuild's fetch step vendors for, and the tools of the ISO and image steps
+    "base-devel", "gcc", "zig", "rust", "go", "python", "patch", "git", "xorriso", "squashfs-tools", "mtools", "syslinux", "qemu", "tmux", "rsync",
+    # the server: firewall, SELinux, repository site, time, the settings that tie them together
+    "firewalld", "libselinux", "policycoreutils", "selinux-python", "selinux-policy-targeted", "nginx", "chrony", "buildserver-config",
+    # disks and hardware (a 2010 board: look at its health, and its temperatures)
+    "btrfs-progs", "smartmontools", "lm-sensors", "nvme-cli", "hdparm", "pciutils", "usbutils", "dmidecode", "iproute2", "iputils", "net-tools",
+    "htop", "ncdu", "lsof", "strace", "vim",
+]
+unwanted = ["networkmanager"]
+services = ["udevd", "udev-trigger", "udev-settle", "modules", "keymap", "sysctl", "dhcpcd", "syslogd", "crond", "chronyd", "firewalld", "nginx"]
+issue    = """
+FenrirOS build server \\r (\\l)
+Install with:  sudo dkinstall   (choose ssh by key, and paste your public key)
+Live user: live  (no password; sudo works). Over the network only keys are accepted.
+"""
+target_issue = """
+FenrirOS build server \\n (\\l)
+Authorised use only. ssh by public key.
+"""
+console   = "agetty"
+output    = ["iso"]
+autologin = "live"
+
+[[users]]
+name     = "live"
+groups   = ["wheel", "video", "render", "audio", "input", "plugdev"]
+password = "empty"
