@@ -50,8 +50,9 @@
 # (ntfs-3g, a rundep). Not installed or booted upstream.
 # 0.0.9_rc15 (2026-12-08, the dkinstaller session, asked by the user): a drive with no partitions can be used whole; NTFS partitions can be mounted.
 name = "dkinstaller"
-version = "0.0.9_rc17"
-release = 1
+# 0.0.9-rc.18 (2026-12-10, the user): new users get dksh; dksysconf runs without colour.
+version = "0.0.9_rc18"
+release = 2
 summary = "FenrirOS installer: installs the live system onto a disk"
 license = "GPL-2.0-only"
 homepage = "https://github.com/BearzRobotics/dkinstaller"
@@ -66,10 +67,18 @@ rundeps = ["dklilo", "util-linux", "e2fsprogs", "dosfstools", "squashfs-tools", 
 options = ["zigdeps", "!check"]
 
 source = [
-    { url = "https://github.com/BearzRobotics/dkinstaller/archive/refs/tags/v0.0.9-rc.17.tar.gz", sha256 = "4ab402ee08a7008ec6304aae8da3de35426748c260ff068c625b45896d32f569" },
+    { url = "https://github.com/BearzRobotics/dkinstaller/archive/refs/tags/v0.0.9-rc.18.tar.gz", sha256 = "9f28e521bc32ae52941f821a6fdad15480dc1bf6694c562a1cc3c902c02501fa" },
 ]
 
 install = '''
+# FenrirOS patch (2026-12-10, the user): the installer's screens start at SELinux permissive, not upstream's
+# enforcing, until an enforcing install boots on real hardware (the login screen did not start on a laptop).
+# Three places in src/ui/ui.zig: the draft's default, the default when the service is switched back on, and the
+# "(the default)" label.
+sed -i -e 's|selinux: ?answers_mod.SelinuxMode = \.enforcing,|selinux: ?answers_mod.SelinuxMode = .permissive,|' \
+    -e 's|else if (d\.selinux == \.disabled) d\.selinux = \.enforcing;|else if (d.selinux == .disabled) d.selinux = .permissive;|' \
+    -e 's|"log denials only" }|"log denials only (the default)" }|' -e 's|"enforce the policy (the default)"|"enforce the policy"|' src/ui/ui.zig
+test "$(grep -c 'SelinuxMode = \.permissive,\|d\.selinux = \.permissive;\|log denials only (the default)' src/ui/ui.zig)" -eq 3
 %zig_build
 install -Dm644 LICENSE "$pkgdir/usr/share/licenses/dkinstaller/LICENSE"
 # The ISO requirements name /usr/bin/dkrescue-install; /usr/sbin gets a link too.
