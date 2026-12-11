@@ -45,9 +45,12 @@
 # initramfs rebuild and dksysconf steps on every install); setfiles labels each separate file system. Upstream: unit tests only.
 # 0.0.9_rc14 (2026-12-08, the dkinstaller session, asked by the user): mount points for other drives; SELinux defaults to enforcing; DNS server list.
 # 0.0.9_rc16 (2026-12-09, the dkinstaller session): chowns formatted data drives to the first user; the snapshot layout (btrfs subvolumes @, @home, @snapshots, @cache, @log; ZFS rpool/var/log and rpool/var/cache; a separate ext4 /boot; "System snapshots" screen); a cleanup step that removes the other boot loaders, rescue-tools, dkinstaller, live-initramfs. Needs the btrfs tool in the image (there). Unit-tested only until the ISO test.
+# 0.0.9_rc17 (2026-12-10, the dkinstaller session): "Shrink Windows to make room" (UEFI/GPT), read-only NTFS checks on every NTFS partition,
+# XFS/ZFS roots under dklilo with a separate ext4 /boot (ZFS no longer needs the whole disk). The shrink needs ntfsresize and ntfs-3g.probe
+# (ntfs-3g, a rundep). Not installed or booted upstream.
 # 0.0.9_rc15 (2026-12-08, the dkinstaller session, asked by the user): a drive with no partitions can be used whole; NTFS partitions can be mounted.
 name = "dkinstaller"
-version = "0.0.9_rc16"
+version = "0.0.9_rc17"
 release = 1
 summary = "FenrirOS installer: installs the live system onto a disk"
 license = "GPL-2.0-only"
@@ -57,11 +60,13 @@ rundeps = ["dklilo", "util-linux", "e2fsprogs", "dosfstools", "squashfs-tools", 
     # 0.0.3: ssh-keygen (host keys, key checks), setfiles (labelling the new root; skipped when absent), apk (package installs from a repository disc)
     "openssh", "policycoreutils", "apk-tools",
     # 0.0.9_rc12: encrypts the generated disk passphrase to the answers file's SSH key
-    "age"]
+    "age",
+    # 0.0.9_rc17: ntfsresize and ntfs-3g.probe, for shrinking Windows
+    "ntfs-3g"]
 options = ["zigdeps", "!check"]
 
 source = [
-    { url = "https://github.com/BearzRobotics/dkinstaller/archive/refs/tags/v0.0.9-rc.16.tar.gz", sha256 = "f4b8317a3d5bcb2819cb4c6d17a6ac1e7aa561b32c55a78e399cbb9188a5af4a" },
+    { url = "https://github.com/BearzRobotics/dkinstaller/archive/refs/tags/v0.0.9-rc.17.tar.gz", sha256 = "4ab402ee08a7008ec6304aae8da3de35426748c260ff068c625b45896d32f569" },
 ]
 
 install = '''

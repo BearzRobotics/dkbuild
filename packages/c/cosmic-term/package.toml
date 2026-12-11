@@ -23,6 +23,12 @@ export ZSTD_SYS_USE_PKG_CONFIG=1
 export VERGEN_GIT_SHA=92b3fb5451e28d27059c2adc5379b6aee420b8c9 VERGEN_GIT_COMMIT_DATE=2026-11-24
 '''
 build = '''
+# cosmic-files' build.rs writes target/xdgen in its own directory, which the vendored link makes read-only:
+# build it from a writable copy
+d=$(readlink -f vendor/cosmic-files)
+rm vendor/cosmic-files
+cp -r "$d" vendor/cosmic-files
+chmod -R u+w vendor/cosmic-files
 # as upstream's build-vendored: the accessibility D-Bus XML of the vendored atspi crate
 if [ -d vendor/atspi-common/xml ]; then export LOCKSTEP_XML_PATH="$PWD/vendor/atspi-common/xml"; fi
 cargo build --release --frozen --offline -j $jobs

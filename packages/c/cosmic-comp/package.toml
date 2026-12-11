@@ -21,6 +21,11 @@ environment = '''
 export CARGO_HOME=/tmp/cargo-home CARGO_NET_OFFLINE=true
 '''
 build = '''
+# libdisplay-info-sys 0.3 accepts libdisplay-info < 0.4 and the tree has 0.4.0: give it a copy of the
+# .pc file that says 0.3.0. The library is the 0.4.0 one; monitor information (EDID) is what to test.
+mkdir -p /tmp/pc
+sed 's/^Version: .*/Version: 0.3.0/' /usr/lib/pkgconfig/libdisplay-info.pc > /tmp/pc/libdisplay-info.pc
+export PKG_CONFIG_PATH=/tmp/pc
 cargo build --release --frozen --offline -j $jobs --no-default-features --features logind
 '''
 install = '''

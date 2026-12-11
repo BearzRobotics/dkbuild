@@ -26,6 +26,11 @@ f=winpr/libwinpr/sspi/Kerberos/krb5glue_heimdal.c
 sed -i 's/SEC_WINPR_KERBEROS_SETTINGS\* krb_settings/SEC_WINPR_KERBEROS_SETTINGS_V2* krb_settings/' $f
 sed -i 's/Data_Read_UINT32((data + 20), (\*flags));/*flags = winpr_Data_Get_UINT32(data + 20);/' $f
 grep -q 'SETTINGS_V2\* krb_settings' $f && grep -q 'winpr_Data_Get_UINT32(data + 20)' $f
+# kerberos.c with Heimdal: krb5_data.data is a void*, and the wrong-realm error is spelt KRB5_KDC_ERR_WRONG_REALM
+f=winpr/libwinpr/sspi/Kerberos/kerberos.c
+sed -i 's/reply->data\[len\] = '\''\\0'\'';/((char*)reply->data)[len] = '\''\\0'\'';/' $f
+sed -i 's/case KRB5KDC_ERR_WRONG_REALM:/case KRB5_KDC_ERR_WRONG_REALM:/' $f
+grep -q '((char\*)reply->data)\[len\]' $f && grep -q 'case KRB5_KDC_ERR_WRONG_REALM:' $f
 %cmake \
     -DCMAKE_BUILD_TYPE=Release \
     -DWITH_ALSA=OFF \

@@ -1,0 +1,30 @@
+# libghostty-vt: Ghostty's terminal-emulation library (VT parser and screen state), released on its own tags
+# (vt-X.Y.Z), apart from the ghostty application. First needed by kwi. The ghostty package builds an
+# unreleased copy as a side effect and removes it, so these files have one owner.
+# -Dlib-version-string: the archive has no .git, and the version would read 1.0.2-dev, which programs asking
+# for >= 1.0.2 may refuse.
+name = "libghostty-vt"
+version = "1.0.2"
+release = 1
+summary = "Terminal emulation library from Ghostty"
+license = "MIT"
+homepage = "https://ghostty.org"
+archs = ["x86_64"]
+hostdeps = ["zig", "pkgconf", "python"]
+builddeps = ["highway-devel"]
+options = ["zigdeps", "!check"]
+
+source = [
+    { url = "https://github.com/ghostty-org/ghostty/archive/refs/tags/vt-1.0.2.tar.gz", sha256 = "c5c138c4a5673999b6678a4c7b48791c195ea86376cbb2221460a826eeaa16fc" },
+]
+
+install = '''
+# a generator built from inside zig-pkg is run by a path through ../.. (as in ghostty's recipe): copy the linked packages in
+for p in zig-pkg/*; do
+    [ -L "$p" ] || continue
+    t=$(readlink -f "$p"); rm "$p"; cp -a "$t" "$p"
+done
+DESTDIR=$pkgdir zig build -Demit-lib-vt -Dlib-version-string=1.0.2 --release=fast --prefix /usr -Dcpu=$zig_cpu \
+    --system zig-pkg -j$jobs
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/libghostty-vt/LICENSE"
+'''

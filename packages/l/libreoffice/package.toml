@@ -60,11 +60,28 @@ source = [
 
 environment = '''
 export CXXFLAGS="${CXXFLAGS} -DGLM_ENABLE_EXPERIMENTAL -DU_USING_ICU_NAMESPACE=1"
+# libc++ 23 no longer includes the common headers transitively: setup writes a header (in the build root) that
+# every C++ file gets first
+export CXXFLAGS="$CXXFLAGS -include /usr/include/lo-compat.h"
+# the Makefile refuses to run as root outside a container (check-if-root), and the build sandbox is one
+export container=dkbuild
 '''
 setup = '''
+# many files count on headers that libc++ 23 no longer pulls in (ZipFile.hxx, itemset.hxx, xstorage.cxx...);
+# musl's langinfo.h, which comes with some of them, defines ERA, a name of the calendar constants
+{
+    for h in algorithm cstdint iterator memory string utility vector; do echo "#include <$h>"; done
+    echo '#include <langinfo.h>'
+    echo '#undef ERA'
+} > /usr/include/lo-compat.h
 # The bundled third-party archives are the other sources, copied to /build/sources.
 # Only English (US) for now; the other language packs come later.
-perl autogen.sh
+# libc++ 23: simpleregistry.cxx uses std::back_inserter without <iterator>
+sed -i '0,/^#include </s/^#include </#include <iterator>\n#include </' stoc/source/simpleregistry/simpleregistry.cxx
+grep -q '^#include <iterator>$' stoc/source/simpleregistry/simpleregistry.cxx
+# NOCONFIGURE: autogen.sh would otherwise run configure itself with no options (so with Java on, which it
+# then fails on); configure runs once, below.
+NOCONFIGURE=1 perl autogen.sh
 %configure \
     "--with-vendor=FenrirOS" \
     --with-parallelism=$jobs \
@@ -116,9 +133,17 @@ perl autogen.sh
     --without-system-zxcvbn
 '''
 build = '''
-%make
+# -k: one build reports every file that fails, not only the first
+%make -k
 make -C libreofficekit
 '''
 install = '''
+# into a subdirectory, because ooinstall deletes DESTDIR first and $pkgdir itself is a mount point; then moved up
 make DESTDIR="$pkgdir/all" PREFIXDIR=/usr distro-pack-install
+ls -A "$pkgdir/all"
+for d in usr etc var opt; do
+    if [ -e "$pkgdir/all/$d" ]; then mv "$pkgdir/all/$d" "$pkgdir/$d"; fi
+done
+rm -rf "$pkgdir/all"
+test -x "$pkgdir/usr/lib/libreoffice/program/soffice"
 '''

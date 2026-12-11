@@ -1,0 +1,35 @@
+# dkfreeze: reset-on-reboot (the system runs on an overlay over a read-only root, cleared at every boot), as the
+# project's packaging/fenriros/ draft. Optional: not in any image, and disabled until `dkfreeze enable`.
+# No release tag yet, so the source is the archive of a commit. Unit tests pass upstream; never run in a VM,
+# with SELinux, or on a disk.
+name = "dkfreeze"
+version = "0.1.0_rc1"
+release = 1
+summary = "Reset-on-reboot: an overlay over a read-only root, cleared at every boot"
+license = "GPL-2.0-or-later"
+homepage = "https://github.com/BearzRobotics/dkfreeze"
+source = [
+    { url = "https://github.com/BearzRobotics/dkfreeze/archive/281c3e731b00c5b20f0c69472d5239efa0ab4b67.tar.gz", sha256 = "75bc8d38d9cb3fe2b3da2b7584dbb21d023b675e1f25e96355fa8cd691026058" },
+]
+hostdeps = ["zig"]
+rundeps = ["util-linux", "dkinitramfs"]
+options = ["!check"]  # `zig build test` and tests/hook.sh run upstream; the hook test needs unshare and a user namespace
+
+install = '''
+%zig_build
+install -Dm644 dkfreeze.1 "$pkgdir/usr/share/man/man1/dkfreeze.1"
+install -Dm644 README.md "$pkgdir/usr/share/doc/dkfreeze/README.md"
+install -Dm644 docs/DKFREEZE-SPEC.md "$pkgdir/usr/share/doc/dkfreeze/DKFREEZE-SPEC.md"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/dkfreeze/LICENSE"
+# the portable core, for any initramfs, and the maintenance runner
+install -Dm644 initramfs/core/dkfreeze-hook.sh "$pkgdir/usr/lib/dkfreeze/dkfreeze-hook.sh"
+install -Dm755 contrib/dkfreeze-maintenance-run "$pkgdir/usr/lib/dkfreeze/dkfreeze-maintenance-run"
+# FenrirOS's dkinitramfs: the core followed by the adapter is one post-mount hook (dkinitramfs copies hooks as they are)
+install -dm755 "$pkgdir/usr/lib/dkinitramfs/hooks/post-mount.d"
+cat initramfs/core/dkfreeze-hook.sh initramfs/adapters/dkinitramfs/adapter.sh > "$pkgdir/usr/lib/dkinitramfs/hooks/post-mount.d/60-dkfreeze"
+chmod 755 "$pkgdir/usr/lib/dkinitramfs/hooks/post-mount.d/60-dkfreeze"
+# the FenrirOS integration: the update preset (apk + dksysconf) and the dinit service of the maintenance runner (not enabled)
+install -Dm644 packaging/fenriros/dkfreeze.toml "$pkgdir/etc/dkfreeze.toml"
+install -Dm644 packaging/fenriros/dkfreeze-maintenance "$pkgdir/etc/dinit.d/dkfreeze-maintenance"
+'''
+# the new hook gets into the initramfs through dksysconf's initramfs task (it watches /usr/lib/dkinitramfs/hooks)
