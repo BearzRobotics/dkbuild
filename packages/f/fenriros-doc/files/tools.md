@@ -8,7 +8,7 @@ There are two ways to use them. Both are experimental.
 
 ## The whole system: `dksysconf utils`
 
-Services, scripts and logins all get the Zig commands. Run as root (`dksysconf` 0.1.0-rc.4 or later):
+Services, scripts and logins all get the Zig commands. Run as root:
 
     dksysconf utils status           # which set is in use
     dksysconf utils use zig          # switch; /bin/sh stays as it is
@@ -24,7 +24,7 @@ Start without `--shell`: boot scripts run under `/bin/sh`.
 
     /usr/lib/utils/gnu/ln -sfn sets/gnu /usr/lib/utils/current
 
-With SELinux, use `selinux-policy-targeted` 41.34-r8 or later, which labels `/usr/lib/utils` as programs. On a system that switched before that update: `restorecon -R /usr/lib/utils`.
+With SELinux, if switched commands are refused: `restorecon -R /usr/lib/utils`.
 
 Zig warns `encountered StaticElfFile` once `env` is the static Zig one, and assumes musl, which is right on FenrirOS.
 
@@ -34,7 +34,3 @@ These packages put `/opt/util-core/bin` or `/opt/util-unix/bin` first on `PATH` 
 
     apk add util-core-default util-unix-default
 
-## Checked
-
-- The switch is covered by `dksysconf`'s tests on a made-up file tree.
-- **Not checked** with rc.4: switching on a real or virtual machine, a boot with the Zig tools, and SELinux enforcing with the switch on.

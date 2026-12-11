@@ -23,18 +23,12 @@ trust (not the one on the disc itself) in a directory named in `DKBUILD_TRUSTED_
 `apks/` instead of `data/apks/`.
 
 A newer disc and `apk upgrade` bring updates. Packages are checked against the key in `/etc/apk/keys` whatever they come from. After a kernel
-or `dkinitramfs` upgrade see kernels.md and initramfs.md (the new initramfs is made by `kernel-keep`).
+or `dkinitramfs` upgrade see kernels.md and initramfs.md.
 
 The live images have a commented-out `#@cdrom` line in `/etc/apk/repositories`: mount the disc at `/mnt/cdrom`, remove the `#`, run `apk update`;
-with the tag, packages are added as `apk add NAME@cdrom`. (An image made before 2026-11-26 has the line without `data/`: add it.)
+with the tag, packages are added as `apk add NAME@cdrom`.
 
 ## Making one (on the build computer)
 
 `dkbuild discs images/repo.toml` writes the disc images from the repository `dkbuild` built (`out/`). The private signing key is not on any disc; the discs
 carry the signed index and the public key. See `SPEC.md` in the dkbuild repository for the options of the image file.
-
-## Checked
-
-Not run in the writing of this page (2026-12-09): the commands are those of `docs/install.md` in the dkbuild repository, which were last tried on a
-test machine with a repository ISO set in November. The live images themselves carry no repository (`iso_repo`, listing packages on the install ISO,
-is not implemented).

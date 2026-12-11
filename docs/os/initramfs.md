@@ -4,7 +4,7 @@ An initramfs is a small system the kernel starts first. Its job here is to find 
 root itself, which only works for `root=/dev/...` and `root=PARTUUID=...` on a file system and drivers built into the kernel. With one: `root=UUID=` and `root=LABEL=`, roots that need a
 module (f2fs), encrypted (LUKS), ZFS, software RAID, LVM and multi-disk btrfs roots. It also gives a shell with the reason on the console when the root cannot be mounted, instead of a kernel panic.
 
-## What is there (milestone 1, 2026-12-02)
+## What is there
 
 - `dkinitramfs` (package `dkinitramfs`) writes `/boot/initrd.img-<suffix>`, where the suffix is the name of the kernel image after `vmlinuz-` (`7.3-FenrirOS` for `/boot/vmlinuz-7.3-FenrirOS`), because dklilo
   pairs `vmlinuz-X` with `initrd.img-X`. Contents (see "How it is put together"): the shell and programs, the kernel's storage, USB, block, RAID, device-mapper and crypto modules and the file systems that are modules, with what they need, and the
@@ -33,7 +33,7 @@ stage), `rd.debug` (every command is printed). A shell that follows a failure re
 
 Other words `init` reads: `quiet` (fewer messages). From the packages below: `rd.luks.uuid=`, `rd.luks.name=`, `rd.luks.options=discard`, `zfs.force`, `splash`, `nosplash`, `selinux=0`, `enforcing=0|1`.
 
-The kernel hands PID 1 the words it does not recognise: those without `=`, and everything after `--`, as arguments; `KEY=value` words go into the environment. `init` passes them on to the real init (since `dkinitramfs` r8 and `live-initramfs` r11). dinit understands `single` (the service of that name starts instead of `boot`), `--quiet`, `--console-level LEVEL` and `-t SERVICE`; it ignores other plain words such as `auto` or `splash`. Example: `root=... single`, or `root=... -- --quiet`. Before those releases the arguments were dropped. Covered by the `args` case of `tests/initramfs.sh` (written 2026-12-09, **not yet run**).
+The kernel hands PID 1 the words it does not recognise: those without `=`, and everything after `--`, as arguments; `KEY=value` words go into the environment. `init` passes them on to the real init. dinit understands `single` (the service of that name starts instead of `boot`), `--quiet`, `--console-level LEVEL` and `-t SERVICE`; it ignores other plain words such as `auto` or `splash`. Example: `root=... single`, or `root=... -- --quiet`.
 
 To boot by hand: in the shell, mount your root on `/newroot` and type `exit`. `init` does the hand-over itself and gives the new init `/dev/console`. Do not run `switch_root` yourself. The live ISO's recovery shell works the same way.
 
@@ -76,7 +76,7 @@ The ZFS modules are built for one exact kernel. When ZFS does not yet support a 
 ## The splash screen
 
 Package `plymouth`, with upstream's `spinner` theme. `splash` on the kernel command line starts it; `nosplash` or no `splash` gives the boot messages. Esc shows them during a splash boot. Another theme:
-`plymouth-set-default-theme NAME`, then run `dkinitramfs` again. On a screen the firmware left at 800x600 or 1024x768, plymouth uses text instead of graphics. The live ISOs have no splash yet.
+`plymouth-set-default-theme NAME`, then run `dkinitramfs` again. On a screen the firmware left at 800x600 or 1024x768, plymouth uses text instead of graphics.
 
 ## Stopping at a text login
 
@@ -84,16 +84,6 @@ Package `plymouth`, with upstream's `spinner` theme. `splash` on the kernel comm
 have a boot entry ending in `-text` for this. On an installed system, add a boot entry with `nosplash fenriros.text` and without `quiet`.
 
 After installing or removing any of these packages, run `dkinitramfs` again (as root) before rebooting.
-
-## Checked
-
-- 2026-12-02, QEMU with the 7.3.6 kernel of `dkde-devel-cli-20261202-0812` (`tests/initramfs.sh`): root by device name, UUID and LABEL on virtio; UUID on NVMe; LABEL on SATA (AHCI); UUID on a USB stick with `rootwait`;
-  PARTUUID on a GPT partition (an asymmetric GUID, so a byte-order error fails); `rw`; `rootfstype=`; the messages and the shell when the root is missing, `root=` is absent, the root has no `/sbin/init`; `rd.break=mount`.
-- `kernel-keep` with a fake generator (`tests/kernel-keep.sh`, 14 checks): written for the newest kernel, kept and linked for the retained one, pruned with its kernel, a failing generator does not stop an upgrade.
-- 2026-12-07, QEMU: a LUKS root (right and wrong passphrase, a German keyboard layout; `tests/initramfs-luks.py`); the splash screen's passphrase prompt; a ZFS root, plain and encrypted, with a minimal root file system.
-- 2026-12-08, QEMU, installed from `dkde-devel-20261208-0549` through dklilo (BIOS): a full system on ZFS (permissive, enforcing, a desktop login under enforcing); an encrypted ext4 root from an answers file with only a public key, unlocked at the prompt; the text-login entry on ext4 and ZFS.
-- 2026-12-08, QEMU, the version without busybox (generator, init and hooks from the tree): `tests/initramfs.sh`, `tests/initramfs-luks.py`; `tests/initramfs-storage.sh`: RAID 1 (also with a disk missing), LVM over two disks, LVM on RAID, a btrfs subvolume over two disks, and a `--modules host` image.
-- Not checked: a real machine; UEFI with an encrypted or ZFS root; an encrypted ZFS root, or an encrypted system under enforcing, when installed; the graphical splash on an installed system; f2fs roots; RAID, LVM or btrfs roots installed by hand or by the installer.
 
 ## SELinux
 

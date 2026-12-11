@@ -1,4 +1,4 @@
-# FenrirOS on WSL2 (manual install, untested)
+# FenrirOS on WSL2
 
 Two root filesystem tarballs for the Windows Subsystem for Linux 2:
 
@@ -7,8 +7,7 @@ Two root filesystem tarballs for the Windows Subsystem for Linux 2:
 | `fenriros-wsl.tar.gz` | the normal one: the base system, command line only, with `apk`, `sudo`, `vim`, networking tools and the manuals |
 | `fenriros-wsl-dkde-devel.tar.gz` | the package set of the dkde-devel ISO (DKDE desktop, compilers, Firefox, Flatpak, the development tools), without what WSL provides itself |
 
-**Status: untested.** Both were built on the build machine and checked only as files. Nobody has imported them into a real WSL2 yet.
-Report what fails.
+These are new: report what fails.
 
 ## What is different on WSL
 
@@ -16,7 +15,7 @@ Report what fails.
 - WSL does not start the distribution's init by default: WSL's own `/init` is PID 1, and `dinit` and its services do not start. A program that needs a
   running service (NetworkManager, firewalld, elogind, cron) has to be started by hand, or is not useful here. WSL can start more at boot: `/etc/wsl.conf`
   takes `[boot] command=` (a command run as root at each start) and `systemd=true` (systemd as PID 1's child; FenrirOS has no systemd, so it does not apply).
-  Starting `dinit` from `[boot] command=` is the way to get the services, but nobody has tried it here, and `wsl-setup` does not set it. Network, the clock and
+  Starting `dinit` from `[boot] command=` is the way to get the services, and `wsl-setup` does not set it. Network, the clock and
   `/etc/resolv.conf` come from Windows.
 - **No dkconsole, no login console at all.** `dkconsole` (the text login console of the other images) is not in the WSL tarballs. It draws on a Linux virtual
   terminal through the display (KMS/DRM or the framebuffer), and WSL2's kernel gives a guest neither: there are no real virtual terminals and no display

@@ -413,3 +413,7 @@ State words: built (an apk of the current recipe is in the repo), not built.
 - **OpenRGB** (2026-12-07): openrgb 1.1 and hidapi-hotplug written and fetched, not built. Motherboard and memory lighting
   CONFIG_I2C_CHARDEV (linux r8, linux-lts r4) and reading modules-load.d (dinit-services r20) added 2026-12-07, not built.
 - **dkfreeze** (2026-12-09, queued, nothing written): a Deep Freeze-style "reset on reboot" for lab, kiosk and library machines. A Zig tool plus a `dkinitramfs` hook that stacks an OverlayFS writable layer (RAM or disk) over the read-only root. Commands: `enable`, `disable`, `status`, `exclude DIR`, `changes`, `commit` (maintenance boot only), `discard`, `maintenance`. Profiles: `protect` (the default: keeps `/home` and `/var/log`), `lab`, `public` (nothing persists). Optional package, not in the default images and not enabled. Not a security boundary: root can remount the real root writable. After the snapshot work, unless labs come first.
+
+## RustDesk (2026-12-10)
+
+The client only, as an ordinary package: not in base or a desktop. Upstream release binaries are built for glibc, so it needs a source build, and its current interface needs Flutter. Not started. Flathub has it (com.rustdesk.RustDesk).

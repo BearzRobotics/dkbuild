@@ -1,0 +1,60 @@
+# File systems and encryption
+
+ext4 is the default and the simplest choice. The installer shows the others and greys out any that the live disc or the chosen boot loader cannot support.
+
+| Root file system | `/boot` with dklilo | Pick it for |
+|---|---|---|
+| ext4 | on the root | everything ordinary |
+| ext3, ext2 | on the root | old tools or very small disks |
+| btrfs | on the root | snapshots, subvolumes, checksums |
+| XFS | a separate ext4 partition | large files and parallel writes |
+| ZFS | a separate ext4 partition | datasets, checksums, mirrored and RAID-Z pools |
+
+The installer makes the separate `/boot` (2 GiB) itself on a whole disk or in unused space. With existing partitions you choose it.
+
+## btrfs
+
+With "System snapshots" selected the installer makes the subvolumes `@`, `@home`, `@snapshots`, `@cache` and `@log`, so that the system can be rolled back
+without losing your files. There is no automatic snapshot tool yet.
+
+```sh
+btrfs filesystem usage /
+btrfs subvolume snapshot -r / /.snapshots/before-upgrade
+btrfs scrub start /           # check every checksum
+```
+
+## XFS
+
+XFS can grow (`xfs_growfs /`) but cannot shrink. GRUB cannot read the newest XFS features, so the installer turns them off when GRUB is chosen. Repair is
+`xfs_repair`, with the file system unmounted.
+
+## ZFS
+
+Needs the `zfs` and `zfs-initramfs` packages; the `dkde-devel` ISO carries them. The installer creates the pool `rpool` with the root dataset
+`rpool/ROOT/fenriros` and `/home` on its own dataset.
+
+```sh
+zpool status
+zfs list
+zfs snapshot rpool/ROOT/fenriros@before-upgrade
+zpool scrub rpool
+```
+
+ZFS is built for exact kernel versions. While ZFS does not support a new kernel yet, a system with `zfs` installed stays on the older one.
+
+## Encryption (LUKS)
+
+The installer can encrypt the root when it installs to a whole disk with dklilo. You type the passphrase at every boot, with the keyboard layout you chose.
+`/boot` stays unencrypted.
+
+```sh
+cryptsetup luksChangeKey /dev/sda3       # change the passphrase
+cryptsetup luksHeaderBackup /dev/sda3 --header-backup-file header.img    # keep it somewhere else
+```
+
+**A forgotten passphrase cannot be recovered.** How the system finds and opens these roots at boot: initramfs.md.
+
+## Other drives
+
+The installer's "other drives" screen can keep and mount a drive with data, format a blank one, or mount NTFS partitions. Later, add lines to `/etc/fstab`
+(`blkid` shows the UUIDs); `nofail` lets the system boot when a removable drive is missing.
