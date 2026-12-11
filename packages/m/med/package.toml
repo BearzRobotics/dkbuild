@@ -1,0 +1,34 @@
+# MED-file (libmed): Salome's mesh exchange format over HDF5; FreeCAD's mesher (SMESH) needs it. The source is Debian's
+# repack of upstream's 6.0.1 (files.salome-platform.org refuses downloads, HTTP 403). C and C++ libraries, shared and static.
+# Not built: the Python bindings (no package uses them) and the Fortran API (no Fortran program here uses MED).
+name = "med"
+version = "6.0.1"
+release = 1
+summary = "MED mesh data exchange library"
+license = "LGPL-3.0-or-later"
+homepage = "https://www.salome-platform.org"
+hostdeps = ["cmake", "ninja", "pkgconf"]
+builddeps = ["hdf5-devel", "zlib-ng-compat-devel"]
+options = ["!check"]
+
+source = [
+    { url = "https://deb.debian.org/debian/pool/main/m/med-fichier/med-fichier_6.0.1+repack.orig.tar.gz", sha256 = "dedc05ab034aa585c099884569e20c9d727c884cc52b998f25b806890b0688a8" },
+]
+
+setup = '''
+%cmake \
+    -DCMAKE_DISABLE_FIND_PACKAGE_Fortran=ON \
+    -DCMAKE_Fortran_COMPILER=NOTFOUND \
+    -DMEDFILE_BUILD_SHARED_LIBS=ON \
+    -DMEDFILE_BUILD_STATIC_LIBS=ON \
+    -DMEDFILE_BUILD_PYTHON=OFF \
+    -DMEDFILE_BUILD_TESTS=OFF \
+    -DMEDFILE_INSTALL_DOC=OFF
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+%cmake_install
+install -Dm644 COPYING.LESSER "$pkgdir/usr/share/licenses/med/COPYING.LESSER"
+'''
