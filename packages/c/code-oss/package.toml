@@ -47,6 +47,17 @@ p["extensionsGallery"] = {
     "resourceUrlTemplate": "https://open-vsx.org/vscode/unpkg/{publisher}/{name}/{version}/{path}",
 }
 for k in ("updateUrl", "aiConfig", "enableTelemetry"): p.pop(k, None)
+# FenrirOS's default settings (the user, 2026-12-11): built-in defaults a user's own settings.json overrides. product.json's
+# configurationDefaults is where Code - OSS reads defaults a distribution ships; there is no system-wide settings file
+p.setdefault("configurationDefaults", {}).update({
+    "editor.inlineSuggest.enabled": False,
+    "github.copilot.nextEditSuggestions.enabled": False,
+    "chat.disableAIFeatures": True,
+    "editor.quickSuggestions": {"other": "on", "comments": "off", "strings": "off"},
+    "editor.minimap.enabled": False,
+    "terminal.integrated.defaultLocation": "view",
+    "task.allowAutomaticTasks": "on",
+})
 json.dump(p, open("product.json", "w"), indent=2)
 PY
 # native modules and the packager use the system Electron's version
