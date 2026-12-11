@@ -1,0 +1,37 @@
+# OpenToonz: 2D animation (https://opentoonz.github.io). Built as upstream's doc/how_to_build_linux.md says: first its own
+# modified libtiff 4.0.3 (the system's lacks features OpenToonz uses), then toonz/sources with CMake. The crash handler's
+# backtrace is glibc's (execinfo.h); on musl it records no stack. Not built yet: expect first-build fixes.
+name = "opentoonz"
+version = "1.8.0"
+release = 1
+summary = "2D animation software"
+license = "BSD-3-Clause"
+homepage = "https://opentoonz.github.io/e/"
+archs = ["x86_64"]
+hostdeps = ["cmake", "ninja", "pkgconf", "make", "qt5-qttools"]
+builddeps = ["boost-devel", "freeglut-devel", "freetype-devel", "glew-devel", "glu-devel", "json-c-devel", "libjpeg-turbo-devel", "libmypaint-devel", "libpng-devel", "libusb-devel", "lz4-devel", "lzo-devel", "mesa-devel", "openblas-devel", "opencv-devel", "qt5-qtbase-devel", "qt5-qtmultimedia-devel", "qt5-qtscript-devel", "qt5-qtserialport-devel", "qt5-qtsvg-devel", "qt5-qttools-devel", "superlu-devel", "xz-devel", "zlib-ng-compat-devel"]
+options = ["!check", "!lto"]
+
+source = [
+    { url = "https://github.com/opentoonz/opentoonz/archive/refs/tags/v1.8.0.tar.gz", sha256 = "4bfcc012cac5f52358250ba5b6aaffb9311760377d4bfd6a542d4e2b71d1e05e" },
+]
+
+setup = '''
+# musl has no execinfo.h: glibc keeps the real functions, elsewhere the crash report has no backtrace
+sed -i 's/^#include <execinfo.h>$/#ifdef __GLIBC__\n#include <execinfo.h>\n#else\nstatic int backtrace(void **, int) { return 0; }\nstatic char **backtrace_symbols(void *const *, int) { return nullptr; }\n#endif/' toonz/sources/toonz/crashhandler.cpp
+grep -q 'ifdef __GLIBC__' toonz/sources/toonz/crashhandler.cpp
+# these two lines choose glibc's int strerror_r; on musl they hide strtof_l and vasprintf from libc++, and musl's strerror_r
+# returns int anyway
+sed -i -e '/^#define _XOPEN_SOURCE 700/d' -e '/^#undef _GNU_SOURCE/d' toonz/sources/stdfx/igs_resource_msg_from_err_unix.cpp
+'''
+build = '''
+# the bundled libtiff: its 2014 configure and C code need the older C standard
+(cd thirdparty/tiff-4.0.3 && CFLAGS="$CFLAGS -std=gnu17" ./configure --with-pic --disable-jbig && make -j$jobs)
+cmake -S toonz/sources -B build -G Ninja -DCMAKE_BUILD_TYPE=None -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib \
+    -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+cmake --build build -j$jobs
+'''
+install = '''
+DESTDIR="$pkgdir" cmake --install build
+install -Dm644 LICENSE.txt "$pkgdir/usr/share/licenses/opentoonz/LICENSE.txt"
+'''

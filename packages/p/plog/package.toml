@@ -15,6 +15,10 @@ source = [
 ]
 
 setup = '''
+# the project declares CXX only, but its tests look for C headers (test/CMakeLists.txt, CHECK_TYPE_SIZE), which
+# CMake 4.5 refuses without the C language
+sed -i 's/^project(plog VERSION \(.*\) LANGUAGES CXX)$/project(plog VERSION \1 LANGUAGES C CXX)/' CMakeLists.txt
+grep -q 'LANGUAGES C CXX)' CMakeLists.txt
 %cmake \
     -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
     -DPLOG_BUILD_SAMPLES=OFF \

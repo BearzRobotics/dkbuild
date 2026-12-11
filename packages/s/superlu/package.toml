@@ -1,0 +1,29 @@
+# SuperLU: direct solver for sparse linear systems; OpenToonz needs it. BLAS is the system's OpenBLAS (the bundled CBLAS is not
+# built). Headers in /usr/include/superlu, as other distributions have them and as OpenToonz looks for them.
+name = "superlu"
+version = "7.0.1"
+release = 1
+summary = "Sparse direct linear solver"
+license = "BSD-3-Clause-LBNL"
+homepage = "https://github.com/xiaoyeli/superlu"
+hostdeps = ["cmake", "ninja"]
+builddeps = ["openblas-devel"]
+
+source = [
+    { url = "https://github.com/xiaoyeli/superlu/archive/refs/tags/v7.0.1.tar.gz", sha256 = "86dcca1e086f8b8079990d07f00eb707fc9ef412cf3b2ce808b37956f0de2cb8" },
+]
+
+build = '''
+# the shared library and the static one: one CMake build makes only one of them
+for shared in ON OFF; do
+    cmake -B build-$shared -G Ninja -DCMAKE_BUILD_TYPE=None -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib \
+        -DCMAKE_INSTALL_INCLUDEDIR=include/superlu -DBUILD_SHARED_LIBS=$shared -Denable_internal_blaslib=OFF \
+        -DTPL_BLAS_LIBRARIES=/usr/lib/libopenblas.so -Denable_tests=OFF
+    cmake --build build-$shared -j$jobs
+done
+'''
+install = '''
+DESTDIR="$pkgdir" cmake --install build-OFF
+DESTDIR="$pkgdir" cmake --install build-ON
+install -Dm644 License.txt "$pkgdir/usr/share/licenses/superlu/License.txt"
+'''
