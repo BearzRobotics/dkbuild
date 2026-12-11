@@ -15,6 +15,13 @@ source = [
 ]
 
 setup = '''
+# musl has no execinfo.h. SystemHandler.cpp already skips the backtrace without HAVE_BACKTRACE_SYMBOLS: only its include
+# needs guarding. The bundled SMESH calls backtrace unconditionally: give it empty ones where the header is missing
+sed -i 's|^# include <execinfo.h>$|# if __has_include(<execinfo.h>)\n#  include <execinfo.h>\n# endif|' src/Base/SystemHandler.cpp
+# (that file has CRLF line ends)
+sed -i 's|^#include <execinfo.h>\r\?$|#if __has_include(<execinfo.h>)\n#include <execinfo.h>\n#else\nstatic int backtrace(void **, int) { return 0; }\nstatic char **backtrace_symbols(void *const *, int) { return nullptr; }\n#endif|' src/3rdParty/salomesmesh/src/DriverSTL/Basics_Utils.cpp
+grep -q '__has_include(<execinfo.h>)' src/Base/SystemHandler.cpp
+grep -q '^static int backtrace' src/3rdParty/salomesmesh/src/DriverSTL/Basics_Utils.cpp
 %cmake \
     -DFREECAD_QT_VERSION=6 \
     -DBUILD_QT5=OFF \
