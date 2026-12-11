@@ -1,0 +1,28 @@
+# libchildenv: LD_PRELOAD library that strips/sets environment variables for child processes (CHILD_ENV_RULES); ashyterm uses it to keep
+# LD_PRELOAD=libmimalloc.so out of the shells it starts. Upstream publishes no source release, only a binary asset for "1.3-1"; this is the commit
+# that raised the version to 1.3 (pkgbuild/PKGBUILD pkgver=1.3), i.e. what that release was built from. One C file, shared object only (it is
+# only ever preloaded, never linked, so there is no -static).
+# Upstream builds it with gcc and -ldl; musl has dlsym in libc, so no -ldl. The tests (tests/run_tests.sh) hardcode gcc, so they are not run here.
+# libchildenv.sh is a bash script (#!/bin/bash), hence the bash runtime dependency.
+name = "libchildenv"
+version = "1.3"
+release = 1
+summary = "LD_PRELOAD library that edits the environment variables child processes receive"
+license = "GPL-3.0-only"
+homepage = "https://github.com/biglinux/libchildenv"
+rundeps = ["bash"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/biglinux/libchildenv/archive/11d3ab5600d9e17d02129155cb2ae594ca06c589.tar.gz", sha256 = "e0aab2ecce73e7359b52da7b437e34168a7581a2475b13fb6f136565cca9a1bd" },
+]
+
+build = '''
+${CC:-cc} -shared -fPIC $CFLAGS $LDFLAGS -o libchildenv.so libchildenv.c
+'''
+install = '''
+install -Dm755 libchildenv.so "$pkgdir/usr/lib/libchildenv.so"
+install -Dm755 libchildenv.sh "$pkgdir/usr/bin/libchildenv.sh"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/libchildenv/LICENSE"
+install -Dm644 README.md "$pkgdir/usr/share/doc/libchildenv/README.md"
+'''
