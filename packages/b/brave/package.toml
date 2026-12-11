@@ -259,6 +259,9 @@ for p in $ts/3pp/patches/*.patch; do patch -d $ts/src -p1 < "$p"; done
 # rust-wasm's wasm32 std in its rustlib: Brave's rust overlay)
 mkdir -p third_party/rust-toolchain/bin third_party/rust-toolchain/lib
 for t in cargo rustc rustfmt; do ln -sf /usr/bin/$t third_party/rust-toolchain/bin/$t; done
+# (the tree brings its own rustlib directory, with a newer standard library than the system rustc knows: ln -sfn would put the
+# link inside it, and the build stopped on built-in macros and intrinsics the compiler does not have)
+rm -rf third_party/rust-toolchain/lib/rustlib
 ln -sfn /usr/lib/rustlib third_party/rust-toolchain/lib/rustlib
 rustc -V > third_party/rust-toolchain/VERSION
 cp third_party/rust-toolchain/VERSION third_party/rust-toolchain/INSTALLED_VERSION
@@ -322,6 +325,8 @@ gn gen out/Release --args='
 '
 '''
 build = '''
+# Brave's patched Python build scripts import brave_chromium_utils from brave/script (its build tool puts it on PYTHONPATH)
+export PYTHONPATH="$PWD/brave/script${PYTHONPATH:+:$PYTHONPATH}"
 CCACHE_SLOPPINESS=include_file_mtime \
     ninja -C out/Release -j $jobs brave chrome_sandbox chrome_crashpad_handler
 '''
