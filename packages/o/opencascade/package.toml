@@ -17,6 +17,12 @@ setup = '''
 # musl has no execinfo.h: take the branch Android takes, which records no stack trace
 sed -i 's/^#elif defined(__ANDROID__)$/#elif defined(__ANDROID__) || (defined(__linux__) \&\& !__has_include(<execinfo.h>))/' src/Standard/Standard_StackTrace.cxx
 test "$(grep -c '__has_include(<execinfo.h>)' src/Standard/Standard_StackTrace.cxx)" = 2
+# Xlib's macros against VTK 9.7 in the Draw plugin. AllValues (X.h) is also a VTK class: undefine it after the X headers in
+# the header every file includes. Status is needed by VTK's own vtkX11Functions.h: undefine it after VTK's X headers, not before
+sed -i 's/^\( *\)#include <tcl.h>$/&\n\1#undef AllValues\n\1#undef Success/' src/IVtkDraw/IVtkDraw_Interactor.hxx
+sed -i -e '/^ *#ifdef Status$/,/^ *#endif/d' -e 's/^\( *\)#include <vtkXOpenGLRenderWindow.h>$/&\n\1#undef Status/' src/IVtkDraw/IVtkDraw_Interactor.cxx
+grep -q '#undef AllValues' src/IVtkDraw/IVtkDraw_Interactor.hxx
+grep -q '#undef Status' src/IVtkDraw/IVtkDraw_Interactor.cxx
 %cmake \
     -DINSTALL_DIR_LIB=lib \
     -DINSTALL_DIR_CMAKE=lib/cmake/opencascade \
