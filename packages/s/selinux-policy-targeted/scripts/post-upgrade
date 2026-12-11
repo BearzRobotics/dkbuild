@@ -15,5 +15,9 @@ semodule "$@" || echo "selinux-policy: semodule failed; run it by hand: semodule
 # the boot scripts' label changed (r4): nothing else relabels files that are already installed
 if [ -e /sys/fs/selinux/enforce ] && command -v restorecon >/dev/null 2>&1; then
     restorecon -RF /etc/dinit.d || :
+    # r9: the shell and the console got labels of their own
+    for f in /usr/bin/dksh /usr/bin/dkconsole; do
+        [ ! -e "$f" ] || restorecon -F "$f" || :
+    done
 fi
 exit 0

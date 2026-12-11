@@ -50,3 +50,43 @@ dontaudit systemd_logind_t self:capability fsetid;
 # for xdm_t does not link: its type transitions conflict with xserver's.)
 permissive xdm_t;
 permissive local_login_t;
+
+# dkconsole, the login on the display (2026-12-10, from a laptop under enforcing; labelled getty_exec_t in fenriros.fc, so it runs as getty_t).
+# These are the rules that were tried there; each is wider than strictly needed in places and is to be narrowed.
+gen_require(`
+	attribute domain;
+	type getty_t, getty_exec_t, local_login_t, init_t, kernel_t;
+	type device_t, devpts_t, ptmx_t, dri_device_t, event_device_t;
+	type etc_t, var_run_t, udev_var_run_t, user_home_dir_t, user_home_t, config_home_t;
+')
+# the display, the keyboard and mouse, and finding them (udev's netlink socket and database)
+allow getty_t dri_device_t:chr_file { open read write ioctl getattr map };
+allow getty_t dri_device_t:dir { search read open getattr };
+allow getty_t event_device_t:chr_file { open read write ioctl getattr };
+allow getty_t device_t:dir { search read open getattr watch };
+allow getty_t device_t:lnk_file { read getattr };
+allow getty_t self:netlink_kobject_uevent_socket { create bind connect getattr getopt setopt read write };
+allow getty_t udev_var_run_t:dir { search read open getattr watch };
+allow getty_t udev_var_run_t:file { read open getattr map };
+# its terminal for the login, its folder in /run, and the plain getty it falls back to
+allow getty_t ptmx_t:chr_file { open read write ioctl getattr };
+allow getty_t devpts_t:chr_file { open read write ioctl getattr setattr append };
+allow local_login_t devpts_t:chr_file { open read write ioctl getattr append };
+allow getty_t var_run_t:dir { create setattr getattr search write add_name remove_name read open };
+allow getty_t var_run_t:file { create open read write setattr getattr unlink rename };
+allow getty_t var_run_t:sock_file { create write unlink getattr setattr };
+allow getty_t getty_exec_t:file execute_no_trans;
+allow getty_t etc_t:dir watch;
+# finding who logged in: it looks through /proc, and gives up silently at the first refusal
+allow getty_t domain:dir { search getattr read open };
+allow getty_t domain:file { read open getattr };
+allow getty_t domain:lnk_file { read getattr };
+allow getty_t local_login_t:process { signal sigkill signull };
+# the user's own settings and background picture, read as that user
+allow getty_t self:capability { setuid setgid };
+allow getty_t self:process setfscreate;
+allow getty_t user_home_dir_t:dir { search read open getattr watch };
+allow getty_t user_home_t:dir { search read open getattr watch };
+allow getty_t user_home_t:file { read open getattr map };
+allow getty_t config_home_t:dir { search read open getattr watch };
+allow getty_t config_home_t:file { read open getattr map };

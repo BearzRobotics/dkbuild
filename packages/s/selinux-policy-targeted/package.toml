@@ -37,7 +37,12 @@ version = "41.34"
 # r6: the install scripts give base.pp to semodule with -i (-b is deprecated and warned at every upgrade).
 # r7 (2026-12-07): enforcing, a reboot or power off hung with the services stopped (init_t may not `share` with unconfined_service_t); see fenriros.te.
 # r8 (2026-12-07): file contexts for dksysconf's tool switch (fenriros.fc): /usr/lib/utils was lib_t.
-release = 8
+# r9 (2026-12-10, the user): dksh is a shell, dkconsole a getty, and the rules dkconsole needs under enforcing (tried on a laptop as a
+# local module: docs/selinux/fenriros-dkconsole.cil).
+# r10 (2026-12-11, the user): an apk trigger relabels the folders each transaction changes (scripts/trigger). Found on a
+# laptop in enforcing mode: after `apk upgrade` replaced /usr/bin/login nobody could log in. apk matches a `*` within
+# one path component only, hence one pattern for each depth.
+release = 10
 summary = "SELinux targeted policy (Fedora/Red Hat), permissive by default"
 license = "GPL-2.0-or-later"
 homepage = "https://github.com/fedora-selinux/selinux-policy"
@@ -45,6 +50,35 @@ hostdeps = ["make", "m4", "python", "python-selinux", "checkpolicy", "policycore
 builddeps = []
 rundeps = ["policycoreutils", "libselinux", "libsemanage", "checkpolicy"]
 options = ["!check"]
+triggers = [
+    "/usr",
+    "/usr/*",
+    "/usr/*/*",
+    "/usr/*/*/*",
+    "/usr/*/*/*/*",
+    "/usr/*/*/*/*/*",
+    "/usr/*/*/*/*/*/*",
+    "/usr/*/*/*/*/*/*/*",
+    "/usr/*/*/*/*/*/*/*/*",
+    "/usr/*/*/*/*/*/*/*/*/*",
+    "/usr/*/*/*/*/*/*/*/*/*/*",
+    "/usr/*/*/*/*/*/*/*/*/*/*/*",
+    "/usr/*/*/*/*/*/*/*/*/*/*/*/*",
+    "/etc",
+    "/etc/*",
+    "/etc/*/*",
+    "/etc/*/*/*",
+    "/etc/*/*/*/*",
+    "/etc/*/*/*/*/*",
+    "/etc/*/*/*/*/*/*",
+    "/etc/*/*/*/*/*/*/*",
+    "/etc/*/*/*/*/*/*/*/*",
+    "/var",
+    "/var/*",
+    "/var/*/*",
+    "/var/*/*/*",
+    "/var/*/*/*/*",
+]
 
 source = [
     { url = "https://github.com/fedora-selinux/selinux-policy/archive/5df11316337c290e108c8e8df637c31e87494c08.tar.gz", sha256 = "56e38fb196f8de50a88248a2562cbe4876f3af00132f12984609bbbf41e9807b" },

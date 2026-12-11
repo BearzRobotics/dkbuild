@@ -1,0 +1,8 @@
+#!/bin/sh
+# apk sets no SELinux labels: a new file gets its folder's type (a new /usr/bin/login is bin_t, and in enforcing mode
+# nobody can log in). apk calls this with the folders a transaction changed; their entries get the policy's labels.
+# Without -F, so only a wrong type is changed. An upgrade never fails because of it.
+[ -e /sys/fs/selinux/enforce ] || exit 0
+command -v restorecon > /dev/null 2>&1 || exit 0
+find "$@" -maxdepth 1 -print0 2> /dev/null | restorecon -i -0 -f - || :
+exit 0
