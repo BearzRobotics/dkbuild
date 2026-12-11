@@ -1,17 +1,8 @@
 #!/bin/sh
-#
-# Adapted from Alpine Linux
-# FenrirOS: Chimera's launcher with `stat -c` (GNU and uutils stat) in place
-# of BSD stat's `stat -f`, and FenrirOS as the version suffix.
 
 for f in /etc/chromium/*.conf; do
   [ -f "$f" ] && . "$f"
 done
-
-# the defaults to use if nothing else is defined
-if [ -z "${CHROMIUM_FLAGS+x}" ]; then
-  CHROMIUM_FLAGS="--ozone-platform-hint=auto"
-fi
 
 # Append CHROMIUM_USER_FLAGS (from env) on top of system
 # default CHROMIUM_FLAGS (from /etc/chromium/chromium.conf).

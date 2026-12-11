@@ -1,0 +1,38 @@
+From d3aeb4bf2d9ff8a55a6d49d21d7e948008cb342d Mon Sep 17 00:00:00 2001
+From: LN Liberda <lauren@selfisekai.rocks>
+Date: Sun, 25 Oct 2026 14:47:50 +0100
+Subject: [PATCH] Move TypeScript typecheck from validations back to
+ public_deps
+
+Validations are a ninja 1.11 feature, not available in samurai,
+and we don't really care about incremental compilation.
+---
+ scripts/build/ninja/devtools_module.gni                        | 3 +--
+ .../fixtures/no_emit/front_end/foundation_module/BUILD.gn      | 2 +-
+ 2 files changed, 2 insertions(+), 3 deletions(-)
+
+diff --git a/third_party/devtools-frontend/src/scripts/build/ninja/devtools_module.gni b/third_party/devtools-frontend/src/scripts/build/ninja/devtools_module.gni
+index 0eb70e7005..b9f0d02ae4 100644
+--- a/third_party/devtools-frontend/src/scripts/build/ninja/devtools_module.gni
++++ b/third_party/devtools-frontend/src/scripts/build/ninja/devtools_module.gni
+@@ -95,8 +95,7 @@ template("devtools_foundation_module") {
+ 
+     visibility += [ ":*" ]
+ 
+-    # Not in public_deps: the stamp changes on each run and defeats restat.
+-    validations += [ ":$_node_type_check_target" ]
++    public_deps += [ ":$_node_type_check_target" ]
+   }
+ }
+ 
+diff --git a/third_party/devtools-frontend/src/scripts/build/typescript/tests/fixtures/no_emit/front_end/foundation_module/BUILD.gn b/third_party/devtools-frontend/src/scripts/build/typescript/tests/fixtures/no_emit/front_end/foundation_module/BUILD.gn
+index 27c4eb4233..e2d74defd9 100644
+--- a/third_party/devtools-frontend/src/scripts/build/typescript/tests/fixtures/no_emit/front_end/foundation_module/BUILD.gn
++++ b/third_party/devtools-frontend/src/scripts/build/typescript/tests/fixtures/no_emit/front_end/foundation_module/BUILD.gn
+@@ -18,5 +18,5 @@ ts_library("foundation_module") {
+     "dom",
+     "dom.iterable",
+   ]
+-  validations = [ ":foundation_node_typecheck" ]
++  public_deps = [ ":foundation_node_typecheck" ]
+ }
