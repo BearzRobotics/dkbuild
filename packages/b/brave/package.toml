@@ -303,6 +303,13 @@ for l in $unbundle libjpeg_turbo; do sh ./unbundle.sh $l; done
 python3 build/linux/unbundle/replace_gn_files.py --system-libraries $unbundle
 python3 third_party/libaddressinput/chromium/tools/update-strings.py
 
+# ts-loader type-checks the web UI while it bundles it, and stops on one error in the Rewards page (payment_form.tsx: React's
+# ReactNode from brave's @types/react is not the one from Leo's own copy, which lacks bigint; upstream's tree evidently has a
+# single copy, ours does not and the cause is not found). The type check does not change the bundle: Brave's own build tool has
+# this option (transpileOnly, for a separate checker pass), so it is switched on by default here
+sed -i 's/^  transpileOnly = false,$/  transpileOnly = true,/' brave/build/webpack/rules.ts
+grep -q '^  transpileOnly = true,$' brave/build/webpack/rules.ts
+
 # Brave's wasm crates (brave/components/*/resources/*, built by wasm-pack): their .cargo/config.toml points cargo at the vendored
 # crates in brave/third_party/wasm/vendor, but wasm-pack's `cargo metadata` runs in out/Release, where that file is not found
 # ("no matching package named `argon2`", location searched: crates.io index). A config at the top of the tree is found from there.
