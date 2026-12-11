@@ -20,10 +20,15 @@ source = [
 ]
 
 setup = '''
-%cmake -DBUILD_TESTING=OFF -DDISTRIBUTOR="dkbuild"
+# without the precompiled header, polkit's listener.hpp lacks <vector>
+sed -i 's|^#pragma once$|#pragma once\n\n#include <vector>|' src/services/polkit/listener.hpp
+grep -q '^#include <vector>$' src/services/polkit/listener.hpp
+# NO_PCH: the shared precompiled header is built without -pthread and clang then refuses it in targets that have it
+%cmake -DBUILD_TESTING=OFF -DDISTRIBUTOR="dkbuild" -DNO_PCH=ON
 '''
 build = '''
-%cmake_build
+# -k: one build reports every file that fails, not only the first
+%cmake_build -- -k 0
 '''
 install = '''
 %cmake_install

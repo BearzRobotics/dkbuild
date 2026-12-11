@@ -20,6 +20,9 @@ source = [
 ]
 
 setup = '''
+# fmt 12 dropped fmt::localtime; localtime_r gives the same std::tm
+sed -i 's|^  auto localtime = fmt::localtime(std::chrono::system_clock::to_time_t(now));$|  const std::time_t now_t = std::chrono::system_clock::to_time_t(now);\n  std::tm localtime{};\n  localtime_r(\&now_t, \&localtime);|' src/modules/simpleclock.cpp
+grep -q 'localtime_r(&now_t, &localtime);' src/modules/simpleclock.cpp
 %meson -Dsystemd=disabled -Dgps=disabled -Dcava=disabled -Djack=disabled -Dtests=disabled -Dwwan=enabled -Dsndio=enabled -Dmpd=enabled -Dmpris=enabled -Dwireplumber=enabled -Dpipewire=enabled -Dpulseaudio=enabled -Dupower_glib=enabled -Dlibnl=enabled -Dlibinput=enabled -Dlibudev=enabled -Dlibevdev=enabled -Ddbusmenu-gtk=enabled
 '''
 build = '''

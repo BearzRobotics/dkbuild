@@ -13,6 +13,8 @@
 # ioctl(int, int, ...) prototype. cports' bogus-test.patch (drops a
 # check_POTFILES.sh test) is not used: it edits Makefile.am, which would make the
 # shipped Makefile.in regenerate with automake, and the tests are off here.
+# No static libraries: VLC is shared plugins loaded by libvlccore, and --enable-static also makes a
+# vlc-static program that fails to link (vlc_module_name defined twice).
 # The shipped configure is used (no ./bootstrap, which regenerates it with the
 # autotools); cports regenerates for slibtool, this tree uses GNU libtool.
 name = "vlc"
@@ -40,10 +42,13 @@ export LUA_CFLAGS="$(pkg-config --cflags lua5.1)" LUA_LIBS="$(pkg-config --libs 
 # VLC's int-conversion warnings turn into errors with clang 16+ in old C code
 export CFLAGS="$CFLAGS -Wno-error=int-conversion -Wno-error=incompatible-function-pointer-types"
 export BUILDCC="$CC"
+# skins2's bezier code, built with -ffast-math, calls __powisf2 from compiler-rt's builtins, and libtool's
+# C++ shared link (-nostdlib) leaves that library out. -Wl, so that libtool passes it through as it is.
+export LIBS="-Wl,$($CC -print-libgcc-file-name)"
 '''
 setup = '''
 %configure \
-    --enable-shared --enable-static \
+    --enable-shared --disable-static \
     --disable-a52 --disable-dca --disable-libmpeg2 --disable-live555 \
     --disable-freerdp --disable-libplacebo --disable-upnp \
     --enable-alsa --enable-aom --enable-archive --enable-bluray \
