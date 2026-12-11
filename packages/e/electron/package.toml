@@ -114,6 +114,15 @@ git init -q .
 mkdir -p buildtools/linux64 third_party/node/linux/node-linux-x64/bin third_party/jdk/current/bin third_party/gperf/cipd/bin
 ln -sf /usr/bin/clang-format buildtools/linux64/clang-format
 ln -sf /usr/bin/node third_party/node/linux/node-linux-x64/bin/node
+# Chromium's changes to some npm packages (TypeScript's DOM types among them), which update_npm_deps applies after its npm
+# install and the snapshot's npm ci does not: without them tsc stops on type errors in the WebUI sources
+(
+    cd third_party/node
+    patch -p1 -d node_modules/@types/d3 < patches/chromium_d3_types_index.patch
+    for p in lit_html lit_reactive_element types_trusted_types typescript ts_poet; do
+        patch -p1 < patches/$p.patch
+    done
+)
 ln -sf /usr/bin/java third_party/jdk/current/bin/java
 ln -sf /usr/bin/gperf third_party/gperf/cipd/bin/gperf
 # rollup's WebAssembly build (the second source, /build/package) in place of
