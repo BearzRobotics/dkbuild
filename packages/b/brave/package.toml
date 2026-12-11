@@ -146,7 +146,8 @@ mv ../brave-core-v$version brave
 export GIT_CEILING_DIRECTORIES="$(dirname "$PWD")"
 grep '^//' brave/patches/.repositories.cfg | while read -r r; do
     d=${r#//}
-    for p in brave/patches/${d:+$d/}*.patch; do
+    # (.*.patch too: * leaves out .gn.patch, which allows Brave's entries of GN's allow_circular_includes_from)
+    for p in brave/patches/${d:+$d/}*.patch brave/patches/${d:+$d/}.*.patch; do
         [ -e "$p" ] || continue
         case "$p" in
         */chrome-test-data-webui-settings-personalization_options_test.ts.patch) continue ;;
@@ -156,6 +157,7 @@ grep '^//' brave/patches/.repositories.cfg | while read -r r; do
             { echo "Brave patch failed: $p"; exit 1; }
     done
 done
+grep -q 'allow_circular_includes_from_brave' .gn
 
 # Brave's version in chrome/VERSION (its build/util/version.py `update`, which
 # reads the unpatched file from git; here the tarball's is the unpatched one),
