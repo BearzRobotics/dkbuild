@@ -62,6 +62,10 @@ pub const Image = struct {
     /// `repositories`): written to /etc/dkinstaller/target-issue and
     /// /etc/dkinstaller/target-repositories in the image. Empty: the installer's defaults.
     target_issue: []const u8 = "",
+    /// A live system's "how to install" text: put on the autologin user's
+    /// desktop and printed in a terminal at login (XDG autostart). The installer removes that
+    /// user, so nothing of it reaches the installed system.
+    welcome: []const u8 = "",
     target_repositories: []const []const u8 = &.{},
     /// The login program on the text consoles: "agetty" (the default) or
     /// "dkconsole". With dkconsole the image gets the package, and on tty2 to tty6
@@ -106,7 +110,7 @@ pub fn parse(arena: Allocator, text: []const u8, diag: *Diagnostic) Error!Image 
 
 fn parseChecked(arena: Allocator, text: []const u8, diag: *Diagnostic) cfg.Error!Image {
     const root = try cfg.parse(arena, text, diag);
-    try cfg.onlyKeys(arena, diag, root, &.{ "name", "arch", "packages", "exclude", "unwanted", "repositories", "services", "users", "hostname", "label", "autologin", "session", "issue", "target_issue", "target_repositories", "console", "console_vts", "console_first", "login", "seat", "docs", "output" }, "");
+    try cfg.onlyKeys(arena, diag, root, &.{ "name", "arch", "packages", "exclude", "unwanted", "repositories", "services", "users", "hostname", "label", "autologin", "session", "issue", "target_issue", "welcome", "target_repositories", "console", "console_vts", "console_first", "login", "seat", "docs", "output" }, "");
     var img: Image = .{
         .name = try cfg.reqString(arena, diag, root, "name"),
         .packages = try cfg.optStrings(arena, diag, root, "packages"),
@@ -141,6 +145,7 @@ fn parseChecked(arena: Allocator, text: []const u8, diag: *Diagnostic) cfg.Error
         return cfg.fail(arena, diag, "'login' must be \"console\" or \"greetd\"", .{});
     if (try cfg.optString(arena, diag, root, "issue")) |t| img.issue = t;
     if (try cfg.optString(arena, diag, root, "target_issue")) |t| img.target_issue = t;
+    if (try cfg.optString(arena, diag, root, "welcome")) |t| img.welcome = t;
     img.target_repositories = try cfg.optStrings(arena, diag, root, "target_repositories");
     if (std.mem.indexOf(u8, img.target_issue, "DKISSUE_EOF") != null) return cfg.fail(arena, diag, "'target_issue' may not contain DKISSUE_EOF", .{});
     for (img.target_repositories) |r| if (r.len == 0 or std.mem.indexOfAny(u8, r, "\n\r") != null or std.mem.indexOf(u8, r, "DKREPO_EOF") != null)
@@ -308,6 +313,35 @@ pub fn script(arena: Allocator, img: Image) Allocator.Error![]const u8 {
             try w.add(arena, &s, "usermod -R /target -p '{s}' '{s}'\n", .{ u.password, u.name });
         }
     }
+
+    if (img.welcome.len > 0 and img.autologin.len > 0) try w.add(arena, &s,
+        \\echo '==> welcome'
+        \\h=/target/home/{0s}
+        \\mkdir -p "$h/Desktop" "$h/.config/autostart" "$h/.config/fenriros"
+        \\cat > "$h/Desktop/How to install FenrirOS.txt" <<'DKWELCOME_EOF'
+        \\{1s}
+        \\DKWELCOME_EOF
+        \\cat > "$h/.config/fenriros/welcome.sh" <<'DKWELCOME_EOF'
+        \\#!/bin/sh
+        \\# opens a terminal that prints the install instructions and stays open at a prompt
+        \\if [ "${{1:-}}" = show ]; then
+        \\    cat "$HOME/Desktop/How to install FenrirOS.txt"
+        \\    exec "${{SHELL:-/bin/sh}}"
+        \\fi
+        \\for t in dkde-term qterminal konsole cosmic-term kitty foot; do
+        \\    command -v "$t" >/dev/null 2>&1 && exec "$t" -e sh "$0" show
+        \\done
+        \\echo "no terminal to show the install instructions in" >&2
+        \\DKWELCOME_EOF
+        \\cat > "$h/.config/autostart/fenriros-welcome.desktop" <<'DKWELCOME_EOF'
+        \\[Desktop Entry]
+        \\Type=Application
+        \\Name=How to install FenrirOS
+        \\Exec=sh /home/{0s}/.config/fenriros/welcome.sh
+        \\DKWELCOME_EOF
+        \\chown -R "$(stat -c %u:%g "$h")" "$h/Desktop" "$h/.config"
+        \\
+    , .{ img.autologin, std.mem.trimEnd(u8, img.welcome, "\n") });
 
     if (std.mem.eql(u8, img.console, "dkconsole")) {
         // boot.d gets dkttyN in place of ttyN; tty1 (fixed in the boot service) and ttyS0 keep agetty
@@ -978,4 +1012,17 @@ test "target_issue and target_repositories are left in /etc/dkinstaller for the 
     const img = try parse(a, "name = \"x\"\npackages = [\"a\"]\noutput = [\"tar\"]\ntarget_issue = \"Hi \\\\n\"\ntarget_repositories = [\"https://example.org/Packages.adb\"]\n", &diag);
     try std.testing.expectEqualStrings("https://example.org/Packages.adb", img.target_repositories[0]);
     try std.testing.expectError(error.InvalidImage, parse(a, "name = \"x\"\npackages = [\"a\"]\noutput = [\"tar\"]\ntarget_repositories = [\"a\\nb\"]\n", &diag));
+}
+
+test "welcome: on the live user's desktop and in autostart, only with an autologin user" {
+    var st = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer st.deinit();
+    const a = st.allocator();
+    var d: Diagnostic = .{};
+    const base = "name = \"x\"\npackages = [\"a\"]\noutput = [\"tar\"]\nwelcome = \"run sudo dkinstall\"\n";
+    const with = try script(a, try parse(a, base ++ "autologin = \"live\"\n[[users]]\nname = \"live\"\npassword = \"empty\"\n", &d));
+    try std.testing.expect(std.mem.indexOf(u8, with, "How to install FenrirOS.txt") != null);
+    try std.testing.expect(std.mem.indexOf(u8, with, "/home/live/.config/fenriros/welcome.sh") != null);
+    const without = try script(a, try parse(a, base, &d));
+    try std.testing.expect(std.mem.indexOf(u8, without, "welcome.sh") == null);
 }

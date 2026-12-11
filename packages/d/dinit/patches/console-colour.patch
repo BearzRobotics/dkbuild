@@ -1,0 +1,27 @@
+console: colour the state in the boot messages (OK green, FAILED red, STOPPD yellow); the log file and syslog stay plain
+
+--- a/src/dinit-log.cc	2026-12-10 21:04:53.438893378 -0500
++++ b/src/dinit-log.cc	2026-12-10 21:04:53.535818252 -0500
+@@ -554,19 +554,19 @@
+ 
+ void log_service_started(const char *service_name) noexcept
+ {
+-    do_log_cons(loglevel_t::NOTICE, "[  OK  ] ", service_name, "\n");
++    do_log_cons(loglevel_t::NOTICE, "[  \033[1;32mOK\033[0m  ] ", service_name, "\n");
+     do_log_main(loglevel_t::NOTICE, "dinit: service ", service_name, " started.\n");
+ }
+ 
+ void log_service_failed(const char *service_name, bool dep_failed) noexcept
+ {
+     loglevel_t cons_lvl = dep_failed ? loglevel_t::WARN : loglevel_t::ERROR;
+-    do_log_cons(cons_lvl, "[FAILED] ", service_name, "\n");
++    do_log_cons(cons_lvl, "[\033[1;31mFAILED\033[0m] ", service_name, "\n");
+     do_log_main(loglevel_t::ERROR, "dinit: service ", service_name, " failed to start.\n");
+ }
+ 
+ void log_service_stopped(const char *service_name) noexcept
+ {
+-    do_log_cons(loglevel_t::NOTICE, "[STOPPD] ", service_name, "\n");
++    do_log_cons(loglevel_t::NOTICE, "[\033[1;33mSTOPPD\033[0m] ", service_name, "\n");
+     do_log_main(loglevel_t::NOTICE, "dinit: service ", service_name, " stopped.\n");
+ }

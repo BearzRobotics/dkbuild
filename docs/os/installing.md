@@ -30,5 +30,4 @@ An installed system has no package repository configured (updating.md).
   booted in QEMU with no workarounds.
 - 2026-12-02: a real install of `dkde-devel-20261202-0749` on a GMKtec G3S (UEFI, one disk, dklilo): it booted to the desktop, and the services were up
   (`greetd`, `NetworkManager`, `crond`, `chronyd`, `bluetoothd`, `firewalld`, `zram-swap`).
-- An older image installed on another machine (2026-12-01, `dklilo` entries but an old `dinit.d`) failed in dinit: that image predates the rebuild
-  (`docs/uncle-logs-2026-12-02.md`). Not checked: the other file systems and loaders on real hardware, dual boot with a real Windows.
+- An older image installed on another machine (2026-12-01, `dklilo` entries but an old `dinit.d`) failed in dinit: that image predates the rebuild. Not checked: the other file systems and loaders on real hardware, dual boot with a real Windows.
