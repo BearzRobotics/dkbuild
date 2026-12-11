@@ -15,6 +15,11 @@ source = [
     { url = "https://deb.debian.org/debian/pool/main/m/med-fichier/med-fichier_6.0.1+repack.orig.tar.gz", sha256 = "dedc05ab034aa585c099884569e20c9d727c884cc52b998f25b806890b0688a8" },
 ]
 
+setup = '''
+# CMake's HDF5 finder leaves HDF5_INCLUDE_DIRS empty for headers in /usr/include, and the header search then looks nowhere
+sed -i 's|PATHS ${HDF5_INCLUDE_DIRS} NO_DEFAULT_PATH|PATHS ${HDF5_INCLUDE_DIRS} /usr/include NO_DEFAULT_PATH|' config/cmake_files/medMacros.cmake
+test "$(grep -c '/usr/include NO_DEFAULT_PATH' config/cmake_files/medMacros.cmake)" = 2
+'''
 build = '''
 # upstream refuses shared and static libraries in one build
 for shared in ON OFF; do
