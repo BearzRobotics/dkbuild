@@ -4,7 +4,7 @@
 # Keep the version in step with packages/l/llvm. They go beside clang's own headers, in its resource directory (lib/clang/<major>).
 name = "compiler-rt-sanitizer-headers"
 version = "23.1.5"
-release = 1
+release = 2
 summary = "compiler-rt's sanitizer interface headers"
 license = "Apache-2.0 WITH LLVM-exception"
 homepage = "https://compiler-rt.llvm.org"
@@ -15,7 +15,8 @@ source = [
 ]
 
 install = '''
-major=${version%%.*}
+# (no ${version%%.*}: the recipe parser takes %% for a single %, which made it 23.1 and put the headers beside clang, not in it)
+major=$(echo "$version" | cut -d. -f1)
 mkdir -p "$pkgdir/usr/lib/clang/$major/include"
 tar -xJf /build/sources/llvm-project-$version.src.tar.xz -C "$pkgdir/usr/lib/clang/$major/include" \
     --strip-components=3 llvm-project-$version.src/compiler-rt/include/sanitizer
