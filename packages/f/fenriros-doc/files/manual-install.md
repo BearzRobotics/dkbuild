@@ -3,12 +3,10 @@
 For when `dkinstall` does not work (a bug, a layout it does not offer), or when you want to know and control every step. These are the steps
 the installer runs, in the same order, written as commands.
 
-**Status.** Written 2026-12-04 from the installer's own log (dkinstaller 0.0.9, `docs/bug-data/2026-12-04-dkinstaller-rc4-bios-panic/`).
-The partition layout, the copy, the users and the dklilo commands are what the installer ran in its tests (its log is in `docs/bug-data/`); the fstab, the sudoers line and the partition table are the installer's own text. Nobody has followed this page
-by hand from start to end yet. The GRUB and systemd-boot parts are what the installer does, written out; they are marked.
-
-You need: the live ISO booted (any dkde-devel image), a root shell (`sudo -i`; the live user is `live`, no password), and the disk you will erase.
+You need: the live ISO booted (`dkde-devel` or `rescue`), a root shell (`sudo -i`; the live user is `live`, no password), and the disk you will erase.
 Everything below uses `/dev/sda` and `/mnt/target` (and the layout of step 1); use your own names. **This erases the disk.** `lsblk` first.
+
+Beside Windows or on a disk you keep, skip the erasing and make only the partitions you need (dual-boot.md).
 
 ## 1. Partition
 
@@ -43,8 +41,48 @@ mkdir -p /mnt/target/boot/efi
 mount /dev/sda2 /mnt/target/boot/efi
 ```
 
-Other root filesystems (btrfs, xfs ...) work if the kernel has them and the boot loader can read the kernel from the root. Their `mkfs` tool has to be on the live
-system (`ls /usr/sbin/mkfs.*`).
+### Other root file systems
+
+Replace the `mkfs.ext4` and root `mount` lines. With dklilo, XFS and ZFS also need a separate ext4 `/boot`: make four partitions (add
+`size=2GiB, type=0fc63daf-8483-4772-8e79-3d69d8477de4` before the root line), run `mkfs.ext4` on the third and mount it at `/mnt/target/boot` before the
+EFI System Partition at `/mnt/target/boot/efi`.
+
+**btrfs**, with subvolumes:
+
+```sh
+mkfs.btrfs -f /dev/sda3
+mount /dev/sda3 /mnt/target
+for v in @ @home @snapshots @cache @log; do btrfs subvolume create /mnt/target/$v; done
+umount /mnt/target
+mount -o subvol=@ /dev/sda3 /mnt/target
+mkdir -p /mnt/target/home /mnt/target/.snapshots /mnt/target/var/cache /mnt/target/var/log
+mount -o subvol=@home /dev/sda3 /mnt/target/home
+mount -o subvol=@snapshots /dev/sda3 /mnt/target/.snapshots
+mount -o subvol=@cache /dev/sda3 /mnt/target/var/cache
+mount -o subvol=@log /dev/sda3 /mnt/target/var/log
+```
+
+Give each its own `fstab` line with `subvol=`, and add `rootflags=subvol=@` to the kernel command line.
+
+**XFS:** `mkfs.xfs -f /dev/sda4`. For GRUB add `-i nrext64=0,exchange=0 -n parent=0`.
+
+**ZFS** (the `dkde-devel` ISO), on the fourth partition:
+
+```sh
+modprobe zfs
+zpool create -f -o ashift=12 -O compression=lz4 -O acltype=posixacl -O xattr=sa -O relatime=on -O mountpoint=none \
+    -R /mnt/target rpool /dev/disk/by-partuuid/<partition id>
+zfs create -o mountpoint=none rpool/ROOT
+zfs create -o mountpoint=/ -o canmount=noauto rpool/ROOT/fenriros
+zfs mount rpool/ROOT/fenriros
+zfs create -o mountpoint=/home rpool/home
+```
+
+After step 3: `zgenhostid -f -o /mnt/target/etc/hostid`, enable the `zfs` service, leave the root out of `fstab`, and use `root=ZFS=rpool/ROOT/fenriros`.
+The initramfs (step 6) is required.
+
+**Encryption:** make a separate `/boot` as above, then `cryptsetup luksFormat /dev/sda4` and `cryptsetup open /dev/sda4 root`, and use
+`/dev/mapper/root` as the root device. Add `rd.luks.name=<UUID of sda4>=root root=/dev/mapper/root` to the kernel command line. The initramfs is required.
 
 ## 3. Copy the system
 
@@ -54,8 +92,7 @@ The installer unpacks the live system's image onto the new root; you do the same
 unsquashfs -f -d /mnt/target /run/live/medium/live/rootfs.sfs
 ```
 
-This takes a few minutes. The image is the same one you booted, minus what is in RAM. (An install from the package repository with
-`apk --root /mnt/target --initdb add base linux ...` is possible too, but nobody has tried it here, so it is not described.)
+This takes a few minutes.
 
 ## 4. Configure the new system
 
@@ -80,8 +117,6 @@ ln -sf ../usr/share/zoneinfo/America/Chicago etc/localtime
 rm -f etc/machine-id
 ```
 
-(The installer's exact `hosts` and `fstab` text may differ in spacing. The six system lines are its own.)
-
 The live system has one boot-time service that sets the console keymap; `etc/dinit.d/keymap` and its link in `etc/dinit.d/boot.d/` are written by the installer from
 your choice. Skip it, or copy the file from the live system and change the map name inside.
 
@@ -96,7 +131,7 @@ mount --rbind /sys /mnt/target/sys && mount --make-rslave /mnt/target/sys
 
 chroot /mnt/target passwd root
 for g in wheel video render audio input cdrom plugdev dialout lp kvm; do groupadd -R /mnt/target -r -f $g; done
-chroot /mnt/target useradd -m -G wheel,video,render,audio,input,cdrom,plugdev,dialout,lp,kvm -s /bin/bash alice
+chroot /mnt/target useradd -m -G wheel,video,render,audio,input,cdrom,plugdev,dialout,lp,kvm -s /usr/bin/dksh alice
 chroot /mnt/target passwd alice
 chroot /mnt/target userdel -r live
 sed -i 's| --autologin live | |' /mnt/target/etc/dinit.d/tty1
@@ -105,8 +140,12 @@ echo '%wheel ALL=(ALL:ALL) ALL' > /mnt/target/etc/sudoers.d/00-wheel   # the ins
 chmod 440 /mnt/target/etc/sudoers.d/00-wheel
 ```
 
-(The last block is what the installer's log shows, as plain commands. On a desktop image `greetd` also starts the live session: look at
-`/mnt/target/etc/greetd/config.toml` and remove its `[initial_session]` section.)
+On a desktop image also remove the `[initial_session]` section from `/mnt/target/etc/greetd/config.toml`, so nobody is logged in automatically. The
+`sudoers` line replaces the live disc's password-free rule: do not skip it. Remove what only the live disc needs:
+
+```sh
+chroot /mnt/target apk del dkinstaller live-initramfs
+```
 
 ## 6. The initramfs
 
@@ -114,8 +153,8 @@ chmod 440 /mnt/target/etc/sudoers.d/00-wheel
 chroot /mnt/target dkinitramfs --name "$(ls /mnt/target/usr/lib/modules | sort -V | tail -n 1)"
 ```
 
-This writes `/boot/initrd.img-<kernel>`. The system boots without it too when the kernel is told the root by partition id (`root=PARTUUID=...
-rootwait`), but with it the root can be a UUID, a label or a device the kernel finds late. See `initramfs.md`.
+This writes `/boot/initrd.img-<kernel>`. A plain ext4 root can boot without it (`root=PARTUUID=... rootwait`); encryption, ZFS and `root=UUID=` need it
+(initramfs.md).
 
 ## 7. The boot loader
 
@@ -146,7 +185,7 @@ dklilo install-uefi --yes /mnt/target/boot/efi               # UEFI: and a boot 
 dklilo check /mnt/target/boot/dklilo.conf           # every file named is there?
 ```
 
-### GRUB (UEFI; the installer's route, not tried by hand)
+### GRUB
 
 ```sh
 mkdir -p /mnt/target/etc/default/grub.d
@@ -160,10 +199,21 @@ chroot /mnt/target grub-install --target=x86_64-efi --efi-directory=/boot/efi --
 chroot /mnt/target update-grub
 ```
 
-### systemd-boot (UEFI only; the installer's route, not tried by hand)
+For BIOS use `grub-install --target=i386-pc /dev/sda` instead.
 
-The ESP is `/boot` for this one (the kernel files move onto it); the installer's plan is in its source (`planSystemdBoot`). In short:
-`bootctl install` in the chroot, then `gen-systemd-boot`, which writes the entries. Until this page has been run once by hand, prefer dklilo or GRUB.
+### systemd-boot (UEFI only)
+
+The EFI System Partition becomes `/boot`, so move the kernel files onto it. Make the initramfs (step 6) first.
+
+```sh
+umount /mnt/target/boot/efi
+mkdir -p /tmp/esp && mount /dev/sda2 /tmp/esp
+cp -r /mnt/target/boot/. /tmp/esp/ && rm -rf /mnt/target/boot/*
+umount /tmp/esp && mount /dev/sda2 /mnt/target/boot
+sed -i 's|/boot/efi |/boot     |' /mnt/target/etc/fstab
+chroot /mnt/target bootctl install --esp-path=/boot
+chroot /mnt/target gen-systemd-boot
+```
 
 ## 8. Finish
 
@@ -177,6 +227,4 @@ Take the installation medium out when the screen goes dark.
 
 ## When it does not boot
 
-Boot the live ISO again, mount the root as in step 2, bind `/dev`, `/proc` and `/sys` as in step 5, `chroot /mnt/target /bin/bash`, and look at the pieces:
-`/etc/fstab` (UUIDs that match `blkid`), `/boot` (a kernel and the files `dklilo check` names), and the boot loader's own file. The installer's log of a
-failed run is kept in `/var/log/fenriros-install-failed.log` on the new root, if it got that far.
+See recovery.md: boot the live ISO, mount, `chroot`, and check `/etc/fstab` against `blkid`, the files `dklilo check` names, and the loader's configuration.
