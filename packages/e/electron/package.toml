@@ -83,13 +83,8 @@ case "$CXX" in
 /tmp/cc-wrap/*) ;;
 *)
     mkdir -p /tmp/cc-wrap
-    # Rust's host build scripts link -latomic (a library the LLVM toolchain has none of: the atomic helpers are in compiler-rt's
-    # builtins): an empty libatomic.a, found through a -L the wrappers add
-    mkdir -p /tmp/cc-wrap/lib
-    rm -f /tmp/cc-wrap/lib/libatomic.a
-    llvm-ar rc /tmp/cc-wrap/lib/libatomic.a
-    printf '#!/bin/sh\nexec %s "$@" -L/tmp/cc-wrap/lib\n' "$CC" > /tmp/cc-wrap/cc
-    printf '#!/bin/sh\nexec %s "$@" -L/tmp/cc-wrap/lib\n' "$CXX" > /tmp/cc-wrap/c++
+    printf '#!/bin/sh\nexec %s "$@"\n' "$CC" > /tmp/cc-wrap/cc
+    printf '#!/bin/sh\nexec %s "$@"\n' "$CXX" > /tmp/cc-wrap/c++
     chmod 755 /tmp/cc-wrap/cc /tmp/cc-wrap/c++
     export CC=/tmp/cc-wrap/cc CXX=/tmp/cc-wrap/c++
     ;;
