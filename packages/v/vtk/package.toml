@@ -19,6 +19,9 @@ source = [
 # r+ (2026-12-04): the scn library bundled in VTK has a shortcut for libc++'s std::__wrap_iter that calls it.base(); the libc++ here has no such member ("no member named 'base'
 # in 'std::__wrap_iter<char *>'", ThirdParty/scn/vtkscn/include/vtkscn/scan.h:243). Without the shortcut scn's other ways to get the address (SFINAE, tried in order) are used (untested build).
 setup = '''
+# the header uses std::vector without including <vector>; libc++ does not bring it in with its other headers
+sed -i '0,/^#include/s//#include <vector>\n&/' Common/DataModel/vtkDataSetAttributesFieldList.h
+grep -q '^#include <vector>' Common/DataModel/vtkDataSetAttributesFieldList.h
 sed -i '/^#if SCN_STDLIB_LIBCPP$/{N;N;s/#if SCN_STDLIB_LIBCPP\(\n.*\n.*wrapped_pointer_iterator<std::__wrap_iter\)/#if 0\1/}' ThirdParty/scn/vtkscn/include/vtkscn/scan.h
 grep -q 'wrapped_pointer_iterator<std::__wrap_iter' ThirdParty/scn/vtkscn/include/vtkscn/scan.h
 test "$(sed -n '/^#if 0$/{N;N;p}' ThirdParty/scn/vtkscn/include/vtkscn/scan.h | grep -c __wrap_iter)" = 1
