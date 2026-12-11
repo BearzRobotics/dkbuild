@@ -1,0 +1,145 @@
+FenrirOS: core 9.3.8's native desktop build against the system's libraries and
+the euro-office-v8 package, where upstream builds its own with
+Common/3dParty/build_3rdparty.py (skipped with THIRD_PARTY_PREPARED). The same
+changes as packages/e/euro-office-core's patch, redone for 9.3.8, plus zlib-ng,
+minizip-ng and libxml2, which 9.3.8 newly builds separately:
+- ICU: the system's shared libraries by their unversioned names; the copy of
+  ICU into the output directory goes (copy_icu_libs, Linux branch).
+- Boost: the system's, shared, through its CMake config (CMP0167 NEW).
+  Boost.System is header-only and has no library to ask for; Boost::system
+  becomes an interface target when Boost's config does not define it.
+- OpenSSL: the system's shared libraries.
+- V8: /usr/lib/euro-office-v8.
+- zlib: the system's (zlib-ng-compat) libz; minizip: minizip-ng's (built with
+  its minizip-compatible API), headers in /usr/include/minizip-ng.
+- libxml2: the system's.
+
+--- a/core/common.cmake
++++ b/core/common.cmake
+@@ -1,7 +1,7 @@
+ include_guard(GLOBAL)
+ 
+ if(POLICY CMP0167)
+-    cmake_policy(SET CMP0167 OLD)
++    cmake_policy(SET CMP0167 NEW)
+ endif()
+ 
+ set(CMAKE_CXX_STANDARD 17)
+@@ -227,7 +227,7 @@
+     # These version numbers don't affect what build_3rdparty.py builds. They just have to match.
+     set(ICU_MAJOR_VER "74")
+     set(ICU_MINOR_VER "2")
+-    set(ICU_INSTALL_DIR "${EO_CORE_3RD_PARTY_INSTALL_DIR}/icu")
++    set(ICU_INSTALL_DIR "/usr")
+     get_filename_component(ICU_INSTALL_DIR_ABS "${ICU_INSTALL_DIR}" ABSOLUTE)
+     if( MSVC )
+         set(LIBICUUC "${ICU_INSTALL_DIR_ABS}/lib/icuuc.lib")
+@@ -244,25 +244,20 @@
+         set(LIBICUDATA "${ICU_INSTALL_DIR_ABS}/lib/libicudata.${ICU_MAJOR_VER}.dylib")
+         set(LIBICUI "${ICU_INSTALL_DIR_ABS}/lib/libicui18n.${ICU_MAJOR_VER}.dylib")
+     else()
+-        set(LIBICUUC "${ICU_INSTALL_DIR_ABS}/lib/libicuuc.so.${ICU_MAJOR_VER}")
+-        set(LIBICUDATA "${ICU_INSTALL_DIR_ABS}/lib/libicudata.so.${ICU_MAJOR_VER}")
+-        set(LIBICUI "${ICU_INSTALL_DIR_ABS}/lib/libicui18n.so.${ICU_MAJOR_VER}")
++        set(LIBICUUC "/usr/lib/libicuuc.so")
++        set(LIBICUDATA "/usr/lib/libicudata.so")
++        set(LIBICUI "/usr/lib/libicui18n.so")
+     endif()
+ 
+-    # Setup boost
+-    set( BOOST_INSTALL_DIR "${EO_CORE_3RD_PARTY_INSTALL_DIR}/boost" )
+-    get_filename_component(BOOST_INSTALL_DIR_ABS "${BOOST_INSTALL_DIR}" ABSOLUTE)
+-    list( APPEND CMAKE_PREFIX_PATH "${BOOST_INSTALL_DIR_ABS}" )
+-    include_directories( "${BOOST_INSTALL_DIR_ABS}/include" )
+-    set(Boost_USE_STATIC_LIBS ON)
+-    if( ANDROID )
+-        # The NDK toolchain only searches its sysroot for packages by default
+-        set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE BOTH)
++    # Setup boost (FenrirOS: the system's, shared)
++    find_package( Boost CONFIG REQUIRED COMPONENTS filesystem regex date_time )
++    if(NOT TARGET Boost::system)
++        add_library(Boost::system INTERFACE IMPORTED)
++        target_link_libraries(Boost::system INTERFACE Boost::headers)
+     endif()
+-    find_package( Boost REQUIRED COMPONENTS system filesystem regex date_time )
+ 
+     # Setup v8
+-    set(V8_INSTALL_DIR "${EO_CORE_3RD_PARTY_INSTALL_DIR}/v8")
++    set(V8_INSTALL_DIR "/usr/lib/euro-office-v8")
+     get_filename_component(V8_INSTALL_DIR_ABS "${V8_INSTALL_DIR}" ABSOLUTE)
+     if( MSVC )
+         set(V8_MONOLITH "${V8_INSTALL_DIR_ABS}/v8_monolith.lib")
+@@ -271,7 +266,7 @@
+     endif()
+ 
+     # Setup openssl
+-    set(OPENSSL_INSTALL_DIR "${EO_CORE_3RD_PARTY_INSTALL_DIR}/openssl")
++    set(OPENSSL_INSTALL_DIR "/usr")
+     get_filename_component(OPENSSL_INSTALL_DIR_ABS "${OPENSSL_INSTALL_DIR}" ABSOLUTE)
+     if( MSVC )
+         set(OPENSSL_LIBSSL "${OPENSSL_INSTALL_DIR_ABS}/lib/libssl.lib")
+@@ -280,12 +275,12 @@
+         set(OPENSSL_LIBSSL "${OPENSSL_INSTALL_DIR_ABS}/lib/libssl.a")
+         set(OPENSSL_LIBCRYPTO "${OPENSSL_INSTALL_DIR_ABS}/lib/libcrypto.a")
+     else()
+-        set(OPENSSL_LIBSSL "${OPENSSL_INSTALL_DIR_ABS}/lib64/libssl.a")
+-        set(OPENSSL_LIBCRYPTO "${OPENSSL_INSTALL_DIR_ABS}/lib64/libcrypto.a")
++        set(OPENSSL_LIBSSL "/usr/lib/libssl.so")
++        set(OPENSSL_LIBCRYPTO "/usr/lib/libcrypto.so")
+     endif()
+ 
+     # Setup zlib-ng
+-    set(ZLIBNG_INSTALL_DIR "${EO_CORE_3RD_PARTY_INSTALL_DIR}/zlib-ng")
++    set(ZLIBNG_INSTALL_DIR "/usr")
+     get_filename_component(ZLIBNG_INSTALL_DIR_ABS "${ZLIBNG_INSTALL_DIR}" ABSOLUTE)
+     set(ZLIBNG_INCLUDEDIR_ABS "${ZLIBNG_INSTALL_DIR_ABS}/include")
+     set(ZLIBNG_LIBDIR_ABS "${ZLIBNG_INSTALL_DIR_ABS}/lib")
+@@ -303,11 +298,11 @@
+     else()
+         add_library(minizip STATIC IMPORTED GLOBAL)
+         set_target_properties(minizip PROPERTIES
+-            IMPORTED_LOCATION "${ZLIBNG_LIBDIR_ABS}/libminizip.a"
++            IMPORTED_LOCATION "/usr/lib/libminizip-ng.so"
+         )
+         add_library(z STATIC IMPORTED GLOBAL)
+         set_target_properties(z PROPERTIES
+-            IMPORTED_LOCATION "${ZLIBNG_LIBDIR_ABS}/libz.a"
++            IMPORTED_LOCATION "/usr/lib/libz.so"
+         )
+     endif()
+ 
+@@ -328,8 +323,8 @@
+         )
+     else()
+         set_target_properties(LibXml2 PROPERTIES
+-            IMPORTED_LOCATION "${LIBXML2_INSTALL_DIR_ABS}/lib/libxml2.a"
+-            INTERFACE_INCLUDE_DIRECTORIES "${LIBXML2_INSTALL_DIR_ABS}/include/libxml2"
++            IMPORTED_LOCATION "/usr/lib/libxml2.so"
++            INTERFACE_INCLUDE_DIRECTORIES "/usr/include/libxml2"
+         )
+     endif()
+ 
+@@ -667,12 +662,6 @@
+         COMMAND /bin/sh -c "cp -P \"${EO_CORE_3RD_PARTY_INSTALL_DIR}/icu/lib\"/*.dylib* \"${EO_CORE_OUTPUT_DIR}/\""
+         COMMENT "Copying ICU libs to ${EO_CORE_OUTPUT_DIR}"
+     )
+-    else()
+-        add_custom_command(TARGET ${artifact} POST_BUILD
+-            COMMAND ${CMAKE_COMMAND} -E make_directory "${EO_CORE_OUTPUT_DIR}"
+-            COMMAND /bin/sh -c "cp -P \"${EO_CORE_3RD_PARTY_INSTALL_DIR}/icu/lib\"/*.so* \"${EO_CORE_OUTPUT_DIR}/\""
+-            COMMENT "Copying ICU libs to ${EO_CORE_OUTPUT_DIR}"
+-        )
+     endif()
+ endfunction()
+ 
+--- a/core/OfficeUtils/CMakeLists.txt
++++ b/core/OfficeUtils/CMakeLists.txt
+@@ -23,7 +23,7 @@
+ 
+     target_include_directories( ${TARGET} PRIVATE
+         ${ZLIBNG_INCLUDEDIR_ABS}
+-        ${ZLIBNG_INCLUDEDIR_ABS}/minizip # exposes unzip.h, zip.h, ioapi.h directly
++        ${ZLIBNG_INCLUDEDIR_ABS}/minizip-ng # exposes unzip.h, zip.h, ioapi.h directly
+         ${OFFICE_UTILS_SOURCES_DIR}
+     )
+ 

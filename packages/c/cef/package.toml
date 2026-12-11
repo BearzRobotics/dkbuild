@@ -1,0 +1,251 @@
+# CEF (Chromium Embedded Framework) 156.0.15 on Chromium 156.0.8078.80, built
+# from source. For Euro-Office's Desktop Editors (euro-office-desktopeditors).
+# Upstream CEF's own binaries are glibc builds and cannot be used.
+#
+# Why this version: it is the CEF Euro-Office's desktop code is ported to
+# (core's Common/3dParty/cef/nc-build.py on main pins
+# 156.0.15+gcf671c0+chromium-156.0.8078.80). Their 9.3.8 release still uses a
+# prebuilt CEF 109 (Chromium 109, January 2023); see the desktop recipe.
+#
+# Sources:
+#   - Chromium: Google's release tarball (the full one; its sha256 matches the
+#     .hashes file Google publishes beside it).
+#   - crubit, at the commit Chromium 156's tools/rust/update_rust.py pins
+#     (crates vendored at fetch time).
+#   - CEF at its commit cf671c0 (branch 8078). CEF normally takes its version
+#     from its git history; the tarball has none, so setup writes in the commit
+#     hash, the commit count (3660) and the patch level (15) that make the
+#     version string upstream's.
+#
+# patches/ is packages/c/chromium's (wip/queue; Chimera Linux's main/chromium
+# port, for 157; each file's header says what it changes), less what is 157-only
+# and does not apply to 156: cr157-crubit-*, cr157-ffmpeg-no-agtm,
+# cr157-unbundle-brotli-pdfium (the code they revert is not in 156),
+# entry-forward-decl-incomplete-type, skcolor-fromstring (156 has neither
+# construct) and rust-crubit-no-stdcpp (156's build_crubit.py links no
+# libstdc++). The generator hunk of chromium-141-cssstylesheet-iwyu is rewritten
+# for 156. CEF's own patches (cef/patch/patches) are applied after them by CEF's
+# patcher.py, which stops the build if one fails.
+#
+# The GN arguments are those of packages/c/chromium and those CEF requires or
+# recommends for Linux (cef/tools/gn_args.py): not a component build, no
+# PartitionAlloc as malloc (it would replace malloc in the program that embeds
+# CEF), no background mode, and no Qt shim (use_qt5/use_qt6=false, CEF's
+# default: the embedding program brings its own Qt, and the shim is not part of
+# CEF's distribution). GTK 3, not 4: the embedding programs are GTK 3 programs
+# and the two cannot be loaded into one process.
+#
+# Installed: CEF's "minimal" binary distribution, made by its make_distrib.py,
+# in /usr/lib/cef (point CEF_ROOT there), plus the C++ wrapper library built
+# from it (lib/libcef_dll_wrapper.a).
+# Not built yet.
+name = "cef"
+version = "156.0.15"
+release = 1
+summary = "Chromium Embedded Framework"
+license = "BSD-3-Clause"
+homepage = "https://github.com/chromiumembedded/cef"
+archs = ["x86_64"]
+patches = ["004-compiler.patch", "008-fstatat64.patch", "009-gdbinit.patch", "016-musl-sandbox.patch", "017-musl-tid-caching.patch", "019-musl-no-execinfo.patch", "020-musl-no-mallinfo.patch", "021-musl-no-res-ninit.patch", "022-no-sandbox-settls.patch", "023-aarch64-no-memtag.patch", "024-pvalloc.patch", "027-temp-failure-retry.patch", "028-yes-musl.patch", "032-dawn-platform-ppc64.patch", "033-perfetto-get-thread-name.patch", "035-breakpad-no-getcontext.patch", "038-misc-fixes.patch", "041-ffmpeg-opus.patch", "042-disable-mei-preload.patch", "999-ppc64le-support.patch", "chromium-141-cssstylesheet-iwyu.patch", "cr133-ffmpeg-no-noh264parse.patch", "cr140-musl-prctl.patch", "cr143-clang-string_view.patch", "cr143-libpng-testonly.patch", "cr143-libsync-__BEGIN_DECLS.patch", "cr145-iwyu-dev_t.patch", "cr145-musl-unfortify-SkDescriptor.patch", "cr146-sanitize-ignore-for-ubsan-feature.patch", "cr146-swiftshader-unfortify-memset-memcpy.patch", "cr146-unfortify-blink-display_item_list.patch", "cr147-simdutf-8.0-base-char.patch", "cr148-rust-1.95-bytemuck.patch", "cr149-rust-toolchain-var.patch", "cr152-unbundle-minizip-undo-unicode.patch", "cr152-unbundle-opus-devtools.patch", "cr153-typescript-break-definitions.patch", "cr153-unbundle-opus-iamf.patch", "cr155-no-python-vendoring.patch", "cr156-unbundle-icu-remoting.patch", "dawn-cipd-fuckoff.patch", "disable-dns_config_service.patch", "fort3.patch", "ignore-unknown-flags.patch", "libcxx-abi1.patch", "llvm21-client-cert-fix.patch", "llvm22-permission-request.patch", "musl-conditional-tkill.patch", "no-lifetime-dse.patch", "noclanglibs.patch", "node-version-check-fuckoff.patch", "qt6-6.7.patch", "rust-tgt.patch", "sanitizer-no-death-callback.patch", "silence-noapikeys.patch", "system-ffmpeg-include.patch", "terminal-fdset.patch", "thirdparty-tests-fuckoff.patch", "v8-safe-libcxx.patch"]
+hostdeps = ["bash", "bison", "bindgen", "cmake", "esbuild", "findutils", "git", "gn", "go", "gperf", "hwdata", "ninja",
+            "nodejs", "perl", "pkgconf", "python", "rust", "rust-rustfmt", "rust-src", "rustc-dev", "typescript-go"]
+builddeps = ["alsa-lib-devel", "brotli-devel", "bzip2-devel", "cairo-devel", "cups-devel", "curl-devel", "dav1d-devel",
+             "double-conversion-devel", "elfutils-devel", "eudev-devel", "ffmpeg-devel", "flac-devel", "fontconfig-devel",
+             "freetype-devel", "glib-devel", "gtk+3-devel", "harfbuzz-devel", "heimdal-devel", "highway-devel", "lcms2-devel",
+             "libaom-devel", "libavif-devel", "libcap-devel", "libdrm-devel", "libevdev-devel", "libevent-devel",
+             "libexif-devel", "libffi-devel", "libgcrypt-devel", "libjpeg-turbo-devel", "libmtp-devel", "libpng-devel",
+             "libpulse-devel", "libsecret-devel", "libucontext-devel", "libusb-devel", "libva-devel", "libwebp-devel",
+             "libxcomposite-devel", "libxcursor-devel", "libxdamage-devel", "libxi-devel", "libxml2-devel",
+             "libxrandr-devel", "libxscrnsaver-devel", "libxshmfence-devel", "libxslt-devel", "linux-headers",
+             "llvm-devel", "mesa-devel", "minizip-devel", "musl-bsd-headers", "nss-devel", "openssl-devel", "opus-devel",
+             "pciutils-devel", "pipewire-devel", "snappy-devel", "speex-devel", "sqlite-devel",
+             "xcbproto", "zlib-ng-compat-devel", "zstd-devel"]
+rundeps = ["hwdata", "xdg-utils"]
+# programs built against CEF link libcef.so from /usr/lib/cef/Release, a
+# directory the dependency scan does not read
+provides = ["so:libcef.so"]
+# jobs:12 as the other Chromium builds: also marks the build heavy, so a world
+# runs it alone
+options = ["!check", "jobs:12", "cargodeps", "cargolock=tools/crates/gnrt"]
+
+source = [
+    { url = "https://commondatastorage.googleapis.com/chromium-browser-official/chromium-156.0.8078.80.tar.xz", sha256 = "5b1a1f3bfdf4fc559db4eddfb4492b72ffcec7ae1a52b30f8b172230788f5740" },
+    { url = "https://github.com/google/crubit/archive/a355b02da81bc9f350925c73ec0322ce4d5140f1/crubit-a355b02da81bc9f350925c73ec0322ce4d5140f1.tar.gz", sha256 = "a7d9149cdbe49a4ca49074d5b80ca3afd572bb5f7aa45b1eb15a5bd424ba292d" },
+    { url = "https://github.com/chromiumembedded/cef/archive/cf671c072925b27823a61181152f4f288e8e4306.tar.gz", sha256 = "6c7512e17d08d9f04776565675b8a17ca03630a73e0e8ebcad891055e4b327e2" },
+]
+
+environment = '''
+export RUSTC_BOOTSTRAP=1 CARGO_NET_OFFLINE=true
+# build/toolchain/linux/unbundle reads CC, CXX, AR, NM and READELF from the environment
+export AR=llvm-ar NM=llvm-nm READELF=llvm-readelf
+# The unbundle toolchain hands CC and CXX to rustc as the host tools' linker, and
+# ours carry the target ("clang++ --target=..."): rustc looks for a program of
+# that whole name. Wrapper scripts give the command a single file name (as
+# packages/b/brave and packages/e/electron).
+case "$CXX" in
+/tmp/cc-wrap/*) ;;
+*)
+    mkdir -p /tmp/cc-wrap
+    printf '#!/bin/sh\nexec %s "$@"\n' "$CC" > /tmp/cc-wrap/cc
+    printf '#!/bin/sh\nexec %s "$@"\n' "$CXX" > /tmp/cc-wrap/c++
+    chmod 755 /tmp/cc-wrap/cc /tmp/cc-wrap/c++
+    export CC=/tmp/cc-wrap/cc CXX=/tmp/cc-wrap/c++
+    ;;
+esac
+# packages/c/chromium's (Chimera's): no stack clash protection, less warning
+# noise, no debug information. POSIX sed: the build script runs under dash.
+export CFLAGS="$(printf '%s' "$CFLAGS" | sed -e 's/-g//' -e 's/-fstack-clash-protection//') -Wno-unknown-warning-option -Wno-builtin-macro-redefined -Wno-deprecated-declarations -Wno-sign-compare -Wno-shorten-64-to-32"
+export CXXFLAGS="$(printf '%s' "$CXXFLAGS" | sed -e 's/-g//' -e 's/-fstack-clash-protection//') -Wno-unknown-warning-option -Wno-builtin-macro-redefined -Wno-deprecated-declarations -Wno-sign-compare -Wno-shorten-64-to-32"
+'''
+
+setup = '''
+cefsha=cf671c072925b27823a61181152f4f288e8e4306
+mv ../cef-$cefsha cef
+
+# CEF reads its version from git (tools/cef_version.py). The tarball has no
+# history, so: the commit hash and number as constants, the patch level (the
+# commits on the branch since it was cut, 15) too, and a repository with one
+# commit on a branch named after Chromium's build number, which is how it knows
+# a release branch (the translator also uses `git grep`).
+sed -i \
+    -e "s/hash = git.get_hash(self.cef_path)/hash = '$cefsha'/" \
+    -e "s/number = git.get_commit_number(self.cef_path)/number = '3660'/" \
+    -e "s/self._branch_version = {'MINOR': minor, 'PATCH': bugfix}/self._branch_version = {'MINOR': minor, 'PATCH': 15}/" \
+    cef/tools/cef_version.py
+grep -q "number = '3660'" cef/tools/cef_version.py
+grep -q "'PATCH': 15}" cef/tools/cef_version.py
+(
+    cd cef
+    git init -q -b 8078 .
+    git add -A
+    git -c user.email=dkbuild@localhost -c user.name=dkbuild -c commit.gpgsign=false commit -q -m cef
+)
+
+# System tools where the build expects its downloaded ones (Chimera's post_patch).
+mkdir -p third_party/node/linux/node-linux-x64/bin third_party/gperf/cipd/bin \
+         third_party/dawn/tools/golang/linux-unknown/bin buildtools/linux64-format
+ln -sf /usr/bin/node third_party/node/linux/node-linux-x64/bin/node
+ln -sf /usr/bin/gperf third_party/gperf/cipd/bin/gperf
+ln -sf /usr/bin/go third_party/dawn/tools/golang/linux-unknown/bin/go
+rm -f buildtools/linux64-format/clang-format
+ln -s /usr/bin/clang-format buildtools/linux64-format/clang-format
+rm -rf third_party/devtools-frontend/src/third_party/esbuild/esbuild third_party/devtools-frontend/src/node_modules/esbuild
+ln -s /usr/bin/esbuild third_party/devtools-frontend/src/third_party/esbuild/esbuild
+ln -s /usr/lib/node_modules/esbuild third_party/devtools-frontend/src/node_modules/esbuild
+
+# TypeScript 7: our typescript-go in the place of Microsoft's package, with
+# Chromium's patches to its lib files (as packages/c/chromium)
+ts=third_party/typescript/linux-amd64
+rm -rf $ts/src
+mkdir -p $ts/src/lib
+cp -a /usr/lib/typescript-go/. $ts/src/lib/
+for p in $ts/3pp/patches/*.patch; do patch -d $ts/src -p1 < "$p"; done
+
+# Rust: the system toolchain where Chromium's own is expected.
+mkdir -p third_party/rust-toolchain/bin third_party/rust-toolchain/lib
+for t in cargo rustc rustfmt; do ln -sf /usr/bin/$t third_party/rust-toolchain/bin/$t; done
+ln -sfn /usr/lib/rustlib third_party/rust-toolchain/lib/rustlib
+rustc -V > third_party/rust-toolchain/VERSION
+cp third_party/rust-toolchain/VERSION third_party/rust-toolchain/INSTALLED_VERSION
+grep -qx x86_64-unknown-linux-musl build/rust/known-target-triples.txt ||
+    echo x86_64-unknown-linux-musl >> build/rust/known-target-triples.txt
+
+# crubit: the second source where build_crubit.py expects its checkout, with its
+# vendored crates through a CARGO_HOME config (as packages/c/chromium)
+mv ../crubit-a355b02da81bc9f350925c73ec0322ce4d5140f1 crubit
+mkdir -p third_party/rust-toolchain-intermediate out/crubit/target/cargo_home
+ln -sfn ../../crubit third_party/rust-toolchain-intermediate/crubit
+sed "s|^directory = \"vendor\"|directory = \"$PWD/crubit/vendor\"|" crubit/.cargo/config.toml \
+    > out/crubit/target/cargo_home/config.toml
+grep -q "$PWD/crubit/vendor" out/crubit/target/cargo_home/config.toml
+# crubit's binary links rustc's librustc_driver (rustc-dev): a dynamic link, not
+# musl's static default. Chromium 156's run_cargo.py sets CARGO_ENCODED_RUSTFLAGS,
+# which makes cargo ignore RUSTFLAGS, so the flag goes into that variable.
+CARGO_ENCODED_RUSTFLAGS="-Ctarget-feature=-crt-static" \
+    CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=clang \
+    python3 tools/rust/build_crubit.py --skip-checkout --out-dir out/crubit
+mkdir -p third_party/rust-toolchain/lib/third_party
+[ -e third_party/rust-toolchain/lib/third_party/crubit ] ||
+    ln -s ../../../../crubit third_party/rust-toolchain/lib/third_party/crubit
+
+# gnrt, then the GN rules for the system Rust's standard library (rust-src)
+(cd tools/crates/gnrt && cargo build --locked --offline --release)
+./tools/crates/gnrt/target/release/gnrt gen --for-std third_party/rust-toolchain/lib/rustlib/src/rust
+
+# CEF: generate its translated sources, then apply its patches to Chromium (the
+# two steps of cef/tools/gclient_hook.py before `gn gen`; the hook itself writes
+# Debug and Release configurations with its own arguments)
+(cd cef && python3 tools/version_manager.py -u --fast-check)
+python3 cef/tools/patcher.py
+
+# System libraries (packages/c/chromium's list): their bundled copies removed,
+# GN pointed at the system's.
+cp $pkgfiles/unbundle.sh .
+unbundle="brotli dav1d double-conversion ffmpeg flac fontconfig freetype harfbuzz highway libjpeg libpng libsecret libusb libwebp libxml libxslt opus zlib zstd"
+for l in $unbundle libjpeg_turbo; do sh ./unbundle.sh $l; done
+python3 build/linux/unbundle/replace_gn_files.py --system-libraries $unbundle
+python3 third_party/libaddressinput/chromium/tools/update-strings.py
+
+# the directory name is the one make_distrib.py looks in
+gn gen out/Release_GN_x64 --args='
+    custom_toolchain="//build/toolchain/linux/unbundle:default"
+    host_toolchain="//build/toolchain/linux/unbundle:default"
+    blink_enable_generated_code_formatting=false chrome_pgo_phase=0
+    clang_base_path="/usr" clang_use_chrome_plugins=false
+    disable_fieldtrial_testing_config=true
+    enable_rust=true enable_stripping=false enable_vr=false fatal_linker_warnings=false
+    ffmpeg_branding="Chrome" gtk_version=3 host_pkg_config="/usr/bin/pkg-config"
+    icu_use_data_file=true is_clang=true is_component_ffmpeg=false is_debug=false
+    is_official_build=true link_pulseaudio=true
+    proprietary_codecs=true regenerate_x11_protos=true rtc_link_pipewire=true rtc_use_pipewire=true
+    rust_bindgen_root="/usr" rustc_version="0" symbol_level=0 treat_warnings_as_errors=false
+    safe_browsing_use_unrar=false v8_use_metagen=false use_clang_modules=false
+    use_custom_libcxx=false use_dwarf5=true use_lld=true use_pulseaudio=true use_qt5=false use_qt6=false
+    use_sysroot=false use_system_freetype=true use_system_harfbuzz=true use_system_lcms2=true
+    use_system_libffi=true use_system_libjpeg=true use_system_zlib=true
+    target_cpu="x64" use_vaapi=true is_cfi=false use_thin_lto=false
+    is_component_build=false enable_widevine=true optimize_webui=true
+    enable_linux_installer=false enable_background_mode=false
+    enable_resource_allowlist_generation=false enable_downgrade_processing=false
+    enable_precompiled_headers=false forbid_non_component_debug_builds=false
+    use_partition_alloc_as_malloc=false enable_backup_ref_ptr_support=false
+    blink_heap_inside_shared_library=true use_unified_system_module=false
+'
+'''
+build = '''
+CCACHE_SLOPPINESS=include_file_mtime \
+    ninja -C out/Release_GN_x64 -j $jobs libcef chrome_sandbox
+python3 cef/tools/make_distrib.py --output-dir="$PWD/dist" --distrib-subdir=cef \
+    --ninja-build --x64-build --minimal --no-symbols --no-docs --no-archive --no-format
+d=dist/cef_minimal
+test -f $d/Release/libcef.so
+# CEF's CMake settings for programs built against it make warnings errors
+# (-Werror, --fatal-warnings): written for the compiler CEF is tested with, they
+# stop builds with a newer clang and libc++
+sed -i -e '/^ *-Werror  /d' -e '/^ *-Wl,--fatal-warnings /d' $d/cmake/cef_variables.cmake
+! grep -qE '^ *-Werror |--fatal-warnings' $d/cmake/cef_variables.cmake
+# the C++ wrapper, as a static library
+cmake -S $d -B wrapper -G Ninja -DCMAKE_BUILD_TYPE=Release
+ninja -C wrapper -j $jobs libcef_dll_wrapper
+'''
+install = '''
+d="$pkgdir/usr/lib/cef"
+mkdir -p "$d/lib"
+cp -a dist/cef_minimal/. "$d/"
+rm -f "$d/README.txt" "$d/BUILD.bazel" "$d/MODULE.bazel" "$d/WORKSPACE" "$d/.bazelrc" "$d/.bazelversion" "$d/.bazelignore"
+rm -rf "$d/bazel"
+install -m644 "$(find wrapper -name libcef_dll_wrapper.a | head -n 1)" "$d/lib/libcef_dll_wrapper.a"
+chmod 4755 "$d/Release/chrome-sandbox"
+# CEF looks for its resources beside libcef.so; the distribution keeps them in
+# Resources/
+for f in "$d"/Resources/*; do
+    ln -s "../Resources/${f##*/}" "$d/Release/${f##*/}"
+done
+install -Dm644 cef/LICENSE.txt "$pkgdir/usr/share/licenses/cef/LICENSE.txt"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/cef/LICENSE.chromium"
+ln -s ../../../lib/cef/CREDITS.html "$pkgdir/usr/share/licenses/cef/CREDITS.html"
+'''
+
+[subpackages.devel]
+summary = "Headers, CMake files and wrapper sources for building against CEF"
+paths   = ["/usr/lib/cef/include", "/usr/lib/cef/libcef_dll", "/usr/lib/cef/cmake", "/usr/lib/cef/CMakeLists.txt", "/usr/lib/cef/lib"]
