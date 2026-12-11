@@ -119,6 +119,9 @@ export npm_config_verify_deps_before_run=false pnpm_config_verify_deps_before_ru
 # target: the wasm32 builds keep their own flags.
 export CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_RUSTFLAGS="-Ctarget-feature=-crt-static"
 export CXXSTDLIB=c++
+# wasm-opt (binaryen) segfaults on musl: its worker threads get musl's small default stack (128 KiB) and its passes recurse deeply.
+# BINARYEN_CORES=1 makes it run its passes in the main thread, which has the full stack
+export BINARYEN_CORES=1
 # packages/c/chromium's (Chimera's): no stack clash protection, less warning
 # noise, no debug information. POSIX sed, not ${VAR/x/}: the build script runs under dash
 # ("Bad substitution", 2026-11-21).
