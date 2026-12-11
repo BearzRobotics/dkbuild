@@ -1,0 +1,35 @@
+# Ashy Terminal: GTK4/libadwaita terminal (VTE) with SSH/SFTP sessions and a file manager. Python, built with hatchling.
+# Version: upstream's release tags are dates with a time, "26.11.25-0149" (yy.mm.dd-HHMM), and the program's own version is
+# APP_VERSION 1.18.2; the package follows the tag's date, 26.11.25, and the exact tag is in the source URL.
+# Licence: MIT (pyproject.toml); the project README also states GPL-3.0-only for parts, and the tree has one LICENSE file (MIT text).
+# Runtime: vte-gtk4 carries the Vte-3.91 typelib (the GTK 4 flavour of our vte package); gsound is the optional tab-notification sound
+# library (GSound typelib); python-regex and python-pygments the optional highlighting speedups; libchildenv and mimalloc are the optional
+# allocator preload, which only takes effect when /usr/lib/libchildenv.so exists (the launcher checks).
+name = "ashyterm"
+version = "26.11.25"
+release = 1
+summary = "GTK4/libadwaita terminal emulator with SSH/SFTP sessions and a file manager"
+license = "MIT AND GPL-3.0-only"
+homepage = "https://github.com/big-comm/ashyterm"
+hostdeps = ["python", "python-hatchling"]
+rundeps = ["python", "bash", "gtk4", "libadwaita", "libsecret", "vte-gtk4", "python-gobject", "python-cairo", "python-setproctitle",
+    "python-requests", "python-psutil", "python-asyncssh", "python-py7zr", "python-regex", "python-pygments", "gsound",
+    "openssh", "sshpass", "rsync", "mimalloc", "libchildenv"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/big-comm/ashyterm/archive/refs/tags/26.11.25-0149.tar.gz", sha256 = "72d2582ec01c5984be3a8ecda3aa442b94be69b36a9fcb24acb2ad0cec1cd808" },
+]
+
+# Source edit: the launcher usr/bin/ashyterm has "#!/bin/sh" but uses bash ([[ =~ ]], BASH_REMATCH, brace expansion {25..6}); /bin/sh is dash
+# here, so it is run by bash (same file, only the interpreter line changes).
+setup = '''
+sed -i '1s|^#!/bin/sh$|#!/bin/bash|' usr/bin/ashyterm
+head -1 usr/bin/ashyterm | grep -qx '#!/bin/bash'
+'''
+install = '''
+python3 -m pip install --no-deps --no-build-isolation --no-index --no-compile \
+    --root "$pkgdir" --prefix /usr .
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/ashyterm/LICENSE"
+install -Dm644 README.md "$pkgdir/usr/share/doc/ashyterm/README.md"
+'''
