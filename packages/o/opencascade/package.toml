@@ -14,6 +14,9 @@ source = [
 ]
 
 setup = '''
+# musl has no execinfo.h: take the branch Android takes, which records no stack trace
+sed -i 's/^#elif defined(__ANDROID__)$/#elif defined(__ANDROID__) || (defined(__linux__) \&\& !__has_include(<execinfo.h>))/' src/Standard/Standard_StackTrace.cxx
+test "$(grep -c '__has_include(<execinfo.h>)' src/Standard/Standard_StackTrace.cxx)" = 2
 %cmake \
     -DINSTALL_DIR_LIB=lib \
     -DINSTALL_DIR_CMAKE=lib/cmake/opencascade \
