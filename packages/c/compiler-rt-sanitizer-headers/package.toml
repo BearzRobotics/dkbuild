@@ -1,0 +1,25 @@
+# compiler-rt's sanitizer headers (sanitizer/common_interface_defs.h and the rest), which Chromium's V8 includes without asking
+# for a sanitizer (v8/src/sandbox/testing.cc). packages/l/llvm builds compiler-rt without its sanitizers, so clang's resource
+# directory has no sanitizer/ and rebuilding LLVM for it would rebuild everything; the headers alone come from the same source.
+# Keep the version in step with packages/l/llvm. They go beside clang's own headers, in its resource directory (lib/clang/<major>).
+name = "compiler-rt-sanitizer-headers"
+version = "23.1.5"
+release = 1
+summary = "compiler-rt's sanitizer interface headers"
+license = "Apache-2.0 WITH LLVM-exception"
+homepage = "https://compiler-rt.llvm.org"
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.5/llvm-project-23.1.5.src.tar.xz", sha256 = "fb50b1eac93ddeb3aa8dab4cfe324dff74f4a9c2bdee6160c9e36188f8d06a6e", unpack = false },
+]
+
+install = '''
+major=${version%%.*}
+mkdir -p "$pkgdir/usr/lib/clang/$major/include"
+tar -xJf /build/sources/llvm-project-$version.src.tar.xz -C "$pkgdir/usr/lib/clang/$major/include" \
+    --strip-components=3 llvm-project-$version.src/compiler-rt/include/sanitizer
+test -f "$pkgdir/usr/lib/clang/$major/include/sanitizer/common_interface_defs.h"
+install -Dm644 /dev/null "$pkgdir/usr/share/licenses/compiler-rt-sanitizer-headers/README"
+echo "Apache-2.0 WITH LLVM-exception; see the llvm package for the licence text" > "$pkgdir/usr/share/licenses/compiler-rt-sanitizer-headers/README"
+'''
