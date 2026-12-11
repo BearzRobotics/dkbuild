@@ -159,6 +159,11 @@ grep '^//' brave/patches/.repositories.cfg | while read -r r; do
 done
 grep -q 'allow_circular_includes_from_brave' .gn
 
+# brave/BUILD.gn brings in the .deb/.rpm installer rules, which gn evaluates even though they are never built here; their
+# rebase_path(sysroot) is an error with use_sysroot=false (an empty path)
+sed -i 's|rebase_path(sysroot, root_build_dir),|rebase_path("/", root_build_dir),|' chrome/installer/linux/BUILD.gn
+test "$(grep -c 'rebase_path("/", root_build_dir),' chrome/installer/linux/BUILD.gn)" -ge 3
+
 # Brave's version in chrome/VERSION (its build/util/version.py `update`, which
 # reads the unpatched file from git; here the tarball's is the unpatched one),
 # then its //brave/build/version.gni (the brave_version_gni hook)
