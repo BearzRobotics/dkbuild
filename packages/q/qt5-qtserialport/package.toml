@@ -1,0 +1,28 @@
+# Qt 5 SerialPort module, from KDE's Qt 5.15 branch, the snapshot Alpine Linux makes of it (dev.alpinelinux.org/archive/qt). After Alpine's
+# community/qt5-qtserialport and qt5-qtsvg here. For OpenToonz. qmake builds it against qt5-qtbase's mkspec.
+name = "qt5-qtserialport"
+version = "5.15.18_git20250330"
+release = 1
+summary = "Qt 5 SerialPort module"
+license = "LGPL-2.0-or-later OR GPL-3.0-only OR GPL-2.0-or-later"
+homepage = "https://www.qt.io"
+builddeps = ["qt5-qtbase-devel", "eudev-devel"]
+options = ["!check", "!cross", "!lto"]
+
+source = [
+    { url = "https://dev.alpinelinux.org/archive/qt/qtserialport-b64a7eeda9b6a65b5ed01b1b40b07177f0aa4c0f.tar.xz", sha256 = "0181f103af04542cc9a03ef9de0c999f41b852c2786b685d855eb8868fb6ac92" },
+]
+
+setup = '''
+# a git snapshot, not a release archive: qmake makes the include/ headers (syncqt) only in a tree with a .git directory, as in qt5-qtbase
+mkdir -p .git
+qmake-qt5
+'''
+build = '''
+make -j$jobs
+'''
+install = '''
+make INSTALL_ROOT="$pkgdir" install
+# the .prl files name the build directory
+find "$pkgdir/usr/lib" -type f -name '*.prl' -exec sed -i -e '/^QMAKE_PRL_BUILD_DIR/d' {} +
+'''
