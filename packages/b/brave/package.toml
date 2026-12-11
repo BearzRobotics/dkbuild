@@ -300,6 +300,19 @@ for l in $unbundle libjpeg_turbo; do sh ./unbundle.sh $l; done
 python3 build/linux/unbundle/replace_gn_files.py --system-libraries $unbundle
 python3 third_party/libaddressinput/chromium/tools/update-strings.py
 
+# Brave's wasm crates (brave/components/*/resources/*, built by wasm-pack): their .cargo/config.toml points cargo at the vendored
+# crates in brave/third_party/wasm/vendor, but wasm-pack's `cargo metadata` runs in out/Release, where that file is not found
+# ("no matching package named `argon2`", location searched: crates.io index). A config at the top of the tree is found from there.
+test ! -e .cargo
+mkdir .cargo
+cat > .cargo/config.toml <<'EOF2'
+[source.crates-io]
+replace-with = "vendored-sources"
+
+[source.vendored-sources]
+directory = "brave/third_party/wasm/vendor"
+EOF2
+
 # packages/c/chromium's arguments with Brave's (build/commands/lib/
 # buildArgs.ts for a Linux release-channel build: its args files, the
 # channel, no signing, no update notifications; Brave's arguments that the
