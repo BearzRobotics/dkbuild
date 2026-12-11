@@ -1,0 +1,39 @@
+# dksh's editor extension (editors/vscode in dksh's release), built into Code - OSS, which depends on this package (the user,
+# 2026-12-11). Keep the version in step with packages/d/dksh. The release has no node_modules and no lockfile, so the
+# extension's one dependency, vscode-languageclient, and what it needs are pinned here as dksh's own lockfile has them.
+name = "code-oss-dksh"
+version = "0.10.0"
+release = 1
+summary = "dksh support for Code - OSS: highlighting, language server and debugger"
+license = "GPL-2.0-or-later AND MIT AND ISC"
+homepage = "https://github.com/BearzRobotics/dksh"
+rundeps = ["dksh"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/BearzRobotics/dksh/releases/download/v0.10.0/dksh-0.10.0.tar.gz", sha256 = "980221d5824ffec49a773a37cfc8b1b00240a550aac0f6e5b718595f866a805c" },
+    { url = "https://registry.npmjs.org/vscode-languageclient/-/vscode-languageclient-9.0.1.tgz", sha256 = "e235e4c6af4df40f54ce05bc3d0c4c788fb7ba58f8e34a0b20d30d7f8ef763b6", unpack = false },
+    { url = "https://registry.npmjs.org/vscode-languageserver-protocol/-/vscode-languageserver-protocol-3.17.5.tgz", sha256 = "7473eb2d2163f3f8bea09644f9d803789a195e596b65d3946c4157e583e3ccc8", unpack = false },
+    { url = "https://registry.npmjs.org/vscode-jsonrpc/-/vscode-jsonrpc-8.2.0.tgz", sha256 = "3da44531c398f1545074cb728e359a822f35b9f8ac7171c847f42f0728b9c7cb", unpack = false },
+    { url = "https://registry.npmjs.org/vscode-languageserver-types/-/vscode-languageserver-types-3.17.5.tgz", sha256 = "d673f9e7f8bbe51351be51c58f32d4dcfa97a670ebb86bc633368394c609cac0", unpack = false },
+    { url = "https://registry.npmjs.org/semver/-/semver-7.8.6.tgz", sha256 = "c6584c324e8b1e5d0403c6c16ee2b25dd61567c13f0449a58820350c21cd71bf", unpack = false },
+    { url = "https://registry.npmjs.org/minimatch/-/minimatch-5.1.9.tgz", sha256 = "67e7dacfba9fcabb6ac661620b67e6c22600b4aa56ffa14431cbdfdeebbd4cfe", unpack = false },
+    { url = "https://registry.npmjs.org/brace-expansion/-/brace-expansion-2.1.8.tgz", sha256 = "eb26e9fe6cb6d92d79fe866c567552d5a052749c5438f2eda737639605c7ab5a", unpack = false },
+    { url = "https://registry.npmjs.org/balanced-match/-/balanced-match-1.0.2.tgz", sha256 = "d854f7abdd0c7a8120cf381e0ad5f972cbd0255f5d987424bd672c8c4fcebcc1", unpack = false },
+]
+
+install = '''
+ext="$pkgdir/usr/lib/code-oss/app/extensions/dksh"
+mkdir -p "$ext/node_modules"
+cp -r editors/vscode/. "$ext/"
+rm -f "$ext/.gitignore" "$ext/.vscodeignore" "$ext/gen.py"
+for t in /build/sources/*.tgz; do
+    # <name>-<version>.tgz, each with its files under package/
+    name=${t##*/}
+    name=${name%-*}
+    mkdir "$ext/node_modules/$name"
+    tar -xzf "$t" -C "$ext/node_modules/$name" --strip-components=1
+done
+find "$ext/node_modules" -name '*.map' -delete
+install -Dm644 editors/vscode/LICENSE "$pkgdir/usr/share/licenses/code-oss-dksh/LICENSE"
+'''
