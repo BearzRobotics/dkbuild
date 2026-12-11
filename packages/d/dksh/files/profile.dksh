@@ -1,0 +1,25 @@
+# /etc/dksh/profile.dksh: read by dksh login shells. FenrirOS's copy of /etc/profile, which dksh does not read:
+# keep the two in step (base-files). dksh's own default only sets PATH.
+
+# Keep the PATH the login gave and add the folders it lacks.
+if (!("PATH" in env)) {
+    env.PATH = "/usr/bin"
+}
+for (d in ["/usr/local/sbin", "/usr/local/bin", "/usr/sbin", "/usr/bin"]) {
+    if (!(d in split(env.PATH, ":"))) {
+        env.PATH = env.PATH + ":" + d
+    }
+}
+umask 022
+# musl has no locale files, and C.UTF-8 is what programs expect.
+if (!("LANG" in env) || env.LANG == "") {
+    env.LANG = "C.UTF-8"
+}
+env.PAGER = "less"
+env.LESS = "-R"
+if (!("EDITOR" in env) || env.EDITOR == "") {
+    env.EDITOR = "msedit"
+}
+if (!("VISUAL" in env) || env.VISUAL == "") {
+    env.VISUAL = env.EDITOR
+}
