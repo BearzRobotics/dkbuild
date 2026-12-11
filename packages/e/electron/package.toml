@@ -96,6 +96,11 @@ export CXXFLAGS="$(dkstrip "$CXXFLAGS" -g) -O2 -Wno-builtin-macro-redefined -Wno
 export CXXFLAGS="$(dkstrip "$CXXFLAGS" -D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST)"
 export CXXFLAGS="$(dkstrip "$CXXFLAGS" -D_GLIBCXX_ASSERTIONS=1)"
 export CPPFLAGS="$(dkstrip "$CPPFLAGS" -g) -D__DATE__=  -D__TIME__=  -D__TIMESTAMP__="
+# our -march=x86-64 comes last on the command line and overrides the -march=x86-64-v4 that Skia's AVX-512 files ask for in GN
+# (skcms_TransformSkx stopped on "requires target feature avx512f"); x86-64 is the target's default anyway
+for v in CFLAGS CXXFLAGS CPPFLAGS; do
+    eval "export $v=\"\$(printf '%s' \"\$$v\" | sed 's/-march=x86-64\( \|\$\)/\1/g')\""
+done
 case "$arch" in
 aarch64)
     export CFLAGS="$(dkstrip "$CFLAGS" -fstack-clash-protection)"
