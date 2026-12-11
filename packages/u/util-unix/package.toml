@@ -17,7 +17,8 @@
 # its libraries are LGPL-2.1-or-later with the Simple-Library-Usage exception (LICENSE.LGPL), and LICENSE.Unicode covers the Unicode data: all three files are installed.
 name = "util-unix"
 version = "0.8.0"
-release = 1
+# r2 (2026-12-11): share/structured was left out, so dksh showed no records for these programs.
+release = 2
 summary = "Unix/POSIX utilities in Zig (alternative to the GNU ones)"
 license = "GPL-3.0-or-later AND LGPL-2.1-or-later WITH Simple-Library-Usage-exception AND Unicode-3.0"
 homepage = "https://github.com/BearzRobotics/util-unix"
@@ -43,6 +44,10 @@ if [ -d /tmp/stage/share/man ]; then
     mkdir -p "$pkgdir/opt/util-unix/share"
     cp -a /tmp/stage/share/man "$pkgdir/opt/util-unix/share/man"
 fi
+# the descriptions dksh makes tables and records from. It looks only under XDG_DATA_DIRS, so /usr/share and not /opt;
+# each names its own program, so GNU's programs of the same names are not given these options
+install -dm755 "$pkgdir/usr/share/structured"
+install -m644 /tmp/stage/share/structured/*.json "$pkgdir/usr/share/structured/"
 install -Dm644 $pkgfiles/util-unix.sh "$pkgdir/usr/lib/profile.d/util-unix.sh"
 install -Dm644 LICENSE "$pkgdir/usr/share/licenses/util-unix/LICENSE"
 install -Dm644 LICENSE.LGPL "$pkgdir/usr/share/licenses/util-unix/LICENSE.LGPL"
