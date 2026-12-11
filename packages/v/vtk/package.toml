@@ -22,6 +22,9 @@ setup = '''
 # the header uses std::vector without including <vector>; libc++ does not bring it in with its other headers
 sed -i '0,/^#include/s//#include <vector>\n&/' Common/DataModel/vtkDataSetAttributesFieldList.h
 grep -q '^#include <vector>' Common/DataModel/vtkDataSetAttributesFieldList.h
+# the same for std::inserter and <iterator>
+sed -i '0,/^#include/s//#include <iterator>\n&/' Charts/Core/vtkChartXY.cxx
+grep -q '^#include <iterator>' Charts/Core/vtkChartXY.cxx
 sed -i '/^#if SCN_STDLIB_LIBCPP$/{N;N;s/#if SCN_STDLIB_LIBCPP\(\n.*\n.*wrapped_pointer_iterator<std::__wrap_iter\)/#if 0\1/}' ThirdParty/scn/vtkscn/include/vtkscn/scan.h
 grep -q 'wrapped_pointer_iterator<std::__wrap_iter' ThirdParty/scn/vtkscn/include/vtkscn/scan.h
 test "$(sed -n '/^#if 0$/{N;N;p}' ThirdParty/scn/vtkscn/include/vtkscn/scan.h | grep -c __wrap_iter)" = 1
