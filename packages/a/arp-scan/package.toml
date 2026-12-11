@@ -1,0 +1,32 @@
+# arp-scan 1.10.0: finds hosts on the local network with ARP. It needs raw sockets, so it runs as root (sudo). Upstream's
+# install step gives the program cap_net_raw or, without setcap, makes it setuid root; neither is wanted here (the user, 2026-12-11:
+# no setuid, no file capabilities), so the mode is set to a plain 0755 after the install.
+# arp-fingerprint is Perl; get-oui and get-iab (fetch newer vendor lists from the IEEE) also need LWP and Text::CSV.
+name = "arp-scan"
+version = "1.10.0"
+release = 1
+summary = "ARP scanner that discovers hosts on the local network"
+license = "GPL-3.0-or-later"
+homepage = "https://github.com/royhills/arp-scan"
+builddeps = ["libpcap-devel", "libpcap-static"]
+rundeps = ["perl", "perl-libwww", "perl-text-csv"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/royhills/arp-scan/releases/download/1.10.0/arp-scan-1.10.0.tar.gz", sha256 = "a078fe8711ecbb8b99121c3d8be26ae7e7f339f11010ef61318be4f33394d012" },
+]
+
+setup = '''
+%configure
+'''
+build = '''
+make -j$jobs
+'''
+install = '''
+make DESTDIR="$pkgdir" install
+chmod 0755 "$pkgdir/usr/bin/arp-scan"
+# (the hook's setcap, when the build root has one, put cap_net_raw on the file: take it off again)
+! command -v setcap >/dev/null || setcap -r "$pkgdir/usr/bin/arp-scan" || true
+test -u "$pkgdir/usr/bin/arp-scan" && exit 1
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/arp-scan/COPYING"
+'''
