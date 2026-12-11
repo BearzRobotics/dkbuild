@@ -8,7 +8,7 @@ machine's `repo/` directory. Until there is a real host, a machine is pointed at
 ## Test setup (2026-12-02)
 
 The build PC serves its repository over HTTP on the local network (`tests/serve-repo.sh start`, which runs `python3 -m http.server`, read-only, on its LAN address), and the machine names it on the
-command line. Nothing is written to `/etc/apk/repositories` (except in the dkde-devel and WSL dkde-devel test images, which carry the line `http://192.168.1.234:8080/x86_64/Packages.adb`; `tests/release-check.sh` fails until it is replaced by a real host). After a tree move run `tests/serve-repo.sh restart`:
+command line. Nothing is written to `/etc/apk/repositories` (except in the dkde-devel and WSL dkde-devel test images, which carry the build PC's address; `tests/release-check.sh` fails until it is replaced by a real host). After a tree move run `tests/serve-repo.sh restart`:
 
 ```
 R=http://<build PC>:8080/x86_64/Packages.adb
