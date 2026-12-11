@@ -1,74 +1,183 @@
-# Chromium 157, the browser on its own (Electron 42 is Chromium 148; Brave
-# follows this one). Port of Chimera Linux's main/chromium (cports is
-# BSD-2-Clause, Copyright (c) Chimera Linux contributors): its patches as they
-# are, except
-#   004-compiler.patch  clang's triple is ours (x86_64-fenriros-linux-musl)
-#   rust-tgt.patch      Rust's is upstream's x86_64-unknown-linux-musl (our
-#                       Rust is upstream's toolchain), not Chimera's own
-# Each patch file says so in its header.
-# Where Chimera downloads at build time, the build here is offline:
-#   - crubit (the second source; Chromium's Rust<->C++ bindings tool,
-#     cc_bindings_from_rs, which Chromium 157 needs) builds with its crates
-#     vendored at fetch time (cargodeps, a further source's Cargo.lock). It
-#     links rustc itself: rustc-dev. Chimera's patch already turns off
-#     rs_bindings_from_cc, which would download Abseil and Protobuf.
-#   - gnrt (tools/crates/gnrt, which writes the GN rules for Rust's standard
-#     library) builds with its crates vendored: cargolock=tools/crates/gnrt,
-#     files/Cargo.lock being the tarball's own (cargodeps would otherwise take
-#     the first Cargo.lock it finds, of the many in third_party).
-#   - TypeScript 7 for WebUI: our typescript-go (built from source), not
-#     Microsoft's prebuilt package that Chimera and Chromium use.
-# Not built yet.
+# Chromium 159, the browser on its own. Port of Alpine's community/chromium
+# 159.0.8154.58 (APKBUILD by lauren n. liberda and others; patches/ has its
+# patches as they are, then the copium 159.2 ones, codeberg.org/selfisekai/copium,
+# that it applies after them), reconciled with Chimera Linux's main/chromium
+# (cports, BSD-2-Clause; 158.0.8127.107 when this was written, so one release
+# behind). Base: Alpine's, as the newer one, and the closer to our toolchain
+# (LLVM 23 as here, and Chromium's own libc++ as Electron's recipe has it).
+# The old recipe (Chimera 157) is in git history.
+#
+# Comparison (item: Chimera / Alpine -> choice, why):
+#   Chromium version: 158.0.8127.107 / 159.0.8154.58 -> 159, the newer.
+#   libc++: system, use_custom_libcxx=false / Chromium's own, true -> Chromium's
+#     own: the configuration upstream tests (hardening, ABI), what Electron's
+#     recipe here uses, and it makes ten Chimera patches needless: libcxx-abi1,
+#     v8-safe-libcxx, use-canonical-prefixes, noclanglibs, cr143-clang-string_view,
+#     skcolor-fromstring, entry-forward-decl-incomplete-type, llvm21/22 fixes,
+#     terminal-fdset, system-ffmpeg-include. (If it fails to link or run, the
+#     fallback is Chimera's system-libc++ set, as packages/b/brave has it.)
+#   Patches only Alpine has (musl-conditional-tkill, no-sandbox/tid-caching
+#     updates, cr149-musl-alloc-shim-dispatch, cr151-dawn-cgo_enabled,
+#     cr147-is-musl-libcxx, cr158-typescript-no-ninja-validations, cr159-*,
+#     compiler.patch for 159): musl and libc++ fixes for 159. Taken.
+#   Patches only Chimera has: 028-yes-musl (libc++'s __config_site, only for the
+#     system libc++ case), 033-perfetto-get-thread-name, 035-breakpad-no-getcontext,
+#     042-disable-mei-preload (Alpine ships MEIPreload instead), fort3,
+#     ignore-unknown-flags (Alpine's compiler.patch covers both flags), qt6-6.7
+#     (our Qt is newer), sanitizer-no-death-callback (compiler-rt-sanitizer-
+#     headers and cr159-v8-no-san-trap), the ppc64le/aarch64 ones -> left out.
+#     Not verified against the 159 source, except the two taken below.
+#   silence-noapikeys (Chimera): taken. Alpine ships Google API keys of its own
+#     ("do not use outside Alpine"); we ship none, so the missing-key infobar is
+#     removed. Checked to apply to 159.0.8154.58 (offset 59).
+#   rust-crubit-no-stdcpp (Chimera): taken. Without it crubit's build links
+#     libstdc++.a, which we do not have. Checked against 159's build_crubit.py.
+#   Unbundled libraries: Chimera brotli dav1d double-conversion ffmpeg flac
+#     fontconfig freetype harfbuzz highway libjpeg libpng libusb libwebp libxml
+#     libxslt opus zlib zstd / Alpine brotli crc32c dav1d double-conversion
+#     ffmpeg flac fontconfig freetype harfbuzz libdrm libjpeg libusb libwebp
+#     libxml libxslt openh264 opus zlib zstd -> Alpine's: it is what its 159
+#     patches (cr159-unbundle-zstd-*, cr152-*) are written for; highway is held
+#     back upstream until 1.4 (Alpine's note), and libpng needs Chimera's
+#     cr143-libpng-testonly. Also libjpeg_turbo and unrar scripts removed.
+#   gn args: Alpine's, with ours: use_lld (not mold), clang_base_path /usr with
+#     clang_version from the compiler, no Google keys, symbol_level=0 (Chimera
+#     1; Alpine 0: smaller and faster, no -dbg package), no
+#     regenerate_x11_protos/host_pkg_config (Alpine builds without; the
+#     checked-in X11 protocol files are used), is_musl=true.
+#   Install layout: Chimera one package / Alpine split -> Alpine's split:
+#     chromium-common (shared with headless), -angle, -swiftshader, -qt6,
+#     -chromedriver, -headless-shell, -lang. Alpine's -dbg: none (no symbols).
+#     LICENSE is installed (Chimera does). MEIPreload as Alpine.
+#   usb.ids: both read the system's (hwdata) at run time. Fonts: Alpine
+#     depends on font-opensans (no such package here).
+#   Rust: both use the system toolchain, crubit and gnrt built in the build;
+#     here offline (cargodeps: crubit's crates, gnrt's from files/Cargo.lock,
+#     identical to upstream's tools/crates/gnrt/Cargo.lock at 159.0.8154.58).
+#   Source tarball: both the chromium-linux-tarballs release (Google's full
+#     one has the test files this tarball lacks; Alpine's patches are made
+#     against this one). Its third_party/node/node_modules are Chromium's own
+#     already patched (Alpine applies none of update_npm_deps' patches, only
+#     TypeScript's from 3pp/patches, as here).
+#
+# Not built yet. Move from wip/queue/packages/c/chromium to packages/c/chromium,
+# dkbuild fetch chromium (the crates for crubit and gnrt are vendored then).
 name = "chromium"
-version = "157.0.8103.38"
+version = "159.0.8154.58"
 release = 1
-summary = "Web browser"
+summary = "Chromium web browser"
 license = "BSD-3-Clause"
 homepage = "https://www.chromium.org"
 archs = ["x86_64"]
-patches = ["004-compiler.patch", "008-fstatat64.patch", "009-gdbinit.patch", "016-musl-sandbox.patch", "017-musl-tid-caching.patch", "019-musl-no-execinfo.patch", "020-musl-no-mallinfo.patch", "021-musl-no-res-ninit.patch", "022-no-sandbox-settls.patch", "023-aarch64-no-memtag.patch", "024-pvalloc.patch", "027-temp-failure-retry.patch", "028-yes-musl.patch", "032-dawn-platform-ppc64.patch", "033-perfetto-get-thread-name.patch", "035-breakpad-no-getcontext.patch", "038-misc-fixes.patch", "041-ffmpeg-opus.patch", "042-disable-mei-preload.patch", "999-ppc64le-support.patch", "chromium-141-cssstylesheet-iwyu.patch", "cr133-ffmpeg-no-noh264parse.patch", "cr140-musl-prctl.patch", "cr143-clang-string_view.patch", "cr143-libpng-testonly.patch", "cr143-libsync-__BEGIN_DECLS.patch", "cr145-iwyu-dev_t.patch", "cr145-musl-unfortify-SkDescriptor.patch", "cr146-sanitize-ignore-for-ubsan-feature.patch", "cr146-swiftshader-unfortify-memset-memcpy.patch", "cr146-unfortify-blink-display_item_list.patch", "cr147-simdutf-8.0-base-char.patch", "cr148-rust-1.95-bytemuck.patch", "cr149-rust-toolchain-var.patch", "cr152-unbundle-minizip-undo-unicode.patch", "cr152-unbundle-opus-devtools.patch", "cr153-typescript-break-definitions.patch", "cr153-unbundle-opus-iamf.patch", "cr155-no-python-vendoring.patch", "cr156-unbundle-icu-remoting.patch", "cr157-crubit-fix-rs_bindings_from_cc-breakages.patch", "cr157-ffmpeg-no-agtm.patch", "cr157-unbundle-brotli-pdfium.patch", "dawn-cipd-fuckoff.patch", "disable-dns_config_service.patch", "entry-forward-decl-incomplete-type.patch", "fort3.patch", "ignore-unknown-flags.patch", "libcxx-abi1.patch", "llvm21-client-cert-fix.patch", "llvm22-permission-request.patch", "musl-conditional-tkill.patch", "no-lifetime-dse.patch", "noclanglibs.patch", "node-version-check-fuckoff.patch", "qt6-6.7.patch", "rust-crubit-no-stdcpp.patch", "rust-tgt.patch", "sanitizer-no-death-callback.patch", "silence-noapikeys.patch", "skcolor-fromstring.patch", "system-ffmpeg-include.patch", "terminal-fdset.patch", "thirdparty-tests-fuckoff.patch", "v8-safe-libcxx.patch"]
-hostdeps = ["bash", "bison", "bindgen", "esbuild", "findutils", "git", "gn", "go", "gperf", "hwdata", "ninja", "nodejs",
-            "perl", "pkgconf", "python", "rust", "rust-rustfmt", "rust-src", "rustc-dev", "typescript-go"]
-builddeps = ["alsa-lib-devel", "brotli-devel", "bzip2-devel", "cairo-devel", "cups-devel", "curl-devel", "dav1d-devel",
-             "double-conversion-devel", "elfutils-devel", "eudev-devel", "ffmpeg-devel", "flac-devel", "fontconfig-devel",
-             "freetype-devel", "glib-devel", "gtk4-devel", "harfbuzz-devel", "heimdal-devel", "highway-devel", "lcms2-devel",
-             "libaom-devel", "libavif-devel", "libcap-devel", "libdrm-devel", "libevdev-devel", "libevent-devel",
-             "libexif-devel", "libffi-devel", "libgcrypt-devel", "libjpeg-turbo-devel", "libmtp-devel", "libpng-devel",
-             "libpulse-devel", "libsecret-devel", "libucontext-devel", "libusb-devel", "libva-devel", "libwebp-devel",
-             "libxcomposite-devel", "libxcursor-devel", "libxdamage-devel", "libxi-devel", "libxml2-devel",
-             "libxrandr-devel", "libxscrnsaver-devel", "libxshmfence-devel", "libxslt-devel", "linux-headers",
-             "llvm-devel", "mesa-devel", "minizip-devel", "musl-bsd-headers", "nss-devel", "openssl-devel", "opus-devel",
-             "pciutils-devel", "pipewire-devel", "qt6-qtbase-devel", "snappy-devel", "speex-devel", "sqlite-devel",
-             "xcbproto", "zlib-ng-compat-devel", "zstd-devel"]
-rundeps = ["hwdata", "xdg-utils"]
 options = ["!check", "jobs:12", "cargodeps", "cargolock=tools/crates/gnrt"]
+patches = [
+    "compiler.patch", "disable-dns_config_service.patch", "disable-failing-tests.patch",
+    "fix-ffmpeg-codec-list.patch", "fstatat-32bit.patch", "gdbinit.patch",
+    "headless-shell-no-license.patch", "musl-conditional-tkill.patch", "musl-sandbox.patch",
+    "musl-tid-caching.patch", "net-test-no-vpython.patch", "net-test-pyws3-py3.12.patch",
+    "no-execinfo.patch", "no-mallinfo.patch", "no-res-ninit-nclose.patch", "no-sandbox-settls.patch",
+    "partalloc-no-tagging-arm64.patch", "pvalloc.patch", "temp-failure-retry.patch",
+    # copium 159.2
+    "cr133-ffmpeg-no-noh264parse.patch", "cr138-node-version-check.patch", "cr140-musl-prctl.patch",
+    "cr145-iwyu-dev_t.patch", "cr145-musl-unfortify-SkDescriptor.patch",
+    "cr146-swiftshader-unfortify-memset-memcpy.patch", "cr146-unfortify-blink-display_item_list.patch",
+    "cr147-is-musl-libcxx.patch", "cr148-rust-1.95-bytemuck.patch", "cr149-musl-alloc-shim-dispatch.patch",
+    "cr151-dawn-cgo_enabled.patch", "cr152-unbundle-minizip-undo-unicode.patch",
+    "cr152-unbundle-opus-devtools.patch", "cr153-typescript-break-definitions.patch",
+    "cr153-unbundle-opus-iamf.patch", "cr154-dawn-armv7-is-real.patch", "cr155-no-python-vendoring.patch",
+    "cr156-unbundle-icu-remoting.patch", "cr157-crubit-fix-rs_bindings_from_cc-breakages.patch",
+    "cr158-typescript-no-ninja-validations.patch", "cr159-base-flatset-no-ctad.patch",
+    "cr159-gtk-icon-theme-conflicting.patch", "cr159-ffmpeg-no-agtm.patch",
+    "cr159-unbundle-zstd-caspian.patch", "cr159-unbundle-zstd-1.6-net-tests.patch",
+    "cr159-v8-no-san-trap.patch",
+    # Chimera's
+    "silence-noapikeys.patch", "rust-crubit-no-stdcpp.patch",
+]
+hostdeps = ["bash", "bison", "bindgen", "esbuild", "findutils", "flex", "git", "gn", "go", "gperf", "hwdata", "ninja",
+            "nodejs", "perl", "pkgconf", "python", "python-setuptools", "rust", "rust-rustfmt", "rust-src",
+            "rustc-dev", "typescript-go"]
+builddeps = ["compiler-rt-sanitizer-headers", "libatomic-chimera-devel", "libatomic-chimera-static",
+             "alsa-lib-devel", "brotli-devel", "bzip2-devel", "cairo-devel", "crc32c-devel", "cups-devel",
+             "curl-devel", "dav1d-devel", "double-conversion-devel", "elfutils-devel", "eudev-devel",
+             "ffmpeg-devel", "flac-devel", "fontconfig-devel", "freetype-devel", "glib-devel", "gtk4-devel",
+             "harfbuzz-devel", "heimdal-devel", "highway-devel", "hunspell-devel", "lcms2-devel", "libaom-devel",
+             "libavif-devel", "libcap-devel", "libdrm-devel", "libevdev-devel", "libevent-devel", "libexif-devel",
+             "libffi-devel", "libgcrypt-devel", "libjpeg-turbo-devel", "libmtp-devel", "libpng-devel",
+             "libpulse-devel", "libsecret-devel", "libucontext-devel", "libusb-devel", "libva-devel",
+             "libwebp-devel", "libxcomposite-devel", "libxcursor-devel", "libxdamage-devel", "libxi-devel",
+             "libxml2-devel", "libxrandr-devel", "libxscrnsaver-devel", "libxshmfence-devel", "libxslt-devel",
+             "linux-headers", "llvm-devel", "mesa-devel", "minizip-devel", "musl-bsd-headers", "nss-devel",
+             "openh264-devel", "openssl-devel", "opus-devel", "pciutils-devel", "pipewire-devel",
+             "qt6-qtbase-devel", "snappy-devel", "speex-devel", "sqlite-devel", "xcbproto",
+             "zlib-ng-compat-devel", "zstd-devel"]
+rundeps = ["chromium-common", "hwdata", "xdg-utils"]
 
 source = [
-    { url = "https://github.com/chromium-linux-tarballs/chromium-tarballs/releases/download/157.0.8103.38/chromium-157.0.8103.38-linux.tar.xz", sha256 = "29904f34e47900e96b595e744a91ed23afc5f3060bf0e9f65817a043957ce7ad" },
-    { url = "https://github.com/google/crubit/archive/40fbac34597084a0863256d633889eac2c23b91b/crubit-40fbac34597084a0863256d633889eac2c23b91b.tar.gz", sha256 = "07b57fedcffc8c1e8df4875fc314c2290c8cd50ab8d04340b12c945e9c331f5a" },
+    { url = "https://github.com/chromium-linux-tarballs/chromium-tarballs/releases/download/159.0.8154.58/chromium-159.0.8154.58-linux.tar.xz", sha256 = "14785ef091598166f20dcd3b787f0e945929db56150010febecc5c7fdf5349c6" },
+    { url = "https://github.com/google/crubit/archive/976349ab38ef144ac8f9f6ab63a8ef62185e71b8/crubit-976349ab38ef144ac8f9f6ab63a8ef62185e71b8.tar.gz", sha256 = "02e009be1b5baae3d13dd014d8bf662484466258542403fd95bd2921d12bbd13" },
 ]
 
 environment = '''
 export RUSTC_BOOTSTRAP=1 CARGO_NET_OFFLINE=true
-# Chimera's: no stack clash protection (hardening !scp), less warning noise;
-# no debug information (symbol_level=0 below; Chimera keeps level 1).
+# build/toolchain/linux/unbundle reads CC, CXX, AR, NM and READELF from the environment (an empty AR stopped Electron's build)
+export AR=llvm-ar NM=llvm-nm READELF=llvm-readelf
+# The unbundle toolchain hands CC and CXX to rustc as the host build tools' linker (-Clinker=...), and ours carry the target ("clang++
+# --target=x86_64-fenriros-linux-musl"): rustc looks for a program of that whole name ("linker `clang++ --target=...` not found"). Wrapper
+# scripts with the same command give it a single file name.
+case "$CXX" in
+/tmp/cc-wrap/*) ;;
+*)
+    mkdir -p /tmp/cc-wrap
+    printf '#!/bin/sh\nexec %s "$@"\n' "$CC" > /tmp/cc-wrap/cc
+    printf '#!/bin/sh\nexec %s "$@"\n' "$CXX" > /tmp/cc-wrap/c++
+    chmod 755 /tmp/cc-wrap/cc /tmp/cc-wrap/c++
+    export CC=/tmp/cc-wrap/cc CXX=/tmp/cc-wrap/c++
+    ;;
+esac
+# Alpine's (less log noise, reproducible, no debug information: symbol_level=0) and Chimera's warning flags.
 # POSIX sed, not ${VAR/x/}: the build script runs under dash ("Bad substitution").
-export CFLAGS="$(printf '%s' "$CFLAGS" | sed -e 's/-g//' -e 's/-fstack-clash-protection//') -Wno-unknown-warning-option -Wno-builtin-macro-redefined -Wno-deprecated-declarations -Wno-sign-compare -Wno-shorten-64-to-32"
-export CXXFLAGS="$(printf '%s' "$CXXFLAGS" | sed -e 's/-g//' -e 's/-fstack-clash-protection//') -Wno-unknown-warning-option -Wno-builtin-macro-redefined -Wno-deprecated-declarations -Wno-sign-compare -Wno-shorten-64-to-32"
+dkstrip() { printf '%s' "$1" | sed -e "s/$2//"; }
+export CFLAGS="$(dkstrip "$CFLAGS" -g) -O2 -Wno-unknown-warning-option -Wno-builtin-macro-redefined -Wno-deprecated-declarations -Wno-shift-count-overflow -Wno-ignored-attributes -Wno-sign-compare -Wno-shorten-64-to-32"
+export CXXFLAGS="$(dkstrip "$CXXFLAGS" -g) -O2 -Wno-unknown-warning-option -Wno-builtin-macro-redefined -Wno-deprecated-declarations -Wno-invalid-constexpr -Wno-sign-compare -Wno-shorten-64-to-32"
+export CXXFLAGS="$(dkstrip "$CXXFLAGS" -D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST)"
+export CXXFLAGS="$(dkstrip "$CXXFLAGS" -D_GLIBCXX_ASSERTIONS=1)"
+export CPPFLAGS="$(dkstrip "$CPPFLAGS" -g) -D__DATE__=  -D__TIME__=  -D__TIMESTAMP__="
+# no stack clash protection (Alpine and Chimera both turn it off for Chromium)
+export CFLAGS="$(dkstrip "$CFLAGS" -fstack-clash-protection)"
+export CXXFLAGS="$(dkstrip "$CXXFLAGS" -fstack-clash-protection)"
+# our -march=x86-64 comes last on the command line and overrides the -march=x86-64-v4 that Skia's AVX-512 files ask for in GN
+# (skcms_TransformSkx stopped on "requires target feature avx512f" in Electron's build); x86-64 is the target's default anyway
+for v in CFLAGS CXXFLAGS CPPFLAGS; do
+    eval "export $v=\"\$(printf '%s' \"\$$v\" | sed 's/-march=x86-64\( \|\$\)/\1/g')\""
+done
 '''
 
 setup = '''
-# System tools where the build expects its downloaded ones (Chimera's post_patch).
-mkdir -p third_party/node/linux/node-linux-x64/bin third_party/gperf/cipd/bin \
-         third_party/dawn/tools/golang/linux-unknown/bin buildtools/linux64-format
+# System tools where the build expects its downloaded ones (Alpine's _prepare).
+# Chromium's npm packages (third_party/node/node_modules) are already patched in
+# this tarball; only TypeScript's patch (3pp/patches) is applied below.
+mkdir -p third_party/node/linux/node-linux-x64/bin third_party/gperf/cipd/bin buildtools/linux64-format \
+         third_party/devtools-frontend/src/third_party/esbuild third_party/devtools-frontend/src/node_modules
 ln -sf /usr/bin/node third_party/node/linux/node-linux-x64/bin/node
 ln -sf /usr/bin/gperf third_party/gperf/cipd/bin/gperf
-ln -sf /usr/bin/go third_party/dawn/tools/golang/linux-unknown/bin/go
+for a in amd64 arm64 arm ""; do
+    mkdir -p third_party/dawn/tools/golang/linux-$a/bin
+    ln -sf /usr/bin/go third_party/dawn/tools/golang/linux-$a/bin/go
+done
 rm -f buildtools/linux64-format/clang-format
 ln -s /usr/bin/clang-format buildtools/linux64-format/clang-format
 rm -rf third_party/devtools-frontend/src/third_party/esbuild/esbuild third_party/devtools-frontend/src/node_modules/esbuild
 ln -s /usr/bin/esbuild third_party/devtools-frontend/src/third_party/esbuild/esbuild
 ln -s /usr/lib/node_modules/esbuild third_party/devtools-frontend/src/node_modules/esbuild
+# https://groups.google.com/a/chromium.org/d/topic/chromium-packagers/9JX1N2nf4PU/discussion
+touch chrome/test/data/webui/i18n_process_css_test.html
+# read the system's usb.ids (hwdata) at run time instead of a bundled copy
+sed -i 's|//third_party/usb_ids/usb.ids|/usr/share/hwdata/usb.ids|g' services/device/public/cpp/usb/BUILD.gn
+
+# the .deb/.rpm installer rules in chrome/installer/linux/BUILD.gn are evaluated by gn though never built here; their
+# rebase_path(sysroot) is an error with use_sysroot=false (an empty path)
+sed -i 's|rebase_path(sysroot, root_build_dir),|rebase_path("/", root_build_dir),|' chrome/installer/linux/BUILD.gn
+test "$(grep -c 'rebase_path("/", root_build_dir),' chrome/installer/linux/BUILD.gn)" -ge 3
 
 # TypeScript 7: our typescript-go in the place of Microsoft's package (tsc and
 # the lib files beside it, copied: tsc reads the lib files next to its real
@@ -79,28 +188,30 @@ mkdir -p $ts/src/lib
 cp -a /usr/lib/typescript-go/. $ts/src/lib/
 for p in $ts/3pp/patches/*.patch; do patch -d $ts/src -p1 < "$p"; done
 
-# Rust: the system toolchain where Chromium's own is expected.
+# Rust: the system toolchain where Chromium's own is expected. The tree brings its own rust-toolchain, with a newer
+# standard library than the system rustc knows (Brave's build stopped on built-in macros and intrinsics the compiler
+# does not have): removed whole, as Alpine does, before the system's is linked in.
+rm -rf third_party/rust-toolchain
 mkdir -p third_party/rust-toolchain/bin third_party/rust-toolchain/lib
 for t in cargo rustc rustfmt; do ln -sf /usr/bin/$t third_party/rust-toolchain/bin/$t; done
 ln -sfn /usr/lib/rustlib third_party/rust-toolchain/lib/rustlib
 rustc -V > third_party/rust-toolchain/VERSION
 cp third_party/rust-toolchain/VERSION third_party/rust-toolchain/INSTALLED_VERSION
-grep -qx x86_64-unknown-linux-musl build/rust/known-target-triples.txt ||
-    echo x86_64-unknown-linux-musl >> build/rust/known-target-triples.txt
+# the Rust target compiler.patch names (upstream Rust's musl one)
+grep -qx $arch-unknown-linux-musl build/rust/known-target-triples.txt ||
+    echo $arch-unknown-linux-musl >> build/rust/known-target-triples.txt
 
-# crubit: the second source (/build/crubit-<rev>, its crates laid in as
-# vendor/) where build_crubit.py expects its checkout. The script runs cargo
-# from here with CARGO_HOME=<out-dir>/target/cargo_home, so crubit's own
-# .cargo/config.toml (the vendored sources) is not found from here: a copy
-# goes into that CARGO_HOME with the vendor directory as an absolute path.
-mv ../crubit-40fbac34597084a0863256d633889eac2c23b91b crubit
+# crubit: the second source (/build/crubit-<rev>, its crates laid in as vendor/) where build_crubit.py expects its
+# checkout. The script runs cargo with CARGO_HOME=<out-dir>/target/cargo_home, so crubit's own .cargo/config.toml (the
+# vendored sources) is not found: a copy goes into that CARGO_HOME with the vendor directory as an absolute path.
+mv ../crubit-976349ab38ef144ac8f9f6ab63a8ef62185e71b8 crubit
 mkdir -p third_party/rust-toolchain-intermediate out/crubit/target/cargo_home
 ln -sfn ../../crubit third_party/rust-toolchain-intermediate/crubit
-sed "s|^directory = \\"vendor\\"|directory = \\"$PWD/crubit/vendor\\"|" crubit/.cargo/config.toml \
+# (in a TOML literal multi-line string no escapes are read: the shell's \" quote is what sed gets)
+sed "s|^directory = \"vendor\"|directory = \"$PWD/crubit/vendor\"|" crubit/.cargo/config.toml \
     > out/crubit/target/cargo_home/config.toml
 grep -q "$PWD/crubit/vendor" out/crubit/target/cargo_home/config.toml
-# crubit's binaries link rustc's librustc_driver (rustc-dev): a dynamic
-# link, so not musl's static default.
+# crubit's binaries link rustc's librustc_driver (rustc-dev): a dynamic link, so not musl's static default
 RUSTFLAGS="-Ctarget-feature=-crt-static" LD=clang \
     python3 tools/rust/build_crubit.py --skip-checkout --out-dir out/crubit
 mkdir -p third_party/rust-toolchain/lib/third_party
@@ -111,46 +222,68 @@ mkdir -p third_party/rust-toolchain/lib/third_party
 (cd tools/crates/gnrt && cargo build --locked --offline --release)
 ./tools/crates/gnrt/target/release/gnrt gen --for-std third_party/rust-toolchain/lib/rustlib/src/rust
 
-# System libraries (Chimera's list): their bundled copies removed, GN pointed
-# at the system's.
-cp $pkgfiles/unbundle.sh $pkgfiles/pp-data.sh .
-unbundle="brotli dav1d double-conversion ffmpeg flac fontconfig freetype harfbuzz highway libjpeg libpng libsecret libusb libwebp libxml libxslt opus zlib zstd"
-for l in $unbundle libjpeg_turbo; do sh ./unbundle.sh $l; done
-python3 build/linux/unbundle/replace_gn_files.py --system-libraries $unbundle
+# System libraries (Alpine's list): their bundled build files removed, GN pointed at the system's
+sys="brotli crc32c dav1d double-conversion ffmpeg flac fontconfig freetype harfbuzz libdrm libjpeg libusb libwebp libxml libxslt openh264 opus zlib zstd"
+for l in $sys libjpeg_turbo unrar; do
+    find . -type f -path "*third_party/$l/*" \
+        \! -path "*third_party/$l/chromium/*" \
+        \! -path "*third_party/$l/google/*" \
+        \! -path './base/third_party/icu/*' \
+        \! -path './third_party/libxml/*' \
+        \! -path './third_party/pdfium/third_party/freetype/include/pstables.h' \
+        \! -path './third_party/crashpad/crashpad/third_party/zlib/zlib_crashpad.h' \
+        \! -regex '.*\.\(gn\|gni\|isolate\|py\)' \
+        -delete
+done
+python3 build/linux/unbundle/replace_gn_files.py --system-libraries $sys
 python3 third_party/libaddressinput/chromium/tools/update-strings.py
+# libvpx's gni regeneration script must not rewrite its README
+sed -i 's,^update_readme$,#update_readme,' third_party/libvpx/generate_gni.sh
+# allow system libraries in an official build (shim headers)
+sed -i 's/OFFICIAL_BUILD/GOOGLE_CHROME_BUILD/' tools/generate_shim_headers/generate_shim_headers.py
+# https://crbug.com/893950 (libxml's allocator wrappers)
+sed -i -e 's/\<xmlMalloc\>/malloc/' -e 's/\<xmlFree\>/free/' \
+    third_party/blink/renderer/core/xml/*.cc \
+    third_party/blink/renderer/core/xml/parser/xml_document_parser.cc \
+    third_party/libxml/chromium/*.cc
 
-gn gen out/Release --args='
-    custom_toolchain="//build/toolchain/linux/unbundle:default"
-    host_toolchain="//build/toolchain/linux/unbundle:default"
+llvmver=$(clang -dumpversion | cut -d. -f1)
+gn gen out/Release --args="
     blink_enable_generated_code_formatting=false chrome_pgo_phase=0
-    clang_base_path="/usr" clang_use_chrome_plugins=false
+    clang_base_path=\"/usr\" clang_use_chrome_plugins=false clang_version=\"$llvmver\"
+    custom_toolchain=\"//build/toolchain/linux/unbundle:default\"
+    host_toolchain=\"//build/toolchain/linux/unbundle:default\"
     disable_fieldtrial_testing_config=true enable_hangout_services_extension=true
-    enable_rust=true enable_stripping=false enable_vr=false fatal_linker_warnings=false
-    ffmpeg_branding="Chrome" gtk_version=4 host_pkg_config="/usr/bin/pkg-config"
-    icu_use_data_file=false is_clang=true is_component_ffmpeg=true is_debug=false
-    is_official_build=true link_pulseaudio=true moc_qt6_path="/usr/lib/qt6/libexec"
-    proprietary_codecs=true regenerate_x11_protos=true rtc_link_pipewire=true rtc_use_pipewire=true
-    rust_bindgen_root="/usr" rustc_version="0" symbol_level=0 treat_warnings_as_errors=false
-    safe_browsing_use_unrar=false v8_use_metagen=false use_clang_modules=false
-    use_custom_libcxx=false use_dwarf5=true use_lld=true use_pulseaudio=true use_qt5=false use_qt6=true
-    use_sysroot=false use_system_freetype=true use_system_harfbuzz=true use_system_lcms2=true
-    use_system_libffi=true use_system_libjpeg=true use_system_zlib=true
-    target_cpu="x64" use_vaapi=true is_cfi=false use_thin_lto=false
-'
+    enable_nocompile_tests=false enable_rust=true enable_stripping=false enable_vr=false
+    fatal_linker_warnings=false ffmpeg_branding=\"Chrome\" gtk_version=4
+    icu_use_data_file=false is_cfi=false is_clang=true is_component_ffmpeg=true is_debug=false
+    is_musl=true is_official_build=true link_pulseaudio=true moc_qt6_path=\"/usr/lib/qt6/libexec\"
+    node_version_check=false proprietary_codecs=true rtc_link_pipewire=true rtc_use_pipewire=true
+    rustc_version=\"yes\" rust_bindgen_root=\"/usr\" safe_browsing_use_unrar=false symbol_level=0
+    treat_warnings_as_errors=false use_alloc_token=false use_clang_modules=false use_custom_libcxx=true
+    use_lld=true use_pulseaudio=true use_qt6=true use_safe_libstdcxx=false use_system_libffi=true
+    use_sysroot=false use_thin_lto=false use_vaapi=true v8_use_metagen=false
+"
 '''
 build = '''
+# final link needs lots of file descriptors
+ulimit -n 4096 2>/dev/null || true
 CCACHE_SLOPPINESS=include_file_mtime \
-    ninja -C out/Release -j $jobs chrome chrome_sandbox chromedriver.unstripped chrome_crashpad_handler
+    ninja -C out/Release -j $jobs chrome chrome_sandbox headless_shell chromedriver.unstripped chrome_crashpad_handler
 '''
 install = '''
 s=out/Release d="$pkgdir/usr/lib/chromium"
 install -Dm755 $s/chrome "$d/chromium"
+ln -s chromium "$d/chrome"
+install -m4755 $s/chrome_sandbox "$d/chrome-sandbox"
 install -m755 $s/chrome_crashpad_handler "$d/"
 install -m755 $s/chromedriver.unstripped "$d/chromedriver"
-install -m4755 $s/chrome_sandbox "$d/chrome-sandbox"
+install -m755 $s/headless_shell "$d/chromium-headless-shell"
 for f in libEGL.so libGLESv2.so libqt6_shim.so libvulkan.so.1 libvk_swiftshader.so; do install -m755 $s/$f "$d/"; done
 install -m644 $s/vk_swiftshader_icd.json $s/*.bin $s/*.pak "$d/"
+[ ! -f $s/icudtl.dat ] || install -m644 $s/icudtl.dat "$d/"
 install -Dm644 -t "$d/locales" $s/locales/*.pak
+[ ! -d $s/MEIPreload ] || cp -a $s/MEIPreload "$d/"
 for z in 24 48 64 128 256; do
     install -Dm644 chrome/app/theme/chromium/product_logo_$z.png "$pkgdir/usr/share/icons/hicolor/${z}x$z/apps/chromium.png"
 done
@@ -160,13 +293,63 @@ done
 install -m755 $pkgfiles/chromium-launcher.sh "$d/"
 install -Dm644 $pkgfiles/chromium.conf "$pkgdir/etc/chromium/chromium.conf"
 mkdir -p "$pkgdir/usr/bin"
+# xdg-utils expect the name chromium-browser (https://bugs.gentoo.org/355517)
 ln -s ../lib/chromium/chromium-launcher.sh "$pkgdir/usr/bin/chromium-browser"
-ln -s ../lib/chromium/chromedriver "$pkgdir/usr/bin/chromedriver"
 ln -s chromium-browser "$pkgdir/usr/bin/chromium"
-# desktop file, appdata and man page from Chromium's templates
-sh ./pp-data.sh
-install -Dm644 chromium.desktop "$pkgdir/usr/share/applications/chromium.desktop"
-install -Dm644 chromium.appdata.xml "$pkgdir/usr/share/metainfo/chromium.appdata.xml"
-install -Dm644 chromium.1 "$pkgdir/usr/share/man/man1/chromium.1"
+ln -s ../lib/chromium/chromedriver "$pkgdir/usr/bin/chromedriver"
+ln -s ../lib/chromium/chromium-headless-shell "$pkgdir/usr/bin/chromium-headless-shell"
+# desktop file, appdata and man page from Chromium's templates (Alpine's seds, our bug tracker)
+sed -i \
+    -e 's/@@MENUNAME/Chromium/g' -e 's/@@PACKAGE/chromium/g' -e 's/@@desktop_exec/chromium/g' \
+    -e 's/@@desktop_icon/chromium/g' -e 's|@@uri_scheme|x-scheme-handler/chromium|g' \
+    -e 's/@@usr_bin_symlink_name/chromium-browser/g' -e 's/@@startup_wm_class/Chromium/g' \
+    -e '/@@extra_desktop_entries/d' \
+    chrome/app/resources/manpage.1.in chrome/installer/linux/common/desktop.template
+sed -ni \
+    -e 's/@@MENUNAME/Chromium/g' -e 's/@@PACKAGE/chromium/g' -e 's/@@SHORTDESC/Web browser/g' \
+    -e 's/@@FULLDESC/An open-source browser project that aims to build a safer, faster, and more stable way to experience the web./g' \
+    -e 's/@@DEVELOPER_NAME/The Chromium Authors/g' -e 's/@@PROJECT_LICENSE/BSD-3-Clause/g' \
+    -e 's|@@PRODUCTURL|https://www.chromium.org/|g' \
+    -e 's|@@BUGTRACKERURL|https://github.com/BearzRobotics/dkbuild/issues|g' \
+    -e '/@@MAINTMAIL/d' -e '/@@HELPURL/d' -e '/@@appstream_screenshot_url/d' -e '/^<?xml/,$p' \
+    chrome/installer/linux/common/appdata.xml.template
+install -Dm644 chrome/installer/linux/common/desktop.template "$pkgdir/usr/share/applications/chromium.desktop"
+install -Dm644 chrome/app/resources/manpage.1.in "$pkgdir/usr/share/man/man1/chromium.1"
+install -Dm644 chrome/installer/linux/common/appdata.xml.template "$pkgdir/usr/share/metainfo/chromium.appdata.xml"
 install -Dm644 LICENSE "$pkgdir/usr/share/licenses/chromium/LICENSE"
 '''
+
+# Subpackages as Alpine's. Matched in this order: -common takes en-US.pak and the
+# headless files before -headless-shell and -lang take theirs.
+[subpackages.common]
+summary = "Chromium: resources shared by the browser and the headless shell"
+paths   = ["/usr/lib/chromium/locales/en-US.pak", "/usr/lib/chromium/headless_command_resources.pak", "/usr/lib/chromium/v8_context_snapshot.bin"]
+depends = ["chromium-angle"]
+
+[subpackages.angle]
+summary = "Chromium: ANGLE based hardware acceleration"
+paths   = ["/usr/lib/chromium/libEGL.so", "/usr/lib/chromium/libGLESv2.so", "/usr/lib/chromium/libvulkan.so.1"]
+
+[subpackages.swiftshader]
+summary = "Chromium: CPU-based implementation of the Vulkan graphics API"
+paths   = ["/usr/lib/chromium/libvk_swiftshader.so", "/usr/lib/chromium/vk_swiftshader_icd.json"]
+depends = ["chromium-angle"]
+
+[subpackages.qt6]
+summary = "Chromium: Qt6 shim (Qt file dialogs and theme)"
+paths   = ["/usr/lib/chromium/libqt6_shim.so"]
+
+[subpackages.chromedriver]
+summary = "WebDriver driver for the Chromium browser"
+paths   = ["/usr/lib/chromium/chromedriver", "/usr/bin/chromedriver"]
+depends = ["chromium"]
+
+[subpackages.headless-shell]
+summary = "Chromium: headless shell (the old headless mode)"
+paths   = ["/usr/lib/chromium/chromium-headless-shell", "/usr/bin/chromium-headless-shell", "/usr/lib/chromium/headless_*"]
+depends = ["chromium-common", "chromium-swiftshader"]
+
+[subpackages.lang]
+summary = "Chromium: languages other than en-US"
+paths   = ["/usr/lib/chromium/locales"]
+install_if = ["chromium"]
