@@ -1,0 +1,341 @@
+# Euro-Office Desktop Editors 9.3.8: the offline office suite (documents,
+# spreadsheets, presentations, PDFs and forms), the AGPL fork of ONLYOFFICE
+# Desktop Editors. A Qt 6 / GTK 3 program that shows the editors (sdkjs,
+# web-apps) in CEF and converts files with core's x2t.
+#
+# Sources: the DesktopEditors repository at the v9.3.8 tag and its submodules at
+# the commits the tag records, as GitHub archive tarballs, with ONE EXCEPTION:
+# desktop-sdk is main at 089a183ee10732f3b49075e959af3da1a66631b8, not the tag's
+# 9827bd5f. The tag's desktop-sdk is written for upstream's prebuilt CEF 109
+# (glibc, and too old to build from source here); main carries upstream's port
+# to CEF 156 (packages/c/cef) and its Wayland fixes, and the commits the tag has
+# beyond their common history are backports of changes main already contains.
+# This is unreleased code. Go back to the tag's commit when a release has the
+# CEF 156 port.
+#
+# Third-party code and V8 are handled as in packages/e/euro-office-core (its
+# header): the system's ICU, Boost, OpenSSL, hunspell, zlib, minizip-ng and
+# libxml2, euro-office-v8, and the sources core compiles in as further sources
+# at the commits upstream pins. The editors' JavaScript is built as in
+# packages/e/euro-office-documentserver, with its three files/ (lockfiles and the
+# pipeline job limit). sdkjs's checked-in WebAssembly modules are used.
+#
+# The tree and its assembly follow build/.docker/desktop-composer.bake.Dockerfile
+# and desktop-apps/.docker/desktop-apps.bake.Dockerfile. `cmake --install` is not
+# used: with the system's Qt and ICU it would copy all of /usr/lib into the
+# package. Installed in /usr/lib/euro-office-desktopeditors, with CEF's files as
+# links into /usr/lib/cef.
+#
+# Not included: the update service, the AI plugin and other sdkjs-plugins
+# (as upstream's packages), the online help.
+# Not built yet.
+# The user opted in (2026-12-11) to the unreleased desktop-sdk (upstream main 089a183e, the port to CEF 156). Move to a release that has it.
+name = "euro-office-desktopeditors"
+version = "9.3.8"
+release = 1
+summary = "Euro-Office Desktop Editors: offline office suite"
+license = "AGPL-3.0-only AND CC-BY-SA-4.0"
+homepage = "https://github.com/Euro-Office/DesktopEditors"
+archs = ["x86_64"]
+hostdeps = ["cmake", "ninja", "pkgconf", "python", "nodejs", "make", "m4", "qt6-qtbase", "qt6-qttools"]
+builddeps = ["cef", "cef-devel", "euro-office-v8", "at-spi2-core-devel", "boost-devel", "cups-devel", "dbus-devel", "gcc",
+             "glib-devel", "gtk+3-devel", "hunspell-devel", "icu-devel", "libnotify-devel", "libx11-devel", "libxcb-devel",
+             "libxext-devel", "libxkbcommon-devel", "libxml2-devel", "minizip-ng-devel", "nettle-devel", "openssl-devel",
+             "qt6-qtbase-devel", "qt6-qtmultimedia-devel", "qt6-qtsvg-devel", "qt6-qttools-devel", "zlib-ng-compat-devel"]
+rundeps = ["cef", "xdg-user-dirs", "xdg-utils"]
+options = ["!check", "jobs:12", "npmdeps"]
+
+source = [
+    { url = "https://github.com/Euro-Office/DesktopEditors/archive/28c70112b62dcff273156acb56c6f8f59e338b5f.tar.gz", sha256 = "8a0da5ce50c8491b7bcf8a4dbdc0c9bbf2f4a455ccc781158f6300b55456538b" },
+    { url = "https://github.com/Euro-Office/core/archive/0c489c97a84c6dd896392de574a4c7e3913030a1.tar.gz", sha256 = "81da49c23ef33dabad212749ce3ac1e163e76406d102dc13611a96772ce2c50a" },
+    { url = "https://github.com/Euro-Office/desktop-apps/archive/c05c2d128d475f19f55e618266073f6ca030dcc7.tar.gz", sha256 = "c1e58af7777c4a16758bca9a6fa74f1318851f530a88e68e2a400528902cb815" },
+    { url = "https://github.com/Euro-Office/desktop-sdk/archive/089a183ee10732f3b49075e959af3da1a66631b8.tar.gz", sha256 = "e7f4addbe554b6bb8c97b5100d4b129e756c19eba6db4641429f62a53d9928cd" },
+    { url = "https://github.com/Euro-Office/sdkjs/archive/a1b8cac5d1bc575a0a28d8628d4bd30757b1e908.tar.gz", sha256 = "b9fbfc74bc11d21f4dc50e24ff33bf3b21d25db88f1b64a5ba5f98d7e3de72ee" },
+    { url = "https://github.com/Euro-Office/sdkjs-forms/archive/5c2f5a010dae3581adda34d9bab20b1903c94081.tar.gz", sha256 = "c6916929db980710cf352ac6cd92e1b62ea5e0b490c9112d3ac616bb56a86ecb" },
+    { url = "https://github.com/Euro-Office/web-apps/archive/f8d4506c130d06f9939dee66f939e0e5bce13b99.tar.gz", sha256 = "844f5ed87c8caad8656e4b36452b48b7fd0916dc6a3aa83f9bf4bc54d2041b4d" },
+    { url = "https://github.com/Euro-Office/core-fonts/archive/9cd64d6eedc72b75b7271f325f075cb8c73e59fa.tar.gz", sha256 = "63aab233f88e03f1d272deada4bdc6baac619b6e3422e5c185a8487f2680b701" },
+    { url = "https://github.com/Euro-Office/dictionaries/archive/0020f5ed5174e2a213171c4c7da9ec06ca140869.tar.gz", sha256 = "b277a817b53e39caa91715a68778539f8511cc7bff30b73f4a3ef4896df34869" },
+    { url = "https://github.com/Euro-Office/document-templates/archive/40cc88d509bac3283539b80b9534a41191d7c4ff.tar.gz", sha256 = "76958b92fe4ae8dc2e2b528439ad99a8859332c65e6ce979542e103aac537343" },
+    { url = "https://github.com/harfbuzz/harfbuzz/archive/894a1f72ee93a1fd8dc1d9218cb3fd8f048be29a.tar.gz", sha256 = "17eda8a9861d347a6e95cd2b3112301ce90dcc649b0e96623cc89c6ca4180e66" },
+    { url = "https://github.com/google/brotli/archive/db24a98aed38a16de78cc05ca15cdd8dc2a0d92d.tar.gz", sha256 = "113b9685dfc14dd2f3360d077283266eec2fbdfb0fe3e5600f11be151da0d68e" },
+    { url = "https://github.com/google/gumbo-parser/archive/aa91b27b02c0c80c482e24348a457ed7c3c088e0.tar.gz", sha256 = "f2d899ad9f96da1461710148dc1dc84c8519d9ec342d70bdb7a2c1f61dba3678" },
+    { url = "https://github.com/jasenhuang/katana-parser/archive/be6df458d4540eee375c513958dcb862a391cdd1.tar.gz", sha256 = "3522aa95456f2faa7f43052c5f38c4d5cff8320f9a69fe6aac33eb1dda7b91b5" },
+    { url = "https://github.com/mity/md4c/archive/481fbfbdf72daab2912380d62bb5f2187d438408.tar.gz", sha256 = "07252052c3e3c23efeab44b6d52d093817102b2b500353889d72c241a1b76a79" },
+    { url = "https://github.com/socketio/socket.io-client-cpp/archive/da779141a7379cc30c870d48295033bc16a23c66.tar.gz", sha256 = "db27c280f375a5983eed8185485e823262a328f95bc549f70667fccbbeab49b4" },
+    { url = "https://github.com/chriskohlhoff/asio/archive/230c0d2ae035c5ce1292233fcab03cea0d341264.tar.gz", sha256 = "09566f5296692d042358bee4211d126cef3d5062a8fa86829d2962ac0e538a34" },
+    { url = "https://github.com/zaphoyd/websocketpp/archive/56123c87598f8b1dd471be83ca841ceae07f95ba.tar.gz", sha256 = "56a040dd99e7e58e0513204030e5af5e94750a3d80b176b16bf8e3a837b40f0a" },
+    { url = "https://github.com/g-truc/glm/archive/33b4a621a697a305bc3a7610d290677b96beb181.tar.gz", sha256 = "fa761b941987933884b0d21d5b86930789061f026ba163d47cebbc5b00be277b" },
+    { url = "https://github.com/kohei-us/mdds/archive/0783158939c6ce4b0b1b89e345ab983ccb0f0ad0.tar.gz", sha256 = "7839df303834f939b249b0eb450a2a2b30b390096569967213f1afe56db7002a" },
+    { url = "https://github.com/Distrotech/librevenge/archive/becd044b519ab83893ad6398e3cbb499a7f0aaf4.tar.gz", sha256 = "5e1d9ec2663990c63127775441f19d48b794a4bf8a50352658976f2d0527bd98" },
+    { url = "https://github.com/Distrotech/libodfgen/archive/8ef8c171ebe3c5daebdce80ee422cf7bb96aa3bc.tar.gz", sha256 = "c6dd47cc88683c7589dbaac5bdc94e492333c53def88a0f40a004d3f1379d063" },
+    { url = "https://github.com/LibreOffice/libetonyek/archive/cb396b4a9453a457469b62a740d8fb933c9442c3.tar.gz", sha256 = "951ebb7e7c9f254f9bfede0574247392d0ccaf7397a4e1b0f3b95db16564e923" },
+    { url = "https://github.com/Tencent/rapidjson/archive/a36110e11874bcf35af854940e0ce910c19a8b49.tar.gz", sha256 = "3c9995d06ec49fa0d47d31e2abaf6aadc08395c98ab08b844e837a22ffc493fd" },
+    { url = "https://github.com/hunspell/hyphen/releases/download/v2.8.9/hyphen-2.8.9.tar.gz", sha256 = "783743daf477de8c4d16e3c74b4d2827377017718d8e17e2d9440210246f6abe" },
+]
+
+environment = '''
+export HOME=/tmp/home npm_config_cache=/tmp/npm-cache npm_config_offline=true \
+    npm_config_audit=false npm_config_fund=false npm_config_update_notifier=false
+export npm_config_nodedir=/usr
+export PRODUCT_VERSION=9.3.8 BUILD_NUMBER=0
+'''
+
+setup = '''
+# The submodules, where the umbrella repository has them
+rmdir core 2>/dev/null || true
+mv ../core-0c489c97a84c6dd896392de574a4c7e3913030a1 core
+rmdir desktop-apps 2>/dev/null || true
+mv ../desktop-apps-c05c2d128d475f19f55e618266073f6ca030dcc7 desktop-apps
+rmdir desktop-sdk 2>/dev/null || true
+mv ../desktop-sdk-089a183ee10732f3b49075e959af3da1a66631b8 desktop-sdk
+rmdir sdkjs 2>/dev/null || true
+mv ../sdkjs-a1b8cac5d1bc575a0a28d8628d4bd30757b1e908 sdkjs
+rmdir sdkjs-forms 2>/dev/null || true
+mv ../sdkjs-forms-5c2f5a010dae3581adda34d9bab20b1903c94081 sdkjs-forms
+rmdir web-apps 2>/dev/null || true
+mv ../web-apps-f8d4506c130d06f9939dee66f939e0e5bce13b99 web-apps
+rmdir core-fonts 2>/dev/null || true
+mv ../core-fonts-9cd64d6eedc72b75b7271f325f075cb8c73e59fa core-fonts
+rmdir dictionaries 2>/dev/null || true
+mv ../dictionaries-0020f5ed5174e2a213171c4c7da9ec06ca140869 dictionaries
+rmdir document-templates 2>/dev/null || true
+mv ../document-templates-40cc88d509bac3283539b80b9534a41191d7c4ff document-templates
+
+# core against the system's libraries (the patch file says what it changes)
+patch -p1 < $pkgfiles/system-libraries.patch
+
+# Two Linux fixes upstream made to desktop-apps after 9.3.8, needed with CEF 156:
+# (its c6489a644) libcef must be a direct dependency loaded before libc, or its
+# localtime interceptor deadlocks
+sed -i 's|target_link_libraries(DesktopEditors PRIVATE cef X11 dl pthread rt z)|target_link_libraries(DesktopEditors PRIVATE "-Wl,--push-state,--no-as-needed" cef "-Wl,--pop-state" X11 dl pthread rt z)|' \
+    desktop-apps/win-linux/CMakeLists.txt
+grep -qF -e '--no-as-needed" cef' desktop-apps/win-linux/CMakeLists.txt
+# (its a1d1395bc) when the program runs on X11 inside a Wayland session, tell
+# Chromium to use X11 too, or it opens its own Wayland window and the editor
+# area stays black
+sed -i 's|qputenv("GDK_BACKEND", "x11");|&\n        dynamic_argv.push_back(const_cast<char*>("--ozone-platform=x11"));|' \
+    desktop-apps/win-linux/src/main.cpp
+grep -qF -e '--ozone-platform=x11' desktop-apps/win-linux/src/main.cpp
+
+# The install directory build_3rdparty.py would fill (each nc-build.py checks
+# out into it and patches there; work and install directories are the same
+# for these), from the further sources, with the same patches.
+t=$PWD/third_party/install
+p=$PWD/core/Common/3dParty
+mkdir -p $t/html
+cp -a ../harfbuzz-894a1f72ee93a1fd8dc1d9218cb3fd8f048be29a $t/harfbuzz
+cp -a ../brotli-db24a98aed38a16de78cc05ca15cdd8dc2a0d92d $t/brotli
+cp -a ../gumbo-parser-aa91b27b02c0c80c482e24348a457ed7c3c088e0 $t/html/gumbo-parser
+cp -a ../katana-parser-be6df458d4540eee375c513958dcb862a391cdd1 $t/html/katana-parser
+cp -a ../md4c-481fbfbdf72daab2912380d62bb5f2187d438408 $t/md
+cp -a ../socket.io-client-cpp-da779141a7379cc30c870d48295033bc16a23c66 $t/socketio
+rmdir $t/socketio/lib/asio $t/socketio/lib/websocketpp $t/socketio/lib/rapidjson 2>/dev/null || true
+cp -a ../asio-230c0d2ae035c5ce1292233fcab03cea0d341264 $t/socketio/lib/asio
+cp -a ../websocketpp-56123c87598f8b1dd471be83ca841ceae07f95ba $t/socketio/lib/websocketpp
+cp -a ../rapidjson-a36110e11874bcf35af854940e0ce910c19a8b49 $t/socketio/lib/rapidjson
+# core's own patches to them, as harfbuzz/, html/ and socketio/nc-build.py
+# apply them (each patch file in core says what it changes)
+patch -d $t/harfbuzz -p1 < $p/harfbuzz/patch/harfbuzz.patch
+patch -d $t/html/katana-parser -p1 < $p/html/katana.patch
+patch -d $t/html/gumbo-parser -p1 < $p/html/gumbo.patch
+s=$p/socketio/patches/proper_patches
+patch -d $t/socketio/lib/websocketpp -p1 < $s/websocketpp.patch
+for f in sio_client_impl_fail sio_client_impl_open sio_client_impl_close_timeout; do
+    patch -d $t/socketio -p1 < $s/$f.patch
+done
+patch -d $t/socketio/lib/asio -p1 < $s/asio-fix-for-openssl3.patch
+# apple/nc-build.py: IWorkFile compiles glm, mdds, librevenge, libodfgen and
+# libetonyek from sources in third_party/install/apple (Apple/CMakeLists.txt
+# lists their files), with core's three patches
+a=$t/apple
+mkdir -p $a
+cp -a ../glm-33b4a621a697a305bc3a7610d290677b96beb181 $a/glm
+cp -a ../mdds-0783158939c6ce4b0b1b89e345ab983ccb0f0ad0 $a/mdds
+cp -a ../librevenge-becd044b519ab83893ad6398e3cbb499a7f0aaf4 $a/librevenge
+cp -a ../libodfgen-8ef8c171ebe3c5daebdce80ee422cf7bb96aa3bc $a/libodfgen
+cp -a ../libetonyek-cb396b4a9453a457469b62a740d8fb933c9442c3 $a/libetonyek
+patch -d $a/mdds -p1 < $p/apple/mdds.patch
+patch -d $a/librevenge -p1 < $p/apple/librevenge.patch
+patch -d $a/libetonyek -p1 < $p/apple/libetonyek.patch
+# socketio/nc-build.py: a second copy of the client without TLS, made by
+# no_tls.patch
+cp -a $t/socketio/src $t/socketio/src_no_tls
+patch -d $t/socketio -p1 < $s/no_tls.patch
+
+# core looks for CEF here (the system's: packages/c/cef)
+ln -s /usr/lib/cef $t/cef
+
+# The JavaScript packages, offline
+cp $pkgfiles/framework7.package-lock.json web-apps/vendor/framework7-react/npm-shrinkwrap.json
+l=desktop-apps/common/loginpage/build
+node /dkbuild/npm-offline.js /tmp/npm-cache sdkjs/build/npm-shrinkwrap.json web-apps/build/package-lock.json \
+    web-apps/vendor/framework7-react/npm-shrinkwrap.json $l/package-lock.json
+for d in sdkjs/build web-apps/build $l; do
+    (cd $d && npm ci --ignore-scripts)
+done
+'''
+
+build = '''
+# The JavaScript first: it fails faster than the native part
+export BUILD_ROOT=$PWD/deploy
+export BUILD_COMMITS="DesktopEditors=28c70112b62dcff273156acb56c6f8f59e338b5f core=0c489c97a84c6dd896392de574a4c7e3913030a1 desktop-apps=c05c2d128d475f19f55e618266073f6ca030dcc7 desktop-sdk=089a183ee10732f3b49075e959af3da1a66631b8 sdkjs=a1b8cac5d1bc575a0a28d8628d4bd30757b1e908 web-apps=f8d4506c130d06f9939dee66f939e0e5bce13b99"
+export BUILD_DATE=$(date -u -d "@$SOURCE_DATE_EPOCH" +%Y-%m-%d)
+(cd sdkjs/build && SDK_ADDONS=$PWD/../../sdkjs-forms SDK_PLATFORM=desktop npm run build)
+test -f deploy/sdkjs/word/sdk-all.js
+(cd web-apps/translation && python3 merge_and_check.py)
+# At most three webpack builds at a time, and GCC's libstdc++ for sharp's
+# prebuilt binary (both as euro-office-documentserver, which explains them)
+python3 $pkgfiles/limit-pipeline.py web-apps/build/scripts/build-pipeline.js
+(cd web-apps/build && PIPELINE_JOBS=3 LD_LIBRARY_PATH=/usr/lib/gcc16/lib THEME=euro-office node scripts/build-pipeline.js)
+test -d deploy/web-apps/apps
+# the start page and the "connection error" page
+(cd desktop-apps/common/loginpage/build && COMPANY_NAME=Euro-Office \
+    ABOUT_HTML_SCRIPT=$PWD/../../../../web-apps/build/about-html.mjs ./node_modules/.bin/grunt)
+test -f desktop-apps/common/loginpage/deploy/index.html
+test -f desktop-apps/common/loginpage/deploy/noconnect.html
+
+# The native part. The same source fixes as euro-office-core (9.3.8 has the
+# same lines):
+# core's sources use malloc/free/realloc/mkdtemp without including <stdlib.h>
+# (glibc's and libstdc++'s headers pull it in; musl with libc++ does not), so
+# it is force-included for every file
+export CXXFLAGS="$CXXFLAGS -include stdlib.h"
+export CFLAGS="$CFLAGS -include stdlib.h"
+# DesktopEditor/graphics/BaseThread.cpp resets a pthread_t with NULL; musl's
+# pthread_t is an integer (unsigned long) and NULL is nullptr here, so use 0
+sed -i 's/m_thread = NULL;/m_thread = 0;/' core/DesktopEditor/graphics/BaseThread.cpp
+# Metafile/Common/MetaFileUtils.h assigns NULL to a short (TWmfRegion's scan count):
+# with NULL as nullptr (musl, C++11) that is an error, not glibc's int conversion
+sed -i 's/pRegion->shScanCount = NULL;/pRegion->shScanCount = 0;/' core/DesktopEditor/raster/Metafile/Common/MetaFileUtils.h
+grep -q 'pRegion->shScanCount = 0;' core/DesktopEditor/raster/Metafile/Common/MetaFileUtils.h
+# --- r3 build, with ninja -k 0, listed every file that does not compile on this system ---
+# libc++ does not pull in what libstdc++'s headers do: std::fill (cfcpp/sector.cpp), std::nothrow
+# (graphics/pro/officedrawingfile.cpp), std::atoi (SvgReader.cpp, HwpDoc XMLReader.cpp) and
+# std::abs (HWPRecordNumbering.cpp) are used without their headers
+export CXXFLAGS="$CXXFLAGS -include algorithm -include new -include cstdlib -include cmath -include vector"
+# NULL is nullptr in C++11 on musl: a nullptr cannot be an integer or a bool. Each of these was an
+# error in the r3 log, at exactly these lines of this pinned source (fixline checks the line holds
+# the text before it replaces it)
+fixline() {
+    sed -n "$2p" "$1" | grep -qF -e "$3" || { echo "fixline: $1:$2 has no '$3'" >&2; return 1; }
+    sed -i "$2s|$3|$4|" "$1"
+}
+c=core
+fixline $c/DesktopEditor/cximage/CxImage/ximagif.cpp 89 'return NULL;' 'return false;'
+fixline $c/DesktopEditor/doctrenderer/nativecontrol.h 323 '= NULL;' '= 0;'
+fixline $c/OOXML/Binary/Presentation/Converter.cpp 242 'NULL != pPointerN' '0 != pPointerN'
+fixline $c/OOXML/Binary/Sheets/Reader/ChartFromToBinary.cpp 10116 'NULL != oVal.m_shape.IsInit()' 'oVal.m_shape.IsInit()'
+fixline $c/OOXML/XlsxFormat/Chart/ChartSerialize.cpp 1310 'NULL != m_l.IsInit()' 'm_l.IsInit()'
+fixline $c/PdfFile/PdfEditor.cpp 1860 'return NULL;' 'return false;'
+fixline $c/TxtFile/Source/ConvertDocx2Txt.cpp 145 'Lists(NULL)' 'Lists()'
+# OpenSSL 3 has no MD2 (doctrenderer/hash.cpp: use of undeclared identifier 'MD2'): nettle's, behind
+# the same function name, and linked in
+cat > $c/DesktopEditor/doctrenderer/md2_nettle.h <<'EOF2'
+#ifndef MD2_NETTLE_H
+#define MD2_NETTLE_H
+#include <stddef.h>
+#include <nettle/md2.h>
+/* OpenSSL 3 has no MD2: nettle's, with OpenSSL's MD2() signature */
+static inline unsigned char* MD2(const unsigned char* d, size_t n, unsigned char* md)
+{
+    struct md2_ctx ctx;
+    md2_init(&ctx);
+    md2_update(&ctx, n, d);
+    md2_digest(&ctx, MD2_DIGEST_SIZE, md);
+    return md;
+}
+#endif
+EOF2
+fixline $c/DesktopEditor/doctrenderer/hash.cpp 8 '#include "openssl/md2.h"' '#include "md2_nettle.h"'
+export LDFLAGS="$LDFLAGS -lnettle"
+# libhyphen's sources: TextHyphen.cpp includes hyphen/hnjalloc.c and hyphen/hyphen.c, which core
+# expects checked out in Common/3dParty/hyphen/hyphen (git-ignored there): the release tarball
+cp -a ../hyphen-2.8.9 $c/Common/3dParty/hyphen/hyphen
+# TextHyphen.cpp's #include "hyphen/hnjalloc.h" needs the directory above that checkout on the include path
+# (upstream's qmake .pri adds it; this CMake build does not: the r3 run's only failing file)
+export CXXFLAGS="$CXXFLAGS -I$PWD/$c/Common/3dParty/hyphen"
+export CFLAGS="$CFLAGS -I$PWD/$c/Common/3dParty/hyphen"
+test -f $c/Common/3dParty/hyphen/hyphen/hnjalloc.h
+export QT6_ROOT=/usr
+%cmake -S desktop-apps/win-linux \
+    -DTHIRD_PARTY_PREPARED=ON \
+    -DEO_CORE_3RD_PARTY_DIR=$PWD/third_party \
+    -DEO_CORE_3RD_PARTY_INSTALL_DIR=$PWD/third_party/install \
+    -DPYTHON_BIN=/usr/bin/python3 \
+    -DEO_CORE_OUTPUT_DIR=$PWD/out/bin \
+    -DEO_CORE_TOOLS_DIR=$PWD/out/tools \
+    -DABOUT_PAGE_APP_NAME=Euro-Office \
+    -DDESKTOP_FILE_NAME=euro-office-desktopeditors
+# -k 0: one run lists every file that does not compile
+%cmake_build -- -k 0
+test -x out/bin/x2t
+'''
+
+install = '''
+name=euro-office-desktopeditors
+a="$pkgdir/usr/lib/$name"
+mkdir -p "$a/converter" "$a/editors/sdkjs-plugins" "$a/editors/webext" "$a/providers" "$a/fonts"
+for f in DesktopEditors editors_helper libascdocumentscore.so libqtascdocumentscore.so; do
+    p=$(find build -name "$f" -type f | head -n 1)
+    test -n "$p" || { echo "not built: $f" >&2; exit 1; }
+    install -m755 "$p" "$a/$f"
+done
+# CEF's libraries and resources (not its sandbox helper: the program turns the
+# CEF sandbox off, as upstream's packages)
+for f in /usr/lib/cef/Release/*; do
+    n=${f##*/}
+    [ "$n" = chrome-sandbox ] || ln -s "../cef/Release/$n" "$a/$n"
+done
+
+# desktop-composer.bake.Dockerfile
+cp -a out/bin/. "$a/converter/"
+cp -a out/tools/allfontsgen out/tools/allthemesgen "$a/converter/"
+cp -a desktop-apps/common/converter/. "$a/converter/"
+cp -a desktop-apps/common/templates "$a/converter/templates"
+cp -a document-templates/new "$a/converter/empty"
+cp build/configs/core/DoctRenderer.config.desktop "$a/converter/DoctRenderer.config"
+cp -a deploy/sdkjs deploy/web-apps "$a/editors/"
+rm -rf "$a"/editors/web-apps/apps/*/mobile
+cp -a desktop-sdk/ChromiumBasedEditors/resources/. "$a/editors/sdkjs/common/Images/"
+install -m644 desktop-apps/common/loginpage/deploy/index.html "$a/index.html"
+install -m644 desktop-apps/common/loginpage/deploy/noconnect.html "$a/editors/webext/noconnect.html"
+cp -a desktop-apps/common/loginpage/providers/nextcloud "$a/providers/nextcloud"
+cp -a dictionaries "$a/dictionaries"
+cp -a core-fonts/opensans/. "$a/fonts/"
+for f in asana caladea crosextra openoffice ASC.ttf; do cp -a core-fonts/$f "$a/fonts/$f"; done
+rm -rf "$a"/dictionaries/.git* "$a"/fonts/.git*
+
+# The font list and the slide theme thumbnails. Only the bundled fonts (the
+# build root's system fonts are not the user's; the program scans the user's
+# fonts itself at start). The generators record the paths they ran on, so
+# $pkgdir is taken out of the list, and the binary selection file is dropped.
+LD_LIBRARY_PATH="$a/converter" "$a/converter/allfontsgen" --use-system=false --use-system-user-fonts=false \
+    --input="$a/fonts" --allfonts="$a/converter/AllFonts.js" --selection="$a/converter/font_selection.bin"
+LD_LIBRARY_PATH="$a/converter" "$a/converter/allthemesgen" --converter-dir="$a/converter" \
+    --src="$a/editors/sdkjs/slide/themes" --allfonts="$a/converter/AllFonts.js" \
+    --output="$a/editors/sdkjs/common/Images"
+sed -i "s|$pkgdir||g" "$a/converter/AllFonts.js"
+rm "$a/converter/allfontsgen" "$a/converter/allthemesgen" "$a/converter/font_selection.bin"
+
+# Launcher and menu entry from upstream's templates. /opt becomes /usr/lib, and
+# the launcher's bash-only "&>" becomes the POSIX redirection.
+l=desktop-apps/package/common/linux
+mkdir -p "$pkgdir/usr/bin" "$pkgdir/usr/share/applications"
+m4p="-D M4_COMPANY_NAME=Euro-Office -D M4_DESKTOPEDITORS_PREFIX=$name -D M4_DESKTOPEDITORS_EXEC=$name -D M4_SCHEME_HANDLER=oo-office"
+(cd $l && m4 $m4p desktopeditors.sh.m4) |
+    sed -e 's|/opt/|/usr/lib/|g' -e 's|&> /dev/null|>/dev/null 2>\&1|' > "$pkgdir/usr/bin/$name"
+chmod 755 "$pkgdir/usr/bin/$name"
+grep -qF "APP_PATH=/usr/lib/$name" "$pkgdir/usr/bin/$name"
+(cd $l && m4 $m4p desktopeditors.desktop.m4) > "$pkgdir/usr/share/applications/$name.desktop"
+for z in 16 24 32 48 64 128 256; do
+    install -Dm644 $l/icons-eo/${z}x$z.png "$pkgdir/usr/share/icons/hicolor/${z}x$z/apps/$name.png"
+done
+
+d="$pkgdir/usr/share/licenses/$name"
+install -Dm644 LICENSE "$d/LICENSE"
+install -Dm644 core/3DPARTY.md "$d/core-3DPARTY.md"
+install -Dm644 desktop-sdk/3DPARTY.md "$d/desktop-sdk-3DPARTY.md"
+install -Dm644 sdkjs/3DPARTY.md "$d/sdkjs-3DPARTY.md"
+install -Dm644 web-apps/3DPARTY.md "$d/web-apps-3DPARTY.md"
+cp -a core/LICENSES "$d/LICENSES"
+'''
