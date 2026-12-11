@@ -163,6 +163,10 @@ grep -q 'allow_circular_includes_from_brave' .gn
 # rebase_path(sysroot) is an error with use_sysroot=false (an empty path)
 sed -i 's|rebase_path(sysroot, root_build_dir),|rebase_path("/", root_build_dir),|' chrome/installer/linux/BUILD.gn
 test "$(grep -c 'rebase_path("/", root_build_dir),' chrome/installer/linux/BUILD.gn)" -ge 3
+# brave_dist_resources lists icudtl.dat; with icu_use_data_file=false (set below) the icudata group no longer depends on the
+# copy that makes the file, and gn rejects the input: depend on the copy
+sed -i 's|^\( *\)"//third_party/icu:icudata",$|&\n\1"//third_party/icu:copy_icudata",|' brave/BUILD.gn
+grep -q '"//third_party/icu:copy_icudata",' brave/BUILD.gn
 
 # Brave's version in chrome/VERSION (its build/util/version.py `update`, which
 # reads the unpatched file from git; here the tarball's is the unpatched one),
