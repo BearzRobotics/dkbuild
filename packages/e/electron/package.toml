@@ -25,7 +25,7 @@
 # archive https://github.com/dotnet/dotnet/archive/<commit>.tar.gz.
 name = "electron"
 version = "42.11.18"
-release = 1
+release = 2
 summary = "Electron cross-platform desktop toolkit"
 license = "MIT AND BSD-3-Clause"
 homepage = "https://www.electronjs.org"
@@ -127,6 +127,13 @@ ln -sf /usr/bin/node third_party/node/linux/node-linux-x64/bin/node
     for p in lit_html lit_reactive_element types_trusted_types typescript ts_poet; do
         patch -p1 < patches/$p.patch
     done
+    # Chromium's update_npm_deps filters node_modules (npm_include.txt lists only the .d.ts files of the packages it
+    # needs) and that leaves out @types/estree: upstream, `import {Node} from "estree"` in @types/esquery resolves to
+    # nothing, so esquery's Node is `any` (the library-check error is hidden by skipLibCheck, which ts_library.py adds).
+    # The snapshot's unfiltered npm ci has the real types, and ui/webui/resources/tools/eslint (build_ts) then fails with
+    # 9 errors (TS2345/TS2352: TSESTree nodes are not assignable to estree's Node; checked with tsc on that directory
+    # alone). Drop the package, as the filter does (eslint's own copy under eslint/node_modules stays).
+    rm -rf node_modules/@types/estree
 )
 ln -sf /usr/bin/java third_party/jdk/current/bin/java
 ln -sf /usr/bin/gperf third_party/gperf/cipd/bin/gperf
