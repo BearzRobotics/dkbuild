@@ -169,7 +169,7 @@ Image keys: `packages`, `exclude`, `unwanted` (apk `!name`), `services`, `users`
 - **LXQt** (lxqt-panel 2.4.1) and **SDDM**: built. **Plasma 6.8**: written, plasma-workspace and plasma-desktop not
   built. **Xfce**: removed on 2026-11-16.
 - **Lomiri**: recipes in `packages/` (moved from the queue); lomiri, mir and qtmir not built.
-- XLibre and Phoenix are not packaged.
+- XLibre 25.2.4 (`xlibre-xserver`, with its libinput, nouveau and intel drivers) replaces Xorg in the desktops and the images (2026-12-12): written, not built. Phoenix is not packaged.
 
 ## Applications
 
