@@ -1,0 +1,29 @@
+# Written 2026-12-12 (the user: i3 and sway both). Not built.
+# i3lock 2.16: screen locker for X11. PAM, not shadow (the same as swaylock): its service file is in files/ and goes to /usr/lib/pam.d, where this tree keeps
+# vendor PAM files; upstream's own /etc/pam.d/i3lock (auth include login) is removed because this tree has no "login" service.
+name = "i3lock"
+version = "2.16"
+release = 1
+summary = "Screen locker for X11"
+license = "MIT"
+homepage = "https://i3wm.org/i3lock"
+hostdeps = ["meson", "ninja", "pkgconf"]
+builddeps = ["cairo-devel", "libxcb-devel", "libxkbcommon-devel", "linux-pam-devel", "xcb-util-devel", "xcb-util-image-devel", "xcb-util-xrm-devel"]
+options = ["!check"]
+
+source = [
+    { url = "https://i3wm.org/i3lock/i3lock-2.16.tar.xz", sha256 = "a30a5ebead35cc78e5f337571df8c5de2bdd9141426034c74b17e4d3db15f024" },
+]
+
+setup = '''
+%meson
+'''
+build = '''
+%meson_build
+'''
+install = '''
+%meson_install
+rm -rf "$pkgdir/etc/pam.d"
+install -Dm644 $pkgfiles/i3lock.pam "$pkgdir/usr/lib/pam.d/i3lock"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/i3lock/LICENSE"
+'''
