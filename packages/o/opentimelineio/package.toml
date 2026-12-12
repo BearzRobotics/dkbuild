@@ -2,9 +2,12 @@
 # cports is BSD-2-Clause, Copyright (c) Chimera Linux contributors.
 # DRAFT, made by `dkbuild import-cbuild`: review every "TODO(cbuild)" and the
 # dependency names (they are Chimera's) before building.
+# r3: -DOTIO_DEPENDENCIES_INSTALL=OFF. With the system Imath this option installs nothing (it is for the bundled Imath, "any" and "nonstd"; no
+# public header includes them: the checked headers use <optional>), yet it adds include/opentimelineio/deps to OTIO::opentimelineio's
+# INTERFACE_INCLUDE_DIRECTORIES, a directory that does not exist: CMake then refuses to configure anything that uses it (kdenlive 26.08.3 failed on it).
 name = "opentimelineio"
 version = "0.17.0"
-release = 2
+release = 3
 summary = "API and interchange format for editorial timeline information"
 license = "Apache-2.0"
 homepage = "https://opentimeline.io"
@@ -22,7 +25,8 @@ rmdir src/deps/rapidjson
 mv /build/rapidjson-24b5e7a8b27f42fa16b96fc70aade9106cf7102f src/deps/rapidjson
 %cmake \
     -DCMAKE_BUILD_TYPE=Release \
-    -DOTIO_FIND_IMATH=ON
+    -DOTIO_FIND_IMATH=ON \
+    -DOTIO_DEPENDENCIES_INSTALL=OFF
 '''
 build = '''
 %cmake_build
