@@ -7,7 +7,7 @@
 | dash | `/bin/sh` | runs the system's scripts (`#!/bin/sh`) |
 | util-unix sh | `/opt/util-unix/bin/sh` | optional: a strict POSIX shell written in Zig |
 
-dash, bash and dksh are statically linked, so all three can be used for recovery (recovery.md).
+dash, bash and dksh are statically linked, and so is util-unix's sh (Zig builds static unless it links dynamic libraries), so all of them can be used for recovery (recovery.md).
 
 ## Changing your login shell
 
