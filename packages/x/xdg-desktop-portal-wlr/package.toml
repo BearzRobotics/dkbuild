@@ -1,0 +1,30 @@
+# Written 2026-12-12 (the user: i3 and sway both). Not built.
+# xdg-desktop-portal-wlr 0.9.0: the xdg-desktop-portal backend for wlroots compositors (sway, river, labwc): screen casting and screenshots through
+# PipeWire. Without it, screen sharing in browsers and OBS does not work on sway. D-Bus through libelogind's sd-bus; no systemd user unit (-Dsystemd).
+# sway is told to use it by its portal config (/usr/share/xdg-desktop-portal/sway-portals.conf, installed here).
+name = "xdg-desktop-portal-wlr"
+version = "0.9.0"
+release = 1
+summary = "xdg-desktop-portal backend for wlroots compositors"
+license = "MIT"
+homepage = "https://github.com/emersion/xdg-desktop-portal-wlr"
+hostdeps = ["meson", "ninja", "pkgconf", "scdoc", "wayland-protocols"]
+builddeps = ["elogind-devel", "inih-devel", "libdrm-devel", "mesa-devel", "pipewire-devel", "wayland-devel", "wayland-protocols"]
+rundeps = ["xdg-desktop-portal", "pipewire"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/emersion/xdg-desktop-portal-wlr/releases/download/v0.9.0/xdg-desktop-portal-wlr-0.9.0.tar.gz", sha256 = "45e5c2d1a80f622892a00c980aca4bc50b6966137886892529f935caf0724172" },
+]
+
+setup = '''
+%meson -Dsd-bus-provider=libelogind -Dsystemd=disabled -Dman-pages=enabled
+'''
+build = '''
+%meson_build
+'''
+install = '''
+%meson_install
+install -Dm644 $pkgfiles/sway-portals.conf "$pkgdir/usr/share/xdg-desktop-portal/sway-portals.conf"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/xdg-desktop-portal-wlr/LICENSE"
+'''

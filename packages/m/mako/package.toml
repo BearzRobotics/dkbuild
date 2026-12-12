@@ -1,0 +1,34 @@
+# Written 2026-12-12 (the user: i3 and sway both). Not built.
+# mako 1.11.0: lightweight notification daemon for Wayland (wlroots compositors). It talks D-Bus through libelogind's sd-bus (the tree has no systemd), the
+# same choice as sway's tray. Icons through gdk-pixbuf. Completions for bash, zsh and fish are installed.
+name = "mako"
+version = "1.11.0"
+release = 1
+summary = "Notification daemon for Wayland"
+license = "MIT"
+homepage = "https://github.com/emersion/mako"
+hostdeps = ["meson", "ninja", "pkgconf", "scdoc", "wayland-protocols"]
+builddeps = ["cairo-devel", "elogind-devel", "gdk-pixbuf-devel", "glib-devel", "pango-devel", "wayland-devel", "wayland-protocols"]
+rundeps = ["dbus"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/emersion/mako/releases/download/v1.11.0/mako-1.11.0.tar.gz", sha256 = "e97eb5bd0dc6a9159019949f48b3db4e8781b56bd6377bd65827e1cb440a7def" },
+]
+
+setup = '''
+%meson \
+    -Dsd-bus-provider=libelogind \
+    -Dicons=enabled \
+    -Dman-pages=enabled \
+    -Dbash-completions=true \
+    -Dzsh-completions=true \
+    -Dfish-completions=true
+'''
+build = '''
+%meson_build
+'''
+install = '''
+%meson_install
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/mako/LICENSE"
+'''

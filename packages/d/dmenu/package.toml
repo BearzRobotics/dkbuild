@@ -1,0 +1,24 @@
+# Written 2026-12-12 (the user: i3 and sway both). Not built.
+# dmenu 5.4: the suckless dynamic menu for X (i3's default launcher). Plain Makefile: config.mk gets the prefix and the compiler from the command
+# line, so there is no source edit. The Xinerama and Xft options are the defaults.
+name = "dmenu"
+version = "5.4"
+release = 1
+summary = "Dynamic menu for X"
+license = "MIT"
+homepage = "https://tools.suckless.org/dmenu"
+hostdeps = ["pkgconf"]
+builddeps = ["fontconfig-devel", "freetype-devel", "libx11-devel", "libxft-devel", "libxinerama-devel"]
+options = ["!check"]
+
+source = [
+    { url = "https://dl.suckless.org/tools/dmenu-5.4.tar.gz", sha256 = "8fbace2a0847aa80fe861066b118252dcc7b4ca0a0a8f3a93af02da8fb6cd453" },
+]
+
+build = '''
+make CC="$CC" CFLAGS="$CFLAGS -std=c99 -D_DEFAULT_SOURCE -D_XOPEN_SOURCE=700 -DXINERAMA -I/usr/include/freetype2" X11INC=/usr/include X11LIB=/usr/lib PREFIX=/usr
+'''
+install = '''
+make install DESTDIR="$pkgdir" PREFIX=/usr MANPREFIX=/usr/share/man
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/dmenu/LICENSE"
+'''
