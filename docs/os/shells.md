@@ -9,8 +9,9 @@ FenrirOS has four shells. They do different jobs, and you can use more than one:
 | dash | `/bin/sh` | runs the system's scripts (`#!/bin/sh`) |
 | util-unix sh | `/opt/util-unix/bin/sh` | optional: a strict POSIX shell written in Zig |
 
-dash, bash and dksh are statically linked, and so is util-unix's sh (Zig builds static unless it links dynamic libraries), so all of them can be used for
-recovery (recovery.md).
+dash and dksh are statically linked, and so is util-unix's sh (Zig builds static unless it links dynamic libraries), so they can be used for recovery when the
+system's libraries are damaged (recovery.md). **bash is dynamically linked**: it loads builtins at run time (`enable -f`), and a static musl program cannot load a
+library. The same is true of zsh and ksh93 (below). If the C library is the problem, use dash.
 
 ## Which one to use
 
@@ -167,3 +168,27 @@ The shell you type at does not matter for a script with a `#!` line: it runs und
 - **A variable from `/etc/profile.d` is missing in dksh:** dksh does not read it. Set it in `/etc/dksh/profile.dksh` or `~/.config/dksh/profile.dksh`.
 - **A tool over ssh fails with a syntax error after switching to dksh:** it sent `sh` syntax to your login shell. See "The one real catch".
 - **You cannot log in at all:** at the boot menu, add `init=/bin/bash` (recovery.md), then `chsh -s /bin/bash yourname`.
+
+## More shells in the repository
+
+Install them with `apk add NAME`. Each adds itself to `/etc/shells` when installed and removes itself when removed, so `chsh -s /usr/bin/NAME` works at once.
+None of them is `/bin/sh`, and none is meant to replace dash for the system's scripts.
+
+| Package | Shell | Linking | What that means |
+|---|---|---|---|
+| `zsh` | Z shell | dynamic | loads its own modules and third-party ones with `zmodload` |
+| `ksh93` | KornShell 93 (ksh93u+m) | dynamic | loads builtin libraries with `builtin -f` |
+| `mksh` | MirBSD Korn shell | static | no run-time loading; starts when libraries are damaged |
+| `oksh` | OpenBSD ksh, installed as `oksh` | static | the same |
+| `fish` | friendly interactive shell | static | the same; not POSIX |
+| `nushell` | `nu`, structured data | static | plugins are separate programs, so they still work |
+| `tcsh` | C shell (`csh` is a link) | static | the same |
+| `yash` | POSIX shell with extras | dynamic | not usable when libraries are damaged |
+| `elvish` | expressive shell | static | not POSIX |
+| `ion` | the Redox shell | static | not POSIX |
+| `oils` | `osh` (bash-compatible) and `ysh` | static | `osh` and `ysh` are links to `oils-for-unix` |
+| `brush` | bash-compatible shell written in Rust | dynamic | not usable when libraries are damaged |
+| `powershell` | `pwsh` | dynamic (needs .NET) | not usable for recovery |
+
+A static shell does not need a library to start. Whether a shell is static or dynamic does not change what you type, only what it can load afterwards and
+whether it survives a damaged C library.

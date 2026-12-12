@@ -33,16 +33,16 @@ If SELinux is enforcing, add `enforcing=0` too: the initramfs loads the policy b
 
 With `init=/bin/bash` (or `sh`, or `dksh`) you are root with no password asked. The root file system is read-only and nothing is running.
 
-Which shell to name in `init=` is a matter of what you need. All four are statically linked (Zig builds static unless it links dynamic libraries), so each starts even when the system's libraries are damaged (shells.md).
+Which shell to name in `init=` is a matter of what you need. dash, dksh and util-unix's sh are statically linked (Zig builds static unless it links dynamic libraries), so they start even when the system's libraries are damaged. **bash is not static**: it is linked to the C library, ncurses and readline so that it can load builtins at run time (`enable -f`). When the libraries may be the problem, use dash, dksh or util-unix's sh, not bash (shells.md).
 
 | `init=` | Advantages | Disadvantages |
 |---|---|---|
 | `/bin/sh` (dash) | the smallest and simplest; POSIX, so instructions and scripts written for `sh` run as written; the shell the system's own boot scripts use | no completion and little else to help at the prompt |
-| `/bin/bash` | completion for most commands, history and line editing; the shell most repair instructions on the internet are written for; root's usual shell | the largest of the three |
+| `/bin/bash` | completion for most commands, history and line editing; the shell most repair instructions on the internet are written for; root's usual shell | the largest of the three; **dynamically linked**, so it does not start if the C library, ncurses or readline is damaged (use dash then) |
 | `/usr/bin/dksh` | completion, history, colouring and error messages with hints; the same shell you use every day | **not a POSIX shell**: `if ...; then ... fi`, `export NAME=value` and similar written for other shells fail, so copied repair instructions may not run (shells.md) |
 | `/opt/util-unix/bin/sh` | a strict POSIX shell written in Zig, with line editing, history and job control; POSIX, so `sh` instructions run as written | optional and experimental: it is in the `util-unix` package, not on the ISOs or a default install (tools.md), so it is there only if you installed it beforehand; the newest and least tested of the four |
 
-If `dksysconf utils use zig --shell` was run, `/bin/sh` is util-unix's shell and not dash (tools.md says how to switch back). The commands below are plain commands and run in all of them. If you are unsure, start with `init=/bin/bash`; use `init=/bin/sh` when you want the least that can go wrong; use dksh when you know its language and the steps are your own.
+If `dksysconf utils use zig --shell` was run, `/bin/sh` is util-unix's shell and not dash (tools.md says how to switch back). The commands below are plain commands and run in all of them. If you are unsure, start with `init=/bin/sh` (static, and nothing that can go wrong with a library); switch to `bash` once you know the libraries are fine and you want completion and history; use dksh when you know its language and the steps are your own.
 
 ```sh
 mount -o remount,rw /
@@ -82,11 +82,11 @@ encryption (filesystems.md) protects the files from someone holding the machine.
 
 ## Programs that work when libraries are broken
 
-A damaged C library or dynamic loader stops ordinary programs from starting. These are statically linked, so they still run:
+A damaged C library or dynamic loader stops ordinary programs from starting, bash and the other dynamically linked shells among them. These are statically linked, so they still run:
 
 | Job | Programs |
 |---|---|
-| Shells | `sh` (dash), `bash`, `dksh`, and util-unix's `sh` if installed |
+| Shells | `sh` (dash), `dksh`, and util-unix's `sh` if installed (not `bash`, zsh or ksh93: they load modules at run time, so they are dynamic) |
 | Files | `cp`, `mv`, `rm`, `ln`, `ls`, `cat`, `dd`, `chmod`, `chroot` and almost all of coreutils; `find`, `xargs`, `grep`, `sed`, `tar` |
 | Disks | `mount`, `umount`, `blkid`, `lsblk`, `findmnt`, `fdisk`, `sfdisk`, `wipefs`, `blockdev`, `losetup`, `swapon`, `swapoff`, `fsck`, `e2fsck`, `fsck.fat`, `mkfs.fat` |
 | System | `dinit`, `dinitctl`, `shutdown`, `sulogin`, `dmesg` |
