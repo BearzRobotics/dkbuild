@@ -27,11 +27,22 @@ Ctrl+X. systemd-boot: `e`, then Enter.)
 | `rd.shell` | a shell in the initramfs, before the root file system is mounted |
 | `rd.break=mount` | an initramfs shell just after the root is mounted |
 
-If SELinux is enforcing, add `enforcing=0` too.
+If SELinux is enforcing, add `enforcing=0` too: the initramfs loads the policy before the hand-over, and a shell started as `init=` does not run in the `init` domain, so the policy blocks what it does. With no policy installed there is nothing to enforce, and `init=` works without it (`selinux=0` has the same effect for one boot).
 
 ## A shell as init
 
 With `init=/bin/bash` (or `sh`, or `dksh`) you are root with no password asked. The root file system is read-only and nothing is running.
+
+Which shell to name in `init=` is a matter of what you need. dash, bash and dksh are statically linked, so each starts even when the system's libraries are damaged (shells.md).
+
+| `init=` | Advantages | Disadvantages |
+|---|---|---|
+| `/bin/sh` (dash) | the smallest and simplest; POSIX, so instructions and scripts written for `sh` run as written; the shell the system's own boot scripts use | no completion and little else to help at the prompt |
+| `/bin/bash` | completion for most commands, history and line editing; the shell most repair instructions on the internet are written for; root's usual shell | the largest of the three |
+| `/usr/bin/dksh` | completion, history, colouring and error messages with hints; the same shell you use every day | **not a POSIX shell**: `if ...; then ... fi`, `export NAME=value` and similar written for other shells fail, so copied repair instructions may not run (shells.md) |
+| `/opt/util-unix/bin/sh` | a strict POSIX shell written in Zig, with line editing, history and job control; POSIX, so `sh` instructions run as written | optional and experimental: it is in the `util-unix` package, not on the ISOs or a default install (tools.md), so it is there only if you installed it beforehand; the newest and least tested of the four |
+
+If `dksysconf utils use zig --shell` was run, `/bin/sh` is util-unix's shell and not dash (tools.md says how to switch back). The commands below are plain commands and run in all of them. If you are unsure, start with `init=/bin/bash`; use `init=/bin/sh` when you want the least that can go wrong; use dksh when you know its language and the steps are your own.
 
 ```sh
 mount -o remount,rw /
