@@ -1,0 +1,41 @@
+# Galene: a videoconferencing server (WebRTC SFU) with a web client; its signalling is its own, but calls
+# run with the same ICE/STUN/TURN as the XMPP clients (coturn). Go, its modules from the store (godeps),
+# static. galenectl is the command-line administration client (users, tokens, groups).
+# Source edits: none. Galene reads its static web client from -static (default ./static/), so the unit
+# gives /usr/share/galene/static, and keeps data and groups under /var/lib/galene.
+# Installed inert (docs/requests.md): the dinit service is shipped, not enabled; no groups, no users,
+# no certificate. Setup: /usr/share/doc/galene/README.FenrirOS.
+name = "galene"
+version = "1.2.2"
+release = 1
+summary = "Videoconferencing server with a web client"
+license = "MIT"
+homepage = "https://galene.org"
+hostdeps = ["go"]
+options = ["!check", "godeps"]
+
+source = [
+    { url = "https://github.com/jech/galene/archive/refs/tags/galene-1.2.2.tar.gz", sha256 = "daf2c4b170a9c786775914cfaa0063e8374492b28b6a25feb29381cfbcfbc46c" },
+]
+
+environment = '''
+export GOTOOLCHAIN=local GOFLAGS="-mod=mod -trimpath -buildvcs=false" GOCACHE=/tmp/go-cache GOPATH=/tmp/go CGO_ENABLED=0
+'''
+build = '''
+go build -ldflags "-s -w" -o galene .
+( cd galenectl && go build -ldflags "-s -w" -o ../galenectl-bin . )
+'''
+install = '''
+install -Dm755 galene "$pkgdir/usr/bin/galene"
+install -Dm755 galenectl-bin "$pkgdir/usr/bin/galenectl"
+mkdir -p "$pkgdir/usr/share/galene"
+cp -r static "$pkgdir/usr/share/galene/static"
+install -Dm644 $pkgfiles/galene "$pkgdir/etc/dinit.d/galene"
+install -Dm644 $pkgfiles/sysusers.conf "$pkgdir/usr/lib/sysusers.d/galene.conf"
+install -Dm644 $pkgfiles/tmpfiles.conf "$pkgdir/usr/lib/tmpfiles.d/galene.conf"
+install -Dm644 $pkgfiles/README.FenrirOS "$pkgdir/usr/share/doc/galene/README.FenrirOS"
+for f in galene.md galene-install.md galene-client.md galene-api.md galene-protocol.md; do
+    install -Dm644 $f "$pkgdir/usr/share/doc/galene/$f"
+done
+install -Dm644 LICENCE "$pkgdir/usr/share/licenses/galene/LICENCE"
+'''
