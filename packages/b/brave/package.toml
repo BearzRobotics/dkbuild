@@ -58,7 +58,7 @@
 # archive https://github.com/dotnet/dotnet/archive/<commit>.tar.gz.
 name = "brave"
 version = "1.99.57"
-release = 2
+release = 3
 summary = "Brave web browser"
 license = "MPL-2.0 AND BSD-3-Clause"
 homepage = "https://brave.com"
@@ -199,6 +199,13 @@ test "$(grep -c 'rebase_path("/", root_build_dir),' chrome/installer/linux/BUILD
 # copy that makes the file, and gn rejects the input: depend on the copy
 sed -i 's|^\( *\)"//third_party/icu:icudata",$|&\n\1"//third_party/icu:copy_icudata",|' brave/BUILD.gn
 grep -q '"//third_party/icu:copy_icudata",' brave/BUILD.gn
+
+# brave/components/tor/tor_control.h declares std::queue<std::pair<base::RepeatingCallback, base::OnceCallback>> but
+# includes neither callback header (upstream got them through another header; with the libc++ here the types are
+# only forward-declared at that point: "implicit instantiation of undefined template", r2 build failed here after
+# 49000 of 60670 steps): include base/functional/callback.h
+sed -i 's|^#include <map>$|&\n#include "base/functional/callback.h"|' brave/components/tor/tor_control.h
+grep -q '^#include "base/functional/callback.h"' brave/components/tor/tor_control.h
 
 # Brave's version in chrome/VERSION (its build/util/version.py `update`, which
 # reads the unpatched file from git; here the tarball's is the unpatched one),
