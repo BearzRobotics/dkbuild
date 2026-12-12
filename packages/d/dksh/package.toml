@@ -7,8 +7,11 @@ name = "dksh"
 # 0.8.0 (2026-12-10, the dksh session's release for the user): its profile.dksh completes PATH; ours (files/) still replaces it.
 # 0.9.0 (2026-12-11, the dksh session's release for the user): breaking for scripts (print adds no newline, write is gone); our files use neither.
 # 0.10.0 (2026-12-11, the dksh session's release for the user): `dksh config`, boxed tables, starter files in /etc/skel/.config/dksh.
-version = "0.10.0"
-release = 2
+# 0.11.0 (2026-12-12, the dksh session's release for the user): `ffi` (calls C libraries) through dksh-ffi, a separate DYNAMIC helper built beside dksh (a static musl program cannot
+# dlopen); -Dffi-target=x86_64-linux-musl makes it for this system's C library (it needs /lib/ld-musl-x86_64.so.1); libffi is built from source by the zig build (a lazy
+# dependency, fetched with the rest). dksh and the helper must be the same release. The roff man pages are left out: dkman reads the Markdown (docs/PACKAGING.md).
+version = "0.11.0"
+release = 1
 summary = "A small shell written in Zig"
 # r2: the licence is GPL (LICENSE and the editor extension say GPL-2.0-or-later), not MIT
 license = "GPL-2.0-or-later"
@@ -17,11 +20,16 @@ hostdeps = ["zig"]
 options = ["zigdeps", "!check"]  # zig builds static executables itself
 
 source = [
-    { url = "https://github.com/BearzRobotics/dksh/releases/download/v0.10.0/dksh-0.10.0.tar.gz", sha256 = "980221d5824ffec49a773a37cfc8b1b00240a550aac0f6e5b718595f866a805c" },
+    { url = "https://github.com/BearzRobotics/dksh/releases/download/v0.11.0/dksh-0.11.0.tar.gz", sha256 = "ad93e33f97609387af23bfcee6a0de63ed2b9aa4c14fe21a38aa391bc19c9c98" },
 ]
 
 install = '''
-%zig_build
+%zig_build -Dffi-target=x86_64-linux-musl
+# dkman reads the Markdown manual pages; the roff copy next to each is a second copy nothing opens (docs/PACKAGING.md)
+for md in "$pkgdir"/usr/share/man/man*/*.md; do
+    [ -e "$md" ] || continue
+    rm -f "${md%.md}"
+done
 # the build puts the system startup files in PREFIX/etc; dksh reads them from /etc/dksh
 mv "$pkgdir/usr/etc" "$pkgdir/etc"
 # r2: dksh keeps a PATH it inherits, so a session without sbin stayed without it
