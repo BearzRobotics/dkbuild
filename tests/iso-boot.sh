@@ -340,7 +340,7 @@ uefi_boots() {
             if [ "$name$n" = sata1 ]; then
                 login
                 sleep 25
-                printf '%s\r' 'test -d /sys/firmware/efi && echo UEFI-''"''"''YES; echo "FAILED-SERVICES $(sudo dinitctl list | grep -cE "^\[ *[{(]? *X")"; echo "GFX $(ps -e -o comm= | grep -cE "^dkde-compositor|^labwc")"; echo THREE-''"''"''END' >&3
+                printf '%s\r' 'test -d /sys/firmware/efi && echo UEFI-''"''"''YES; echo "FAILED-SERVICES $(sudo dinitctl list | grep -cE "^\\[ *[{(]? *X")"; echo "GFX $(ps -e -o comm= | grep -cE "^dkde-compositor|^labwc")"; echo THREE-''"''"''END' >&3
                 wait_for '^THREE-END' 60
                 monitor "screendump $O/uefi.png -f png"
             fi
