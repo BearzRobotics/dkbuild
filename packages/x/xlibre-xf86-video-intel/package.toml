@@ -1,0 +1,29 @@
+# XLibre's Intel X driver 25.0.3 (X11Libre/xf86-video-intel, xf86-video-intel for XLibre's server ABI): the SNA and UXA acceleration drivers for Intel GPUs (the kernel's i915; Mesa's
+# iris/crocus). Requested 2026-12-12 (the user: package the open drivers so more hardware works on the install media). Upstream says the modesetting driver is the better choice on
+# gen4 and newer; this one is for the old chips (the Debian patch that picked intel only before gen4 is not carried: the server tries intel first on Intel cards, and an xorg.conf.d
+# Driver "modesetting" line selects the other). Built with the defaults: SNA and UXA, DRI2 and DRI3, XvMC (libxvmc is in the tree). Autotools (autoreconf). Not built.
+name = "xlibre-xf86-video-intel"
+version = "25.0.3"
+release = 1
+summary = "Intel X driver for the XLibre X server"
+license = "MIT"
+homepage = "https://github.com/X11Libre/xf86-video-intel"
+hostdeps = ["automake", "libtool", "pkgconf", "xorg-util-macros"]
+builddeps = ["eudev-devel", "libdrm-devel", "libpciaccess-devel", "libpng-devel", "libx11-devel", "libxcursor-devel", "libxfixes-devel", "libxshmfence-devel", "libxvmc-devel", "pixman-devel", "xcb-util-devel", "xlibre-xserver-devel", "xorgproto"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/X11Libre/xf86-video-intel/archive/refs/tags/xlibre-xf86-video-intel-25.0.3.tar.gz", sha256 = "436303892e1eb72c4e2678510f6af5b0b62d00fbdc6f5be73865212a09cd5480" },
+]
+
+setup = '''
+autoreconf -if -W none
+%configure
+'''
+build = '''
+%make
+'''
+install = '''
+%make_install
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/xlibre-xf86-video-intel/COPYING"
+'''
