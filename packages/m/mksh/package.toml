@@ -1,0 +1,27 @@
+# mksh R59c: the MirBSD Korn Shell (the Android shell; pdksh's maintained descendant). Requested 2026-12-12 (the user: the missing major
+# shells). Static (options static); mksh has no dynamic loading, so nothing is lost. Build.sh is upstream's script (-r: no debug, -c: compiler).
+# The suggested /etc/mkshrc is installed as upstream's dot.mkshrc (it is only read for an interactive shell). Not built.
+name = "mksh"
+version = "59c"
+release = 1
+summary = "MirBSD Korn Shell"
+license = "MirOS"
+homepage = "https://www.mirbsd.org/mksh.htm"
+rundeps = ["base-files"]
+options = ["static", "!check"]
+
+source = [
+    { url = "https://mbsd.evolvis.org/MirOS/dist/mir/mksh/mksh-R59c.tgz", sha256 = "77ae1665a337f1c48c61d6b961db3e52119b38e58884d1c89684af31f87bc506" },
+]
+
+build = '''
+CC="$CC" CFLAGS="$CFLAGS" LDFLAGS="$LDFLAGS" CPPFLAGS="-DMKSHRC_PATH=\\\"/etc/mkshrc\\\"" sh ./Build.sh -r -c clang
+'''
+install = '''
+install -Dm755 mksh "$pkgdir/usr/bin/mksh"
+install -Dm644 mksh.1 "$pkgdir/usr/share/man/man1/mksh.1"
+install -Dm644 dot.mkshrc "$pkgdir/etc/mkshrc"
+# the licence is the comment at the top of main.c (MirOS licence)
+sed -n '/^\/\*-/,/\*\//p' main.c | head -n 45 > LICENCE
+install -Dm644 LICENCE "$pkgdir/usr/share/licenses/mksh/LICENCE"
+'''
