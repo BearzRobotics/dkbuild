@@ -65,7 +65,8 @@ already holds ext2/3/4, btrfs or XFS can be kept: skip its `mkfs` and step 3 cop
 user's folder (`/home/live`, which step 5 deletes) and, if you add an SSH key, for an existing `.ssh` of your new user.
 
 **Shrink Windows by hand.** The risky one: prefer Disk Management in Windows (dual-boot.md). **Never use `cfdisk`'s Resize on Windows**: it changes only the
-partition table, and the NTFS file system is left larger than its partition. If you do shrink from Linux, in this order (`ntfs-3g` provides the tools), after
+partition table, and the NTFS file system is left larger than its partition. This is not a theory: a FenrirOS install made room that way, and Windows
+could no longer boot, because NTFS still recorded its old size (`chkdsk` got it booting again, but files past the new end were probably overwritten). If you do shrink from Linux, in this order (`ntfs-3g` provides the tools), after
 a full Windows shutdown with Fast Startup off, and with a backup:
 
 ```sh
@@ -78,8 +79,9 @@ ntfsresize --info --force /dev/sda3        # the file system must still fit its 
 ```
 
 Stay at least 4 GiB above the smallest size `ntfsresize --info` reports. Do not repair anything from Linux (`ntfsfix`): if the volume is marked for checking, boot
-Windows and run `chkdsk /f`. A BitLocker volume cannot be shrunk this way. The installer does exactly these steps, but they have so far been tried only on
-scratch image files, not on a real Windows installation.
+Windows and run `chkdsk /f`. A BitLocker volume cannot be shrunk this way. The installer's own "Shrink Windows" does these steps (it was written after that failure, and it
+refuses a partition that is smaller than its file system). It has been tried only on scratch image files so far, not yet on a real Windows installation: until then, a
+backup matters more than usual.
 
 **The snapshot layout** (btrfs or ZFS with dklilo, whole disk): `/boot` is its own 2 GiB ext4 partition, and the root has subvolumes (btrfs: `@`, `@home`,
 `@log` for `/var/log`, `@cache` for `/var/cache`, `@snapshots` for `/.snapshots`, as in step 2) or datasets (ZFS: `rpool/ROOT/fenriros`, `rpool/home`,
