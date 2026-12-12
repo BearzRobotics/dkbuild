@@ -20,9 +20,14 @@
 # llvm-devel: C++ code including unwind.h failed in a root without that, boost in the rebuild).
 # r11: compiler-rt's start-up objects also under GCC's names (crtbegin*.o, crtend*.o): Zig 0.17 asks the C compiler for
 # crtbeginS.o to find the C library (ziglang/zig#36919); without them native Zig builds fail. The old build image had them.
+# r13 (2026-12-12, the user): the GCC-named links are gone again. Zig r16 carries the proposed fix for ziglang/zig#36919 (patches/libc-detection-compiler-rt-crt.patch):
+# its libc detection also asks `cc -print-file-name=` for clang_rt.crtbegin-x86_64.o, which clang resolves in the compiler-rt directory. Tested 2026-12-12 in a
+# sandbox made from the build rootfs with the four links hidden: `zig cc` linking libc worked with zig r16 and failed with LibCRuntimeNotFound with r13 (no patch);
+# dkconsole 0.7.0-rc6 and dksh 0.11.0 (with dksh-ffi) built with zig r16 and without the links. The release is bumped, so the next build of this package
+# has no crtbegin.o, crtbeginS.o, crtend.o or crtendS.o; the check below still insists on the clang_rt objects the patch uses.
 name = "llvm"
 version = "23.1.5"
-release = 12
+release = 13
 summary = "LLVM libraries and tools"
 description = "LLVM with Clang, LLD, compiler-rt, libunwind, libc++abi and libc++ (X86 and AMDGPU targets)."
 license = "Apache-2.0 WITH LLVM-exception"
@@ -114,13 +119,9 @@ ln -s ld.lld "$pkgdir/usr/bin/ld"
 # file: /share/libc++/v1/std.compat.cppm" (openal-soft, poppler-qt6, python-pikepdf, kpkpass, hyprland ...). Absolute paths resolve from wherever the file is read (r12, 2026-12-05).
 sed -i 's|"\.\./share/libc++|"/usr/share/libc++|g' "$pkgdir/usr/lib/libc++.modules.json"
 ! grep -q '"\.\./' "$pkgdir/usr/lib/libc++.modules.json"
-# GCC's names for compiler-rt's start-up objects (see r11 above); the package is not made without them
+# compiler-rt's start-up objects: zig's libc detection (patched, see r13 above) needs clang_rt.crtbegin-x86_64.o; the package is not made without them
 for rt in "$pkgdir"/usr/lib/clang/*/lib/linux; do
     [ -f "$rt/clang_rt.crtbegin-x86_64.o" ] && [ -f "$rt/clang_rt.crtend-x86_64.o" ]
-    ln -s clang_rt.crtbegin-x86_64.o "$rt/crtbegin.o"
-    ln -s clang_rt.crtbegin-x86_64.o "$rt/crtbeginS.o"
-    ln -s clang_rt.crtend-x86_64.o "$rt/crtend.o"
-    ln -s clang_rt.crtend-x86_64.o "$rt/crtendS.o"
 done
 '''
 
