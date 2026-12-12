@@ -1,0 +1,66 @@
+# XLibre 25.2.4: the X server, a maintained fork of X.org's (X11Libre/xserver; Xorg's own server has had almost no releases). The user, 2026-12-12: XLibre is
+# the only actively maintained X server. Written from the xserver-xorg recipe (cports' file; BSD-2-Clause, Copyright (c) Chimera Linux contributors). Not built.
+# Differences from xserver-xorg 21.1.26: it replaces it (same /usr/bin/Xorg, Xvfb, Xephyr, Xnest); XLibre has seatd/libseat support itself, so
+# 0001-Support-libseat.patch and libseat-dep.patch are gone; the two Debian patches that choose the intel and nouveau drivers (06, 07) are dropped, they
+# only matter when xf86-video-intel or -nouveau are installed, and this tree has neither (modesetting is the driver); fix-libshadow-2 (an rpath for the
+# shadow module) is redone as patches/shadow-rpath.patch, because the file moved. XLibre does not change the protocol: the X libraries and xserver-xorg-protocol
+# are the same. Drivers must be rebuilt against it: xlibre-xf86-input-libinput replaces xserver-xorg-input-libinput. Xwayland is a separate package.
+# Programs that need an X server still name `xserver-xorg`; they move to this name when the user decides to switch.
+name = "xlibre-xserver"
+version = "25.2.4"
+release = 1
+summary = "XLibre X server"
+license = "MIT AND BSD-3-Clause"
+homepage = "https://github.com/X11Libre/xserver"
+replaces = ["xserver-xorg"]
+patches = ["shadow-rpath.patch"]
+hostdeps = ["pkgconf", "xkbcomp", "flex"]
+builddeps = ["dbus-devel", "font-util-devel", "libepoxy-devel", "seatd-devel", "libtirpc-devel", "libxcb-devel", "libxcvt-devel", "libxfont2-devel", "libxkbfile-devel", "libxkbui-devel", "libxrender-devel", "libxres-devel", "libxshmfence-devel", "libxtst-devel", "libxv-devel", "libxxf86dga-devel", "mesa-devel", "nettle-devel", "openssl-devel", "pixman-devel", "xcb-util-devel", "xcb-util-image-devel", "xcb-util-keysyms-devel", "xcb-util-renderutil-devel", "xcb-util-wm-devel", "xkbcomp-devel", "xorgproto", "xtrans"]
+checkdeps = ["xkeyboard-config"]
+rundeps = ["iceauth", "setxkbmap", "transset", "xbacklight", "xcmsdb", "xcursorgen", "xdpyinfo", "xev", "xeyes", "xgamma", "xhost", "xinput", "xkbcomp", "xkill", "xlsatoms", "xlsclients", "xlsfonts", "xmodmap", "xpr", "xprop", "xrandr", "xrdb", "xrefresh", "xset", "xsetroot", "xvinfo", "xwd", "xwininfo", "xwud"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/X11Libre/xserver/archive/refs/tags/xlibre-xserver-25.2.4.tar.gz", sha256 = "e7d73947858b822bad93e331d48d86476fd44c986b274f2363e7bf217511a381" },
+]
+
+environment = '''
+export CFLAGS="${CFLAGS} -D_GNU_SOURCE -D__uid_t=uid_t -D__gid_t=gid_t"
+export LDFLAGS="${LDFLAGS} -Wl,-z,lazy"
+'''
+setup = '''
+%meson \
+    -Dxorg=true \
+    -Dxephyr=true \
+    -Dxnest=true \
+    -Dxvfb=true \
+    -Dipv6=true \
+    -Dxcsecurity=true \
+    -Ddri3=true \
+    -Dglamor=true \
+    -Dglx=true \
+    -Dseatd_libseat=true \
+    -Dsuid_wrapper=true \
+    -Dlinux_acpi=true \
+    -Dudev=true \
+    -Dlinux_apm=false \
+    -Dhal=false \
+    -Dsystemd_logind=false \
+    -Dxkb_dir=/usr/share/X11/xkb \
+    -Dxkb_output_dir=/var/lib/xkb
+'''
+build = '''
+%meson_build
+'''
+install = '''
+%meson_install
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/xlibre-xserver/COPYING"
+chmod 4755 "$pkgdir/usr/libexec/Xorg.wrap"
+# provided by xserver-xorg-protocol
+rm -rf "$pkgdir/usr/lib/xorg/protocol.txt"
+# from debian: https://salsa.debian.org/xorg-team/xserver/xorg-server
+# check debian/local/xvfb-run for updates as needed
+# note ours is slightly patched (non-GNU fmt(1))
+install -Dm755 $pkgfiles/xvfb-run "$pkgdir/usr/bin/xvfb-run"
+install -Dm644 $pkgfiles/xvfb-run.1 "$pkgdir/usr/share/man/man1/xvfb-run.1"
+'''
