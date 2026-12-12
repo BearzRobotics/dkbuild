@@ -2,9 +2,14 @@
 # cports is BSD-2-Clause, Copyright (c) Chimera Linux contributors.
 # DRAFT, made by `dkbuild import-cbuild`: review every "TODO(cbuild)" and the
 # dependency names (they are Chimera's) before building.
+# r2 (2026-12-12): libtool stopped at "/usr/lib/libidn2.la is not a valid libtool archive". Several libtool archives in the build root
+# (libcurl.la, libgnutls.la, libwget.la ...) list /usr/lib/libidn2.la in their dependency_libs, a file libidn2 does not ship, and libtool
+# reads every listed archive when libiscsipriv.la is linked. The setup step removes each .la in /usr/lib that lists an archive that is not
+# there (nothing here uses them; the .so files stay). The real fix is in libidn2 (ship its .la) or the packages that list it: that rebuilds
+# everything that depends on them, so it is left for the user to decide (same cause as libgphoto2 r2).
 name = "libiscsi"
 version = "1.20.3"
-release = 1
+release = 2
 summary = "ISCSI client library and utilities"
 license = "LGPL-2.1-or-later AND GPL-2.0-or-later"
 homepage = "https://github.com/sahlberg/libiscsi"
@@ -20,6 +25,11 @@ environment = '''
 export CFLAGS="${CFLAGS} -Wno-strict-prototypes"
 '''
 setup = '''
+for la in /usr/lib/*.la; do
+    for dep in $(sed -n "s/^dependency_libs='\(.*\)'/\1/p" "$la"); do
+        case $dep in /*.la) [ -e "$dep" ] || { rm -f "$la"; break; } ;; esac
+    done
+done
 ./autogen.sh
 %configure \
     --disable-werror
