@@ -1,0 +1,28 @@
+# Oils 0.38.0 (oils-for-unix): OSH, a bash-compatible shell, and YSH, its new language (structured data, typed expressions). Requested 2026-12-12
+# (the user: add oils). The release tarball carries the translated C++ (no Python, no mycpp at build time). Static (options static); oils has no
+# dlopen, so nothing is lost. GNU readline for line editing (the tree's readline; its static library). osh and ysh are links to oils-for-unix,
+# as upstream's ./install makes them. Not built.
+name = "oils"
+version = "0.38.0"
+release = 1
+summary = "OSH (bash-compatible) and YSH shells"
+license = "Apache-2.0"
+homepage = "https://oils.pub"
+builddeps = ["readline-devel", "ncurses-devel"]
+rundeps = ["base-files"]
+options = ["static", "!check"]
+
+source = [
+    { url = "https://oils.pub/download/oils-for-unix-0.38.0.tar.gz", sha256 = "a33453722819b55ee552bfd7f3c2bab8f1940def55d5c8b46af16ce95bdf8803" },
+]
+
+setup = '''
+./configure --prefix=/usr --datarootdir=/usr/share --with-readline --cxx-for-configure="$CC"
+'''
+build = '''
+_build/oils.sh --cxx "$CXX"
+'''
+install = '''
+DESTDIR="$pkgdir" ./install
+install -Dm644 LICENSE.txt "$pkgdir/usr/share/licenses/oils/LICENSE.txt"
+'''
