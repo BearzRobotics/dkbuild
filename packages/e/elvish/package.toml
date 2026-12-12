@@ -1,0 +1,27 @@
+# Elvish 0.21.0: an expressive shell with structured data (maps, lists), a built-in editor and a programming language. Go, its modules from the store
+# (godeps), CGO off, so the binary is static. Requested 2026-12-12 (the user: the missing major shells). No dlopen: nothing is lost by static.
+# The version is given to the linker the way upstream's makefile does (buildinfo). Not built.
+name = "elvish"
+version = "0.21.0"
+release = 1
+summary = "Expressive programming language and shell"
+license = "BSD-2-Clause"
+homepage = "https://elv.sh"
+hostdeps = ["go"]
+rundeps = ["base-files"]
+options = ["!check", "godeps"]
+
+source = [
+    { url = "https://github.com/elves/elvish/archive/refs/tags/v0.21.0.tar.gz", sha256 = "3a4b93c3c99fe2f9847de35d64be24e2d4b9c12d429cd9831b4571993a66bb7a" },
+]
+
+environment = '''
+export GOTOOLCHAIN=local GOFLAGS="-mod=mod -trimpath -buildvcs=false" GOCACHE=/tmp/go-cache GOPATH=/tmp/go CGO_ENABLED=0
+'''
+build = '''
+go build -ldflags "-s -w -X src.elv.sh/pkg/buildinfo.Version=$version -X src.elv.sh/pkg/buildinfo.Reproducible=true" -o elvish ./cmd/elvish
+'''
+install = '''
+install -Dm755 elvish "$pkgdir/usr/bin/elvish"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/elvish/LICENSE"
+'''

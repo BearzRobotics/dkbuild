@@ -1,0 +1,34 @@
+# ksh93u+m 1.0.10: the maintained AT&T KornShell 93 (the ksh93/ksh community fork; the original AST project is abandoned). Requested 2026-12-12
+# (the user: the missing major shells). Linked statically (options static).
+# Source edits: src/cmd/ksh93/SHOPT.sh DYNAMIC=1 -> 0. ksh's dynamic loading of builtins (`builtin -f libname`) is dlopen(), which a
+# static musl program cannot do; the builtins it would load (the libcmd ones: cat, cp, ...) are built in as upstream does without it. AST_NO_DYLIB:
+# the extra dynamically linked copy upstream builds besides the static one is not wanted. bin/package is upstream's build driver (CCFLAGS, not CFLAGS).
+# Not built.
+name = "ksh93"
+version = "1.0.10"
+release = 1
+summary = "KornShell 93 (ksh93u+m)"
+license = "EPL-2.0"
+homepage = "https://github.com/ksh93/ksh"
+rundeps = ["base-files"]
+options = ["static", "!check"]
+
+source = [
+    { url = "https://github.com/ksh93/ksh/archive/refs/tags/v1.0.10.tar.gz", sha256 = "9f4c7a9531cec6941d6a9fd7fb70a4aeda24ea32800f578fd4099083f98b4e8a" },
+]
+
+environment = '''
+export AST_NO_DYLIB=1 SHELL=/bin/sh CCFLAGS="$CFLAGS" 
+'''
+setup = '''
+sed -i 's/^SHOPT DYNAMIC=1/SHOPT DYNAMIC=0/' src/cmd/ksh93/SHOPT.sh
+grep -q '^SHOPT DYNAMIC=0' src/cmd/ksh93/SHOPT.sh
+'''
+build = '''
+bin/package make
+'''
+install = '''
+bin/package install "$pkgdir/usr" ksh
+test -x "$pkgdir/usr/bin/ksh"
+install -Dm644 LICENSE.md "$pkgdir/usr/share/licenses/ksh93/LICENSE.md"
+'''
