@@ -1,6 +1,6 @@
 # After Chimera Linux cports: main/zsh. cports is BSD-2-Clause, Copyright (c) Chimera Linux contributors.
-# r2 (2026-12-12, the user: zsh, tcsh, fish and nushell static): linked statically (options static). A static program cannot dlopen, so
-# --disable-dynamic builds the modules (zle, complete, pcre, cap, ...) into the binary; static libraries too, for ncurses, pcre2, libcap. Not built.
+# r2 (2026-12-12, the user): hooks for /etc/shells. Dynamic, not static: zsh loads its modules (zle, complete, pcre, cap, ...) and third-party ones with
+# zmodload, which is dlopen(), and a static musl program cannot do that (the user: enable dynamic loading for zsh, bash and ksh93). Not built.
 # The Z shell. /etc/zsh/zprofile reads /etc/profile (in sh emulation), so a
 # zsh login gets the same PATH and settings as sh and bash.
 name = "zsh"
@@ -12,7 +12,7 @@ homepage = "https://www.zsh.org"
 hostdeps = ["pkgconf", "texinfo", "automake"]
 builddeps = ["ncurses-devel", "pcre2-devel", "libcap-devel"]
 rundeps = ["base-files"]
-options = ["static", "!check"]
+options = ["!check"]
 
 source = [
     { url = "https://www.zsh.org/pub/zsh-5.9.2.tar.xz", sha256 = "36fa734374b44783582cec09bcd67822e2f992c779ec1624ab5596df078d2f81" },
@@ -24,7 +24,6 @@ rm -rf Completion/AIX Completion/BSD Completion/Cygwin Completion/Darwin Complet
     Completion/Mandriva Completion/openSUSE Completion/Redhat Completion/Solaris Completion/Linux/Command/_pkgtool
 %configure \
     --disable-gdbm \
-    --disable-dynamic \
     --enable-etcdir=/etc/zsh \
     --enable-zshenv=/etc/zsh/zshenv \
     --enable-zlogin=/etc/zsh/zlogin \
@@ -41,6 +40,7 @@ rm -rf Completion/AIX Completion/BSD Completion/Cygwin Completion/Darwin Complet
     --with-term-lib=ncursesw \
     --with-tcsetpgrp \
     zsh_cv_shared_environ=yes \
+    zsh_cv_sys_dynamic_execsyms=yes \
     zsh_cv_func_dlsym_needs_underscore=no
 '''
 build = '''
