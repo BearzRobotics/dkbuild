@@ -1,0 +1,11 @@
+#!/bin/sh
+# Standing rule: take this shell's own lines out of /etc/shells when it is removed (see post-install).
+shells="tcsh csh"
+f=/etc/shells
+[ -f "$f" ] || exit 0
+for s in $shells; do
+    grep -vxF -e "/usr/bin/$s" -e "/bin/$s" "$f" > "$f.new" || true
+    cat "$f.new" > "$f"
+    rm -f "$f.new"
+done
+exit 0
