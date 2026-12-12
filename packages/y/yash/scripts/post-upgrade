@@ -1,0 +1,15 @@
+#!/bin/sh
+# Standing rule: a login shell adds itself to /etc/shells when installed and takes itself out when removed, so chsh and
+# pam_shells accept it. Only its own lines are added or removed: /usr/bin/NAME and /bin/NAME (an account may name either).
+shells="yash"
+f=/etc/shells
+[ -f "$f" ] || exit 0
+for s in $shells; do
+    for p in /usr/bin/$s /bin/$s; do
+        grep -qxF "$p" "$f" && continue
+        # a file without a final newline would glue the line to its last one
+        if [ -s "$f" ] && [ -n "$(tail -c 1 "$f")" ]; then printf '\n' >> "$f"; fi
+        printf '%s\n' "$p" >> "$f"
+    done
+done
+exit 0

@@ -20,6 +20,7 @@ You write package recipes (`packages/<letter>/<name>/package.toml`, plus `patche
 - Tests: the sandbox has no network, no display, no /run/lock, limited namespaces; use `options = ["!check"]` with a comment when the suite cannot run there; otherwise run it.
 - Heavy builds (Chromium/Electron-size, Rust GUI): `options = [..., "jobs:12"]` like electron/firefox.
 - Every package ships static libs too (no --disable-static without a reason); servers' packages are inert (no enabled services).
+- A package that installs a login shell (zsh, fish, tcsh, nu, yash, pwsh, ...) ships `scripts/post-install`, `post-upgrade` and `post-deinstall` that add and remove its `/usr/bin/NAME` and `/bin/NAME` lines in /etc/shells (copy packages/t/tcsh/scripts) and has `base-files` in rundeps. Shells in base-files (sh, bash, dash, dksh) are the exception.
 - Desktop apps: install the .desktop file, icons, appdata/metainfo; man pages; licence file to /usr/share/licenses/<name>/.
 
 ## Report (under 250 words)

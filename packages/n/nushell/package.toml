@@ -1,16 +1,19 @@
 # After Chimera Linux cports: user/nushell. cports is BSD-2-Clause, Copyright (c) Chimera Linux contributors.
+# r7 (2026-12-12, the user: static): options static (crt-static; the -crt-static line is gone), and the system libraries it links (OpenSSL, libgit2,
+# SQLite, zstd) from their static libraries. Plugins are static too. Not built.
 # Nushell, a shell for structured data. Crates vendored on the host; OpenSSL,
 # libgit2, SQLite and zstd are the system's. Each plugin is its own package
 # and turns itself on when installed (vendor/autoload).
 name = "nushell"
 version = "0.116.1"
-release = 6
+release = 7
 summary = "Shell with a focus on structured data"
 license = "MIT"
 homepage = "https://www.nushell.sh"
 hostdeps = ["pkgconf", "rust"]
 builddeps = ["libgit2-devel", "openssl-devel", "sqlite-devel", "zstd-devel", "linux-headers"]
-options = ["!check", "cargodeps", "jobs:1"]
+rundeps = ["base-files"]
+options = ["static", "!check", "cargodeps", "jobs:1"]
 
 source = [
     { url = "https://github.com/nushell/nushell/archive/refs/tags/0.116.1.tar.gz", sha256 = "0cca0c5bc9d9eb608dee00c75b6b511917df6e66c784b034468bab2ff0fbb9b4" },
@@ -18,7 +21,7 @@ source = [
 
 environment = '''
 export CARGO_HOME=/tmp/cargo-home CARGO_NET_OFFLINE=true
-export RUSTFLAGS="-C target-feature=-crt-static"
+export PKG_CONFIG_ALL_STATIC=1 OPENSSL_STATIC=1 LIBGIT2_STATIC=1
 export OPENSSL_NO_VENDOR=1 LIBGIT2_NO_VENDOR=1 LIBSQLITE3_SYS_USE_PKG_CONFIG=1 ZSTD_SYS_USE_PKG_CONFIG=1
 '''
 build = '''
