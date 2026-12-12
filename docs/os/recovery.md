@@ -33,7 +33,7 @@ If SELinux is enforcing, add `enforcing=0` too: the initramfs loads the policy b
 
 With `init=/bin/bash` (or `sh`, or `dksh`) you are root with no password asked. The root file system is read-only and nothing is running.
 
-Which shell to name in `init=` is a matter of what you need. dash, bash and dksh are statically linked, so each starts even when the system's libraries are damaged (shells.md).
+Which shell to name in `init=` is a matter of what you need. All four are statically linked (Zig builds static unless it links dynamic libraries), so each starts even when the system's libraries are damaged (shells.md).
 
 | `init=` | Advantages | Disadvantages |
 |---|---|---|
@@ -86,7 +86,7 @@ A damaged C library or dynamic loader stops ordinary programs from starting. The
 
 | Job | Programs |
 |---|---|
-| Shells | `sh` (dash), `bash`, `dksh` |
+| Shells | `sh` (dash), `bash`, `dksh`, and util-unix's `sh` if installed |
 | Files | `cp`, `mv`, `rm`, `ln`, `ls`, `cat`, `dd`, `chmod`, `chroot` and almost all of coreutils; `find`, `xargs`, `grep`, `sed`, `tar` |
 | Disks | `mount`, `umount`, `blkid`, `lsblk`, `findmnt`, `fdisk`, `sfdisk`, `wipefs`, `blockdev`, `losetup`, `swapon`, `swapoff`, `fsck`, `e2fsck`, `fsck.fat`, `mkfs.fat` |
 | System | `dinit`, `dinitctl`, `shutdown`, `sulogin`, `dmesg` |
