@@ -1,0 +1,23 @@
+# New recipe (2026-12-13, the user: the dkde session tests X11 input and had no tool to send it). Plain Makefile; the library libxdo comes with it.
+name = "xdotool"
+version = "4.20260303.1"
+release = 1
+summary = "Fake keyboard and mouse input, and window control, for X11"
+license = "BSD-3-Clause"
+homepage = "https://github.com/jordansissel/xdotool"
+hostdeps = ["pkgconf", "perl"]
+builddeps = ["libx11-devel", "libxtst-devel", "libxinerama-devel", "libxkbcommon-devel", "libxi-devel", "libxext-devel", "libxrandr-devel", "xorgproto"]
+
+source = [
+    { url = "https://github.com/jordansissel/xdotool/archive/refs/tags/v4.20260303.1.tar.gz", sha256 = "c1f971a384da588eb99ca0755fc4300316d49c1e612537e3f1de52215e104fa3" },
+]
+
+build = '''
+%make PREFIX=/usr INSTALLMAN=/usr/share/man INSTALLPC=/usr/lib/pkgconfig libxdo.a xdotool libxdo.so
+'''
+install = '''
+%make_install PREFIX=/usr INSTALLMAN=/usr/share/man INSTALLPC=/usr/lib/pkgconfig
+# the Makefile builds libxdo.a but does not install it; every library ships its static form
+install -Dm644 libxdo.a "$pkgdir/usr/lib/libxdo.a"
+install -Dm644 COPYRIGHT "$pkgdir/usr/share/licenses/xdotool/COPYRIGHT"
+'''
