@@ -51,7 +51,7 @@ name = "dkde"
 # 0.3.9_rc8 (2026-12-10, the dkde session for the user; a release candidate, opted in): dkde-pdf links HarfBuzz; pactl optional. Not tried by upstream on a real desktop.
 # 0.3.9_rc10 (2026-12-11, the dkde session for the user; a release candidate, opted in): Qt windows get their buttons, Kvantum graphics, a UI restyle.
 version = "0.3.9_rc12"
-release = 1
+release = 2
 summary = "A Wayland desktop shell in Zig on GTK4 and labwc"
 license = "GPL-2.0-or-later"
 homepage = "https://github.com/BearzRobotics/dkde"
@@ -78,11 +78,13 @@ for p in zig-pkg/*; do
 done
 %zig_build -Dcompositor=false -Dwm=false
 install -Dm644 LICENSE "$pkgdir/usr/share/licenses/dkde/LICENSE"
+# r2 (2026-12-13, the dkde session): /var/cache/dkde-greeter and its users/ (1777), which only packaging/build.sh made
+install -Dm644 $pkgfiles/dkde-greeter-tmpfiles.conf "$pkgdir/usr/lib/tmpfiles.d/dkde-greeter.conf"
 '''
 
 # What greetd runs: dkde-greeter-session starts a compositor in kiosk mode (dkde-compositor when it is installed, which it is
 # not without DKDE; else labwc) with dkde-greeter in it.
 [subpackages.greeter]
 summary = "DKDE login screen for greetd"
-paths = ["/usr/bin/dkde-greeter", "/usr/bin/dkde-greeter-session", "/usr/bin/dkde-greeter-start", "/usr/share/dkde/labwc-greeter", "/usr/share/dkde/style.css", "/usr/share/dkde/greeter.toml"]
+paths = ["/usr/bin/dkde-greeter", "/usr/bin/dkde-greeter-session", "/usr/bin/dkde-greeter-start", "/usr/share/dkde/labwc-greeter", "/usr/share/dkde/style.css", "/usr/share/dkde/greeter.toml", "/usr/lib/tmpfiles.d/dkde-greeter.conf"]
 depends = ["labwc", "seatd", "adwaita-icon-theme", "fonts-dejavu"]
