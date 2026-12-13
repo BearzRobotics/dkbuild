@@ -1,0 +1,34 @@
+# hotspot (requested 2026-12-13): KDAB's GUI for Linux perf: record, open perf.data and see flame graphs, caller/callee, a timeline and
+# per-core views. Qt6 and KDE Frameworks 6, GPL-2.0-or-later (the perfparser it embeds is GPL-3.0). The release tarball (hotspot-v1.6.0.tar.gz)
+# already holds its two submodules (3rdparty/perfparser and 3rdparty/PrefixTickLabels); the separate perfparser and PrefixTickLabels archives
+# of the release are not needed. QT6_BUILD=ON picks Qt6/KF6; the default is Qt5.
+# With: qcustomplot (Frequency tab), kgraphviewer (the call graph in caller/callee), zstd, elfutils, KArchive and KSyntaxHighlighting (source
+# view). Without: rustc-demangle (Rust names are shown mangled; the C API of the crate is not packaged yet) and the D demangler.
+# It runs the `perf` program (rundep: perf, built here without libperl, which hotspot does not use: it reads perf.data itself).
+name = "hotspot"
+version = "1.6.0"
+release = 1
+summary = "GUI for Linux perf: flame graphs and performance analysis"
+license = "GPL-2.0-or-later AND GPL-3.0-or-later"
+homepage = "https://github.com/KDAB/hotspot"
+hostdeps = ["cmake", "extra-cmake-modules", "gettext", "ninja", "pkgconf"]
+builddeps = ["elfutils-devel", "karchive-devel", "kconfigwidgets-devel", "kcoreaddons-devel", "kddockwidgets-devel", "kgraphviewer-devel",
+    "ki18n-devel", "kiconthemes-devel", "kio-devel", "kitemmodels-devel", "kitemviews-devel", "knotifications-devel", "kparts-devel",
+    "qcustomplot-devel", "qt6-qtbase-devel", "qt6-qtsvg-devel", "qt6-qttools-devel", "solid-devel", "syntax-highlighting-devel",
+    "threadweaver-devel", "kwindowsystem-devel", "zstd-devel"]
+rundeps = ["perf"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/KDAB/hotspot/releases/download/v1.6.0/hotspot-v1.6.0.tar.gz", sha256 = "8d80e78d1c59b4a06df3bb55427fb9fcdec14109f3793cf39ab7ea6aa10c286b" },
+]
+
+setup = '''
+%cmake -DQT6_BUILD=ON
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+%cmake_install
+'''
