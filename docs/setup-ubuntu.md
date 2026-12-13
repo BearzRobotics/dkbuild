@@ -253,6 +253,12 @@ To start over: delete the contents of `repo/x86_64/`, `work/` and `logs/` (and o
 
 A failed build prints the end of its log; the whole log is in `logs/x86_64/<name>-<version>-r<release>.log`.
 `dkbuild pkg --keep-root <name>` keeps the build tree under `work/<name>/` for a look.
+`dkbuild pkg --reuse-root <name>` (one package) carries on in that kept tree instead of deleting it: the build root's
+writable layer (dependencies already laid in), the unpacked and patched source and the objects already built stay, the
+recipe's `patches/` and `files/` are copied again and `destdir` is emptied, and the recipe's steps run again from the
+start, so a recipe whose `setup` wipes its output directory still starts over. For long builds (Brave, Chromium): ninja
+continues where it stopped. The tree is kept afterwards. With no kept tree the build starts clean. Not for `world`,
+not with `--twice`, and not for a package that goes into a release: build that one clean.
 
 ## 15. What this does not do yet
 

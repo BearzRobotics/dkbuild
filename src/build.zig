@@ -49,6 +49,11 @@ pub const Options = struct {
     host_arch: []const u8 = native_arch,
     jobs: usize = 1,
     keep_root: bool = false,
+    /// --reuse-root NAME: the build of this one package carries on in the tree an earlier `--keep-root` (or this option)
+    /// left in work/NAME/: its build root's writable layer (the dependencies already laid in it), the unpacked and patched
+    /// source and the objects already built, so a long build (Brave, Chromium) continues where it stopped instead of
+    /// starting over. The tree is kept afterwards, as with --keep-root. Without a kept tree the build starts clean.
+    reuse_pkg: []const u8 = "",
     /// Skip every recipe's check step (first bring-up builds).
     no_check: bool = false,
     /// Stage 2 (SPEC.md 7.3, --stage2): the build root is rootfs/stage2 (the base build set only, with an apk
@@ -1216,7 +1221,20 @@ fn buildPass(arena: Allocator, io: std.Io, r_in: recipe.Recipe, opts: Options, r
     // for recipes that are not heavy (`jobs:N`), while it has 30 GB free.
     const work = try buildWorkDir(arena, io, opts, r);
     // Never build on top of an earlier build's leftovers: they would be packaged and signed with the new files.
-    if (!removeBuildDir(arena, io, work)) {
+    // The one exception is `--reuse-root NAME`, asked for by hand for that one package: its kept tree is the point.
+    const reuse_here = opts.reuse_pkg.len > 0 and std.mem.eql(u8, opts.reuse_pkg, r.name);
+    var reusing = false;
+    if (reuse_here) {
+        const have_src = Dir.cwd().access(io, try std.fs.path.join(arena, &.{ work, "root", "build" }), .{});
+        const have_sb = Dir.cwd().access(io, try std.fs.path.join(arena, &.{ work, "sb", "upper" }), .{});
+        if (have_src) |_| {
+            if (have_sb) |_| reusing = true else |_| {}
+        } else |_| {}
+        if (!reusing) out("    --reuse-root: no kept build tree for {s} in {s}; starting clean (the tree is kept)\n", .{ r.name, work });
+    }
+    if (reusing) {
+        out("    --reuse-root: carrying on in {s} (its build root, sources and objects as they were)\n", .{work});
+    } else if (!removeBuildDir(arena, io, work)) {
         out("error: cannot remove the old build directory {s}; remove it by hand\n", .{work});
         return error.PrepareFailed;
     }
@@ -1231,7 +1249,7 @@ fn buildPass(arena: Allocator, io: std.Io, r_in: recipe.Recipe, opts: Options, r
     // The writable layer of the build root; the prepare and
     // build steps share it, so what the first installs the second sees.
     const sb = try sbDirs(arena, io, work, "sb");
-    defer if (!opts.keep_root and !removeBuildDir(arena, io, work)) out("    warning: cannot remove {s}\n", .{work});
+    defer if (!opts.keep_root and !reuse_here and !removeBuildDir(arena, io, work)) out("    warning: cannot remove {s}\n", .{work});
 
     var log: std.ArrayList(u8) = .empty;
     const logdir = try std.fs.path.join(arena, &.{ opts.root, "logs", opts.arch });
@@ -1262,7 +1280,7 @@ fn buildPass(arena: Allocator, io: std.Io, r_in: recipe.Recipe, opts: Options, r
         };
         if (!opts.no_check and !contains(r.options, "!check") and r.check != null) try want.appendSlice(arena, r.checkdeps);
         out("    preparing build root (stage 2: apk add of {d} declared dependencies from repo/)\n", .{want.items.len});
-        try addDeps(arena, io, base_root, sb, want.items, local_abs, keys_dir, &log, logpath);
+        if (!reusing) try addDeps(arena, io, base_root, sb, want.items, local_abs, keys_dir, &log, logpath);
     } else {
         // Stage 1: the toolchain and libraries are the image's. The packages
         // this tree built are laid over it from repo/ with `apk extract`, which
@@ -1271,7 +1289,7 @@ fn buildPass(arena: Allocator, io: std.Io, r_in: recipe.Recipe, opts: Options, r
         const files = try inTreeFiles(arena, io, opts, r, local_abs);
         root_files = files;
         out("    preparing build root ({d} package(s) from repo/ on top of the base image)\n", .{files.len});
-        try unpackDeps(arena, io, base_root, sb, files, local_abs, keys_dir, &log, logpath);
+        if (reusing) out("    (reused: the packages are already in the kept build root)\n", .{}) else try unpackDeps(arena, io, base_root, sb, files, local_abs, keys_dir, &log, logpath);
     }
     // The networked restore steps (below) run upstream code, so they get a root of their own, made the same way:
     // what they change in it stays out of the build's.
@@ -1279,7 +1297,41 @@ fn buildPass(arena: Allocator, io: std.Io, r_in: recipe.Recipe, opts: Options, r
 
     // 3. Unpack
     var srcdir: []const u8 = "/build";
-    {
+    if (reusing) {
+        // The kept tree already holds the unpacked, patched and laid-out source and what was built from it. Refreshed: the
+        // recipe's patches/ and files/ (the recipe may have been edited since), and an empty destdir (the install step starts over).
+        const build_rel = try std.fs.path.join(arena, &.{ root_rel, "build" });
+        for ([_][]const u8{ "dkbuild", "destdir" }) |sub| {
+            const d = try std.fs.path.join(arena, &.{ root_rel, sub });
+            if (!removeBuildDir(arena, io, d)) {
+                out("error: cannot remove {s}\n", .{d});
+                return error.PrepareFailed;
+            }
+            Dir.cwd().createDirPath(io, d) catch return error.PrepareFailed;
+        }
+        for ([_][]const u8{ "patches", "files" }) |sub| {
+            const from = try std.fs.path.join(arena, &.{ try recipe.dirPath(arena, opts.root, r.name), sub });
+            Dir.cwd().access(io, from, .{}) catch continue;
+            const to = try std.fs.path.join(arena, &.{ root_rel, "dkbuild", sub });
+            const ok = runLogged(arena, io, &.{ "cp", "-r", from, to }, &log) catch false;
+            if (!ok) {
+                out("error: cannot copy {s}\n", .{from});
+                return error.PrepareFailed;
+            }
+        }
+        // $srcdir as the first unpack made it: the one directory in /build, else /build itself
+        var d = Dir.cwd().openDir(io, build_rel, .{ .iterate = true }) catch return error.UnpackFailed;
+        defer d.close(io);
+        var it = d.iterate();
+        var count: usize = 0;
+        var only: []const u8 = "";
+        while (it.next(io) catch null) |e| {
+            if (e.kind == .file and std.mem.startsWith(u8, e.name, "._")) continue;
+            count += 1;
+            only = try arena.dupe(u8, e.name);
+        }
+        if (count == 1) srcdir = try std.fmt.allocPrint(arena, "/build/{s}", .{only});
+    } else {
         const build_rel = try std.fs.path.join(arena, &.{ root_rel, "build" });
         Dir.cwd().createDirPath(io, build_rel) catch return error.UnpackFailed;
         Dir.cwd().createDirPath(io, try std.fs.path.join(arena, &.{ root_rel, "destdir" })) catch return error.UnpackFailed;
