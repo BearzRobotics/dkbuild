@@ -386,8 +386,11 @@ gn gen out/Release --args='
 build = '''
 # Brave's patched Python build scripts import brave_chromium_utils from brave/script (its build tool puts it on PYTHONPATH)
 export PYTHONPATH="$PWD/brave/script${PYTHONPATH:+:$PYTHONPATH}"
+# -k 0: ninja goes on past a failed step and the log lists every failure of the pass (`grep FAILED`), not only the first: one
+# compile error used to cost a whole run (r2 stopped at step 50483 of 60670 on tor_control.h). The build still fails at the end.
+# Build with `dkbuild pkg --reuse-root brave` (contrib/heavybuild.sh --reuse-root brave): the next run continues in the kept tree.
 CCACHE_SLOPPINESS=include_file_mtime \
-    ninja -C out/Release -j $jobs brave chrome_sandbox chrome_crashpad_handler
+    ninja -k 0 -C out/Release -j $jobs brave chrome_sandbox chrome_crashpad_handler
 '''
 install = '''
 s=out/Release d="$pkgdir/usr/lib/brave"
