@@ -25,7 +25,7 @@ const usage =
     \\  check [name|file.toml]...   validate recipes (all of them if none given)
     \\  fetch [name]...            download sources into cache/sources and check them
     \\  enqueue [name]...          ask a running pkg or world to build these next (no name: make a new plan from the recipes as they are now)
-    \\  pkg [-j N] [-P N] [--key FILE] [--keep-root] [--no-check] [--stage2] [--keep-going] [--force] [--twice] [--dry-run] [--color=auto|always|never] [--arch=ARCH] <name>...
+    \\  pkg [-j N] [-P N] [--key FILE] [--keep-root] [--reuse-root] [--no-check] [--stage2] [--keep-going] [--force] [--twice] [--dry-run] [--color=auto|always|never] [--arch=ARCH] <name>...
     \\                             build packages and the dependencies in the tree
     \\  world [-j N] [-P N] [--key FILE] [--keep-root] [--no-check] [--stage2] [--keep-going] [--force] [--twice] [--dry-run] [--color=auto|always|never]
     \\                             build every recipe in the tree that is out of date
@@ -408,6 +408,7 @@ pub fn main(init: std.process.Init) !void {
         var names: std.ArrayList([]const u8) = .empty;
         var force = false;
         var keep_going = false;
+        var reuse_root = false;
         var dry_run = false;
         var color_mode: ?[]const u8 = null;
         var parallel: usize = 1;
@@ -425,6 +426,8 @@ pub fn main(init: std.process.Init) !void {
                 opts.key = rest[k];
             } else if (std.mem.eql(u8, rest[k], "--keep-root")) {
                 opts.keep_root = true;
+            } else if (std.mem.eql(u8, rest[k], "--reuse-root")) {
+                reuse_root = true;
             } else if (std.mem.eql(u8, rest[k], "--keep-going")) {
                 keep_going = true;
             } else if (std.mem.eql(u8, rest[k], "--no-check")) {
@@ -447,6 +450,14 @@ pub fn main(init: std.process.Init) !void {
         term.setup(init.io, color_mode, init.environ_map.get("NO_COLOR") != null);
         if (names.items.len == 0 and !is_world) return die(usage);
         if (names.items.len > 0 and is_world) return die(usage);
+        if (reuse_root) {
+            // One package, one pass: its kept tree is the whole point, and a second pass is a clean build by definition.
+            if (is_world or names.items.len != 1 or opts.twice) {
+                std.debug.print("error: --reuse-root takes exactly one package (`pkg --reuse-root NAME`), not world and not with --twice\n", .{});
+                std.process.exit(2);
+            }
+            opts.reuse_pkg = names.items[0];
+        }
         // Said before anything is locked, fetched or written.
         if (!recipe.known(opts.arch)) {
             std.debug.print("error: unknown architecture '{s}' (known: x86_64, aarch64, riscv64)\n", .{opts.arch});
