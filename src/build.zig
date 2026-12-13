@@ -54,6 +54,9 @@ pub const Options = struct {
     /// source and the objects already built, so a long build (Brave, Chromium) continues where it stopped instead of
     /// starting over. The tree is kept afterwards, as with --keep-root. Without a kept tree the build starts clean.
     reuse_pkg: []const u8 = "",
+    /// Set by buildOne for the one build that really continues in a kept tree: its script then leaves out the patch and `setup`
+    /// steps, which already ran there (a setup that moves, links or makes directories would fail the second time).
+    reusing_now: bool = false,
     /// Skip every recipe's check step (first bring-up builds).
     no_check: bool = false,
     /// Stage 2 (SPEC.md 7.3, --stage2): the build root is rootfs/stage2 (the base build set only, with an apk
@@ -292,7 +295,8 @@ pub fn script(arena: Allocator, r: recipe.Recipe, ctx: macro.Context, srcdir: []
         try s.append(arena, '\n');
     }
     try s.appendSlice(arena, "export pkgfiles=/dkbuild/files\n");
-    if (r.patches.len > 0) {
+    if (opts.reusing_now) try s.appendSlice(arena, "echo '==> reusing the kept tree: patch and setup are not run again'\n");
+    if (r.patches.len > 0 and !opts.reusing_now) {
         try s.appendSlice(arena, "echo '==> patch'\ncd \"$srcdir\"\n");
         // A patch that touches .cargo/config.toml finds the laid config (the
         // patched one plus the vendored sources, see `lay`) already patched:
@@ -308,6 +312,7 @@ pub fn script(arena: Allocator, r: recipe.Recipe, ctx: macro.Context, srcdir: []
         .{ .name = "install", .body = r.install },
     };
     for (steps) |st| {
+        if (opts.reusing_now and std.mem.eql(u8, st.name, "setup")) continue;
         const body = st.body orelse continue;
         try w.add(arena, &s, "echo '==> {s}'\ncd \"$srcdir\"\n", .{st.name});
         try s.appendSlice(arena, try macro.expand(arena, ctx, body, bad_macro));
@@ -339,6 +344,7 @@ pub fn scriptHash(arena: Allocator, io: std.Io, r: recipe.Recipe, opts: Options)
     fixed.jobs = 1;
     // a way of running a build, not a change to it: records keep the hash of the script with its check
     fixed.no_check = false;
+    fixed.reusing_now = false;
     var bad: []const u8 = "";
     const text = try script(arena, r, ctx, "/build/src", fixed, &bad);
     var h = std.crypto.hash.sha2.Sha256.init(.{});
@@ -1727,7 +1733,9 @@ fn buildPass(arena: Allocator, io: std.Io, r_in: recipe.Recipe, opts: Options, r
 
     // 4. Steps, in the sandbox
     var bad: []const u8 = "";
-    const text = script(arena, r, ctx, srcdir, opts, &bad) catch |err| switch (err) {
+    var script_opts = opts;
+    script_opts.reusing_now = reusing;
+    const text = script(arena, r, ctx, srcdir, script_opts, &bad) catch |err| switch (err) {
         error.UnknownMacro => {
             out("error: {s}: unknown macro %{s}\n", .{ r.name, bad });
             return error.BadRecipe;
