@@ -1333,6 +1333,8 @@ fn buildPass(arena: Allocator, io: std.Io, r_in: recipe.Recipe, opts: Options, r
         var only: []const u8 = "";
         while (it.next(io) catch null) |e| {
             if (e.kind == .file and std.mem.startsWith(u8, e.name, "._")) continue;
+            // a link a setup step made in /build (brave's `src` -> the source directory) is not the source directory
+            if (e.kind == .sym_link) continue;
             count += 1;
             only = try arena.dupe(u8, e.name);
         }
