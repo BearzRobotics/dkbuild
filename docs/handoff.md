@@ -1,3 +1,32 @@
+# Handoff (2026-12-12): dkde-devel ISO run, then daily drivers (brave first), then a monitored world run
+
+Read this first if the session or the computer died. Everything below is committed on `new-build-machine` (nothing pushed; the user has not answered about pushing).
+
+## Running now (started by the user 16:22)
+- systemd user unit `dkbuild-iso`: `dkbuild pkg --keep-going <249 image recipes> && dkbuild image --date images/dkde-devel.toml`. Watch: `journalctl --user -u dkbuild-iso -f -o cat | less -R +F`. Stop: `systemctl --user stop dkbuild-iso`. It holds `work/dkbuild.lock`: `pkg --dry-run` and other builds are refused while it runs; `check` and `fetch` work.
+- At 22:09 it was on qt6-qtdeclarative, no failures this run. New ISO lands in `out/archive/dkde-devel-YYYYMMDD-HHMM.iso` (the 14:38 one is the old one); `logs/x86_64/last-run.txt` is rewritten at the end.
+- Contents: llvm r13 (no GCC-named crtbegin links), zig r17 (libc-detection patch, tested), XLibre with nouveau + intel drivers, dksh 0.11.0, dkconsole rc6, dksysconf rc7, dklilo rc4. bash r7 and linux-headers 7.3.6 are held on purpose (commit 0255e250) until John's ISO is built; `git revert 0255e250` re-applies bash r8 and headers 7.3.8 (full-tree rebuild wave, so not during a run).
+
+## The user's standing orders for what comes next (authorised 2026-12-12; memory `project-daily-driver-after-iso`)
+1. When the unit ends: `tests/iso-check.sh` and `STALL_RETRIES=3 tests/iso-boot.sh` on the new ISO (QEMU tests were approved), report.
+2. Rebuild `zig-out/bin/dkbuild` (`zig build`; do it only when no unit is running: the ISO unit's second command, `dkbuild image`, would run the new binary). It adds `pkg --reuse-root NAME` (commit 105d2332). It was compiled and its argument checks tested, but never run on a build.
+3. Read brave's `setup` for anything that deletes `out/` (that would defeat `--reuse-root`), then `contrib/heavybuild.sh --reuse-root brave` (unit `dkheavy`, MemoryMax=25G, oomd off for it, log `work/heavy.log`). The kept tree `work/brave/` (39 GB, from the r3 run stopped 13:20) is what it continues in. Brave r3 carries the tor_control.h fix (r2 died at step 50483 of 60670 on it); the recipe now runs `ninja -k 0`, so one pass lists every failure: `grep FAILED`. Fix all, rerun with `--reuse-root`.
+4. Then code-oss, electron, kdenlive (the daily-driver list in the older sections below), one heavy build at a time.
+5. If they all build: `world --keep-going --color=always` in its own user unit `dkworld` (OOMPolicy=continue, memory cap below the 30 GB RAM, ManagedOOMPreference=omit; a setsid job shared the terminal cgroup and an OOM kill took it all, 2026-12-11). Fix recipes in batches as they break, for the next run; do not restart per failure. A `base-files` change forces a whole-tree recheck: warn the user first. Commit as you go (the user said so); do not push, do not post.
+
+## Also done today (all committed)
+- Bumps: the user's projects (dkconsole rc6, dkde/dkde-wm/dkde-compositor rc12, dksysconf rc7, dklilo rc4, dkscripture 0.4.0, winlab beta2, code-oss-dksh 0.11.0), linux r2.
+- New recipes, NOT built: `python-pyte`, `thefuck` (master commit; needs the distutils patch; untested on Python 3.14), `flamegraph` (FlameGraph master commit, perl+awk scripts; perf, git, perl already existed).
+- Fixes: libiscsi r2 (removes `.la` files that list a missing `.la`; root cause is libidn2/curl shipping them), qemu r3 (mkdir before the mv; its firmware subpackage paths are still untested), llvm r13 and zig r17, `tests/iso-boot.sh` (dksh 0.11.0 rejects `\[` in double quotes), `tools/source-of.sh NAME` (finds a package's source in `cache/sources`; `-x DIR` unpacks).
+- After the dkde-devel ISO: the user builds `dkde dkde-wm dkde-compositor` rc12 into `repo/` only (the repo ISO is the update test; memory `project-update-test-dkde-rc`). Also unbuilt: python-pyte, thefuck, flamegraph, qemu r3, libiscsi r2.
+- Zig issue (ziglang/zig#36919, Codeberg): the patched zig built dkconsole and dksh in a sandbox with the crtbegin links hidden. The reply is a draft the user posts themselves; drop the line about running the patched Zig in the build root unless it is true by then.
+
+## Not committed (not mine)
+Release bumps by the user in the working tree (gcc, ghc, grub, ladybird, librsvg, linux-lts, llama-cpp, ltrace, rav1e, strace, thunderbird, wget2, whisper.cpp, zfs). Leave them unless asked.
+
+## Open questions for the user
+Push the unpushed commits? Move `tests/serve-repo.sh` to `tools/`? Check the live user's groups on the ISO? Fix the i3 failures (xcb-util-xrm, yajl, dmenu; "not in this build")? A `realtime` group needs a base-files bump. A memory monitor for `contrib/` was offered, not taken up.
+
 # Handoff (2026-12-09): test ISO with the pre-releases; recipes held for the rebuild
 
 - ISO `out/archive/dkde-devel-20261209-0616.iso`: dkconsole 0.7.0-rc2, dkde 0.3.9-rc7, dkinstaller 0.0.9-rc.16, util-terminal 0.1.0-rc.2 (all pre-releases the user opted into; util-terminal rc.3 is out, not taken). Its standard tests were still running when this was written (check `t.log` in the session scratchpad, or rerun `tests/iso-*.sh`).
