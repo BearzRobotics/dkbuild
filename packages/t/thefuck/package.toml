@@ -1,0 +1,27 @@
+# thefuck (requested 2026-12-12): corrects the previous console command. Python, MIT.
+# The version is the upstream master commit c7e7e1d8 (2024-01-25), not the last release 3.32 (2022-01-02): 3.32 imports `imp` unconditionally, which Python 3.12
+# removed (this tree has 3.14), so `thefuck` stops at start-up. Master has the fix (0420442e: `imp` only when importlib.util is missing). So this tracks a commit
+# on purpose (like msedit); move to a release when upstream makes one that runs on current Python.
+# patches/no-distutils.patch: thefuck/system/unix.py imported find_executable from distutils, removed in Python 3.12 (setuptools only provides it while it is
+# importable and its hook is active). shutil.which does the same and is in the standard library; it is the only use.
+# The shells thefuck writes aliases for are bash, zsh, fish, tcsh and PowerShell; dksh is not among them (the alias line `eval $(thefuck --alias)` works in bash and zsh).
+name = "thefuck"
+version = "3.32_git20240125"
+release = 1
+summary = "Corrects your previous console command"
+license = "MIT"
+homepage = "https://github.com/nvbn/thefuck"
+patches = ["no-distutils.patch"]
+hostdeps = ["python", "python-setuptools", "python-wheel"]
+rundeps = ["python", "python-psutil", "python-colorama", "python-six", "python-decorator", "python-pyte"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/nvbn/thefuck/archive/c7e7e1d884d3bb241ea6448f72a989434c2a35ec.tar.gz", sha256 = "5bb12838eb8ad84557be82dd7619d68378f36b99e29243b290853e52146d375c" },
+]
+
+install = '''
+python3 -m pip install --no-deps --no-build-isolation --no-index --no-compile \
+    --root "$pkgdir" --prefix /usr .
+install -Dm644 LICENSE.md "$pkgdir/usr/share/licenses/thefuck/LICENSE.md"
+'''
