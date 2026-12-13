@@ -42,7 +42,13 @@ version = "41.34"
 # r10 (2026-12-11, the user): an apk trigger relabels the folders each transaction changes (scripts/trigger). Found on a
 # laptop in enforcing mode: after `apk upgrade` replaced /usr/bin/login nobody could log in. apk matches a `*` within
 # one path component only, hence one pattern for each depth.
-release = 10
+# r11 (2026-12-13, found on the user's laptop with the dkde session): Fedora's init.fc labels /usr/bin/startx initrc_exec_t (a systemd-era start-up
+#   script). Here startx is only the shell script that starts the X session (xinit's startx, run by `dkde-session --x11`), so the user's session
+#   went from unconfined_t to initrc_t (system_r) at startx, and everything under it stayed there: the session's dbus-daemon became system_dbusd_t
+#   (not a user bus), was refused the home directory (`search` user_home_dir_t), could not start gvfsd or org.a11y.Bus (denied noatsecure into
+#   unconfined_service_t and gnome_atspi_t), and dkde-files waited minutes for the volume monitors. The line is removed from init.fc (setup): startx is
+#   bin_t, the session stays in unconfined_t. After the upgrade: `restorecon -v /usr/bin/startx` (the relabel trigger does the folders a transaction changes).
+release = 11
 summary = "SELinux targeted policy (Fedora/Red Hat), permissive by default"
 license = "GPL-2.0-or-later"
 homepage = "https://github.com/fedora-selinux/selinux-policy"
@@ -88,6 +94,9 @@ source = [
 setup = '''
 # container-selinux's policy sources go beside the contributed modules
 cp ../container-selinux-2.251.0/container.if ../container-selinux-2.251.0/container.te ../container-selinux-2.251.0/container.fc policy/modules/contrib/
+# startx is not an init script here: with initrc_exec_t the X session ran as initrc_t (r11 above)
+sed -i '\|^/usr/bin/startx[[:space:]]|d' policy/modules/system/init.fc
+if grep -q '^/usr/bin/startx' policy/modules/system/init.fc; then echo 'startx label still in init.fc'; exit 1; fi
 # the configuration of the targeted policy that Fedora ships
 cp dist/targeted/modules.conf dist/targeted/booleans.conf policy/
 # FenrirOS's own module (musl, dinit; files/fenriros.*), built with the others
