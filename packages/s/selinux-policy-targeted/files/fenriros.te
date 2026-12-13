@@ -90,3 +90,24 @@ allow getty_t user_home_t:dir { search read open getattr watch };
 allow getty_t user_home_t:file { read open getattr map };
 allow getty_t config_home_t:dir { search read open getattr watch };
 allow getty_t config_home_t:file { read open getattr map };
+
+# A login that goes through pam_selinux is not a plain domain transition: sshd, greetd and the getty (dkconsole's own getty_t) set the next
+# context themselves (setexeccon) and exec the user's shell or the login program. The policy lets the transition happen (that is what
+# `transition` is) but not the three inheritance permissions a transition pattern would also grant, and the kernel then
+#   - noatsecure: marks the new program a secure-exec (AT_SECURE), as if it were setuid: musl ignores LD_* and some of the environment;
+#   - rlimitinh:  resets the resource limits, so what pam_limits set for the session (the audio group's rtprio, nice and memlock from the
+#                 pipewire package) did not reach the shell and the programs started from it;
+#   - siginh:     clears the pending signals.
+# Seen on the user's laptop in enforcing mode (2026-12-13): getty_t -> local_login_t (85), sshd_t -> unconfined_t (29), sshd_t and xdm_t ->
+# chkpwd_t (the helper that checks a password), and also init_t -> initrc_t and kernel_t -> kmod_t / init_t at boot. Only these three permissions.
+gen_require(`
+	type getty_t, local_login_t, sshd_t, unconfined_t, chkpwd_t, xdm_t, init_t, initrc_t, kernel_t, kmod_t;
+')
+allow getty_t local_login_t:process { noatsecure rlimitinh siginh };
+allow sshd_t unconfined_t:process { noatsecure rlimitinh siginh };
+allow sshd_t chkpwd_t:process { noatsecure rlimitinh siginh };
+allow xdm_t chkpwd_t:process { noatsecure rlimitinh siginh };
+allow xdm_t unconfined_t:process { noatsecure rlimitinh siginh };
+allow init_t initrc_t:process { noatsecure rlimitinh siginh };
+allow kernel_t kmod_t:process { noatsecure rlimitinh siginh };
+allow kernel_t init_t:process { noatsecure rlimitinh siginh };

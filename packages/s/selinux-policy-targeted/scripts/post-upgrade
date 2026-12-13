@@ -16,7 +16,8 @@ semodule "$@" || echo "selinux-policy: semodule failed; run it by hand: semodule
 if [ -e /sys/fs/selinux/enforce ] && command -v restorecon >/dev/null 2>&1; then
     restorecon -RF /etc/dinit.d || :
     # r9: the shell and the console got labels of their own
-    for f in /usr/bin/dksh /usr/bin/dkconsole; do
+    # r11: startx is bin_t now (it was initrc_exec_t); nothing else relabels it when only the policy changes
+    for f in /usr/bin/dksh /usr/bin/dkconsole /usr/bin/startx; do
         [ ! -e "$f" ] || restorecon -F "$f" || :
     done
 fi
