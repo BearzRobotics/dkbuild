@@ -1,5 +1,9 @@
 # Handoff (2026-12-12): dkde-devel ISO run, then daily drivers (brave first), then a monitored world run
 
+## 2026-12-13 plan after the green flag from dksh
+
+xlibre-xserver r4 (-Dxfbdev=true) is in the tree, dkde rc13 recipe is committed, dkde-devel image has qemu, qemu-system-x86, edk2-ovmf, ydotool, xdotool. Wait for dksh's release notice, bump dksh, run the update wave (enqueue dksh; the pass picks up xlibre r4), then `image dkde-devel`, then resume the daily drivers: `contrib/heavybuild.sh --reuse-root brave` (kept tree intact), code-oss, electron, kdenlive, then the monitored dkworld run.
+
 Read this first if the session or the computer died. Everything below is committed on `new-build-machine` (nothing pushed; the user has not answered about pushing).
 
 ## Status 2026-12-13 03:40
