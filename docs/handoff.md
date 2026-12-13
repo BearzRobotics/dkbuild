@@ -7,6 +7,11 @@ Read this first if the session or the computer died. Everything below is committ
 - `dksh` 0.12.0 recipe bumped (commit 83e455ac, release, sha matches SHA256SUMS), unbuilt.
 - Brave r3 is building NOW: unit `dkheavy` (`contrib/heavybuild.sh --reuse-root brave`, started 03:36, log `work/heavy.log`, written when the package ends; watch `work/brave/root/build/chromium-157.0.8103.79/out/Release/.ninja_log` grow). `--reuse-root` skips the patch and setup steps in the kept tree (setup is not idempotent). On failure the log lists every FAILED step (`ninja -k 0`). Next: read the failures, fix the recipe (a setup/patch change needs a clean build: remove `work/brave` first), rerun; then code-oss, electron, kdenlive; then `dkworld`.
 
+## 2026-12-13 07:00: Brave paused for the X11 fixes (the user asked for them on the laptop)
+- Stopped `dkheavy` (Brave's ninja state is kept: `contrib/heavybuild.sh --reuse-root brave` continues; its log had no FAILED line when it was stopped, ~84000 steps done).
+- Unit `dkupdate` (started by me at the user's request) builds: phase 1 `work/update.log` (xauth, xinit, xlibre-xserver r2 + its drivers, dkde rc12 trio, dksh 0.12.0, dkscripture, code-oss-dksh, fish, zsh, brush, grype, ..., the new small packages), phase 2 `work/update2.log` (hotspot, qemu, betterbird, godot). Then: `tests/serve-repo.sh start` and the laptop (192.168.1.175) runs `apk update && apk upgrade --available`; test the X11 session (xauth, /tmp/.X11-unix, Xwrapper.config needs_root_rights = yes: untested), report to the dkde session. Then resume Brave.
+- The uncle uses Xorg: the ISO will be rebuilt for the X fixes.
+
 ## Running now (started by the user 16:22)
 - systemd user unit `dkbuild-iso`: `dkbuild pkg --keep-going <249 image recipes> && dkbuild image --date images/dkde-devel.toml`. Watch: `journalctl --user -u dkbuild-iso -f -o cat | less -R +F`. Stop: `systemctl --user stop dkbuild-iso`. It holds `work/dkbuild.lock`: `pkg --dry-run` and other builds are refused while it runs; `check` and `fetch` work.
 - At 22:09 it was on qt6-qtdeclarative, no failures this run. New ISO lands in `out/archive/dkde-devel-YYYYMMDD-HHMM.iso` (the 14:38 one is the old one); `logs/x86_64/last-run.txt` is rewritten at the end.
