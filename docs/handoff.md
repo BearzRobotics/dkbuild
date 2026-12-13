@@ -1,5 +1,9 @@
 # Handoff (2026-12-12): dkde-devel ISO run, then daily drivers (brave first), then a monitored world run
 
+## 2026-12-13 13:30: the ISO for John
+
+`out/archive/dkde-devel-20261213-1327.iso`: made after `pkg qemu`; tests/iso-check.sh 22 of 22 passed (the five qemu libraries' main packages were added to the image's main-package list first). Boot test running as unit `dkisoboot` (`work/iso-boot.log`). dksh 0.14.0 recipe is committed but NOT built (the ISO has 0.13.0). winlab and thefuck: fixes unbuilt. Then brave `--reuse-root`.
+
 ## 2026-12-13 11:50: wave stopped, ISO first
 
 The user: the goal is a fixed dkde-devel ISO for John, then the daily drivers. `dkupdate` (KDE dependents wave) was stopped on purpose; kate/ark are only wanted by desktop-plasma (images/kde.toml). Unit `dkimage` now runs `pkg qemu` (work/qemu.log) then `image --date images/dkde-devel.toml` (work/image.log). Still failed/queued from the wave: winlab and thefuck (recipes fixed, unbuilt). Afterwards: brave `--reuse-root`. The rest of the wave belongs to the next world run.
