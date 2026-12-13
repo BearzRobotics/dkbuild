@@ -1,0 +1,28 @@
+#!/usr/bin/dksh
+# Checks that must pass before a 1.0 release. Run from the checkout root. (The dksh port of release-check.sh.)
+# 1. No image points at the build machine's test repository (a private or local address).
+
+cd "${sys.scriptDir()}/.."
+const images = glob("images/*.toml")
+if (len(images) == 0) {
+	printErr("release-check: no images/*.toml found\n")
+	exit(1)
+}
+const key = regex('^\s*(target_)?repositories')
+const local = regex('://(192\.168\.|10\.|172\.(1[6-9]|2[0-9]|3[01])\.|localhost|127\.)')
+var bad = false
+for (f in images) {
+	var n = 0
+	for (line in file.lines(f)) {
+		n += 1
+		if (key.test(line) && local.test(line)) {
+			print("${f}:${n}:${line}\n")
+			bad = true
+		}
+	}
+}
+if (bad) {
+	printErr("release-check: an image still uses the local test repository (see lines above)\n")
+	exit(1)
+}
+print("release-check: ok\n")

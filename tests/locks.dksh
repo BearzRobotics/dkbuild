@@ -1,0 +1,55 @@
+#!/usr/bin/dksh
+# Two dkbuild processes must not build in one tree at once: the second would delete the first's build directory and
+# share its half-written packages, and prune would delete what a build is using. (The dksh port of locks.sh.)
+import "./lib" as lib
+
+cd "${sys.scriptDir()}/.."
+const T = "tests/trees/locks"
+const key = lib.newtree(T)
+const demo = lib.mkdemo("${T}/src")
+lib.demo_recipe(T, 1, demo)
+const recipe = "${T}/packages/d/dkdemo/package.toml"
+file.write(recipe, text.replace(file.read(recipe), "llvm-ar rcs libdkdemo.a dkdemo_s.o\n", "llvm-ar rcs libdkdemo.a dkdemo_s.o\nsleep 6\n"))
+if (!("\nsleep 6\n" in file.read(recipe))) {
+	print("FAIL: the test could not slow the demo build down (its recipe changed?)\n")
+	exit(1)
+}
+var fail = false
+set +e
+./zig-out/bin/dkbuild --tree $T pkg --key $key dkdemo &> "${T}/first.log" &
+var i = 0
+while (!("building" in (exists("${T}/first.log") ? file.read("${T}/first.log") : "")) && i < 100) {
+	sleep 0.1
+	i += 1
+}
+var r = capture(./zig-out/bin/dkbuild --tree $T pkg --key $key dkdemo)
+if (r.status == 0) {
+	print("FAIL: a second build ran in the tree during the first\n")
+	fail = true
+}
+if (!("another dkbuild" in (r.out + r.err))) {
+	print("${r.out + r.err}\n")
+	print("FAIL: the second build did not say why it stopped\n")
+	fail = true
+}
+r = capture(./zig-out/bin/dkbuild --tree $T prune --key $key)
+if (r.status == 0) {
+	print("FAIL: prune ran during a build\n")
+	fail = true
+}
+wait %1
+if (status() != 0) {
+	print("${file.read("${T}/first.log")}\n")
+	print("FAIL: the first build was disturbed\n")
+	fail = true
+}
+if (status(./zig-out/bin/dkbuild --tree $T pkg --key $key dkdemo &> /dev/null) != 0) {
+	print("FAIL: the lock outlived the build\n")
+	fail = true
+}
+if (status(./zig-out/bin/dkbuild --tree $T prune --key $key &> /dev/null) != 0) {
+	print("FAIL: prune did not run afterwards\n")
+	fail = true
+}
+if (!fail) { print("ok: one build or prune per tree at a time\n") }
+exit(fail ? 1 : 0)
