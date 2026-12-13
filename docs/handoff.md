@@ -9,7 +9,7 @@ Read this first if the session or the computer died. Everything below is committ
 
 ## 2026-12-13 07:00: Brave paused for the X11 fixes (the user asked for them on the laptop)
 - Stopped `dkheavy` (Brave's ninja state is kept: `contrib/heavybuild.sh --reuse-root brave` continues; its log had no FAILED line when it was stopped, ~84000 steps done).
-- Unit `dkupdate` (started by me at the user's request) builds: phase 1 `work/update.log` (xauth, xinit, xlibre-xserver r2 + its drivers, dkde rc12 trio, dksh 0.12.0, dkscripture, code-oss-dksh, fish, zsh, brush, grype, ..., the new small packages), phase 2 `work/update2.log` (hotspot, qemu, betterbird, godot). Then: `tests/serve-repo.sh start` and the laptop (192.168.1.175) runs `apk update && apk upgrade --available`; test the X11 session (xauth, /tmp/.X11-unix, Xwrapper.config needs_root_rights = yes: untested), report to the dkde session. Then resume Brave.
+- Unit `dkupdate` (started by me at the user's request) builds: phase 1 `work/update.log` (xauth, xinit, xlibre-xserver r2 + its drivers, dkde rc12 trio, dksh 0.12.0, dkscripture, code-oss-dksh, fish, zsh, brush, grype, ..., the new small packages), phase 2 `work/update2.log` (hotspot, qemu; the user dropped godot and betterbird from this run: nothing depends on them). Then: `tests/serve-repo.sh start` and the laptop (192.168.1.175) runs `apk update && apk upgrade --available`; test the X11 session (xauth, /tmp/.X11-unix, Xwrapper.config needs_root_rights = yes: untested), report to the dkde session. Then resume Brave.
 - The uncle uses Xorg: the ISO will be rebuilt for the X fixes.
 
 ## Running now (started by the user 16:22)
