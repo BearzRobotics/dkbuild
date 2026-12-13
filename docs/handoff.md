@@ -1,5 +1,9 @@
 # Handoff (2026-12-12): dkde-devel ISO run, then daily drivers (brave first), then a monitored world run
 
+## 2026-12-13 08:00: dksh 0.13.0 is out; wave running
+
+dksh 0.13.0 recipe committed (login scripts migrated with `dksh fmt --migrate`, split -> text.split), enqueued in `dkupdate` with xlibre-xserver r4 and dkde rc13. User unit `dkimage` waits for `dkupdate` to end, then runs `dkbuild image --date images/dkde-devel.toml` (log `work/image.log`). After the image: daily drivers (brave `contrib/heavybuild.sh --reuse-root brave`, code-oss, electron, kdenlive), then the monitored dkworld run. Watch: `less -R +F work/update.log`.
+
 ## 2026-12-13 plan after the green flag from dksh
 
 xlibre-xserver r4 (-Dxfbdev=true) is in the tree, dkde rc13 recipe is committed, dkde-devel image has qemu, qemu-system-x86, edk2-ovmf, ydotool, xdotool. Wait for dksh's release notice, bump dksh, run the update wave (enqueue dksh; the pass picks up xlibre r4), then `image dkde-devel`, then resume the daily drivers: `contrib/heavybuild.sh --reuse-root brave` (kept tree intact), code-oss, electron, kdenlive, then the monitored dkworld run.
