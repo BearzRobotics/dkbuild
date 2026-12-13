@@ -1,0 +1,52 @@
+#!/usr/bin/dksh
+# Copy packages from the unstable repository to the stable one (a maintainer decision; dkbuild never does this).
+#   contrib/repo-promote.dksh UNSTABLE_REPO_DIR STABLE_REPO_DIR NAME...
+# For NAME and each of its subpackages (NAME-doc, NAME-devel ...) copies the newest .apk. Never deletes from stable.
+# The stable index must be rebuilt and signed afterwards (`dkbuild --tree STABLE_TREE reindex`, not written yet:
+# docs/repositories.md).   (The dksh port of repo-promote.sh.)
+
+if (len(args) < 3) {
+	printErr("usage: repo-promote.dksh UNSTABLE_REPO_DIR STABLE_REPO_DIR NAME...\n")
+	exit(2)
+}
+const from = args[0]
+const to = args[1]
+if (!isDir(from) || !isDir(to)) {
+	printErr("error: both directories must exist\n")
+	exit(1)
+}
+
+const version_tail = regex('-[0-9][^-]*-r[0-9]+$')
+const subs = ["doc", "devel", "static", "libs", "dev", "bash-completion", "zsh-completion", "fish-completion", "lang", "openrc", "systemd", "dinit"]
+
+# the package files of one name: <name>-<digit>... .apk, newest last (sort -V)
+fn newest_of(dir, pkg) {
+	var files = glob("${dir}/${pkg}-[0-9]*.apk") |> map(f => path.base(f))
+	if (len(files) == 0) { return "" }
+	return $(printf '%s\n' @files | sort -V | tail -n 1)
+}
+
+for (n in args[2..]) {
+	# package names that start with NAME: the file name minus -<version>-r<release>.apk
+	var found = {}
+	for (f in glob("${from}/${n}-*.apk")) {
+		const b = path.base(f)
+		found[version_tail.replace(text.slice(b, 0, len(b) - 4), "")] = true
+	}
+	var names = list.keys(found) |> where(p => p == n || (text.startsWith(p, "${n}-") && (text.slice(p, len(n) + 1) in subs)))
+	if (len(names) == 0) {
+		printErr("warning: nothing named ${n} in ${from}\n")
+		continue
+	}
+	for (p in names |> sortBy(x => x)) {
+		const newest = newest_of(from, p)
+		if (newest == "") { continue }
+		if (exists("${to}/${newest}")) {
+			print("already in stable: ${newest}\n")
+		} else {
+			cp -p "${from}/${newest}" "${to}/${newest}"
+			print("copied ${newest}\n")
+		}
+	}
+}
+print("now rebuild and sign the stable index\n")
