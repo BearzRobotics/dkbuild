@@ -2,6 +2,11 @@
 
 Read this first if the session or the computer died. Everything below is committed on `new-build-machine` (nothing pushed; the user has not answered about pushing).
 
+## Status 2026-12-13 03:40
+- The dkde-devel ISO is done: `out/archive/dkde-devel-20261212-2328.iso` (1378 packages; no qt6ct, kvantum or kconfig/kguiaddons/kiconthemes). `tests/iso-check.sh` 22/22, `tests/iso-boot.sh` 64/64 boot checks (log in the session scratchpad; reports beside the ISO). Not tested: install, Secure Boot, hardware.
+- `dksh` 0.12.0 recipe bumped (commit 83e455ac, release, sha matches SHA256SUMS), unbuilt.
+- Brave r3 is building NOW: unit `dkheavy` (`contrib/heavybuild.sh --reuse-root brave`, started 03:36, log `work/heavy.log`, written when the package ends; watch `work/brave/root/build/chromium-157.0.8103.79/out/Release/.ninja_log` grow). `--reuse-root` skips the patch and setup steps in the kept tree (setup is not idempotent). On failure the log lists every FAILED step (`ninja -k 0`). Next: read the failures, fix the recipe (a setup/patch change needs a clean build: remove `work/brave` first), rerun; then code-oss, electron, kdenlive; then `dkworld`.
+
 ## Running now (started by the user 16:22)
 - systemd user unit `dkbuild-iso`: `dkbuild pkg --keep-going <249 image recipes> && dkbuild image --date images/dkde-devel.toml`. Watch: `journalctl --user -u dkbuild-iso -f -o cat | less -R +F`. Stop: `systemctl --user stop dkbuild-iso`. It holds `work/dkbuild.lock`: `pkg --dry-run` and other builds are refused while it runs; `check` and `fetch` work.
 - At 22:09 it was on qt6-qtdeclarative, no failures this run. New ISO lands in `out/archive/dkde-devel-YYYYMMDD-HHMM.iso` (the 14:38 one is the old one); `logs/x86_64/last-run.txt` is rewritten at the end.
