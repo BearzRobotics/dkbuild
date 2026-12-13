@@ -16,9 +16,9 @@
 # one-line notices (`configs notice`, `restarts notice`) when something is waiting.
 # 0.1.0_rc6 (2026-12-10): `pam-selinux` (rules.d/45-pam.toml): adds pam_selinux to a local /etc/pam.d/greetd that lacks it (a copy made by an
 # older image hides the package's file). Its script goes to /usr/libexec/dksysconf; /usr/lib/pam.d is a new trigger directory.
-# r2 (2026-12-13, the user): rules.d/55-selinux.toml (task selinux-relabel: restorecon over the system directories after the policy store is rebuilt) is in
-# the dksysconf repository (commit 7e90023) but in no release yet, so this recipe installs a copy from files/. Remove the copy and the install line when the
-# next release (rc.8) carries the file.
+# r2 (2026-12-13, the user): patches/selinux-relabel-rule.patch adds rules.d/55-selinux.toml (task selinux-relabel: restorecon over the system directories after
+# the policy store is rebuilt). New rules are patches to this package until there are enough to merge into the dksysconf repository (which has the
+# file, commit 7e90023) and cut a release; then the patch goes (rules.d/*.toml is installed by the glob below).
 name = "dksysconf"
 version = "0.1.0_rc7"
 release = 2
@@ -27,6 +27,7 @@ license = "GPL-2.0-or-later"
 homepage = "https://github.com/BearzRobotics/dksysconf"
 archs = ["x86_64"]
 hostdeps = ["zig"]
+patches = ["selinux-relabel-rule.patch"]
 options = ["zigdeps", "!check"]
 triggers = [
     "/etc/coolwsd", "/etc/udev/hwdb.d", "/opt/cool", "/usr/bin",
@@ -47,7 +48,6 @@ install -d "$pkgdir/usr/sbin"
 mv "$pkgdir/usr/bin/dksysconf" "$pkgdir/usr/sbin/dksysconf"
 rmdir "$pkgdir/usr/bin" 2>/dev/null || true
 install -Dm644 -t "$pkgdir/usr/lib/dksysconf/rules.d" rules.d/*.toml
-install -Dm644 $pkgfiles/55-selinux.toml "$pkgdir/usr/lib/dksysconf/rules.d/55-selinux.toml"
 install -Dm755 libexec/pam-selinux "$pkgdir/usr/libexec/dksysconf/pam-selinux"
 install -Dm644 docs/manpage/dksysconf.1.md "$pkgdir/usr/share/man/man1/dksysconf.1.md"
 install -Dm644 docs/manpage/dksysconf.rule.5.md "$pkgdir/usr/share/man/man5/dksysconf.rule.5.md"
