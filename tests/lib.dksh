@@ -1,0 +1,154 @@
+#!/usr/bin/dksh
+# Helpers for the test scripts (the dksh port of lib.sh): `import "lib" as lib` from a script in tests/ (run from the project root).
+# Unlike lib.sh nothing is set as a global: mkdemo() gives back {sha, url}, testkey() the path of the private key, basetree() the
+# tree's name and key.
+
+# sbrun(args): runs CMD (an absolute path) in the DKRescue root, in dkbuild's own sandbox (no bwrap, no Chimera). The root is
+# read-only underneath; what CMD writes is thrown away. `opts` is [options..., "--", cmd...] as dkbuild sandbox-child takes them
+# (--bind SRC DST | --robind SRC DST). Gives back the exit status.
+pub fn sbrun(opts) {
+	if (!isDir("rootfs/dkrescue")) {
+		print("rootfs/dkrescue is missing: run 'dkbuild bootstrap-root <dkrescue.iso>'\n")
+		return 99
+	}
+	mkdir -p work
+	const cwd = cwd()
+	const sb = $(mktemp -d "${cwd}/work/sb.XXXXXX")   # empty, the paths below would be in /
+	mkdir "${sb}/u" "${sb}/w" "${sb}/m"
+	const rc = status(./zig-out/bin/dkbuild sandbox-child --lower "${cwd}/rootfs/dkrescue" --upper "${sb}/u" --work "${sb}/w" --merged "${sb}/m" --env PATH=/usr/bin:/bin --env HOME=/root @opts)
+	chmod 700 "${sb}/w/work" 2> /dev/null || true   # the overlay makes it mode 000
+	rm -rf $sb
+	return rc
+}
+
+# mkdemo(dir): builds dir/dkdemo-1.tar.gz, a tiny C library Chimera doesn't ship. Reproducible: same bytes every run.
+# Gives back {sha, url} (the url is a file:// URL).
+pub fn mkdemo(dir) {
+	const d = $(mktemp -d)
+	mkdir "${d}/dkdemo-1"
+	file.write("${d}/dkdemo-1/dkdemo.h", "int dkdemo(void);\n")
+	file.write("${d}/dkdemo-1/dkdemo.c", "#include \"dkdemo.h\"\nint dkdemo(void) { return 42; }\n")
+	mkdir -p $dir
+	tar -C $d --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf - dkdemo-1 | gzip -n > "${dir}/dkdemo-1.tar.gz"
+	const sha = text.split($(sha256sum "${dir}/dkdemo-1.tar.gz"), " ")[0]
+	const furl = "file://${path.abs(dir)}/dkdemo-1.tar.gz"
+	rm -rf $d
+	return {sha: sha, url: furl}
+}
+
+# demo_recipe(tree, release, demo): writes the dkdemo library recipe into tree (demo is what mkdemo gave back).
+pub fn demo_recipe(tree, release, demo) {
+	mkdir -p "${tree}/packages/d/dkdemo"
+	file.write("${tree}/packages/d/dkdemo/package.toml", """
+		name    = "dkdemo"
+		version = "1"
+		release = ${release}
+		summary = "Test library"
+		license = "MIT"
+		options = ["!check"]
+
+		source = [
+		    { url = "${demo.url}", sha256 = "${demo.sha}" },
+		]
+
+		build = '''
+		\$CC \$CFLAGS -fPIC -shared -Wl,-soname,libdkdemo.so.1 dkdemo.c -o libdkdemo.so.1.0
+		\$CC \$CFLAGS -c dkdemo.c -o dkdemo_s.o
+		llvm-ar rcs libdkdemo.a dkdemo_s.o
+		'''
+		install = '''
+		mkdir -p \$pkgdir/usr/lib \$pkgdir/usr/include
+		cp libdkdemo.so.1.0 libdkdemo.a \$pkgdir/usr/lib/
+		ln -s libdkdemo.so.1.0 \$pkgdir/usr/lib/libdkdemo.so.1
+		ln -s libdkdemo.so.1 \$pkgdir/usr/lib/libdkdemo.so
+		cp dkdemo.h \$pkgdir/usr/include/
+		'''
+		""" + "\n")
+}
+
+# user_recipe(tree, name, dep, demo, static = false): a program that links dkdemo (statically with static = true).
+pub fn user_recipe(tree, name, dep, demo, static = false) {
+	const letter = text.slice(name, 0, 1)
+	mkdir -p "${tree}/packages/${letter}/${name}"
+	const opts = static ? '["static", "!check"]' : '["!check"]'
+	const link = static ? "-static" : ""
+	file.write("${tree}/packages/${letter}/${name}/package.toml", """
+		name      = "${name}"
+		version   = "1"
+		release   = 1
+		summary   = "Test program linking dkdemo"
+		license   = "MIT"
+		builddeps = ["${dep}"]
+		options   = ${opts}
+
+		source = [
+		    { url = "${demo.url}", sha256 = "${demo.sha}" },
+		]
+
+		build = '''
+		printf '#include "dkdemo.h"\\nint main(void){return dkdemo()==42?0:1;}\\n' > t.c
+		\$CC \$CFLAGS ${link} t.c -ldkdemo -o t
+		'''
+		install = '''
+		mkdir -p \$pkgdir/usr/bin
+		cp t \$pkgdir/usr/bin/${name}
+		'''
+		""" + "\n")
+}
+
+# testkey(tree): a signing key pair of this run's own, for tree only: its private half in tree/signing.rsa, its public half the
+# one key in tree/keys. Gives back the path of the private key. Test packages (some with install scripts, which run as root) are
+# never signed with the distribution's key, which installed systems trust.
+pub fn testkey(tree) {
+	rm -rf "${tree}/keys" "${tree}/signing.rsa"
+	mkdir -p "${tree}/keys"
+	const key = "${cwd()}/${tree}/signing.rsa"
+	const ok = status(sh -c 'umask 077 && openssl genrsa -out "$1/signing.rsa" 2048 && openssl rsa -in "$1/signing.rsa" -pubout -out "$1/keys/dkbuild-test.rsa.pub"' sh $tree &> /dev/null)
+	if (ok != 0) {
+		print("FAIL: cannot make a test signing key (openssl)\n")
+		exit(1)
+	}
+	return key
+}
+
+# newtree(tree): an empty tree with its own keys, sharing the rootfs and profiles. Gives back the path of its private key.
+pub fn newtree(tree) {
+	rm -rf "${tree}/packages" "${tree}/repo" "${tree}/logs" "${tree}/work" "${tree}/cache" "${tree}/profiles"
+	mkdir -p "${tree}/packages"
+	cp -r profiles "${tree}/profiles"
+	ln -sfn ../../../rootfs "${tree}/rootfs"
+	return testkey(tree)
+}
+
+# realtree(tree, names): a tree holding the project's own recipes `names`, so that a test builds the current recipes with the
+# current dkbuild, signed with the tree's own key, and leaves the project's repo/ alone. Sources come from the project's
+# cache/ where it has them (downloaded there otherwise, once). Gives back the tree's key.
+pub fn realtree(tree, names) {
+	const key = newtree(tree)
+	mkdir -p cache/sources "${tree}/cache"
+	ln -s ../../../../cache/sources "${tree}/cache/sources"
+	for (n in names) {
+		const l = text.slice(n, 0, 1)
+		mkdir -p "${tree}/packages/${l}"
+		cp -r "packages/${l}/${n}" "${tree}/packages/${l}/${n}"
+	}
+	return key
+}
+
+# basetree(): tests/trees/base with musl and linux-headers built from the current recipes (kept between the tests of one run: a
+# second call finds them up to date). Gives back {tree, key}; on failure prints the end of the output and exits 1.
+pub fn basetree() {
+	const base = "tests/trees/base"
+	if (!exists("${base}/signing.rsa") || status(cmp -s packages/m/musl/package.toml "${base}/packages/m/musl/package.toml") != 0) {
+		realtree(base, ["musl", "linux-headers"])
+	}
+	const key = "${cwd()}/${base}/signing.rsa"
+	const r = capture(./zig-out/bin/dkbuild --tree $base pkg --key $key musl)
+	if (r.status != 0) {
+		const all = text.split(r.out + "\n" + r.err, "\n")
+		print("${text.join(text.slice(all, len(all) > 15 ? len(all) - 15 : 0), "\n")}\n")
+		print("FAIL: building musl in ${base}\n")
+		exit(1)
+	}
+	return {tree: base, key: key}
+}
