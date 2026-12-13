@@ -1,5 +1,9 @@
 # Handoff (2026-12-12): dkde-devel ISO run, then daily drivers (brave first), then a monitored world run
 
+## 2026-12-13 14:00: ISO done, Brave resumed
+
+Boot test: 64 of 64 passed on out/archive/dkde-devel-20261213-1327.iso (for John; dksh 0.14.0 comes with apk upgrade, it is built in repo/). Brave resumed with `contrib/heavybuild.sh --reuse-root brave` (unit dkheavy, log work/heavy.log, written when it ends; ninja state in work/brave/root/build/chromium-*/out/Release/.ninja_log). Next: fix every FAILED step in one batch, then code-oss, electron, kdenlive, then the monitored dkworld run. winlab and thefuck fixes still unbuilt.
+
 ## 2026-12-13 13:30: the ISO for John
 
 `out/archive/dkde-devel-20261213-1327.iso`: made after `pkg qemu`; tests/iso-check.sh 22 of 22 passed (the five qemu libraries' main packages were added to the image's main-package list first). Boot test running as unit `dkisoboot` (`work/iso-boot.log`). dksh 0.14.0 recipe is committed but NOT built (the ISO has 0.13.0). winlab and thefuck: fixes unbuilt. Then brave `--reuse-root`.
