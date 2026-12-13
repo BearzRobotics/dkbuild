@@ -5,6 +5,7 @@ Read this first if the session or the computer died. Everything below is committ
 ## Running now (started by the user 16:22)
 - systemd user unit `dkbuild-iso`: `dkbuild pkg --keep-going <249 image recipes> && dkbuild image --date images/dkde-devel.toml`. Watch: `journalctl --user -u dkbuild-iso -f -o cat | less -R +F`. Stop: `systemctl --user stop dkbuild-iso`. It holds `work/dkbuild.lock`: `pkg --dry-run` and other builds are refused while it runs; `check` and `fetch` work.
 - At 22:09 it was on qt6-qtdeclarative, no failures this run. New ISO lands in `out/archive/dkde-devel-YYYYMMDD-HHMM.iso` (the 14:38 one is the old one); `logs/x86_64/last-run.txt` is rewritten at the end.
+- Image change 2026-12-12 evening (read by the image step when the pkg step ends; the build was not stopped): `desktop-dkde-qt` is `unwanted`, kconfig/kguiaddons/kiconthemes left the main-packages list. Check that the ISO has no qt6ct, kvantum or kf6 libs (apk may or may not honour `!desktop-dkde-qt` for an install_if subpackage; untested).
 - Contents: llvm r13 (no GCC-named crtbegin links), zig r17 (libc-detection patch, tested), XLibre with nouveau + intel drivers, dksh 0.11.0, dkconsole rc6, dksysconf rc7, dklilo rc4. bash r7 and linux-headers 7.3.6 are held on purpose (commit 0255e250) until John's ISO is built; `git revert 0255e250` re-applies bash r8 and headers 7.3.8 (full-tree rebuild wave, so not during a run).
 
 ## The user's standing orders for what comes next (authorised 2026-12-12; memory `project-daily-driver-after-iso`)
