@@ -21,14 +21,16 @@ license = "GPL-2.0-only"
 homepage = "https://github.com/BearzRobotics/winlab"
 archs = ["x86_64"]
 hostdeps = ["zig", "pkgconf"]
-builddeps = ["sdl3-devel"]
-rundeps = ["qemu-system-x86", "qemu", "openssh", "curl", "coreutils", "sdl3"]
+builddeps = ["sdl3-devel", "freetype-devel"]
+rundeps = ["freetype", "qemu-system-x86", "qemu", "openssh", "curl", "coreutils", "sdl3"]
 options = ["!check"]
 
 source = [
     { url = "https://github.com/BearzRobotics/winlab/archive/refs/tags/v0.1.0-beta.2.tar.gz", sha256 = "1e8cbe29a6bcdaadfa5c3156e87214cbbd4edca99f5d112a5738f8ebd10d8d1d" },
 ]
 
+# r1 (2026-12-13): dvui's translate-c step could not find freetype/ftadvanc.h (the bundled freetype package is not fetched offline); the system freetype is used
+# (-fsys=freetype, builddep freetype-devel), as sdl3 already is.
 install = '''
 # zig-pkg's entries may become links into the shared package store (as in
 # dkconsole); copied into the tree so generators that run through ../.. work
@@ -36,7 +38,7 @@ for p in zig-pkg/*; do
     [ -L "$p" ] || continue
     t=$(readlink -f "$p"); rm "$p"; cp -a "$t" "$p"
 done
-%zig_build -Dshare-content=true -fsys=sdl3
+%zig_build -Dshare-content=true -fsys=sdl3 -fsys=freetype
 rm -f "$pkgdir/usr/share/doc/winlab/LICENSE"
 install -Dm644 LICENSE "$pkgdir/usr/share/licenses/winlab/LICENSE"
 '''
