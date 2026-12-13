@@ -1,0 +1,30 @@
+# samply (requested 2026-12-13, from a list of profilers): a command-line sampling profiler for Linux (perf_event_open), macOS and Windows
+# that records a program and opens the result in the Firefox Profiler. Rust, Apache-2.0 OR MIT. The release tag is `samply-v0.13.1` (the repository
+# is a workspace with several crates; only the `samply` crate is built). Version 0.13.1 is from 2025-02; its minimum Rust is 1.77.
+# To read a recording samply serves the Firefox Profiler web page from profiler.firefox.com through a local server, so viewing needs a browser and
+# the network on the machine that runs it (nothing at build time). What a plain user may record is decided by kernel.perf_event_paranoid (base-files'
+# sysctl file); `samply setup` is for macOS only.
+name = "samply"
+version = "0.13.1"
+release = 1
+summary = "Command-line sampling profiler that opens its recordings in the Firefox Profiler"
+license = "Apache-2.0 OR MIT"
+homepage = "https://github.com/mstange/samply"
+hostdeps = ["rust", "pkgconf"]
+options = ["!check", "cargodeps"]
+
+source = [
+    { url = "https://github.com/mstange/samply/archive/refs/tags/samply-v0.13.1.tar.gz", sha256 = "7002789471f8ef3a36f4d4db7be98f2847724e2b81a53c5e23d5cae022fb704b" },
+]
+
+environment = '''
+export CARGO_HOME=/tmp/cargo-home CARGO_NET_OFFLINE=true
+'''
+build = '''
+cargo build --release --frozen --offline -p samply -j $jobs
+'''
+install = '''
+install -Dm755 target/release/samply "$pkgdir/usr/bin/samply"
+install -Dm644 LICENSE-MIT "$pkgdir/usr/share/licenses/samply/LICENSE-MIT"
+install -Dm644 LICENSE-APACHE "$pkgdir/usr/share/licenses/samply/LICENSE-APACHE"
+'''

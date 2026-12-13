@@ -1,0 +1,47 @@
+# speedscope (requested 2026-12-13, from a list of profilers): an interactive flame graph viewer in the browser. It reads the folded stacks of
+# the FlameGraph scripts, perf (via `perf script`), Chrome, Firefox and Node profiles and more. TypeScript, MIT. `speedscope FILE` serves the
+# built page on a local file URL and opens the default browser (bin/cli.mjs, with the `open` npm package: the only run-time dependency).
+# The build is upstream's `prepack.sh` without its `git rev-parse` line (the tarball has no git history, and `set -e` would stop there): esbuild
+# (an npm package with its own binary, installed from the offline store) bundles the page into dist/release for the `file` protocol; the schema
+# of the file format is written beside it. Installed as /usr/lib/speedscope (bin/cli.mjs finds ../dist/release and ../package.json next to
+# it) with a link in /usr/bin; only the production node_modules (`open` and what it needs) are kept.
+name = "speedscope"
+version = "1.25.0"
+release = 1
+summary = "Interactive flame graph viewer for profiles, in the browser"
+license = "MIT"
+homepage = "https://github.com/jlfwong/speedscope"
+hostdeps = ["nodejs"]
+rundeps = ["nodejs", "xdg-utils"]
+options = ["!check", "!strip", "npmdeps"]
+
+source = [
+    { url = "https://github.com/jlfwong/speedscope/archive/refs/tags/v1.25.0.tar.gz", sha256 = "fe36d069b5f6406400bd47602eb9f67cf4b9f5ae915be8122dd02b7e1ba55762" },
+]
+
+environment = '''
+export HOME=/tmp/home npm_config_cache=/tmp/npm-cache npm_config_offline=true \
+    npm_config_audit=false npm_config_fund=false npm_config_update_notifier=false
+'''
+build = '''
+npm ci --ignore-scripts
+mkdir -p dist/release
+node_modules/.bin/tsx scripts/build-release.ts --outdir "$PWD/dist/release" --protocol file
+printf 'speedscope %s\n' "$version" > dist/release/release.txt
+node scripts/generate-file-format-schema-json.js > dist/release/file-format-schema.json
+cp assets/source-code-pro/LICENSE.md dist/release/source-code-pro.LICENSE.md
+test -f dist/release/index.html
+rm -rf node_modules
+npm ci --omit=dev --ignore-scripts
+'''
+install = '''
+d="$pkgdir/usr/lib/speedscope"
+mkdir -p "$d/bin" "$pkgdir/usr/bin"
+cp bin/cli.mjs "$d/bin/"
+cp package.json "$d/"
+cp -a dist "$d/"
+cp -a node_modules "$d/"
+chmod 755 "$d/bin/cli.mjs"
+ln -s ../lib/speedscope/bin/cli.mjs "$pkgdir/usr/bin/speedscope"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/speedscope/LICENSE"
+'''
