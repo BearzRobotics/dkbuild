@@ -1,0 +1,73 @@
+#!/usr/bin/dksh
+# Where is a package's source? Reads the url and sha256 of each source line in the recipe and prints the file
+# in cache/sources that holds it (the cache names every file by its sha256).
+#
+#   tools/source-of.dksh NAME            list the sources of the package NAME (a part of a name lists the matches)
+#   tools/source-of.dksh -x DIR NAME     also unpack the unpackable ones into DIR (made if needed)
+#
+# Run it from anywhere; it finds the tree from its own place. Needs dksh and tar.
+
+const tree = path.dir(sys.scriptDir())
+const cache = "${tree}/cache/sources"
+
+fn usage() {
+	printErr("usage: source-of.dksh [-x DIR] NAME\n")
+	exit(2)
+}
+
+var rest = args
+var dest = ""
+if (len(rest) > 0 && rest[0] == "-x") {
+	if (len(rest) < 3) { usage() }
+	dest = rest[1]
+	rest = rest[2..]
+}
+if (len(rest) != 1) { usage() }
+const name = rest[0]
+
+# the recipe of NAME, or every recipe whose directory name contains it
+var recipes = glob("${tree}/packages/*/${name}/package.toml")
+if (len(recipes) == 0) {
+	recipes = glob("${tree}/packages/*/*/package.toml") |> where(r => name in path.base(path.dir(r)))
+	if (len(recipes) == 0) {
+		printErr("no package named or containing '${name}'\n")
+		exit(1)
+	}
+	print("no package named '${name}'; these contain it:\n")
+	for (r in recipes) { print("${path.base(path.dir(r))}\n") }
+	exit(0)
+}
+
+# one source per line: { url = "...", sha256 = "..." ... }
+const source_line = regex('^\s*\{\s*url\s*=')
+const url_of = regex('url\s*=\s*"([^"]*)"')
+const sha_of = regex('sha256\s*=\s*"([0-9a-f]*)"')
+
+for (recipe in recipes) {
+	const pkg = path.base(path.dir(recipe))
+	print("${pkg}  (${recipe})\n")
+	for (line in file.lines(recipe)) {
+		if (!source_line.test(line)) { continue }
+		const um = url_of.match(line)
+		const sm = sha_of.match(line)
+		const src_url = um == null ? "" : um[1]
+		const sha = sm == null ? "" : sm[1]
+		const cached = "${cache}/${sha}"
+		print("  ${src_url}\n")
+		if (sha == "") {
+			print("    (no sha256 on this line)\n")
+		} else if (exists(cached)) {
+			print("    ${cached}\n")
+			if (dest != "" && !("unpack = false" in line)) {
+				mkdir -p $dest
+				if (status(tar -xf $cached -C $dest 2> /dev/null) == 0) {
+					print("    unpacked into ${dest}\n")
+				} else {
+					print("    (tar could not unpack it: not an archive)\n")
+				}
+			}
+		} else {
+			print("    not in the cache; dkbuild fetch ${pkg}\n")
+		}
+	}
+}
