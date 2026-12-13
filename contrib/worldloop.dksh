@@ -1,0 +1,49 @@
+#!/usr/bin/dksh
+# Wait for a running world pass, then run `world --keep-going` passes (prune first) until one has no failures.
+# (The dksh port of worldloop.sh.) Start it as its own systemd user service, from the top of the tree:
+#     systemd-run --user --unit=dkworld --collect -p OOMPolicy=continue --working-directory="$PWD" \
+#         --setenv=PATH="$PATH" "$PWD/contrib/worldloop.dksh"
+# (stop: systemctl --user stop dkworld). Not setsid/nohup: that stays in the terminal's cgroup, and when the kernel's
+# OOM killer took one rustc (2026-11-25), systemd stopped the whole terminal tab with the loop and everything else in
+# it. With OOMPolicy=continue only the compiler dies, and that one package fails.
+# Logs: work/world<n>.log, work/prune<n>.log, one summary line per pass in work/worldloop.log.
+# DKBUILD_FAST_WORK (build roots on a faster disk) is taken from the environment; unset, they go in work/.
+
+cd "${sys.scriptDir()}/.."
+mkdir -p work
+env.DKBUILD_FAST_WORK = "DKBUILD_FAST_WORK" in env ? env.DKBUILD_FAST_WORK : ""
+# repo/x86_64 may be a link to another disk: do not start when it leads nowhere
+if (!isDir("repo/x86_64/")) {
+	file.write("work/worldloop.err", "repo/x86_64 is missing (disk not mounted?)\n")
+	exit(1)
+}
+# Wait for whatever builds or prunes in this tree: dkbuild holds this lock while it does. (A search of the process
+# list matched other trees and mere mentions of the words, and missed pkg and 'dkbuild --tree DIR world'.) A running
+# fetch is left alone: prune refuses to run beside one.
+if (status(flock -n work/dkbuild.lock true) != 0) {
+	file.append("work/worldloop.log", "waiting for the dkbuild that is working in this tree\n")
+	flock work/dkbuild.lock true
+}
+# continue the numbering, so that earlier pass logs are kept
+# (after the highest number, not the first free one: a gap would lead into later logs and overwrite them)
+var n = 1
+const numbered = regex('^work/world([0-9]+)\.log$')
+for (f in glob("work/world[0-9]*.log")) {
+	const m = numbered.match(f)
+	if (m == null) { continue }
+	const i = int(m[1])
+	if (i >= n) { n = i + 1 }
+}
+const last = n + 16
+while (n <= last) {
+	set +e
+	./zig-out/bin/dkbuild prune &> "work/prune${n}.log"
+	./zig-out/bin/dkbuild world --keep-going --color=always &> "work/world${n}.log"
+	const rc = status()
+	set -e
+	const failed = int($(grep -ac BuildFailed "work/world${n}.log" || true))
+	file.append("work/worldloop.log", "pass ${n} exit=${rc} failed=${failed}\n")
+	if (rc == 0) { break }
+	n += 1
+}
+file.append("work/worldloop.log", "loop ended after pass ${n}\n")
