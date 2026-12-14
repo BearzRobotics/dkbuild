@@ -22,6 +22,7 @@ Commands:
   list [NAME]            the alternatives, the one in use and why
   set NAME PROVIDER      use PROVIDER for NAME from now on (until 'auto')
   auto [NAME...]         go back to the automatic choice (the highest priority provider that is installed); all names if none
+  tui                    pick an alternative and a provider from menus (a full-screen list on a terminal, a numbered list otherwise)
   update [NAME...]       apply the current choices again; what the package triggers run (a manual choice is kept)
 
 Files: /usr/lib/dkalternatives/NAME/PROVIDER (from packages), /etc/dkalternatives/NAME (your choice), /var/lib/dkalternatives/NAME (links made).
@@ -225,7 +226,34 @@ fn cmdUpdate(wanted) {
 	if (!ok) { exit(1) }
 }
 
-if (len(opts.args) == 0) { printErr("dkalternatives: a command is needed: list, set, auto or update (--help)\n"); exit(2) }
+fn cmdTui() {
+	const ns = names()
+	if (len(ns) == 0) { print("no alternatives are installed\n"); return }
+	while (true) {
+		var rows = []
+		for (n in ns) {
+			const m = manual(n)
+			list.push(rows, "${pad(n, 12)} ${pad(m != "" ? "manual" : "auto", 7)} ${current(n) != "" ? current(n) : "-"}")
+		}
+		list.push(rows, "done")
+		const i = ui.menu(rows, {title: "Alternatives (Esc: done)"})
+		if (i == null || i == len(ns)) { return }
+		const name = ns[i]
+		const all = providers(name)
+		var items = ["automatic: the best installed provider"]
+		for (p in all) {
+			list.push(items, "${p.id}  (priority ${p.priority})${usable(p) ? "" : "  not installed"}")
+		}
+		const j = ui.menu(items, {title: "${name}: use which?"})
+		if (j == null) { continue }
+		if (j == 0) { cmdAuto([name]); continue }
+		const pr = all[j - 1]
+		if (!usable(pr)) { printErr("dkalternatives: '${pr.id}' is not installed\n"); continue }
+		cmdSet(name, pr.id)
+	}
+}
+
+if (len(opts.args) == 0) { printErr("dkalternatives: a command is needed: list, set, auto, update or tui (--help)\n"); exit(2) }
 const cmd = opts.args[0]
 const rest = opts.args[1..]
 switch (cmd) {
@@ -236,5 +264,6 @@ switch (cmd) {
 	}
 	"auto" => { cmdAuto(rest) }
 	"update" => { cmdUpdate(rest) }
-	else => { printErr("dkalternatives: unknown command '${cmd}' (list, set, auto, update)\n"); exit(2) }
+	"tui" => { cmdTui() }
+	else => { printErr("dkalternatives: unknown command '${cmd}' (list, set, auto, update, tui)\n"); exit(2) }
 }
