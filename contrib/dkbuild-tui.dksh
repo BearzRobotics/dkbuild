@@ -282,6 +282,91 @@ fn copyPackages() {
 	pause()
 }
 
+# ---- package sources ----------------------------------------------------------------------------------------------
+# The cache (cache/sources) names every file by its sha256. A recipe's source line says what the file was: the file
+# name `fetch` gives it is the `name` of the line, or else the last part of the url. Both come from package.toml.
+
+const urlRe = regex('url\s*=\s*"([^"]*)"')
+const shaRe = regex('sha256\s*=\s*"([0-9a-f]+)"')
+const nameRe = regex('[{,\s]name\s*=\s*"([^"]*)"')
+
+# the sources of one recipe: [{file, url, sha, cached, unpack}]
+fn sourcesOf(recipe) {
+	var out = []
+	for (line in text.split(file.read(recipe), "\n")) {
+		const u = urlRe.match(line)
+		if (u == null || !text.startsWith(text.trim(line), "{")) { continue }
+		const sm = shaRe.match(line)
+		const nm = nameRe.match(line)
+		var fname = nm != null ? nm[1] : u[1]
+		if (nm == null) {
+			fname = text.split(text.split(fname, "#")[0], "?")[0]
+			fname = path.base(fname)
+		}
+		const sha = sm != null ? sm[1] : ""
+		out = out + [{file: fname, url: u[1], sha: sha, cached: sha != "" && exists("${root}/cache/sources/${sha}")}]
+	}
+	return out
+}
+
+# recipes whose package name is NAME, or else contains it
+fn recipesFor(name) {
+	const exact = glob("${root}/packages/*/${name}/package.toml")
+	if (len(exact) > 0) { return exact }
+	return glob("${root}/packages/*/*${name}*/package.toml") |> sortBy(x => x)
+}
+
+fn pkgOfRecipe(recipe) { return path.base(path.dir(recipe)) }
+
+fn copySources(pkg, srcs) {
+	const have = srcs |> where(s => s.cached)
+	if (len(have) == 0) { say("none of ${pkg}'s sources is in the cache; run: dkbuild fetch ${pkg}"); pause(); return }
+	const dest = ask("Copy ${len(have)} source file(s) of ${pkg} to which directory", "${root}/out/sources/${pkg}")
+	if (dest == null || dest == "") { return }
+	mkdir -p "${dest}"
+	for (s in have) {
+		if (exists("${dest}/${s.file}")) {
+			say("already there: ${s.file}")
+		} else {
+			cp -p "${root}/cache/sources/${s.sha}" "${dest}/${s.file}"
+			say("copied ${s.file}")
+		}
+	}
+	const gone = len(srcs) - len(have)
+	if (gone > 0) { say("${gone} source(s) are not in the cache: dkbuild fetch ${pkg}") }
+	pause()
+}
+
+fn sourceMenu() {
+	const pat = ask("Find the source of which package (a part of the name is enough)")
+	if (pat == null || pat == "") { return }
+	const recipes = recipesFor(pat)
+	if (len(recipes) == 0) { say("no package named or containing '${pat}'"); pause(); return }
+	var recipe = recipes[0]
+	if (len(recipes) > 1) {
+		const i = ui.menu(recipes |> map(r => pkgOfRecipe(r)), {title: "${len(recipes)} packages contain '${pat}'"})
+		if (i == null) { return }
+		recipe = recipes[i]
+	}
+	const pkg = pkgOfRecipe(recipe)
+	const srcs = sourcesOf(recipe)
+	if (len(srcs) == 0) { say("${pkg} has no downloaded sources (git or files/ only)"); pause(); return }
+	var lines = ["${pkg}  (${recipe})", ""]
+	for (s in srcs) {
+		lines = lines + [s.file, "    ${s.url}"]
+		if (s.sha == "") {
+			lines = lines + ["    no sha256 on this line"]
+		} else if (s.cached) {
+			lines = lines + ["    cache/sources/${s.sha}"]
+		} else {
+			lines = lines + ["    not in the cache: dkbuild fetch ${pkg}"]
+		}
+	}
+	ui.view(text.join(lines, "\n"), {title: "Sources of ${pkg}"})
+	const j = ui.menu(["Copy them to a directory with their file names from package.toml", "Back"], {title: "${pkg}: ${len(srcs)} source(s)"})
+	if (j == 0) { copySources(pkg, srcs) }
+}
+
 # ---- the other commands -----------------------------------------------------------------------------------------
 
 fn runOther() {
@@ -352,17 +437,19 @@ while (true) {
 		"Status",
 		"Search the repository",
 		"Copy packages out of the repository",
+		"Search package sources (and copy them out under their real names)",
 		"Other dkbuild commands (check, fetch, graph, ...)",
 		"Settings",
 		"Quit",
 	], {title: "dkbuild  ${root}  [running: ${len(running) == 0 ? "nothing" : text.join(running, ", ")}]"})
-	if (i == null || i == 8) { break }
+	if (i == null || i == 9) { break }
 	if (i == 0) { startMenu() }
 	if (i == 1) { stopUnit() }
 	if (i == 2) { viewMenu() }
 	if (i == 3) { statusView() }
 	if (i == 4) { searchRepo() }
 	if (i == 5) { copyPackages() }
-	if (i == 6) { runOther() }
-	if (i == 7) { settings() }
+	if (i == 6) { sourceMenu() }
+	if (i == 7) { runOther() }
+	if (i == 8) { settings() }
 }
