@@ -15,7 +15,7 @@ The installer makes the separate `/boot` (2 GiB) itself on a whole disk or in un
 ## btrfs
 
 With "System snapshots" selected the installer makes the subvolumes `@`, `@home`, `@snapshots`, `@cache` and `@log`, so that the system can be rolled back
-without losing your files. There is no automatic snapshot tool yet.
+without losing your files. Nothing takes snapshots by itself: `snapper` is packaged (`apk add snapper`, timeline and cleanup for btrfs) but the installer does not configure it and its service is not enabled.
 
 ```sh
 btrfs filesystem usage /

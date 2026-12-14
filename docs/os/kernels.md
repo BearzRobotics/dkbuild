@@ -39,7 +39,7 @@ What still touches your kernel:
   kernel 7.3.8 installs `vmlinuz-7.3-FenrirOS`. The modules go to `/usr/lib/modules/<full release>/` (here `7.3.8-FenrirOS`).
 - So **a new release in the same series (7.3.8 to 7.3.7) replaces the same file**, and the boot entries that already name `vmlinuz-7.3-FenrirOS` start the new
   kernel with no configuration change. Nothing is kept of the old kernel's image, so there is no older kernel to fall back to unless another one is installed
-  (`linux-lts` has its own series name and can sit beside it).
+  (`linux-lts` has its own series name and can sit beside it: today the `linux` package is 7.3 and `linux-lts` is 6.18).
 - **A new series (7.4) installs `vmlinuz-7.4-FenrirOS` next to the old file.** Nothing adds a boot entry for it: the loader only starts what `/boot/dklilo.conf` lists.
 - The package's install scripts only call `gen-systemd-boot` when it exists (systemd-boot installs). They do nothing for dklilo. The trigger rebuilds the module
   index (`depmod`) of every installed kernel when a package adds out-of-tree modules.
@@ -63,6 +63,9 @@ How it works (`kernel-keep`, a shell script in the `kernel-keep` package; tests 
 
 **The boot menu:** after a kernel is installed, `kernel-keep` asks dklilo to add entries for the kernels the menu lacks (`dklilo config --add-missing`, which only
 appends, and which also adds the previous kernel's `.old` entry with `optional`). The call is on by default; `ADD_ENTRIES=no` in `/etc/kernel-keep.conf` turns it off. It never stops an upgrade.
+
+**The initramfs:** after a kernel is installed, `kernel-keep` also writes its initramfs with `dkinitramfs` (`/boot/initrd.img-<series>-FenrirOS`), keeps the retained kernels' images under their releases and links `initrd.img-<series>-FenrirOS.old` to the previous one.
+`ADD_INITRAMFS=no` in `/etc/kernel-keep.conf` leaves that to you. `kernel-keep initramfs` remakes the images of the installed distribution kernels (`dksysconf` runs it when something an initramfs carries changes); kernels you built keep theirs.
 
 ## A fallback you can install today: linux-lts
 

@@ -22,8 +22,7 @@ These are new: report what fails.
   device to draw on (WSLg is a Wayland/X11 window system for single programs, not a console; the GPU device `/dev/dxg` is for compute and rendering, not a screen).
   People have asked for a basic framebuffer for WSL; as far as we know it does not exist. The Windows terminal (Windows Terminal, or the console window) is the
   terminal emulator here, as `dkde-term` or Ghostty is on a Linux desktop, and WSL starts your shell on a pseudo-terminal itself, so no login console (`agetty` or `dkconsole`)
-  is run by default. Even with an init started from `/etc/wsl.conf`, `dkconsole` would have no virtual terminal or display to draw on. The `dkconsole` package is still in the repository (`apk add dkconsole`), where it does nothing useful on WSL. Every other image
-  uses it (the dkde-devel images from `tty2`, with `agetty` left on `tty1`).
+  is run by default. Even with an init started from `/etc/wsl.conf`, `dkconsole` would have no virtual terminal or display to draw on. The `dkconsole` package is still in the repository (`apk add dkconsole`), but nothing on WSL uses it (the dkde-devel images use it from `tty2`, with `agetty` left on `tty1`).
 - Graphical programs show on the Windows desktop through WSLg (Windows 11, or Windows 10 with a current WSL). The dkde desktop session itself
   (`dkde-session`) is not started; run single programs.
 - There is no preset user. A fresh import starts as root; the first login runs `wsl-firstrun` (package `wsl-setup`), which asks for a user name and a password, creates the user (in wheel, video, render, audio, input and the like, so `sudo` works) and makes it WSL's default. It runs once; run `wsl-firstrun` as root and remove `/var/lib/wsl-setup/done` to ask again. The user is the default from the next start (`wsl --terminate FenrirOS` in PowerShell).
