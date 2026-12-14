@@ -31,7 +31,7 @@ What still touches your kernel:
 - `depmod` runs for every installed kernel when a package adds modules. It only rewrites the index.
 - With dklilo, the next upgrade of our kernel may add a menu entry for yours. `ADD_ENTRIES=no` in `/etc/kernel-keep.conf` stops that.
 - With systemd-boot, every upgrade of our kernel **deletes and rewrites `loader/entries/fenriros-*.conf`**, for all kernels in `/boot`. Keep a hand-written entry under another file name.
-- Out-of-tree modules (ZFS, for one) are built for our kernels only. A root on ZFS needs you to build them for yours.
+- Out-of-tree modules (ZFS, for one) are built for one exact kernel version and release of ours, and our upgrades keep the pair together (filesystems.md). A root on ZFS needs you to build them for yours.
 
 ## What the `linux` package puts on the disk
 
