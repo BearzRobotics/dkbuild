@@ -1,15 +1,18 @@
-# Public package repository of FenrirOS: https://repo.fenriros.dev/x86_64/Packages.adb
-# Run it from the tree:  caddy run --config contrib/caddy/Caddyfile   (no root needed: the ports are above 1024)
-# Router forwards: external 80 -> this PC 8080, external 443 -> this PC 9443 (8443 is reserved by the router).
-# Caddy gets and renews its Let's Encrypt certificate by itself through those two ports.
+# Public package repository of FenrirOS: http://repo.fenriros.dev:8080/x86_64/Packages.adb
+# Run it from the tree:  caddy run --config contrib/caddy/Caddyfile   (no root needed: the port is above 1024)
+# The router forwards a port to the SAME port on this PC (8080 -> 8080), so for now it is plain HTTP on 8080.
+# The packages are signed (Packages.adb and every .apk), so apk checks them whatever the transport; HTTPS only
+# adds privacy. For HTTPS: forward 80 and 443 to this PC, give caddy the right to bind them
+# (sudo setcap cap_net_bind_service=+ep ~/.local/bin/caddy), and replace the two lines below by
+# "repo.fenriros.dev {" and remove "auto_https off" and "http_port": Caddy then gets its own certificate.
 {
+	auto_https off
 	http_port 8080
-	https_port 9443
 	# no admin interface (it would listen on localhost:2019)
 	admin off
 }
 
-repo.fenriros.dev {
+http://repo.fenriros.dev:8080 {
 	# repo/ holds x86_64/ (a link to the repository disk); nothing else is served: no listing, no other folders
 	root * /stuff/git/dkbuild/repo
 	file_server
