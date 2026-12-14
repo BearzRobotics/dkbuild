@@ -1,0 +1,61 @@
+# The plain names of GCC's compilers in /usr/bin (the user, 2026-12-13): gcc, g++, gfortran, gdc, gccgo, gm2, gcobol and gccrs are links into /usr/lib/gcc16/bin, so programs and
+# scripts that ask for `gcc` just work. GCC itself stays in its own prefix and under its versioned names (gcc-16 ...): moving it to /usr would put its libgcc_s and libstdc++
+# beside LLVM's runtime, collide with clang's cc and c++ and Go's go and gofmt, and rebuild every package that names /usr/lib/gcc16 (ghdl, emacs, grub, julia ...).
+# Not linked on purpose: cc and c++ (clang's: the system compiler), cpp, go and gofmt (Go's).
+# A package of its own, not part of `gcc`: adding the links to `gcc` meant rebuilding GCC (three stages, hours) for a few symlinks.
+# Each language's link comes with its own subpackage, installed with it (install_if), so there is never a link to a compiler that is not installed.
+# Builds are unaffected: dkbuild exports CC and CXX in every build script, so Autoconf never searches for a compiler.
+name = "gcc-links"
+version = "1"
+release = 1
+summary = "gcc, g++ and the other GCC drivers under their plain names in /usr/bin"
+license = "MIT"
+homepage = "https://github.com/BearzRobotics/dkbuild"
+# the targets must exist in the build root, or the scan reports links to nowhere
+builddeps = ["gcc", "gcc-all"]
+rundeps = ["gcc"]
+options = ["!check"]
+
+install = '''
+mkdir -p "$pkgdir/usr/bin"
+for t in gcc g++ gfortran gdc gccgo gm2 gcobol gccrs; do
+    test -e /usr/lib/gcc16/bin/$t
+    ln -s /usr/lib/gcc16/bin/$t "$pkgdir/usr/bin/$t"
+done
+'''
+
+[subpackages.fortran]
+summary = "gfortran under its plain name"
+paths = ["/usr/bin/gfortran"]
+depends = ["gcc-links", "gcc-fortran"]
+install_if = ["gcc-links", "gcc-fortran"]
+
+[subpackages.d]
+summary = "gdc under its plain name"
+paths = ["/usr/bin/gdc"]
+depends = ["gcc-links", "gcc-d"]
+install_if = ["gcc-links", "gcc-d"]
+
+[subpackages.go]
+summary = "gccgo under its plain name (go and gofmt stay Go's)"
+paths = ["/usr/bin/gccgo"]
+depends = ["gcc-links", "gcc-go"]
+install_if = ["gcc-links", "gcc-go"]
+
+[subpackages.m2]
+summary = "gm2 under its plain name"
+paths = ["/usr/bin/gm2"]
+depends = ["gcc-links", "gcc-m2"]
+install_if = ["gcc-links", "gcc-m2"]
+
+[subpackages.cobol]
+summary = "gcobol under its plain name"
+paths = ["/usr/bin/gcobol"]
+depends = ["gcc-links", "gcc-cobol"]
+install_if = ["gcc-links", "gcc-cobol"]
+
+[subpackages.rust]
+summary = "gccrs under its plain name"
+paths = ["/usr/bin/gccrs"]
+depends = ["gcc-links", "gcc-rust"]
+install_if = ["gcc-links", "gcc-rust"]
