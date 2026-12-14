@@ -21,3 +21,20 @@ repo.fenriros.dev {
 		output file /stuff/git/dkbuild/work/caddy-access.log
 	}
 }
+
+# The FenrirOS site: static files that `zine release` writes into public/ (zine's own server is for writing only).
+# Rebuild with:  cd /stuff/git/fenriros-web && zine release --force      (Caddy serves the new files at once; no reload)
+# DNS must point fenriros.dev and www.fenriros.dev at this PC BEFORE Caddy loads this block: it asks Let's Encrypt
+# for the certificates then, and a name that points elsewhere fails (and counts against the hourly limit).
+fenriros.dev, www.fenriros.dev {
+	root * /stuff/git/fenriros-web/public
+	file_server
+	encode zstd gzip
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+	}
+	log {
+		output file /stuff/git/dkbuild/work/caddy-access-site.log
+	}
+}
