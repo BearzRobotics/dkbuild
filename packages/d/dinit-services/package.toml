@@ -52,12 +52,15 @@ version = "1"
 # r24 (2026-12-08): rootfscheck leaves a ZFS root alone; it rebooted on every start (found installing to ZFS in a VM).
 # Also r24: rootrw remounts a ZFS root without mount.zfs, which refused SELinux's "seclabel" option.
 # r25 (2026-12-08, the user): no busybox. The fallback that mounts /proc after a failed start uses mount, which is static.
-release = 25
+# r26 (2026-12-13, the user): a larger console font. /usr/bin/consolefont sets the largest Terminus font that still leaves 80x25 on the framebuffer console
+# (1080p: ter-v32n, 120x33), run by the udev rule 60-consolefont.rules when a framebuffer appears, so also when a video driver (amdgpu) is loaded by hand after boot.
+# Settings: /etc/consolefont.conf (FONT=auto|none|name). Untested under SELinux (udev runs it). Not built.
+release = 26
 summary = "dinit service definitions and boot scripts for FenrirOS"
 license = "MIT"
 homepage = "https://github.com/BearzRobotics/dkbuild"
 # dash and coreutils: /bin/sh and ln for the services and the install scripts (r19), installed before this package
-rundeps = ["dinit", "util-linux", "eudev", "dash", "coreutils"]
+rundeps = ["dinit", "util-linux", "eudev", "dash", "coreutils", "kbd", "terminus-font"]
 options = ["!check", "!strip"]
 
 install = '''
@@ -65,6 +68,8 @@ mkdir -p "$pkgdir/etc/dinit.d/boot.d"
 for f in "$pkgfiles"/*; do
     case "$f" in
         */dinit-tree) install -Dm755 "$f" "$pkgdir/usr/bin/dinit-tree" ;;
+        */consolefont) install -Dm755 "$f" "$pkgdir/usr/bin/consolefont" ;;
+        *.rules) install -Dm644 "$f" "$pkgdir/usr/lib/udev/rules.d/$(basename "$f")" ;;
         *.sh) install -m755 "$f" "$pkgdir/etc/dinit.d/" ;;
         *) install -m644 "$f" "$pkgdir/etc/dinit.d/" ;;
     esac
