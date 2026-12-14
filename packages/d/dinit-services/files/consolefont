@@ -1,0 +1,41 @@
+#!/bin/sh
+# consolefont [FONT|auto|none]: sets the Linux console font. With "auto" (the default) it picks the largest Terminus
+# font with which the framebuffer console still holds at least 80 columns by 25 rows, so the text is not tiny on a
+# high-resolution display (a 1920x1080 screen gets ter-v32n, 120x33). The kernel allows glyphs up to 32 rows, so
+# that is the largest size; a screen that cannot hold 80x25 even with the smallest font is left alone.
+# Run by the udev rule 60-consolefont.rules whenever a framebuffer appears, at boot and also when a video driver loads
+# later (loading amdgpu by hand replaces the console with the driver's framebuffer, and the font with the kernel's default).
+# /etc/consolefont.conf may hold FONT=auto|none|<font name from /usr/share/consolefonts>. Without a framebuffer
+# (the BIOS text console) nothing is done.
+
+want=${1:-}
+if [ -z "$want" ] && [ -r /etc/consolefont.conf ]; then
+    # shellcheck disable=SC1091
+    . /etc/consolefont.conf
+    want=${FONT:-}
+fi
+want=${want:-auto}
+[ "$want" = none ] && exit 0
+
+if [ "$want" = auto ]; then
+    size=$(cat /sys/class/graphics/fb0/virtual_size 2>/dev/null) || exit 0
+    w=${size%,*}
+    h=${size#*,}
+    case "$w$h" in ''|*[!0-9]*) exit 0 ;; esac
+    want=
+    # font name, glyph width, glyph height: largest first
+    for f in ter-v32n:16:32 ter-v28n:14:28 ter-v24n:12:24 ter-v20n:10:20 ter-v18n:10:18 ter-v16n:8:16; do
+        gw=${f#*:}; gh=${gw#*:}; gw=${gw%:*}
+        if [ $((w / gw)) -ge 80 ] && [ $((h / gh)) -ge 25 ]; then want=${f%%:*}; break; fi
+    done
+    [ -n "$want" ] || exit 0
+fi
+
+# the framebuffer console binds a moment after the device appears: try a few times
+i=0
+while [ $i -lt 5 ]; do
+    setfont "$want" 2>/dev/null && exit 0
+    i=$((i + 1))
+    sleep 1
+done
+exit 1
