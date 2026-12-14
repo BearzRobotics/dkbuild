@@ -1,15 +1,8 @@
 # Known issues and ideas (dkbuild)
 
-Written 2026-12-05. Bugs found while working that are not fixed yet, and ideas. Fixed ones are in the commit history, not here.
+Written 2026-12-05, checked 2026-12-13 (the `check` of image files, the dkconsole crash and the queue note were stale and are corrected). Bugs found while working that are not fixed yet, and ideas. Fixed ones are in the commit history, not here.
 
 ## Bugs
-
-### `dkbuild check` rejects image files
-
-`dkbuild check images/dkde-devel.toml` (any file ending in `.toml` named on the command line) is parsed with the recipe parser (`src/main.zig`,
-`recipe.parse`), so every image file fails with `unknown key 'hostname'` (and would for `packages`, `output` ...). The images themselves build
-fine: `dkbuild image` uses the image parser (`src/image.zig`), which knows these keys. Fix: in `check`, send files under `images/`, or files
-without `version` and with `output`, to `image.parse`; report the image's problems the same way. Seen 2026-12-05.
 
 ### `bootstrap-root` failed without a message when `work` or `rootfs` is a link
 
@@ -23,9 +16,9 @@ clang reports `libc++.modules.json` as `/lib/libc++.modules.json`; its relative 
 (absolute paths). The per-recipe `-DCMAKE_CXX_STDLIB_MODULES_JSON=/usr/lib/libc++.modules.json` flags (openal-soft, poppler-qt6, python-pikepdf,
 kpkpass, hyprland) can be removed once the wave has finished.
 
-### dkconsole 0.3.1 crashes at start
+### Bug-hunt findings of 2026-12-05 (the dkconsole 0.3.1 crash that headed this list is fixed upstream; the dkde images use dkconsole from tty2 now, rc8 is queued)
 
-`docs/bug-data/2026-12-03-dkconsole-segfault/`. The ISOs ship it installed but unused (agetty on every console).
+`docs/bug-data/2026-12-03-dkconsole-segfault/` has the old crash data.
 
 - Found by the bug hunt of 2026-12-05 and not fixed yet (all low risk; `releaseValue` and `archView` now skip single-line strings, `inputs.scanQuotes`, and `repoItems` counts subpackage files, fixed 2026-12-05): `out/<name>` or `work/image-<name>` as a link is renamed as a link by `dkbuild image`; `-doc` packages from `docs = true` ignore `unwanted`; a `/usr/lib/<dir>/lib.so` DT_NEEDED path becomes an unsatisfiable `so:` dependency;
   `tests/iso-install.py` counts a first-boot run as complete after any one `CHECK` line; `tests/locks.sh` does not verify its `sed`; `tests/prune.sh` `chmod 000` proves nothing as root.
@@ -68,7 +61,7 @@ Design chosen 2026-12-05 (the scheduler's arrays stay fixed, so nothing in it is
 new, lets the running builds end, and returns "interrupted". `main` then removes the queue files, releases the tree lock, builds the queued
 names first (`dkbuild pkg NAME...` with the same -j and -P), and starts `dkbuild world ...` again, which makes a new plan from the recipes as they
 are now (what is built is quickly seen as up to date). The command needs no lock, only the directory. A retry list for the packages that failed earlier in the run (`dkbuild enqueue --failed`) would use the
-same path. Not started; the scheduler (`src/sched.zig`) and the plan in `src/build.zig` are where it would go.
+same path. Done 2026-12-05 (`src/sched.zig`, `src/build.zig`); "How to use the queue" below describes it.
 
 ### Haskell builds need a vendored Hackage snapshot
 
