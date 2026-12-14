@@ -26,6 +26,7 @@ These pages are about the system you run. On an installed system they are in `/u
 | [console.md](console.md) | text consoles |
 | [kernels.md](kernels.md) | new kernels, and building your own |
 | [tools.md](tools.md) | the GNU tools or the Zig tools |
+| [alternatives.md](alternatives.md) | choosing between tools with the same name: `go`, the plain `gcc` names |
 
 ## Repair, security and internals
 

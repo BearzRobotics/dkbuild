@@ -5,6 +5,12 @@ FenrirOS uses `apk` (apk-tools 3). Repositories are listed in `/etc/apk/reposito
 **An installed system has none set up yet:** there is no public package server. Use a repository ISO (repository-iso.md), or add the address of a server you
 or someone you know runs. Packages are checked against the keys in `/etc/apk/keys`.
 
+## Rolling release
+
+FenrirOS is a rolling-release Linux distribution. Version numbers identify installation media milestones. Existing installations receive continuous updates through the APK package manager and generally do not require reinstallation when new installation media becomes available.
+
+New installation media is published as needed to incorporate updated software, improve installation reliability, reduce post-installation updates, and support newer hardware.
+
 ## Everyday commands
 
 ```sh
