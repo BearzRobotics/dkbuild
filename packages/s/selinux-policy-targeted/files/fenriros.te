@@ -111,3 +111,14 @@ allow xdm_t unconfined_t:process { noatsecure rlimitinh siginh };
 allow init_t initrc_t:process { noatsecure rlimitinh siginh };
 allow kernel_t kmod_t:process { noatsecure rlimitinh siginh };
 allow kernel_t init_t:process { noatsecure rlimitinh siginh };
+
+# at-spi's bus launcher (gnome_atspi_t) in the user's role. A session's dbus-daemon (unconfined_dbusd_t) has a type_transition to gnome_atspi_t
+# when it runs at-spi-bus-launcher (gnome_atspi_exec_t), and the transition and entrypoint are allowed, but gnome_atspi_t is a system_r type only:
+# the kernel refuses the role change with EACCES, and no AVC is logged (the dbus-daemon only says "Failed to execute program org.a11y.Bus:
+# Permission denied"). So the accessibility bus never started in a session (the user's laptop with the dkde session, 2026-12-14). unconfined_r is
+# the role of the user's login (sshd, greetd, getty all end in unconfined_u:unconfined_r:unconfined_t).
+gen_require(`
+	role unconfined_r;
+	type gnome_atspi_t;
+')
+role unconfined_r types gnome_atspi_t;
