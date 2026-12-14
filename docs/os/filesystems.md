@@ -30,7 +30,7 @@ XFS can grow (`xfs_growfs /`) but cannot shrink. GRUB cannot read the newest XFS
 
 ## ZFS
 
-Needs the `zfs` and `zfs-initramfs` packages; the `dkde-devel` ISO carries them. The installer creates the pool `rpool` with the root dataset
+Needs the `zfs` and `zfs-initramfs` packages; every ISO carries them. The installer creates the pool `rpool` with the root dataset
 `rpool/ROOT/fenriros` and `/home` on its own dataset.
 
 ```sh
