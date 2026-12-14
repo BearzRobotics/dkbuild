@@ -29,7 +29,7 @@ library. The same is true of zsh and ksh93 (below). If the C library is the prob
 | Completion, history, line editing | yes, with colouring as you type | yes (readline) | no | yes (emacs and vi modes, `fc`) |
 | Job control | yes | yes | yes | yes |
 | Startup files | `/etc/dksh`, `~/.config/dksh` | `/etc/profile`, `~/.bash_profile`, `~/.bashrc` | `/etc/profile`, `~/.profile`, `$ENV` | `/etc/profile`, `~/.profile`, `$ENV` |
-| Reads `/etc/profile`, `/etc/profile.d` | **no** | yes | yes | yes |
+| Reads `/etc/profile`, `/etc/profile.d` | `/etc/profile.d` only (through `profile.dksh`) | yes | yes | yes |
 | Packaged | default | default | default (`/bin/sh`) | `apk add util-unix` |
 
 ## Trying a shell, and changing your login shell
@@ -73,7 +73,7 @@ What the system puts in them:
   10000 lines in memory and 20000 in the file, without duplicates.
 - **bash completion** is a hook: every `*.sh` in `/etc/bash/bashrc.d` and `/usr/share/bash/bashrc.d` is read by interactive bash. A package that has completions drops its file there.
 
-Settings that a package puts in `/etc/profile.d` or `/usr/lib/profile.d` therefore reach every shell **except dksh**. See below.
+Settings that a package puts in `/etc/profile.d` or `/usr/lib/profile.d` as `.sh` reach every shell; dksh reads them through `profile.dksh` (see below), with limits.
 
 ## dksh
 
@@ -87,15 +87,22 @@ starts even when `/usr/lib` is damaged. It is a young shell (0.x) with little us
 
 | File | Read by |
 |---|---|
-| `/etc/dksh/profile.dksh` | login shells: `PATH`, language, editor, pager |
+| `/etc/dksh/profile.dksh` | login shells: `PATH`, language, editor, pager, then the snippets in `/usr/lib/profile.d` and `/etc/profile.d` |
 | `/etc/dksh/dkshrc.dksh` and `/etc/dksh/dkshrc.d/*.dksh` | interactive shells, every user |
 | `~/.config/dksh/profile.dksh` and `~/.config/dksh/dkshrc.dksh` | your login and your interactive shells |
 
 New users get commented-out starter versions of the two user files from `/etc/skel/.config/dksh/`; the system's settings apply until you uncomment one. Drop your own
 `*.dksh` files into `/etc/dksh/dkshrc.d/` to extend the system ones.
 
-dksh does not read `/etc/profile` or `/etc/profile.d` (they are `sh` syntax), so settings that packages put there reach desktop sessions but not console or ssh logins.
-Put what you need in `profile.dksh`: `PATH`, `umask`, `ulimit`, `EDITOR`.
+dksh does not read `/etc/profile` (it is `sh` syntax); `/etc/dksh/profile.dksh` is FenrirOS's copy of it and sets the same things. Keep the two in step if you change one for the system.
+The snippets that packages put in `/usr/lib/profile.d` (theirs) and `/etc/profile.d` (yours) reach dksh logins in two ways, in this order:
+
+1. `NAME.dksh` files are sourced, in the order of their names, the packages' first. A snippet sets `env.NAME` and may use the whole language.
+2. `NAME.sh` files (what most packages ship) run in one `sh`, and every variable they set or changed is taken over: the `PATH` folders of `rustup` or `claude-code`, `JAVA_HOME`, the `XDG_DATA_DIRS` of flatpak.
+   A `NAME.sh` that has a `NAME.dksh` beside it is skipped. A snippet that fails or prints is ignored.
+
+What the second way cannot carry: an unset variable, a function, an alias, or a value that spans several lines. Use a `.dksh` snippet for those. Desktop sessions read the same file.
+Put your own settings in `/etc/profile.d/NAME.dksh` for every user, or in `~/.config/dksh/profile.dksh` for yourself: `PATH`, `umask`, `ulimit`, `EDITOR`.
 
 ### The one real catch: tools that send `sh` syntax to your login shell
 
@@ -165,7 +172,7 @@ The shell you type at does not matter for a script with a `#!` line: it runs und
 ## When something is wrong
 
 - **`chsh` refuses the shell:** it is not in `/etc/shells`.
-- **A variable from `/etc/profile.d` is missing in dksh:** dksh does not read it. Set it in `/etc/dksh/profile.dksh` or `~/.config/dksh/profile.dksh`.
+- **A variable from `/etc/profile.d` is missing in dksh:** only variables that a `NAME.sh` set or changed are taken over (not unsets, functions, aliases or multi-line values), and a `NAME.sh` beside a `NAME.dksh` is skipped. Put it in a `.dksh` snippet or in `~/.config/dksh/profile.dksh`. The import needs dksh 0.14.0-r3 or newer.
 - **A tool over ssh fails with a syntax error after switching to dksh:** it sent `sh` syntax to your login shell. See "The one real catch".
 - **You cannot log in at all:** at the boot menu, add `init=/bin/bash` (recovery.md), then `chsh -s /bin/bash yourname`.
 

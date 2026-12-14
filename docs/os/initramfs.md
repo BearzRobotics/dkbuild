@@ -33,7 +33,7 @@ stage), `rd.debug` (every command is printed). A shell that follows a failure re
 
 Other words `init` reads: `quiet` (fewer messages). From the packages below: `rd.luks.uuid=`, `rd.luks.name=`, `rd.luks.options=discard`, `zfs.force`, `splash`, `nosplash`, `selinux=0`, `enforcing=0|1`.
 
-The kernel hands PID 1 the words it does not recognise: those without `=`, and everything after `--`, as arguments; `KEY=value` words go into the environment. `init` passes them on to the real init. dinit understands `single` (the service of that name starts instead of `boot`), `--quiet`, `--console-level LEVEL` and `-t SERVICE`; it ignores other plain words such as `auto` or `splash`. Example: `root=... single`, or `root=... -- --quiet`.
+The kernel hands PID 1 the words it does not recognise: those without `=`, and everything after `--`, as arguments; `KEY=value` words go into the environment. `init` passes them on to the real init. dinit understands `single` (the service of that name starts instead of `boot`), `--quiet`, `--console-level LEVEL` and `-t SERVICE`; it ignores other plain words such as `auto` or `splash`. Example: `root=... single`, or `root=... -- --quiet`. A different service directory: `-d /etc/mine.d` (two words; `--services-dir=/etc/mine.d` has an `=` and would go into the environment, so dinit would never see it). A `-d` replaces dinit's own list of service directories, so the directory you name must hold everything that should start, or name the stock directory too.
 
 To boot by hand: in the shell, mount your root on `/newroot` and type `exit`. `init` does the hand-over itself and gives the new init `/dev/console`. Do not run `switch_root` yourself. The live ISO's recovery shell works the same way.
 

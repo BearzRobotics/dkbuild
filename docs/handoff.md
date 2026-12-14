@@ -1,5 +1,22 @@
 # Handoff (2026-12-12): dkde-devel ISO run, then daily drivers (brave first), then a monitored world run
 
+## 2026-12-13 23:30: world run started; the day's changes; OS docs audited
+
+**Running:** user unit `dkworld` (contrib/worldloop.sh: prune, then `world --keep-going --color=always`, repeated until a clean pass; MemoryMax=26G, OOMPolicy=continue, ManagedOOMPreference=omit). Logs `work/world17.log`, `work/prune17.log`, one line per pass in `work/worldloop.log`. Plan was 1303 to build, 2197 up to date. chromium and euro-office were fetched first. Stop: `systemctl --user stop dkworld`. electron/code-oss/kdenlive come back as world builds (their old trees were deleted; brave 1.99.57 r3 is in repo/). The `dkheavy` unit was stopped by me, `dkafter` installed the new dkbuild binary (with `--help`) and cleaned the old kept trees.
+
+**Committed since the last entry (all local, nothing pushed), none built yet; the world run builds them:**
+- linux-headers 7.3.8 and bash r8 (the hold was reverted, `6a22821a`).
+- dkalternatives 0.2.0 (dksh tool, POSIX shims, trigger), go r2 (`gc` provider), gcc-links (plain gcc names and a `gccgo` provider for go), openblas r2 (DYNAMIC_ARCH: FreeCAD died with SIGILL on the Intel N95 test machine; verify FreeCAD there after the build and `apk upgrade`).
+- dinit-services r26 + base r11: `consolefont` (Terminus on the framebuffer console, udev rule, `/etc/consolefont.conf`); for John's 80x25 wish. Untested under SELinux.
+- dksh 0.14.0 r3: `profile.dksh` sources `NAME.dksh` and imports the `NAME.sh` snippets of `/usr/lib/profile.d` and `/etc/profile.d` (dkde-session needs it); both directories are made by the package; r2 (the `split` fix in dkshrc.dksh) is part of it. The dksh session will move this into 0.16.0-alpha.1 (docs/PLAN-hardening.md section 19 there).
+- dkconsole 0.7.0_rc8; documentation-audit releases: util-core 0.6.2, util-unix 0.8.2, util-terminal rc7, dkman 0.7.5, dklilo rc6 (never booted on hardware), dkfreeze rc3 (moved from rc1 without asking: revert if unwanted), dkinstaller rc19.
+- dkbuild: `-h/--help`, `help [CMD]`, `CMD --help` (src/help.zig, tests/help.dksh, tests/manpage-check.dksh); man pages dkbuild(1) and package.toml(5) audited (`70d1f4f7`, `bb172582`).
+- dksysconf repo (`/stuff/git/dksysconf`): rc.8 committed and tagged locally (`v0.1.0-rc.8`), NOT pushed. After the user pushes and releases: switch packages/d/dksysconf to rc.8 (sha256 of GitHub's archive) and drop `patches/selinux-relabel-rule.patch`.
+
+**OS docs audit (this entry):** docs/os pages updated and copied into fenriros-doc r10: new `alternatives.md` (dkalternatives, go/gccgo, gcc-links, how it works, recovery), `console.md` (console font), `shells.md` (profile.d reaches dksh now, with its limits), `initramfs.md` (`-d DIR` for dinit and the `=` trap), `dkbuild.md` (help), `tools.md` and `README.md` (links). Not audited: manual-install.md, recovery.md, updating.md, boot-loader.md, filesystems.md, wsl2.md, kernels.md, selinux.md (only their stale copies in fenriros-doc were refreshed by the sync). The docs/*.md at the top of docs (install.md, initramfs.md, known-issues.md ...) are design notes, not audited.
+
+**Open:** examples in alternatives.md were checked with `--root` on a scratch tree, not on a live system; the `HOOK` run and the apk-ownership check of `dkalternatives` are untested live. Test machine <test PC address> may be broken freely (password is the user's; not stored). dksysconf rule that runs `dkalternatives update` when /usr/bin changes is not written. Memory notes still say gcc15 in places (gcc is 16, `/usr/lib/gcc16`).
+
 ## 2026-12-13 14:00: ISO done, Brave resumed
 
 Boot test: 64 of 64 passed on out/archive/dkde-devel-20261213-1327.iso (for John; dksh 0.14.0 comes with apk upgrade, it is built in repo/). Brave resumed with `contrib/heavybuild.sh --reuse-root brave` (unit dkheavy, log work/heavy.log, written when it ends; ninja state in work/brave/root/build/chromium-*/out/Release/.ninja_log). Next: fix every FAILED step in one batch, then code-oss, electron, kdenlive, then the monitored dkworld run. winlab and thefuck fixes still unbuilt.

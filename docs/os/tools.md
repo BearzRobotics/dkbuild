@@ -34,3 +34,5 @@ These packages put `/opt/util-core/bin` or `/opt/util-unix/bin` first on `PATH` 
 
     apk add util-core-default util-unix-default
 
+
+Which compiler or Go answers to a plain name is a different choice: see `alternatives.md`.

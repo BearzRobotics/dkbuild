@@ -46,6 +46,8 @@ zig build
 ./zig-out/bin/dkbuild image images/dkde.toml         # make an ISO
 ```
 
+`dkbuild --help` lists the commands and `dkbuild COMMAND --help` (or `dkbuild help COMMAND`) shows the options of one; both print to the standard output and exit 0. A wrong command line prints that command's help on the standard error and exits 2. The man pages are `dkbuild(1)` and `package.toml(5)`.
+
 You also need a signing key for your repository; the README shows how to make one.
 
 ## Rules worth knowing

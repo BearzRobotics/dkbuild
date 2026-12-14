@@ -22,3 +22,13 @@
 
 Some TVs report one resolution and are driven at another. Add `video=<connector>:<mode>` to the kernel command line, for example
 `video=HDMI-A-1:1920x1080`; connector names are in `/sys/class/drm/`.
+
+## The console font
+
+The BIOS text console is 80x25 until a graphics driver takes over (`amdgpu`, `i915`, `nouveau`), and then the font is tiny on a large screen. FenrirOS loads a larger Terminus font when the framebuffer console appears (a udev rule runs `consolefont`; the package is `dinit-services`, the fonts come from `terminus-font`).
+
+- `consolefont` with no argument picks the largest of `ter-v32n`, `28n`, `24n`, `20n`, `18n` and `16n` that still leaves at least 80 columns and 25 rows. A 1920x1080 screen gets `ter-v32n` (120x33); 1024x768 gets `ter-v24n`; 640x480 gets `ter-v16n`.
+- The kernel limits a console glyph to 32 rows, so 80x25 cannot be reached on a Full HD screen. To keep a driver from taking over the console at all, boot with `nomodeset` or keep the module from loading; it is then 80x25 text.
+- Settings: `/etc/consolefont.conf` with `FONT=ter-v24n` (or `auto`, or `none` to leave the font alone). By hand, as root: `consolefont ter-v20n`, `consolefont auto`, `consolefont none`.
+- It runs on every console, the text login and the fall-back `agetty` sessions included. It does not touch dkconsole, which draws its own font. If it fails, the earlier font stays and `setfont` is retried five times at boot.
+- Not tested under SELinux yet.
