@@ -14,6 +14,8 @@ dkalternatives [--root DIR] [--quiet] auto [NAME]...
 
 dkalternatives [--root DIR] [--quiet] update [NAME]...
 
+dkalternatives [--root DIR] tui
+
 DESCRIPTION
 Some programs have more than one source on FenrirOS. **go** and **gofmt** come from Go itself and also from GCC's Go front end (**gccgo**); **cc** and **c++** may one day be clang's or GCC's. Only one package can own a path such as */usr/bin/go*, so each package that offers a program says so in a small file, and **dkalternatives** makes the links and remembers your choice.
 
@@ -38,6 +40,9 @@ auto [NAME]...
 
 update [NAME]...
 : Make the links for the current choice again, for every alternative if none is named, and clear links of this tool that lead nowhere because the last provider is gone. This is what the package triggers run. A manual choice is kept.
+
+tui
+: Choose from menus: first an alternative, then one of its providers or **automatic**. On a terminal the menus are full-screen lists (arrow keys and Enter, Esc to go back or finish); at the text level (a pipe, **TERM=dumb**, **DKSH_TERM_LEVEL=text**) they are numbered lists that read a number or the start of a name. It makes the same changes as **set** and **auto**; it needs root to change anything outside **--root**.
 
 OPTIONS
 --root DIR
