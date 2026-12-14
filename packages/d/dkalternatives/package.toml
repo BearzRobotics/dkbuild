@@ -1,0 +1,21 @@
+# dkalternatives: which package's program a name in /usr/bin points to when several offer one (the user, 2026-12-13): `go` and `gofmt` are Go's own or GCC's gccgo tool; later cc and c++
+# (clang or GCC). A dksh script (the user: tools in dksh; the package scripts stay POSIX). A provider package ships /usr/lib/dkalternatives/NAME/PROVIDER (priority and LINK:TARGET
+# pairs) and the tool makes the links; the choice is /etc/dkalternatives/NAME. The default provider's package ALSO ships its links (dkbuild's build roots are laid with `apk extract`: no
+# scripts, no triggers, so a link made only by a script would be missing in every build root), and the tool replaces them when another provider is chosen; the provider's
+# post-install and post-upgrade scripts run `dkalternatives update NAME` so an upgrade that restores the link restores the choice too.
+# The trigger runs `update` when a provider is installed or removed (a choice that has gone falls back to the best installed provider; links to nothing are removed).
+name = "dkalternatives"
+version = "0.1.0"
+release = 1
+summary = "Choose which package's program /usr/bin names (go, gofmt, ...) point to"
+license = "MIT"
+homepage = "https://github.com/BearzRobotics/dkbuild"
+rundeps = ["dksh"]
+options = ["!check"]
+triggers = ["/usr/lib/dkalternatives"]
+
+install = '''
+install -Dm755 "$pkgfiles/dkalternatives" "$pkgdir/usr/bin/dkalternatives"
+install -Dm644 "$pkgfiles/dkalternatives.1.md" "$pkgdir/usr/share/man/man1/dkalternatives.1.md"
+mkdir -p "$pkgdir/usr/lib/dkalternatives" "$pkgdir/etc/dkalternatives" "$pkgdir/var/lib/dkalternatives"
+'''

@@ -1,7 +1,7 @@
 # The plain names of GCC's compilers in /usr/bin (the user, 2026-12-13): gcc, g++, gfortran, gdc, gccgo, gm2, gcobol and gccrs are links into /usr/lib/gcc16/bin, so programs and
 # scripts that ask for `gcc` just work. GCC itself stays in its own prefix and under its versioned names (gcc-16 ...): moving it to /usr would put its libgcc_s and libstdc++
 # beside LLVM's runtime, collide with clang's cc and c++ and Go's go and gofmt, and rebuild every package that names /usr/lib/gcc16 (ghdl, emacs, grub, julia ...).
-# Not linked on purpose: cc and c++ (clang's: the system compiler), cpp, go and gofmt (Go's).
+# Not linked on purpose: cc and c++ (clang's: the system compiler) and cpp. go and gofmt are an alternative (dkalternatives): Go's own unless `dkalternatives set go gccgo`.
 # A package of its own, not part of `gcc`: adding the links to `gcc` meant rebuilding GCC (three stages, hours) for a few symlinks.
 # Each language's link comes with its own subpackage, installed with it (install_if), so there is never a link to a compiler that is not installed.
 # Builds are unaffected: dkbuild exports CC and CXX in every build script, so Autoconf never searches for a compiler.
@@ -14,6 +14,7 @@ homepage = "https://github.com/BearzRobotics/dkbuild"
 # the targets must exist in the build root, or the scan reports links to nowhere
 builddeps = ["gcc", "gcc-all"]
 rundeps = ["gcc"]
+# dkalternatives is not required: without it the alternative file is inert and Go's own go stays
 options = ["!check"]
 
 install = '''
@@ -22,6 +23,9 @@ for t in gcc g++ gfortran gdc gccgo gm2 gcobol gccrs; do
     test -e /usr/lib/gcc16/bin/$t
     ln -s /usr/lib/gcc16/bin/$t "$pkgdir/usr/bin/$t"
 done
+# GCC's Go tool as an alternative for go and gofmt (not linked here: Go's own links stay unless the administrator chooses this one)
+mkdir -p "$pkgdir/usr/lib/dkalternatives/go"
+printf 'PRIORITY=10\nLINKS="/usr/bin/go:/usr/lib/gcc16/bin/go /usr/bin/gofmt:/usr/lib/gcc16/bin/gofmt"\n' > "$pkgdir/usr/lib/dkalternatives/go/gccgo"
 '''
 
 [subpackages.fortran]
@@ -37,8 +41,9 @@ depends = ["gcc-links", "gcc-d"]
 install_if = ["gcc-links", "gcc-d"]
 
 [subpackages.go]
-summary = "gccgo under its plain name (go and gofmt stay Go's)"
-paths = ["/usr/bin/gccgo"]
+summary = "gccgo under its plain name, and GCC's go and gofmt as an alternative to Go's (dkalternatives)"
+# go and gofmt are Go's own by default (priority 100 there, 10 here); `dkalternatives set go gccgo` switches both
+paths = ["/usr/bin/gccgo", "/usr/lib/dkalternatives/go/gccgo"]
 depends = ["gcc-links", "gcc-go"]
 install_if = ["gcc-links", "gcc-go"]
 
