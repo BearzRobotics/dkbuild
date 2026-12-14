@@ -192,7 +192,7 @@ image
 : List the packages asked for and show the run as it happens. Otherwise its output is only in the log.
 
 --date
-: For an image that makes an ISO: also keep it as **out/archive/NAME-YYYYMMDD-HHMM.iso**, so the next run does not replace it. Fails after the image was made when the copy cannot be kept.
+: For an image that makes an ISO: also keep it as **out/archive/FenrirOS-vN-NAME-YYYYMMDD-HHMM.iso** (N is the first line of the file **RELEASE** at the top of the tree, 0 without one), so the next run does not replace it. Fails after the image was made when the copy cannot be kept.
 
 discs
 --media M

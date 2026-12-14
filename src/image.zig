@@ -522,7 +522,20 @@ fn timeStamp(arena: Allocator, io: std.Io) ![]const u8 {
     return s;
 }
 
-/// Keeps out/<name>/<name>.iso as out/archive/<name>-<stamp>.iso, with its .sha256 and the image's log beside it,
+/// The release number in the kept ISOs' names (FenrirOS-v<release>-<name>-<stamp>.iso): the first line of the file
+/// RELEASE at the top of the tree, "0" when there is none (before 1.0 it stays 0). Only letters, digits and - _ . +.
+fn releaseNumber(arena: Allocator, io: std.Io, root: []const u8) ![]const u8 {
+    const path = try std.fmt.allocPrint(arena, "{s}/RELEASE", .{root});
+    const data = Dir.cwd().readFileAlloc(io, path, arena, .limited(64)) catch |err| switch (err) {
+        error.FileNotFound => return "0",
+        else => return error.ArchiveFailed,
+    };
+    const line = std.mem.trim(u8, data[0 .. std.mem.indexOfScalar(u8, data, '\n') orelse data.len], " \t\r");
+    if (!safeWord(line)) return error.ArchiveFailed;
+    return line;
+}
+
+/// Keeps out/<name>/<name>.iso as out/archive/FenrirOS-v<release>-<name>-<stamp>.iso, with its .sha256 and the image's log beside it,
 /// so that one exact ISO can still be named after later builds have replaced out/<name>/. A hard link, so it costs
 /// no space while out/<name>/ holds the same ISO (a copy where links do not work). Nothing is ever written over: a
 /// second ISO of the same minute gets "-2". Returns the kept ISO's path.
@@ -530,9 +543,10 @@ fn keepDated(arena: Allocator, io: std.Io, root: []const u8, name: []const u8, s
     const dir = try std.fs.path.join(arena, &.{ root, "out", "archive" });
     Dir.cwd().createDirPath(io, dir) catch return error.ArchiveFailed;
     const made = try std.fmt.allocPrint(arena, "{s}/out/{s}/{s}.iso", .{ root, name, name });
+    const release = try releaseNumber(arena, io, root);
     var n: u8 = 1;
     const base, const iso = while (n < 100) : (n += 1) {
-        const base = if (n == 1) try std.fmt.allocPrint(arena, "{s}-{s}", .{ name, stamp }) else try std.fmt.allocPrint(arena, "{s}-{s}-{d}", .{ name, stamp, n });
+        const base = if (n == 1) try std.fmt.allocPrint(arena, "FenrirOS-v{s}-{s}-{s}", .{ release, name, stamp }) else try std.fmt.allocPrint(arena, "FenrirOS-v{s}-{s}-{s}-{d}", .{ release, name, stamp, n });
         const iso = try std.fmt.allocPrint(arena, "{s}/{s}.iso", .{ dir, base });
         _ = Dir.cwd().statFile(io, iso, .{ .follow_symlinks = false }) catch |err| switch (err) {
             error.FileNotFound => break .{ base, iso },
@@ -841,19 +855,24 @@ test "a dated ISO is kept in out/archive/, is never written over and outlives it
     try tmp.dir.writeFile(io, .{ .sub_path = "out/x/x.iso", .data = "first" });
     try tmp.dir.writeFile(io, .{ .sub_path = "out/x/image.log", .data = "log" });
     const first = try keepDated(a, io, root, "x", "20261127-1530");
-    try std.testing.expect(std.mem.endsWith(u8, first, "/out/archive/x-20261127-1530.iso"));
+    try std.testing.expect(std.mem.endsWith(u8, first, "/out/archive/FenrirOS-v0-x-20261127-1530.iso"));
     // what a later image run does: the old directory goes, a new ISO takes its place, here in the same minute
     try tmp.dir.deleteTree(io, "out/x");
     try tmp.dir.createDirPath(io, "out/x");
     try tmp.dir.writeFile(io, .{ .sub_path = "out/x/x.iso", .data = "second" });
     try tmp.dir.writeFile(io, .{ .sub_path = "out/x/image.log", .data = "log" });
     const second = try keepDated(a, io, root, "x", "20261127-1530");
-    try std.testing.expect(std.mem.endsWith(u8, second, "/out/archive/x-20261127-1530-2.iso"));
+    try std.testing.expect(std.mem.endsWith(u8, second, "/out/archive/FenrirOS-v0-x-20261127-1530-2.iso"));
     try std.testing.expectEqualStrings("first", try Dir.cwd().readFileAlloc(io, first, a, .limited(64)));
     try std.testing.expectEqualStrings("second", try Dir.cwd().readFileAlloc(io, second, a, .limited(64)));
     // sha256 of "first", in the form `sha256sum -c` reads
-    try std.testing.expectEqualStrings("a7937b64b8caa58f03721bb6bacf5c78cb235febe0e70b1b84cd99541461a08e  x-20261127-1530.iso\n", try tmp.dir.readFileAlloc(io, "out/archive/x-20261127-1530.iso.sha256", a, .limited(256)));
-    try std.testing.expectEqualStrings("log", try tmp.dir.readFileAlloc(io, "out/archive/x-20261127-1530.log", a, .limited(64)));
+    try std.testing.expectEqualStrings("a7937b64b8caa58f03721bb6bacf5c78cb235febe0e70b1b84cd99541461a08e  FenrirOS-v0-x-20261127-1530.iso\n", try tmp.dir.readFileAlloc(io, "out/archive/FenrirOS-v0-x-20261127-1530.iso.sha256", a, .limited(256)));
+    try std.testing.expectEqualStrings("log", try tmp.dir.readFileAlloc(io, "out/archive/FenrirOS-v0-x-20261127-1530.log", a, .limited(64)));
+    // a RELEASE file at the top of the tree sets the number; a bad one stops the copy
+    try tmp.dir.writeFile(io, .{ .sub_path = "RELEASE", .data = "1.2\n" });
+    try std.testing.expect(std.mem.endsWith(u8, try keepDated(a, io, root, "x", "20261127-1530"), "/out/archive/FenrirOS-v1.2-x-20261127-1530.iso"));
+    try tmp.dir.writeFile(io, .{ .sub_path = "RELEASE", .data = "../x\n" });
+    try std.testing.expectError(error.ArchiveFailed, keepDated(a, io, root, "x", "20261127-1530"));
     var diag: Diagnostic = .{};
     try std.testing.expectError(error.InvalidImage, parse(a, "name = \"archive\"\npackages = [\"a\"]\noutput = [\"tar\"]\n", &diag));
 }

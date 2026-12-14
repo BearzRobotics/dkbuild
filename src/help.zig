@@ -201,7 +201,7 @@ const texts = [_]struct { name: []const u8, text: []const u8 }{
     \\
     \\OPTIONS:
     \\    -v, --verbose        list the packages asked for and show the run as it happens; otherwise only the log has it
-    \\    --date               also keep an ISO as out/archive/NAME-YYYYMMDD-HHMM.iso
+    \\    --date               also keep an ISO as out/archive/FenrirOS-vN-NAME-YYYYMMDD-HHMM.iso (N: file RELEASE, default 0)
     \\
     \\EXAMPLES:
     \\    dkbuild image images/base.toml
