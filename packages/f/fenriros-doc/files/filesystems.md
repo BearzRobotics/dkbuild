@@ -40,7 +40,12 @@ zfs snapshot rpool/ROOT/fenriros@before-upgrade
 zpool scrub rpool
 ```
 
-ZFS is built for exact kernel versions. While ZFS does not support a new kernel yet, a system with `zfs` installed stays on the older one.
+ZFS is built for an exact kernel: the modules package (`zfs-kmod` for `linux`, `zfs-kmod-lts` for `linux-lts`) depends on the kernel's version **and release** (for example `linux=7.3.8-r2`), and the repository ships the two together.
+Two consequences, with `zfs` installed:
+
+- While ZFS does not support a new kernel version yet, there are no modules for it, and `apk` keeps the older kernel (it will not upgrade `linux` to a version `zfs-kmod` does not match).
+- A rebuild of the *same* kernel version (7.3.8-r2 to -r3) needs the modules rebuilt too; until the matching `zfs-kmod` is in the repository, `apk upgrade` holds the kernel back. If a machine that uses ZFS for its root has the new modules missing, it cannot import its pool at boot. Upgrade the two together (`apk upgrade linux zfs-kmod`), and check `apk list -I 'zfs*'` and `uname -r` before rebooting.
+- A kernel you built yourself has no modules from us (kernels.md).
 
 ## Encryption (LUKS)
 
