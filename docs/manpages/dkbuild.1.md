@@ -12,17 +12,21 @@ dkbuild check [NAME | FILE.toml]...
 
 dkbuild fetch [NAME]...
 
-dkbuild pkg [-j N] [-P N] [--key FILE] [--keep-root] [--no-check] [--keep-going] [--force] [--dry-run] [--color=WHEN] NAME...
+dkbuild enqueue [NAME]...
 
-dkbuild world [-j N] [-P N] [--key FILE] [--keep-root] [--no-check] [--keep-going] [--force] [--dry-run] [--color=WHEN]
+dkbuild pkg [-j N] [-P N] [--key FILE] [--keep-root | --reuse-root] [--no-check] [--stage2] [--keep-going] [--force] [--twice] [--dry-run] [--arch=ARCH] [--color=WHEN] NAME...
 
-dkbuild image [-v | --verbose] FILE.toml
+dkbuild world [-j N] [-P N] [--key FILE] [--keep-root] [--no-check] [--stage2] [--keep-going] [--force] [--twice] [--dry-run] [--arch=ARCH] [--color=WHEN]
+
+dkbuild image [-v | --verbose] [--date] FILE.toml
 
 dkbuild discs [--media M] [--key FILE] FILE.toml
 
+dkbuild catalog [--rebuild] [--key FILE]
+
 dkbuild prune [--dry-run] [--key FILE]
 
-dkbuild outdated [--bump]
+dkbuild outdated [--bump] [--arch=ARCH]
 
 dkbuild hackage-lock FREEZE-FILE [-o FILE]
 
@@ -45,6 +49,34 @@ dkbuild reads package recipes from the tree (**packages/**), builds each one in 
 
 There is no **shell** command (SPEC.md 10).
 
+There is no **-h** or **--help** option and no per-command help. Running dkbuild with no command, an unknown command or a malformed option prints the usage text (one line per command and its options) on standard error and exits with status 2; it never prints help on standard output. This manual is the reference.
+
+Two more arguments exist for dkbuild's own use and are not commands to run by hand: **crate-key DIR** (prints the store key of one vendored crate; the cargo vendoring script calls it) and the sandbox entry point that dkbuild starts by running itself again inside a namespace.
+
+HOW A BUILD FLOWS
+
+    packages/x/NAME/package.toml          cache/sources/<sha256>
+              |                                   |  (dkbuild fetch)
+              v                                   v
+      dkbuild pkg NAME: plan the dependencies, in build order
+              |
+              v   for each package, in a sandbox (no network, no /home):
+      +-----------------------------------------------+
+      | build root = overlay on rootfs/dkrescue       |
+      |   (or rootfs/stage2 with --stage2)            |
+      |   + the recipe's dependencies from repo/      |
+      | unpack -> patch -> setup -> build -> check    |
+      |   -> install into a package directory         |
+      +-----------------------------------------------+
+              |  split into main and -dev/-doc/... packages, scan
+              v
+      repo/ARCH/NAME-VERSION-rN.apk + signed index + NAME.dkhash
+              |
+              v
+      dkbuild image / discs / catalog   (read repo/, write out/)
+
+The overlay's writable layer is thrown away after each build unless **--keep-root** or **--reuse-root** keeps it.
+
 CONVENTIONS
 Bold is literal. Upper case is a value you supply. [item] is optional, item... repeats.
 
@@ -58,11 +90,19 @@ Downloads the named recipes' sources (all if none) into **cache/sources/**, name
 pkg
 Builds the named packages, their run-time dependencies, and any build dependencies that are missing or out of date, with whatever else goes into the build root of anything it builds. Up-to-date packages are skipped. One package builds at a time unless **-P** is given.
 
+A package whose recipe changed without a release bump is not built: dkbuild stops and says so (or, with **--keep-going**, lists it and goes on). Raise **release** by hand or with **dkbuild outdated --bump**. A build for another architecture than the host's is refused (cross builds are not implemented; exit 1). Unknown architecture names exit 2.
+
 world
-Builds every recipe in the tree that is out of date.
+Builds every recipe in the tree that is out of date. It takes no package names (that is a usage error, exit 2). It plans from the recipes at the start; use **enqueue** to add to a run that is going on.
+
+enqueue
+Asks a **pkg** or **world** that is running in this tree to build the named packages next. With no name it only asks the run to make a new plan from the recipes as they are now (for recipes you edited since it began). The run starts nothing new, lets its running builds end, builds the queued names, then starts its own command again from a fresh plan, so what has been built is seen as up to date. Names may contain letters, digits and . _ + - and may not begin with - or .; a name no recipe provides is reported as "NAME: not in the tree" when the queued build starts. With no run going on, **enqueue** queues nothing and exits 1 ("no pkg or world is running in this tree"), because a queued name would otherwise be applied to some later, unrelated run. Queued names are files in **work/queue/**; delete a file there to withdraw it before the run has seen it.
 
 image
-Makes an image from **repo/** as described by FILE.toml (**images/**): a root directory, tarball, squashfs or live ISO in **out/NAME/**. A failed run leaves the old **out/NAME/** in place. See SPEC.md 8 for the file's keys.
+Makes an image from **repo/** as described by FILE.toml (**images/**): a root directory, tarball, squashfs or live ISO in **out/NAME/**. A failed run leaves the old **out/NAME/** in place. The name **archive** is not allowed for an image, because **out/archive/** keeps the dated ISOs. See SPEC.md 8 for the file's keys.
+
+catalog
+Writes the signed **catalog.json** (and its **.sig**) next to the repository index in **repo/ARCH/**: the desktop entries of the packages, for software-store applications. A build does this itself for what it publishes; use **catalog** after packages were added another way. With **--rebuild** it first looks into packages that have no record yet (**repo/ARCH/.catalog/**), in the sandbox, listing a package's paths and unpacking only one that has **usr/share/applications**. It takes no tree lock, so it may run beside a build.
 
 discs
 Writes the repository or the sources, as described by FILE.toml (**kind** = "repo" or "source"), as ISO images in **out/NAME/**. A source set carries the named source tarballs and every dependency store in **cache/** (SPEC.md 8). A file with the contents of the private signing key stops either kind. A repository set also stops when a recipe has only older packages in **repo/**, unless the file says **unbuilt = "skip"**.
@@ -71,7 +111,7 @@ prune
 Removes packages from **repo/** that their recipe no longer builds, once its present version is built, and rebuilds the index. Packages no recipe provides are reported and left. Also prunes the Rust, Zig, Go and gem dependency lists and stores, and cargo's extracted copies. It refuses to run while a fetch or build does, and removes nothing while a recipe fails to load.
 
 outdated
-Lists recipes whose recipe, patches, files or scripts changed since they were built, with the same version and release.
+Lists recipes whose recipe, patches, files or scripts changed since they were built, with the same version and release (those are the ones **pkg** and **world** refuse). With nothing to report it prints "nothing changed without a release bump". It builds nothing.
 
 hackage-lock, python-lock, yarn-lock
 Write the pinned lock files of the **hackagedeps** and **pydeps** options, and the **yarn.package-lock.json** that **npmdeps** reads for a yarn project (SPEC.md 7.4). These use the network and the host's **python3**.
@@ -91,7 +131,7 @@ doctor
 Checks the host: programs, user namespaces, overlayfs, disk space, signing key. Prints the fix for each failure.
 
 bootstrap-root
-Unpacks the stage 0 build machine from IMAGE (the DKRescue ISO, its **rootfs.sfs**, or a root tarball; detected by content) into **rootfs/dkrescue/** and checks it runs.
+Unpacks the stage 0 build machine from IMAGE (the DKRescue ISO, its **rootfs.sfs**, or a root tarball; detected by content) into **rootfs/dkrescue/** and checks it runs. With **--dest rootfs/stage2** and a tarball made from **images/stage2-root.toml** it makes the root that **--stage2** builds use.
 
 OPTIONS
 Global
@@ -105,8 +145,11 @@ pkg and world
 -P N
 : Run up to N builds at once (default 1). A build starts once every in-tree package its build root needs is built; when one of those fails, it is skipped. Each build gets the full **-j**. A recipe with a **jobs:N** option (LLVM, Zig) is heavy and runs alone: it waits for the running builds to end, and nothing starts beside it. With N above 1, each build's output is printed whole when it ends, after a **--> NAME: started** line when it begins.
 
+--arch=ARCH
+: The architecture to build: **x86_64**, **aarch64** or **riscv64**. Default: the host's. Only the host's can be built today; another is refused with exit 1. Also accepted by **outdated** (it selects whose records are compared).
+
 --dry-run
-: Print the plan and build nothing: the recipes that would be built, in build order, with the reason (never built, new release or version, **--force**), the sources not fetched yet, and the recipes edited without a release bump (several are listed, not only the first). A recipe that is up to date is only counted: whether it is rebuilt depends on what its dependencies produce in the run. Exit status 1 when a release bump or a fetch is missing, else 0. Needs the tree lock, so no other run may be going on.
+: Print the plan and build nothing: the recipes that would be built, in build order, with the reason (never built, new release or version, **--force**), the sources not fetched yet, and the recipes edited without a release bump (several are listed, not only the first). A recipe that is up to date is only counted: whether it is rebuilt depends on what its dependencies produce in the run. Exit status 1 when a release bump or a fetch is missing, else 0. Implies **--keep-going**, so the plan lists every problem. Needs the tree lock, so while another **pkg**, **world** or **prune** runs in the tree it stops with "another dkbuild ... is working in this tree" (exit 1).
 
 --keep-going
 : When a build fails, keep building what does not need it, and list the failed and skipped recipes at the end. A recipe changed without a release bump is listed too instead of stopping the run. The same lists are written to **logs/ARCH/last-run.txt**, with or without this option.
@@ -115,7 +158,16 @@ pkg and world
 : RSA key used to sign packages. Default: **~/.config/dkbuild/signing.rsa**. Also accepted by **prune** and **discs**.
 
 --keep-root
-: Keep the build root under **work/NAME/** after the build, for inspection.
+: Keep the build root under **work/NAME/** after the build, for inspection. It is large (Brave's was about 44 GB); delete **work/NAME/** when done (parts of it can be unreadable to you; they are overlay work directories and harmless).
+
+--reuse-root
+: **pkg** with exactly one package: continue that package's build in the tree an earlier **--keep-root** or **--reuse-root** left in **work/NAME/**: the build root's writable layer (dependencies already laid in), the unpacked and patched source and the objects already built, so a very long build (Brave, Chromium) resumes where it stopped. The patch and **setup** steps are left out, since they already ran there. The tree is kept again afterwards. Without a kept tree it says so and builds from scratch. Not with **world** and not with **--twice** (exit 2). A changed recipe is not picked up by the already patched source: for a changed patch or setup, build clean.
+
+--stage2
+: Build in **rootfs/stage2** (the base build set only, with an apk database) and install each recipe's declared dependencies into it with **apk add**, so a dependency a recipe forgot to declare makes the build fail instead of being found on the DKRescue root by accident (SPEC.md 7.3). Without **rootfs/stage2** it stops and prints how to make it.
+
+--twice
+: Build every package a second time from a clean build root and compare what the two builds produced (the files and their hashes). If they differ the build fails with "not reproducible: two builds of the same recipe differ; nothing is published" and lists up to 20 differing entries from each side; if they match, it prints "both builds came out the same" and publishes. Doubles the time. For reproducibility checks.
 
 --no-check
 : Skip every recipe's check step. For first bring-up builds, when test suites would take longer than the build.
@@ -124,11 +176,14 @@ pkg and world
 : Rebuild even when the package is up to date, or when its recipe changed without a release bump. This applies to every package in the run, including dependencies.
 
 --color=auto|always|never
-: Colors in the progress lines. **always** keeps them through a pipe.
+: Colors in the progress lines. **always** keeps them through a pipe (use it for a log you read with **less -R**). **NO_COLOR** in the environment turns colors off unless **--color=always** is given.
 
 image
 -v, --verbose
 : List the packages asked for and show the run as it happens. Otherwise its output is only in the log.
+
+--date
+: For an image that makes an ISO: also keep it as **out/archive/NAME-YYYYMMDD-HHMM.iso**, so the next run does not replace it. Fails after the image was made when the copy cannot be kept.
 
 discs
 --media M
@@ -136,6 +191,13 @@ discs
 
 --key FILE
 : The private key that signs the disc set (the index of a repository set, and the MANIFEST). Its public half must be in **keys/**. A file that does not exist is an error. No disc may carry this key or the default one. Without the option the default is used; a source set is made unsigned if that is missing.
+
+catalog
+--rebuild
+: Look into packages that have no catalog record yet first (slow on a large repository).
+
+--key FILE
+: The key that signs **catalog.json**. Default as for **pkg**.
 
 prune
 --dry-run
@@ -147,7 +209,7 @@ outdated
 
 hackage-lock, python-lock, yarn-lock
 -o FILE
-: The lock file to write.
+: The lock file to write. Defaults: **files/hackage.lock**, **files/python.lock**, **files/yarn.package-lock.json**.
 
 upstream
 --all
@@ -178,10 +240,10 @@ EXIT STATUS
 : Success.
 
 1
-: A recipe or image file is invalid, a build failed or was skipped, or a check failed. The **\*-lock** and **upstream** commands pass on the exit status of their Python script.
+: A recipe or image file is invalid, a build failed or was skipped, or a check failed; another dkbuild holds the tree lock; **enqueue** found no run to queue into; **--dry-run** found a missing release bump or an unfetched source; **doctor** found a problem. The **\*-lock** and **upstream** commands pass on the exit status of their Python script.
 
 2
-: Usage error, such as no command or an unknown one; the usage text is printed.
+: Usage error: no command, an unknown command, an unknown or incomplete option, an unknown architecture, or **--reuse-root** with **world** or several packages. For most of these the usage text is printed on standard error.
 
 ENVIRONMENT
 HOME
@@ -205,6 +267,15 @@ profiles/ARCH.toml
 
 cache/locks/, work/dkbuild.lock
 : Locks between dkbuild processes.
+
+work/queue/
+: Names queued by **enqueue**, one empty file each, and the marker **_replan**.
+
+rootfs/dkrescue/, rootfs/stage2/
+: The build machine (stage 0) and the stage 2 build root.
+
+out/archive/
+: Dated ISOs kept by **image --date**.
 
 repo/ARCH/
 : Built packages, the signed index, and a **NAME.dkhash** rebuild record for each recipe built.
@@ -238,12 +309,52 @@ Build with fewer jobs:
 
     dkbuild pkg -j 4 zstd
 
+See the plan first (nothing is built; exit status 1 if a bump or a fetch is missing):
+
+    dkbuild pkg --dry-run llvm
+
+Add a package to a run that is going on, then keep a long build resumable:
+
+    dkbuild enqueue kate
+    dkbuild pkg --keep-root brave        # stopped? continue with:
+    dkbuild pkg --reuse-root brave
+
+Check that a package builds the same twice, and that it declares its dependencies:
+
+    dkbuild pkg --twice --stage2 zstd
+
+Keep a dated ISO next to the image:
+
+    dkbuild image --date images/dkde-devel.toml
+
 Make an image:
 
     dkbuild image --verbose images/base.toml
 
 DIAGNOSTICS
 Recipe problems print as **NAME: message**. A failed build prints the log path, **logs/ARCH/NAME-VERSION-rN.log**; the log holds the output of every step. An earlier log of the same name is kept as **NAME-VERSION-rN.1.log**, and so on.
+
+TROUBLESHOOTING
+error: another dkbuild (pkg, world or prune) is working in this tree
+: A run holds **work/dkbuild.lock**. Wait for it, or ask it to build something with **enqueue**. See what runs with **systemctl --user list-units 'dk*'** or **pgrep -a dkbuild**. Stop only a run you started.
+
+error: rootfs/dkrescue is missing
+: Unpack the build machine: **dkbuild bootstrap-root /path/to/dkrescue.iso**. **dkbuild doctor** checks the rest of the host.
+
+error: rootfs/stage2 is missing
+: Only **--stage2** needs it: **dkbuild image images/stage2-root.toml** then **dkbuild bootstrap-root --dest rootfs/stage2 out/stage2-root/stage2-root.tar.zst**.
+
+needs a release bump
+: A recipe changed since it was built at the same version and release. Run **dkbuild outdated** to list them, **dkbuild outdated --bump** to raise **release**, then build again.
+
+error: no pkg or world is running in this tree; nothing was queued
+: **enqueue** only talks to a running build. Start one with **dkbuild pkg NAME...**.
+
+error: building for aarch64 on x86_64: cross builds are not implemented yet
+: Leave out **--arch** (or use the host's).
+
+A very long build was stopped (Brave, Chromium)
+: Build it again with **--reuse-root NAME** (the kept tree is **work/NAME/**). It needs a tree left by **--keep-root** or an earlier **--reuse-root**; without one it starts clean and keeps the tree this time.
 
 SECURITY CONSIDERATIONS
 Builds run unprivileged in namespaces with no network, no access to the host's **/home**, their own session and no way to the caller's terminal. Two steps have the network, both sandboxed: the once-per-source restore run of **gradledeps**, **mavendeps** and **nugetdeps** recipes, which writes into an empty staging directory (dkbuild adds from it what the shared store lacks and changes nothing there), and the **snapshot:** scripts, which see only their work directory, log and result. Laying vendored dependencies into a source and packaging run in sandboxes of their own; the signing key is bound read-only only into the layer that signs, which no build wrote to. Further source archives are unpacked apart and moved in without following links. On the host, downloads and vendoring accept only https URLs and plain names from lock files, and run nothing a source names. Sources are verified by SHA-256 before use. Some downloads upstream tools make during a snapshot or restore are not pinned by dkbuild (.NET's source-build preparation, for one). Recipes are code: read third-party recipes before building them.
@@ -255,7 +366,7 @@ COMPATIBILITY
 Linux 5.11 or newer (unprivileged overlayfs). x86_64 is built; aarch64 and riscv64 profiles exist but are unverified.
 
 LIMITATIONS
-No stage 2: builds run on the DKRescue root, so a forgotten dependency is not caught (SPEC.md 7.3). No cross builds (6). **{ git }** sources cannot be fetched (5.3).
+Builds run on the DKRescue root unless **--stage2** is given and **rootfs/stage2** exists, so without it a forgotten dependency is not caught (SPEC.md 7.3). No cross builds (6); **--arch** other than the host's is refused. **{ git }** sources cannot be fetched (5.3).
 
 SEE ALSO
 **package.toml**(5), **SPEC.md**, **docs/roadmap.md**
