@@ -1,0 +1,159 @@
+#!/usr/bin/dksh
+# Firewall (firewalld) of the build server: what the package repository, the zine site and SSH need, nothing else.
+# (The dksh port of build-server-firewall.sh; the two do the same.)
+#   sudo contrib/build-server-firewall.dksh [OPTIONS]          show what would change (changes nothing; still needs root)
+#   sudo contrib/build-server-firewall.dksh --apply [OPTIONS]  do it
+# Options:
+#   --zone ZONE        the zone of the outside interface (default: the default zone)
+#   --repo-http        repository on plain HTTP port 8080 (the router maps ports one to one; no HTTPS yet)
+#   --repo-https       repository on 80 and 443 (Caddy binds them; needs cap_net_bind_service on caddy)
+#   --zine PORT        also open the zine dev server's port (default: closed)
+#   --no-ssh           close SSH (default: the ssh service stays open; set up keys-only first)
+#   --ssh-from CIDR    open SSH only to this network (a rich rule), e.g. 192.168.1.0/24, instead of to everyone
+#   --prune            also close ports and services that are open but not in this plan (otherwise they are only listed)
+#   -h, --help
+# With neither --repo-http nor --repo-https the repository ports are left as they are.
+# Idempotent: running it again changes nothing. It never touches the zones of other interfaces (docker, libvirt).
+# The router forwards what the firewall then lets in: a router forward alone opens nothing here, and a firewall rule
+# alone is not reachable from outside.
+
+const scriptFile = "${sys.scriptDir()}/build-server-firewall.dksh"
+
+fn die(msg) {
+	printErr("error: ${msg}\n")
+	exit(1)
+}
+
+fn usage() {
+	const lines = text.split(file.read(scriptFile), "\n")
+	for (l in lines[1..]) {
+		if (!text.startsWith(l, "#")) { break }
+		print("${text.slice(l, 2)}\n")
+	}
+}
+
+var apply = false
+var zone = ""
+var repo = ""
+var zine = ""
+var ssh = true
+var sshfrom = ""
+var prune = false
+
+var i = 0
+while (i < len(args)) {
+	const a = args[i]
+	if (a == "--apply") { apply = true }
+	else if (a == "--repo-http") { repo = "http" }
+	else if (a == "--repo-https") { repo = "https" }
+	else if (a == "--no-ssh") { ssh = false }
+	else if (a == "--prune") { prune = true }
+	else if (a == "-h" || a == "--help") { usage(); exit(0) }
+	else if (a == "--zone" || a == "--zine" || a == "--ssh-from") {
+		if (i + 1 >= len(args)) { die("${a} needs a value") }
+		i += 1
+		if (a == "--zone") { zone = args[i] }
+		if (a == "--zine") { zine = args[i] }
+		if (a == "--ssh-from") { sshfrom = args[i] }
+	} else {
+		usage()
+		die("unknown option ${a}")
+	}
+	i += 1
+}
+if (zine != "" && !regex('^[0-9]+$').test(zine)) { die("--zine takes a port number") }
+if (sshfrom != "" && !regex('^[0-9a-fA-F./:]+$').test(sshfrom)) { die("--ssh-from takes a network like 192.168.1.0/24") }
+
+# firewalld asks polkit (a password dialog on a desktop) for most calls from a user: run as root, for the dry run too
+if ($(id -u) != "0") { die("run this as root (sudo ${scriptFile} ...); without --apply it only shows what would change") }
+if (status(which firewall-cmd > /dev/null) != 0) { die("firewalld is not installed (firewall-cmd missing)") }
+if (status(firewall-cmd --state > /dev/null) != 0) { die("firewalld is not running (dinitctl start firewalld / systemctl start firewalld)") }
+if (zone == "") { zone = $(firewall-cmd --get-default-zone) }
+if (!(zone in text.split($(firewall-cmd --get-zones), " "))) { die("no zone named ${zone}") }
+
+var changes = 0
+var dropped = []
+
+fn run(argv) {
+	changes += 1
+	for (w in argv) {
+		if (text.startsWith(w, "--remove-port=")) { dropped = dropped + [text.slice(w, 14)] }
+	}
+	if (apply) {
+		print("+ firewall-cmd ${text.join(argv, " ")}\n")
+		firewall-cmd @argv > /dev/null
+	} else {
+		print("would run: firewall-cmd ${text.join(argv, " ")}\n")
+	}
+}
+
+fn queryYes(what, value) {
+	return $(firewall-cmd --permanent "--zone=${zone}" "--query-${what}=${value}") == "yes"
+}
+
+fn wantPort(p) {
+	if (queryYes("port", p)) { print("ok: port ${p} is open\n") }
+	else { run(["--permanent", "--zone=${zone}", "--add-port=${p}"]) }
+}
+
+fn wantService(s) {
+	if (queryYes("service", s)) { print("ok: service ${s} is open\n") }
+	else { run(["--permanent", "--zone=${zone}", "--add-service=${s}"]) }
+}
+
+fn dropPort(p) {
+	if (queryYes("port", p)) { run(["--permanent", "--zone=${zone}", "--remove-port=${p}"]) }
+}
+
+print("zone: ${zone}\n")
+
+# ---- the wanted set ---------------------------------------------------------------------------------------------
+var wantedPorts = []
+if (repo == "http") { wantedPorts = ["8080/tcp"] }
+if (repo == "https") { wantedPorts = ["80/tcp", "443/tcp"] }
+if (zine != "") { wantedPorts = wantedPorts + ["${zine}/tcp"] }
+
+for (p in wantedPorts) { wantPort(p) }
+if (ssh && sshfrom == "") { wantService("ssh") }
+
+# SSH to one network only: a rich rule, and the plain ssh service must then be closed
+if (ssh && sshfrom != "") {
+	const rule = "rule family=ipv4 source address=${sshfrom} service name=ssh accept"
+	if (queryYes("rich-rule", rule)) { print("ok: ssh is open to ${sshfrom}\n") }
+	else { run(["--permanent", "--zone=${zone}", "--add-rich-rule=${rule}"]) }
+	if (queryYes("service", "ssh")) {
+		print("note: the ssh service is open to everyone as well; with --ssh-from it should be closed\n")
+		if (prune) { run(["--permanent", "--zone=${zone}", "--remove-service=ssh"]) }
+	}
+}
+if (!ssh && queryYes("service", "ssh")) { run(["--permanent", "--zone=${zone}", "--remove-service=ssh"]) }
+
+# a repository choice excludes the other one's ports
+if (repo == "http") { dropPort("80/tcp"); dropPort("443/tcp") }
+if (repo == "https") { dropPort("8080/tcp") }
+
+# what else is open in the zone
+for (p in text.split($(firewall-cmd --permanent "--zone=${zone}" --list-ports), " ") |> where(w => w != "")) {
+	if (p in wantedPorts || p in dropped) { continue }
+	if (prune) { run(["--permanent", "--zone=${zone}", "--remove-port=${p}"]) }
+	else { print("note: port ${p} is open and not in this plan (--prune closes it)\n") }
+}
+for (s in text.split($(firewall-cmd --permanent "--zone=${zone}" --list-services), " ") |> where(w => w != "")) {
+	if (s in ["ssh", "dhcpv6-client"]) { continue }
+	if (prune) { run(["--permanent", "--zone=${zone}", "--remove-service=${s}"]) }
+	else { print("note: service ${s} is open and not in this plan (--prune closes it)\n") }
+}
+
+if (apply) {
+	if (changes > 0) {
+		firewall-cmd --reload > /dev/null
+		print("reloaded; ${changes} change(s) applied\n")
+	} else {
+		print("nothing to change\n")
+	}
+	firewall-cmd "--zone=${zone}" --list-all
+} else if (changes > 0) {
+	print("${changes} change(s) planned; add --apply (as root) to make them\n")
+} else {
+	print("nothing to change\n")
+}
