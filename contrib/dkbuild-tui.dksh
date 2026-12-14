@@ -1,0 +1,368 @@
+#!/usr/bin/dksh
+# A menu around dkbuild: start builds as their own user units with a log file of your choice, watch and search
+# the logs with less, find packages in repo/ and copy them out under their file names, run the other commands.
+#     contrib/dkbuild-tui.dksh [--tree DIR]
+# Works at every terminal level (ui toolkit: menus on a screen, numbered lines on a plain terminal).
+# Settings (log file, memory cap, architecture) are kept in work/dkbuild-tui.json.
+#
+# Builds start with `systemd-run --user`, as contrib/worldloop.dksh asks: not setsid/nohup (a job in the terminal's
+# cgroup dies with the terminal, and an OOM kill takes the whole tab), and with OOMPolicy=continue so that only
+# the compiler an OOM kill picks dies, and that one package fails. Stop a build here, or `systemctl --user stop UNIT`.
+
+var root = cwd()
+var rest = args
+if (len(rest) >= 2 && rest[0] == "--tree") {
+	root = rest[1]
+	rest = rest[2..]
+}
+if (len(rest) > 0) {
+	printErr("usage: dkbuild-tui.dksh [--tree DIR]\n")
+	exit(2)
+}
+if (!isDir("${root}/packages")) {
+	printErr("error: ${root} is not a dkbuild tree (no packages/); use --tree DIR or run it from the top\n")
+	exit(1)
+}
+cd "${root}"
+mkdir -p work
+
+const dkbin = exists("${root}/zig-out/bin/dkbuild") ? "${root}/zig-out/bin/dkbuild" : "dkbuild"
+const confFile = "${root}/work/dkbuild-tui.json"
+var st = {logfile: "", mem: "26G", arch: "x86_64"}
+if (exists(confFile)) {
+	try {
+		const saved = json.parse(file.read(confFile))
+		for (k in list.keys(saved)) { st[k] = saved[k] }
+	} catch (e) {
+		# a broken settings file is not worth stopping for: the defaults stand
+	}
+}
+fn save() { file.write(confFile, json.stringify(st) + "\n") }
+
+fn stamp() { return $(date +%Y%m%d-%H%M) }
+fn say(msg) { print("${msg}\n") }
+
+# Ask for a line; null (cancelled) or an empty answer gives the default.
+fn ask(prompt, value = "") {
+	const a = ui.input(prompt, {value: value})
+	if (a == null) { return null }
+	return text.trim(a)
+}
+
+fn pause() {
+	ui.input("Enter to go on", {})
+}
+
+# ---- units ------------------------------------------------------------------------------------------------------
+
+fn unitActive(name) { return status(systemctl --user is-active --quiet "${name}.service") == 0 }
+
+fn units() {
+	return @(systemctl --user list-units 'dk*' --no-legend --plain --no-pager) |> map(l => text.split(text.trim(l), " ")[0])
+}
+
+fn startUnit(unit, logfile, argv) {
+	if (unitActive(unit)) {
+		say("${unit} is already running (stop it first, or choose another)")
+		return false
+	}
+	const logdir = path.dir(logfile)
+	if (logdir != "" && !isDir(logdir)) { mkdir -p "${logdir}" }
+	# sh only redirects and execs: the arguments reach dkbuild as they are
+	systemd-run --user "--unit=${unit}" --collect -p OOMPolicy=continue "-p" "MemoryMax=${st.mem}" -p ManagedOOMPreference=omit "--working-directory=${root}" "--setenv=PATH=${env.PATH}" sh -c 'exec "$@" > "$0" 2>&1' "${logfile}" @argv
+	return status() == 0
+}
+
+fn stopUnit() {
+	const active = units() |> where(u => text.endsWith(u, ".service"))
+	if (len(active) == 0) { say("no dk* unit is running"); pause(); return }
+	const i = ui.menu(active, {title: "Stop which unit?"})
+	if (i == null) { return }
+	if (ui.confirm("Stop ${active[i]}? The build in it is cut off (its kept tree stays).")) {
+		systemctl --user stop "${active[i]}"
+		say("stopped")
+	}
+	pause()
+}
+
+# ---- logs -------------------------------------------------------------------------------------------------------
+
+fn recentLogs() {
+	return @(ls -t work/*.log logs/${st.arch}/last-run.txt 2>/dev/null) |> where(f => f != "")
+}
+
+fn viewLog(logpath, follow) {
+	if (follow) { less -R +F "${logpath}" } else { less -R +G "${logpath}" }
+}
+
+fn pickLog(title) {
+	const all = recentLogs()
+	var shown = []
+	for (f in all) {
+		if (len(shown) >= 40) { break }
+		shown = shown + [f]
+	}
+	if (len(st.logfile) > 0) { shown = [st.logfile] + (shown |> where(f => f != st.logfile)) }
+	if (len(shown) == 0) { say("no logs yet"); pause(); return null }
+	const i = ui.menu(shown, {title: title})
+	if (i == null) { return null }
+	return shown[i]
+}
+
+fn viewMenu() {
+	const f = pickLog("Which log? (newest first; your chosen log file on top)")
+	if (f == null) { return }
+	if (!exists(f)) { say("${f} does not exist yet"); pause(); return }
+	const how = ui.menu(["from the end (G)", "follow it live (F; Ctrl-C then q)", "from the top", "search for FAILED, error:"],
+		{title: f})
+	if (how == null) { return }
+	if (how == 0) { viewLog(f, false) }
+	if (how == 1) { viewLog(f, true) }
+	if (how == 2) { less -R "${f}" }
+	if (how == 3) { less -R +/'FAILED|error:' "${f}" }
+}
+
+fn statusView() {
+	var out = ["units:"]
+	const us = units()
+	if (len(us) == 0) { out = out + ["  none running"] }
+	for (u in us) { out = out + ["  ${u}"] }
+	if (status(flock -n work/dkbuild.lock true) == 0) {
+		out = out + ["", "tree lock: free (nothing builds in this tree)"]
+	} else {
+		out = out + ["", "tree lock: HELD (a dkbuild is working; pkg --dry-run and prune are refused)"]
+	}
+	out = out + ["", "settings: log file ${st.logfile == "" ? "(automatic: work/<command>-<time>.log)" : st.logfile}, memory cap ${st.mem}, arch ${st.arch}", ""]
+	const logs = recentLogs()
+	if (len(logs) > 0) {
+		out = out + ["newest log: ${logs[0]}", ""]
+		out = out + @(tail -n 15 "${logs[0]}")
+	}
+	if (exists("work/worldloop.log")) {
+		out = out + ["", "work/worldloop.log:"] + @(tail -n 5 work/worldloop.log)
+	}
+	ui.view(text.join(out, "\n"), {title: "Status"})
+}
+
+# ---- starting ---------------------------------------------------------------------------------------------------
+
+fn chooseLog(tag) {
+	const auto = st.logfile != "" ? st.logfile : "work/${tag}-${stamp()}.log"
+	return ask("Log file", auto)
+}
+
+fn startMenu() {
+	const items = [
+		"world (every recipe that is out of date, --keep-going)",
+		"world loop (prune and retry passes until clean: contrib/worldloop.dksh, unit dkworld)",
+		"pkg NAME... (build packages and what they need)",
+		"pkg --dry-run NAME... (what it would do; builds nothing)",
+		"image FILE.toml (root filesystem, tarball or ISO)",
+		"enqueue NAME... (ask a running pkg or world to build these next)",
+	]
+	const i = ui.menu(items, {title: "Start a build"})
+	if (i == null) { return }
+	var argv = []
+	var unit = ""
+	var tag = ""
+	if (i == 0) { argv = [dkbin, "world", "--keep-going", "--color=always"]; unit = "dkworld"; tag = "world" }
+	if (i == 1) { argv = ["${root}/contrib/worldloop.dksh"]; unit = "dkworld"; tag = "worldloop" }
+	if (i == 2 || i == 3) {
+		const names = ask("Package names (spaces between)")
+		if (names == null || names == "") { return }
+		argv = [dkbin, "pkg"] + (i == 3 ? ["--dry-run"] : ["--keep-going"]) + text.split(names, " ") |> where(w => w != "")
+		unit = "dkbuild-pkg"
+		tag = "pkg-${text.split(names, " ")[0]}"
+	}
+	if (i == 4) {
+		const imgs = glob("images/*.toml") |> sortBy(x => x)
+		if (len(imgs) == 0) { say("no images/*.toml"); pause(); return }
+		const j = ui.menu(imgs, {title: "Which image?"})
+		if (j == null) { return }
+		const dated = ui.confirm("Put the date in the file name (--date)?")
+		argv = [dkbin, "image"] + (dated ? ["--date"] : []) + [imgs[j]]
+		unit = "dkbuild-image"
+		tag = "image-${path.base(imgs[j])}"
+	}
+	if (i == 5) {
+		const names = ask("Package names to build next")
+		if (names == null || names == "") { return }
+		# enqueue only writes a request file: no unit, no log
+		const wantedNames = text.split(names, " ") |> where(w => w != "")
+		if (!ui.confirm("Queue ${text.join(wantedNames, " ")} in the running build? It re-plans from the recipes afterwards.")) { return }
+		$dkbin enqueue @wantedNames
+		pause()
+		return
+	}
+	if (i == 1 && !exists("${root}/contrib/worldloop.dksh")) { say("contrib/worldloop.dksh is missing"); pause(); return }
+	const logpath = chooseLog(tag)
+	if (logpath == null || logpath == "") { return }
+	say("")
+	say("unit:    ${unit}")
+	say("command: ${text.join(argv, " ")}")
+	say("log:     ${logpath}")
+	say("limits:  MemoryMax=${st.mem}, OOMPolicy=continue, oomd leaves it alone")
+	if (!ui.confirm("Start it?")) { return }
+	if (startUnit(unit, logpath, argv)) {
+		st.logfile = logpath
+		save()
+		say("started. Watch it from the menu (View a log) or: less -R +F ${logpath}")
+	} else {
+		say("could not start it")
+	}
+	pause()
+}
+
+# ---- the repository ---------------------------------------------------------------------------------------------
+
+const versionTail = regex('-[0-9][^-]*-r[0-9]+$')
+fn repoDir() { return "${root}/repo/${st.arch}" }
+
+# package name -> newest file name, for every package in repo/ whose name matches the glob
+fn repoIndex(pattern) {
+	var byName = {}
+	for (f in glob("${repoDir()}/*${pattern}*.apk")) {
+		const b = path.base(f)
+		const n = versionTail.replace(text.slice(b, 0, len(b) - 4), "")
+		if (n in byName) {
+			const newer = $(printf '%s\n%s\n' ${byName[n]} ${b} | sort -V | tail -n 1)
+			byName[n] = newer
+		} else {
+			byName[n] = b
+		}
+	}
+	return byName
+}
+
+fn searchRepo() {
+	if (!isDir(repoDir())) { say("${repoDir()} is missing (disk not mounted?)"); pause(); return }
+	const pat = ask("Search the repository for")
+	if (pat == null || pat == "") { return }
+	const found = repoIndex(pat)
+	const names = list.keys(found) |> sortBy(x => x)
+	if (len(names) == 0) { say("nothing matches '${pat}'"); pause(); return }
+	const lines = names |> map(n => "${n}  →  ${found[n]}")
+	ui.view(text.join(lines, "\n"), {title: "${len(names)} package(s) matching '${pat}'"})
+}
+
+fn copyPackages() {
+	if (!isDir(repoDir())) { say("${repoDir()} is missing (disk not mounted?)"); pause(); return }
+	const wanted = ask("Package names (spaces between; a part of a name matches by its start: gimp gives gimp, gimp-doc ...)")
+	if (wanted == null || wanted == "") { return }
+	const subs = ["doc", "devel", "static", "libs", "dev", "bash-completion", "zsh-completion", "fish-completion", "lang",
+		"openrc", "systemd", "dinit", "fish-completion", "dksh-completion"]
+	const withSubs = ui.confirm("Take the subpackages too (-doc, -devel, -static, -libs, -dev, -lang, completions, ...)?")
+	var files = []
+	for (n in text.split(wanted, " ") |> where(w => w != "")) {
+		const found = repoIndex(n)
+		var hit = false
+		for (p in list.keys(found) |> sortBy(x => x)) {
+			const own = p == n
+			const sub = text.startsWith(p, "${n}-") && (text.slice(p, len(n) + 1) in subs)
+			if (own || (withSubs && sub)) { files = files + [found[p]]; hit = true }
+		}
+		if (!hit) { say("warning: no package named ${n} in ${repoDir()}") }
+	}
+	if (len(files) == 0) { pause(); return }
+	say("")
+	for (f in files) { say("  ${f}") }
+	const dest = ask("Copy ${len(files)} file(s) to which directory", "${root}/out/packages")
+	if (dest == null || dest == "") { return }
+	if (!ui.confirm("Copy them to ${dest}?")) { return }
+	mkdir -p "${dest}"
+	for (f in files) {
+		# the repository keeps NAME-VERSION-rN.apk; that is the name they get
+		if (exists("${dest}/${f}")) {
+			say("already there: ${f}")
+		} else {
+			cp -p "${repoDir()}/${f}" "${dest}/${f}"
+			say("copied ${f}")
+		}
+	}
+	pause()
+}
+
+# ---- the other commands -----------------------------------------------------------------------------------------
+
+fn runOther() {
+	const cmds = [
+		["check", "validate recipes (names or files; empty: all)"],
+		["fetch", "download sources (names; empty: all)"],
+		["graph", "the build order of packages"],
+		["outdated", "recipes changed since their last build without a bump"],
+		["upstream", "recipes with a newer upstream release"],
+		["prune", "remove superseded packages from repo/, rebuild the index (refused while a build runs)"],
+		["catalog", "write the signed catalog.json"],
+		["doctor", "check that this machine can run dkbuild"],
+		["help", "dkbuild help (all the commands)"],
+	]
+	const i = ui.menu(cmds |> map(c => "${c[0]}  -  ${c[1]}"), {title: "Run a dkbuild command here (output below, kept in work/tui-last.log)"})
+	if (i == null) { return }
+	const c = cmds[i][0]
+	var extra = []
+	if (c in ["check", "fetch", "graph", "outdated", "upstream", "help"]) {
+		const a = ask("Arguments", "")
+		if (a == null) { return }
+		extra = text.split(a, " ") |> where(w => w != "")
+	}
+	if (c == "graph" && len(extra) == 0) { say("graph needs package names"); pause(); return }
+	if (c == "prune" && !ui.confirm("Prune repo/ now?")) { return }
+	set +e
+	$dkbin $c @extra 2>&1 | tee work/tui-last.log
+	set -e
+	say("")
+	if (ui.confirm("Read the output with less?")) { less -R work/tui-last.log }
+}
+
+# ---- settings ---------------------------------------------------------------------------------------------------
+
+fn settings() {
+	while (true) {
+		const i = ui.menu([
+			"log file for the next builds: ${st.logfile == "" ? "(automatic)" : st.logfile}",
+			"memory cap of a build unit: ${st.mem}",
+			"architecture of repo/: ${st.arch}",
+			"back",
+		], {title: "Settings"})
+		if (i == null || i == 3) { return }
+		if (i == 0) {
+			const a = ask("Log file (empty: automatic, work/<command>-<time>.log)", st.logfile)
+			if (a != null) { st.logfile = a }
+		}
+		if (i == 1) {
+			const a = ask("MemoryMax (e.g. 26G; the machine has ${$(free -g | awk '/^Mem:/ {print $2}')}G)", st.mem)
+			if (a != null && a != "") { st.mem = a }
+		}
+		if (i == 2) {
+			const a = ask("Architecture", st.arch)
+			if (a != null && a != "") { st.arch = a }
+		}
+		save()
+	}
+}
+
+# ---- main -------------------------------------------------------------------------------------------------------
+
+while (true) {
+	const running = units() |> where(u => text.endsWith(u, ".service")) |> map(u => text.replace(u, ".service", ""))
+	const i = ui.menu([
+		"Start a build",
+		"Stop a build",
+		"View a log (less)",
+		"Status",
+		"Search the repository",
+		"Copy packages out of the repository",
+		"Other dkbuild commands (check, fetch, graph, ...)",
+		"Settings",
+		"Quit",
+	], {title: "dkbuild  ${root}  [running: ${len(running) == 0 ? "nothing" : text.join(running, ", ")}]"})
+	if (i == null || i == 8) { break }
+	if (i == 0) { startMenu() }
+	if (i == 1) { stopUnit() }
+	if (i == 2) { viewMenu() }
+	if (i == 3) { statusView() }
+	if (i == 4) { searchRepo() }
+	if (i == 5) { copyPackages() }
+	if (i == 6) { runOther() }
+	if (i == 7) { settings() }
+}
