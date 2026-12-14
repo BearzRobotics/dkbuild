@@ -1,6 +1,6 @@
 # Serves repo/ as https://repo.fenriros.dev (contrib/caddy/Caddyfile). A user unit, not started by anything:
 #   cp contrib/systemd/dkbuild-caddy.service ~/.config/systemd/user/
-#   systemctl --user daemon-reload && systemctl --user start dkbuild-caddy
+#   systemctl --user daemon-reload && systemctl --user enable --now dkbuild-caddy   (no sudo: it is a user unit)
 # Needs the router forwards 80 -> 80 and 443 -> 443, firewalld open on both, and setcap cap_net_bind_service on the binary.
 # Caddy here is the one built from packages/c/caddy's source: ~/.local/bin/caddy until this PC runs FenrirOS.
 [Unit]
@@ -11,3 +11,6 @@ WorkingDirectory=/stuff/git/dkbuild
 ExecStart=%h/.local/bin/caddy run --config /stuff/git/dkbuild/contrib/caddy/Caddyfile
 Restart=on-failure
 # no NoNewPrivileges: it would make the kernel ignore the file capability that lets caddy bind 80 and 443
+
+[Install]
+WantedBy=default.target
