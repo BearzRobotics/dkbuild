@@ -5,7 +5,7 @@ Two root filesystem tarballs for the Windows Subsystem for Linux 2:
 | File | What it is |
 |---|---|
 | `fenriros-wsl.tar.gz` | the normal one: the base system, command line only, with `apk`, `sudo`, `vim`, networking tools and the manuals |
-| `fenriros-wsl-dkde-devel.tar.gz` | the package set of the dkde-devel ISO (DKDE desktop, compilers, Firefox, Flatpak, the development tools), without what WSL provides itself |
+| `fenriros-wsl-dkde-devel.tar.gz` | the package set of the dkde-devel ISO (DKDE desktop, compilers, Firefox, Flatpak, qemu, the development tools), without what WSL provides itself and without ZFS |
 
 These are new: report what fails.
 
