@@ -4,7 +4,11 @@
 # dependency names (they are Chimera's) before building.
 name = "openblas"
 version = "0.3.34"
-release = 1
+# r2 (2026-12-13): DYNAMIC_ARCH. Without it OpenBLAS is built for the CPU of the build machine (a Ryzen 7600X: AVX-512) and its common code is too:
+# libopenblas.so.0 died with "Illegal instruction" (vptestmq, an AVX-512 instruction) in blas_set_parameter, run from gotoblas_init, on an Intel N95 (no AVX-512),
+# which stopped FreeCAD (and anything else that loads it: numpy, scipy) from starting. DYNAMIC_ARCH builds the kernels of every x86_64 CPU family and picks one when the
+# library loads; TARGET=GENERIC makes the code outside the kernels plain x86-64.
+release = 2
 summary = "Optimized BLAS library"
 license = "BSD-3-Clause"
 homepage = "https://www.openblas.net"
@@ -21,7 +25,9 @@ source = [
 
 setup = '''
 %cmake \
-    -DBUILD_SHARED_LIBS=ON
+    -DBUILD_SHARED_LIBS=ON \
+    -DDYNAMIC_ARCH=ON \
+    -DTARGET=GENERIC
 '''
 build = '''
 %cmake_build
