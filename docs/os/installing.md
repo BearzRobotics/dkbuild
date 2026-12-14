@@ -42,8 +42,8 @@ Your user can run `sudo`, and gets dksh as its shell (shells.md).
 
 ## After the first boot
 
-- **SELinux** is permissive unless you chose otherwise (selinux.md). If you chose enforcing and something will not start or log in, boot the
-  "(SELinux permissive)" entry.
+- **SELinux:** the installer's screen defaults to enforcing (selinux.md); the live ISO itself runs permissive. If something will not start or log in, boot the
+  "(SELinux permissive)" entry of the dklilo menu.
 - **Packages:** no repository is set up yet (updating.md).
 - **Documentation:** `dkman -b` (documentation.md).
 

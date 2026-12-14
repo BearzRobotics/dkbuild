@@ -35,7 +35,7 @@ The loader reads this file at every boot, so a change needs no reinstall. After 
 
 ```sh
 dklilo config -o /tmp/new.conf --boot /boot    # write a configuration from what is in /boot
-dklilo config --add-missing                    # add entries for kernels the menu lacks
+dklilo config --add-missing                    # add entries for kernels the menu lacks (--dry-run: only show them; exit 3 if there are any)
 dklilo install-uefi --yes /boot/efi            # reinstall the loader (UEFI)
 dklilo install-bios --yes /dev/sda             # reinstall the loader (BIOS)
 ```
@@ -46,7 +46,7 @@ already there. Copy `/boot/efi/EFI` somewhere before reinstalling.
 **Menu:** arrows and Enter; `e` edits an entry's command line; `m` boots a kernel by hand.
 
 **Password:** `dklilo password` makes a `password =` line. With `restricted`, changing a command line then needs it. It does not protect the files on the
-disk. Manual pages: `man dklilo`, `man dklilo.conf`.
+disk. Manual pages: `man dklilo`, `man dklilo.conf`; `dklilo COMMAND --help` describes one command.
 
 ## GRUB
 
