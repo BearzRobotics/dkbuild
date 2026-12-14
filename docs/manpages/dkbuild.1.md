@@ -8,6 +8,12 @@ dkbuild - build apk packages from TOML recipes inside an unprivileged sandbox
 SYNOPSIS
 dkbuild [--tree DIR] COMMAND [ARGUMENTS]
 
+dkbuild [-h | --help]
+
+dkbuild help [COMMAND]
+
+dkbuild COMMAND --help
+
 dkbuild check [NAME | FILE.toml]...
 
 dkbuild fetch [NAME]...
@@ -49,7 +55,7 @@ dkbuild reads package recipes from the tree (**packages/**), builds each one in 
 
 There is no **shell** command (SPEC.md 10).
 
-There is no **-h** or **--help** option and no per-command help. Running dkbuild with no command, an unknown command or a malformed option prints the usage text (one line per command and its options) on standard error and exits with status 2; it never prints help on standard output. This manual is the reference.
+Help: **dkbuild --help** (or **-h**, or **dkbuild help**) lists the commands; **dkbuild COMMAND --help** (or **dkbuild help COMMAND**) shows that command's options, defaults, examples and exit statuses. Explicit help is written to standard output and the exit status is 0; it reads no tree, takes no lock and needs no network. A wrong command line (no command, an unknown command, a missing operand, an unknown option) prints the same text on standard error and exits with status 2.
 
 Two more arguments exist for dkbuild's own use and are not commands to run by hand: **crate-key DIR** (prints the store key of one vendored crate; the cargo vendoring script calls it) and the sandbox entry point that dkbuild starts by running itself again inside a namespace.
 
@@ -137,6 +143,9 @@ OPTIONS
 Global
 --tree DIR
 : Use DIR as the project root. Default: the current directory. Must come before the command.
+
+-h, --help
+: Print the command list, or after a command that command's help, on standard output and exit 0. **help** and **help COMMAND** do the same.
 
 pkg and world
 -j N
