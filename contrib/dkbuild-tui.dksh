@@ -1,13 +1,17 @@
 #!/usr/bin/dksh
-# A menu around dkbuild: start builds as their own user units with a log file of your choice, watch and search
-# the logs with less, find packages in repo/ and copy them out under their file names, run the other commands.
+# One screen around dkbuild: the actions on the left, the builds that run right now and a live tail of their log
+# on the right, the messages below. Start builds as their own user units with a log file of your choice, watch
+# logs with less, find packages in repo/ and copy them out, find a package's sources and copy them out under
+# the file names package.toml gives them, run the other commands.
 #     contrib/dkbuild-tui.dksh [--tree DIR]
-# Works at every terminal level (ui toolkit: menus on a screen, numbered lines on a plain terminal).
+# Keys: Up/Down and Enter, or the letter in front of an action; q or Esc leaves. The mouse works where the terminal
+# reports it (a click on an action). On a terminal that cannot draw (TERM=dumb, a pipe) it is a numbered menu.
 # Settings (log file, memory cap, architecture) are kept in work/dkbuild-tui.json.
 #
 # Builds start with `systemd-run --user`, as contrib/worldloop.dksh asks: not setsid/nohup (a job in the terminal's
 # cgroup dies with the terminal, and an OOM kill takes the whole tab), and with OOMPolicy=continue so that only
-# the compiler an OOM kill picks dies, and that one package fails. Stop a build here, or `systemctl --user stop UNIT`.
+# the compiler an OOM kill picks dies, and that one package fails. Builds that are already running are found
+# through /proc (whoever started them): a dkbuild whose working folder is this tree, or that holds work/dkbuild.lock.
 
 var root = cwd()
 var rest = args
@@ -40,7 +44,14 @@ if (exists(confFile)) {
 fn save() { file.write(confFile, json.stringify(st) + "\n") }
 
 fn stamp() { return $(date +%Y%m%d-%H%M) }
-fn say(msg) { print("${msg}\n") }
+
+# ---- messages: the strip at the bottom of the screen ------------------------------------------------------------
+
+var notes = []
+fn note(msg) {
+	notes = notes + [msg]
+	if (len(notes) > 40) { notes = notes[1..] }
+}
 
 # Ask for a line; null (cancelled) or an empty answer gives the default.
 fn ask(prompt, value = "") {
@@ -49,46 +60,28 @@ fn ask(prompt, value = "") {
 	return text.trim(a)
 }
 
-fn pause() {
-	ui.input("Enter to go on", {})
-}
+fn words(s) { return text.split(s, " ") |> where(w => w != "") }
 
 # ---- units ------------------------------------------------------------------------------------------------------
 
 fn unitActive(name) { return status(systemctl --user is-active --quiet "${name}.service") == 0 }
 
-fn units() {
-	return @(systemctl --user list-units 'dk*' --no-legend --plain --no-pager) |> map(l => text.split(text.trim(l), " ")[0])
-}
-
 fn startUnit(unit, logfile, argv) {
 	if (unitActive(unit)) {
-		say("${unit} is already running (stop it first, or choose another)")
+		note("${unit} is already running: stop it first, or choose another")
 		return false
 	}
 	const logdir = path.dir(logfile)
 	if (logdir != "" && !isDir(logdir)) { mkdir -p "${logdir}" }
 	# sh only redirects and execs: the arguments reach dkbuild as they are
-	systemd-run --user "--unit=${unit}" --collect -p OOMPolicy=continue "-p" "MemoryMax=${st.mem}" -p ManagedOOMPreference=omit "--working-directory=${root}" "--setenv=PATH=${env.PATH}" sh -c 'exec "$@" > "$0" 2>&1' "${logfile}" @argv
-	return status() == 0
-}
-
-fn stopUnit() {
-	const active = units() |> where(u => text.endsWith(u, ".service"))
-	if (len(active) == 0) { say("no dk* unit is running"); pause(); return }
-	const i = ui.menu(active, {title: "Stop which unit?"})
-	if (i == null) { return }
-	if (ui.confirm("Stop ${active[i]}? The build in it is cut off (its kept tree stays).")) {
-		systemctl --user stop "${active[i]}"
-		say("stopped")
-	}
-	pause()
+	const r = capture(systemd-run --user "--unit=${unit}" --collect -p OOMPolicy=continue "-p" "MemoryMax=${st.mem}" -p ManagedOOMPreference=omit "--working-directory=${root}" "--setenv=PATH=${env.PATH}" sh -c 'exec "$@" > "$0" 2>&1' "${logfile}" @argv)
+	if (r.status != 0) { note("could not start ${unit}: ${r.err}") }
+	return r.status == 0
 }
 
 # ---- builds that are already running ----------------------------------------------------------------------------
-# Found through /proc, whoever started them (this menu, a terminal, a unit): a dkbuild process whose working folder
-# is this tree, and whoever holds work/dkbuild.lock (/proc/locks names the pid by the lock file's inode). The log is
-# where its standard output points (/proc/PID/fd/1), the unit comes from /proc/PID/cgroup.
+# The log is where the process's standard output points (/proc/PID/fd/1), the unit comes from /proc/PID/cgroup,
+# and /proc/locks names the holder of work/dkbuild.lock by the lock file's inode.
 
 fn procLink(pid, what) {
 	const r = capture(readlink "/proc/${pid}/${what}")
@@ -100,28 +93,25 @@ fn lockHolders() {
 	if (r.status != 0) { return [] }
 	var pids = []
 	for (l in @(grep -F ":${r.out} " /proc/locks || true)) {
-		const f = text.split(l, " ") |> where(w => w != "")
+		const f = words(l)
 		if (len(f) >= 5) { pids = pids + [f[4]] }
 	}
 	return pids
 }
 
-# [{pid, cmd, log, logKind, unit, age, holder}] of the dkbuild processes of this tree, outermost first
+# [{pid, cmd, log, logKind, unit, age}] of the dkbuild processes of this tree, outermost first
 fn runningBuilds() {
 	const holders = lockHolders()
 	var out = []
-	for (d in glob("/proc/[0-9]*")) {
-		const pid = path.base(d)
-		const comm = capture(cat "/proc/${pid}/comm")
-		if (comm.status != 0 || comm.out != "dkbuild") { continue }
+	for (pid in @(pgrep -x dkbuild || true)) {
 		if (procLink(pid, "cwd") != root && !(pid in holders)) { continue }
-		const info = text.split($(ps -o ppid=,etimes= -p ${pid} || true), " ") |> where(w => w != "")
+		const info = words($(ps -o ppid=,etimes= -p ${pid} || true))
 		if (len(info) < 2) { continue }
 		# a dkbuild started by a dkbuild (world re-planning) is part of the same build
 		const parentComm = capture(cat "/proc/${info[0]}/comm")
 		if (parentComm.status == 0 && parentComm.out == "dkbuild") { continue }
 		const cmd = $(tr '\0' ' ' < "/proc/${pid}/cmdline")
-		var target = procLink(pid, "fd/1")
+		const target = procLink(pid, "fd/1")
 		var kind = "file"
 		if (target == "" || text.startsWith(target, "/dev/null")) { kind = "none" }
 		else if (text.startsWith(target, "pipe:") || text.startsWith(target, "socket:")) { kind = "pipe" }
@@ -130,32 +120,82 @@ fn runningBuilds() {
 		for (u in @(grep -o '[^/]*\.service' "/proc/${pid}/cgroup" || true)) {
 			if (!text.startsWith(u, "user@") && !text.startsWith(u, "session")) { unit = text.replace(u, ".service", "") }
 		}
-		out = out + [{pid: pid, cmd: text.trim(cmd), log: target, logKind: kind, unit: unit, age: int(info[1]),
-			holder: pid in holders || len(@(pgrep -P ${pid} -x dkbuild || true)) > 0}]
+		out = out + [{pid: pid, cmd: text.trim(cmd), log: target, logKind: kind, unit: unit, age: int(info[1])}]
 	}
 	return out
 }
 
 fn ago(secs) {
-	if (secs >= 86400) { return "${secs / 86400}d ${(secs % 86400) / 3600}h" }
-	if (secs >= 3600) { return "${secs / 3600}h ${(secs % 3600) / 60}m" }
+	if (secs >= 86400) { return "${secs / 86400}d${(secs % 86400) / 3600}h" }
+	if (secs >= 3600) { return "${secs / 3600}h${(secs % 3600) / 60}m" }
 	return "${secs / 60}m"
 }
 
-fn describeBuild(b) {
-	var lines = ["pid ${b.pid}, running ${ago(b.age)}${b.unit != "" ? ", unit " + b.unit : ", not a unit (a terminal job?)"}", "  ${b.cmd}"]
-	if (b.logKind == "file") { lines = lines + ["  log: ${b.log}"] }
-	else if (b.logKind == "terminal") { lines = lines + ["  writes to a terminal (${b.log}): there is no log file"] }
-	else if (b.logKind == "pipe") { lines = lines + ["  writes to a pipe${b.unit != "" ? " (the journal: journalctl --user -u " + b.unit + " -f)" : ""}"] }
-	else { lines = lines + ["  output goes nowhere (/dev/null)"] }
-	return lines
+fn shortCmd(cmd) { return text.replace(text.replace(cmd, "${root}/zig-out/bin/", ""), "./zig-out/bin/", "") }
+
+fn buildName(b) { return b.unit != "" ? b.unit : "pid ${b.pid}" }
+
+# something to say about where a build writes
+fn logWords(b) {
+	if (b.logKind == "file") { return b.log }
+	if (b.logKind == "terminal") { return "a terminal: no log file" }
+	if (b.logKind == "pipe") { return b.unit != "" ? "the journal (journalctl --user -u ${b.unit})" : "a pipe" }
+	return "nowhere (/dev/null)"
 }
 
-# the running builds as menu lines, for the log picker and the status page
+fn stopBuild(b) {
+	if (b.unit != "") {
+		if (ui.confirm("Stop unit ${b.unit}? The build is cut off (its kept tree stays).")) {
+			systemctl --user stop "${b.unit}.service"
+			note("stopped ${b.unit}")
+		}
+	} else if (ui.confirm("Send SIGTERM to pid ${b.pid}? (Not a unit: its sandboxed children may stay behind.)")) {
+		kill -TERM ${b.pid}
+		note("signalled pid ${b.pid}")
+	}
+}
+
+# ---- logs -------------------------------------------------------------------------------------------------------
+
+var pendingExec = null          # a program to run with the screen closed: {args: [...]} for less, {unit} for a journal
+
+fn recentLogs() {
+	return @(ls -t work/*.log 2>/dev/null) |> where(f => f != "")
+}
+
+fn viewLog(logpath, follow) {
+	pendingExec = {args: follow ? ["-R", "+F", logpath] : ["-R", "+G", logpath]}
+}
+
+fn pickLog(title) {
+	var shown = []
+	for (f in recentLogs()) {
+		if (len(shown) >= 40) { break }
+		shown = shown + [f]
+	}
+	if (st.logfile != "") { shown = [st.logfile] + (shown |> where(f => f != st.logfile)) }
+	if (len(shown) == 0) { note("no logs yet"); return null }
+	const i = ui.menu(shown, {title: title})
+	if (i == null) { return null }
+	return shown[i]
+}
+
+fn viewMenu() {
+	const f = pickLog("Which log? (newest first; your chosen log file on top)")
+	if (f == null) { return }
+	if (!exists(f)) { note("${f} does not exist yet"); return }
+	const how = ui.menu(["from the end", "follow it live (F; Ctrl-C then q)", "from the top", "search for FAILED, error:"], {title: f})
+	if (how == null) { return }
+	if (how == 0) { viewLog(f, false) }
+	if (how == 1) { viewLog(f, true) }
+	if (how == 2) { pendingExec = {args: ["-R", f]} }
+	if (how == 3) { pendingExec = {args: ["-R", "+/FAILED|error:", f]} }
+}
+
 fn attachMenu() {
 	const bs = runningBuilds()
-	if (len(bs) == 0) { say("no dkbuild is running in ${root}"); pause(); return }
-	const i = ui.menu(bs |> map(b => text.join(describeBuild(b)[0..2], "  ")), {title: "Running builds"})
+	if (len(bs) == 0) { note("no dkbuild is running in ${root}"); return }
+	const i = ui.menu(bs |> map(b => "${buildName(b)}  ${ago(b.age)}  ${shortCmd(b.cmd)}"), {title: "Running builds"})
 	if (i == null) { return }
 	const b = bs[i]
 	if (b.logKind == "file") {
@@ -165,85 +205,11 @@ fn attachMenu() {
 		if (how == 2) { stopBuild(b) }
 	} else if (b.unit != "") {
 		const how = ui.menu(["follow the journal", "stop this build"], {title: b.unit})
-		if (how == 0) { journalctl --user -u "${b.unit}" -f -o cat | less -R +F }
+		if (how == 0) { pendingExec = {unit: b.unit} }
 		if (how == 1) { stopBuild(b) }
 	} else {
-		say("no log file to show; its output is on a terminal or lost")
-		if (ui.confirm("Stop pid ${b.pid}?")) { stopBuild(b) }
+		if (ui.confirm("${buildName(b)} writes to ${logWords(b)}: there is no log to show. Stop it?")) { stopBuild(b) }
 	}
-}
-
-fn stopBuild(b) {
-	if (b.unit != "") {
-		if (ui.confirm("Stop unit ${b.unit}? The build is cut off (its kept tree stays).")) { systemctl --user stop "${b.unit}.service"; say("stopped") }
-	} else if (ui.confirm("Send SIGTERM to pid ${b.pid}? (Not a unit: its sandboxed children may stay behind.)")) {
-		kill -TERM ${b.pid}
-		say("signalled")
-	}
-	pause()
-}
-
-# ---- logs -------------------------------------------------------------------------------------------------------
-
-fn recentLogs() {
-	return @(ls -t work/*.log logs/${st.arch}/last-run.txt 2>/dev/null) |> where(f => f != "")
-}
-
-fn viewLog(logpath, follow) {
-	if (follow) { less -R +F "${logpath}" } else { less -R +G "${logpath}" }
-}
-
-fn pickLog(title) {
-	const all = recentLogs()
-	var shown = []
-	for (f in all) {
-		if (len(shown) >= 40) { break }
-		shown = shown + [f]
-	}
-	if (len(st.logfile) > 0) { shown = [st.logfile] + (shown |> where(f => f != st.logfile)) }
-	if (len(shown) == 0) { say("no logs yet"); pause(); return null }
-	const i = ui.menu(shown, {title: title})
-	if (i == null) { return null }
-	return shown[i]
-}
-
-fn viewMenu() {
-	const f = pickLog("Which log? (newest first; your chosen log file on top)")
-	if (f == null) { return }
-	if (!exists(f)) { say("${f} does not exist yet"); pause(); return }
-	const how = ui.menu(["from the end (G)", "follow it live (F; Ctrl-C then q)", "from the top", "search for FAILED, error:"],
-		{title: f})
-	if (how == null) { return }
-	if (how == 0) { viewLog(f, false) }
-	if (how == 1) { viewLog(f, true) }
-	if (how == 2) { less -R "${f}" }
-	if (how == 3) { less -R +/'FAILED|error:' "${f}" }
-}
-
-fn statusView() {
-	var out = ["units:"]
-	const us = units()
-	if (len(us) == 0) { out = out + ["  none running"] }
-	for (u in us) { out = out + ["  ${u}"] }
-	out = out + ["", "dkbuild processes in this tree:"]
-	const bs = runningBuilds()
-	if (len(bs) == 0) { out = out + ["  none"] }
-	for (b in bs) { out = out + (describeBuild(b) |> map(l => "  " + l)) }
-	if (status(flock -n work/dkbuild.lock true) == 0) {
-		out = out + ["", "tree lock: free (nothing builds in this tree)"]
-	} else {
-		out = out + ["", "tree lock: HELD (a dkbuild is working; pkg --dry-run and prune are refused)"]
-	}
-	out = out + ["", "settings: log file ${st.logfile == "" ? "(automatic: work/<command>-<time>.log)" : st.logfile}, memory cap ${st.mem}, arch ${st.arch}", ""]
-	const logs = recentLogs()
-	if (len(logs) > 0) {
-		out = out + ["newest log: ${logs[0]}", ""]
-		out = out + @(tail -n 15 "${logs[0]}")
-	}
-	if (exists("work/worldloop.log")) {
-		out = out + ["", "work/worldloop.log:"] + @(tail -n 5 work/worldloop.log)
-	}
-	ui.view(text.join(out, "\n"), {title: "Status"})
 }
 
 # ---- starting ---------------------------------------------------------------------------------------------------
@@ -260,59 +226,61 @@ fn startMenu() {
 		"pkg NAME... (build packages and what they need)",
 		"pkg --dry-run NAME... (what it would do; builds nothing)",
 		"image FILE.toml (root filesystem, tarball or ISO)",
+		"fetch [NAME...] (download sources)",
 		"enqueue NAME... (ask a running pkg or world to build these next)",
 	]
-	const i = ui.menu(items, {title: "Start a build"})
+	const i = ui.menu(items, {title: "Start"})
 	if (i == null) { return }
 	var argv = []
 	var unit = ""
 	var tag = ""
 	if (i == 0) { argv = [dkbin, "world", "--keep-going", "--color=always"]; unit = "dkworld"; tag = "world" }
-	if (i == 1) { argv = ["${root}/contrib/worldloop.dksh"]; unit = "dkworld"; tag = "worldloop" }
+	if (i == 1) {
+		if (!exists("${root}/contrib/worldloop.dksh")) { note("contrib/worldloop.dksh is missing"); return }
+		argv = ["${root}/contrib/worldloop.dksh"]; unit = "dkworld"; tag = "worldloop"
+	}
 	if (i == 2 || i == 3) {
 		const names = ask("Package names (spaces between)")
 		if (names == null || names == "") { return }
-		argv = [dkbin, "pkg"] + (i == 3 ? ["--dry-run"] : ["--keep-going"]) + text.split(names, " ") |> where(w => w != "")
+		argv = [dkbin, "pkg"] + (i == 3 ? ["--dry-run"] : ["--keep-going"]) + words(names)
 		unit = "dkbuild-pkg"
-		tag = "pkg-${text.split(names, " ")[0]}"
+		tag = "pkg-${words(names)[0]}"
 	}
 	if (i == 4) {
 		const imgs = glob("images/*.toml") |> sortBy(x => x)
-		if (len(imgs) == 0) { say("no images/*.toml"); pause(); return }
+		if (len(imgs) == 0) { note("no images/*.toml"); return }
 		const j = ui.menu(imgs, {title: "Which image?"})
 		if (j == null) { return }
-		const dated = ui.confirm("Put the date in the file name (--date)?")
+		const dated = ui.confirm("Keep the ISO under a dated name too (--date)?")
 		argv = [dkbin, "image"] + (dated ? ["--date"] : []) + [imgs[j]]
 		unit = "dkbuild-image"
 		tag = "image-${path.base(imgs[j])}"
 	}
 	if (i == 5) {
+		const names = ask("Packages to fetch (empty: all)")
+		if (names == null) { return }
+		argv = [dkbin, "fetch"] + words(names)
+		unit = "dkbuild-fetch"
+		tag = "fetch"
+	}
+	if (i == 6) {
 		const names = ask("Package names to build next")
 		if (names == null || names == "") { return }
-		# enqueue only writes a request file: no unit, no log
-		const wantedNames = text.split(names, " ") |> where(w => w != "")
-		if (!ui.confirm("Queue ${text.join(wantedNames, " ")} in the running build? It re-plans from the recipes afterwards.")) { return }
-		$dkbin enqueue @wantedNames
-		pause()
+		const ws = words(names)
+		if (!ui.confirm("Queue ${text.join(ws, " ")} in the running build? It re-plans from the recipes afterwards.")) { return }
+		const r = capture($dkbin enqueue @ws)
+		note(r.status == 0 ? "queued ${len(ws)} package(s); a running pkg or world builds them next" : "enqueue: ${r.err != "" ? r.err : r.out}")
 		return
 	}
-	if (i == 1 && !exists("${root}/contrib/worldloop.dksh")) { say("contrib/worldloop.dksh is missing"); pause(); return }
 	const logpath = chooseLog(tag)
 	if (logpath == null || logpath == "") { return }
-	say("")
-	say("unit:    ${unit}")
-	say("command: ${text.join(argv, " ")}")
-	say("log:     ${logpath}")
-	say("limits:  MemoryMax=${st.mem}, OOMPolicy=continue, oomd leaves it alone")
-	if (!ui.confirm("Start it?")) { return }
+	const summary = "unit:    ${unit}\ncommand: ${text.join(argv |> map(a => shortCmd(a)), " ")}\nlog:     ${logpath}\nlimits:  MemoryMax=${st.mem}, OOMPolicy=continue, oomd leaves it alone\n\nStart it?"
+	if (!ui.confirm(summary)) { return }
 	if (startUnit(unit, logpath, argv)) {
 		st.logfile = logpath
 		save()
-		say("started. Watch it from the menu (View a log) or: less -R +F ${logpath}")
-	} else {
-		say("could not start it")
+		note("started ${unit}; log ${logpath}")
 	}
-	pause()
 }
 
 # ---- the repository ---------------------------------------------------------------------------------------------
@@ -320,7 +288,7 @@ fn startMenu() {
 const versionTail = regex('-[0-9][^-]*-r[0-9]+$')
 fn repoDir() { return "${root}/repo/${st.arch}" }
 
-# package name -> newest file name, for every package in repo/ whose name matches the glob
+# package name -> newest file name, for every package in repo/ whose name contains the pattern
 fn repoIndex(pattern) {
 	var byName = {}
 	for (f in glob("${repoDir()}/*${pattern}*.apk")) {
@@ -337,25 +305,24 @@ fn repoIndex(pattern) {
 }
 
 fn searchRepo() {
-	if (!isDir(repoDir())) { say("${repoDir()} is missing (disk not mounted?)"); pause(); return }
+	if (!isDir(repoDir())) { note("${repoDir()} is missing (disk not mounted?)"); return }
 	const pat = ask("Search the repository for")
 	if (pat == null || pat == "") { return }
 	const found = repoIndex(pat)
 	const names = list.keys(found) |> sortBy(x => x)
-	if (len(names) == 0) { say("nothing matches '${pat}'"); pause(); return }
-	const lines = names |> map(n => "${n}  →  ${found[n]}")
-	ui.view(text.join(lines, "\n"), {title: "${len(names)} package(s) matching '${pat}'"})
+	if (len(names) == 0) { note("nothing matches '${pat}'"); return }
+	ui.view(text.join(names |> map(n => "${n}  →  ${found[n]}"), "\n"), {title: "${len(names)} package(s) matching '${pat}'"})
 }
 
 fn copyPackages() {
-	if (!isDir(repoDir())) { say("${repoDir()} is missing (disk not mounted?)"); pause(); return }
-	const wanted = ask("Package names (spaces between; a part of a name matches by its start: gimp gives gimp, gimp-doc ...)")
+	if (!isDir(repoDir())) { note("${repoDir()} is missing (disk not mounted?)"); return }
+	const wanted = ask("Package names (spaces between; gimp gives gimp and, if you say yes next, gimp-doc ...)")
 	if (wanted == null || wanted == "") { return }
 	const subs = ["doc", "devel", "static", "libs", "dev", "bash-completion", "zsh-completion", "fish-completion", "lang",
-		"openrc", "systemd", "dinit", "fish-completion", "dksh-completion"]
+		"openrc", "systemd", "dinit", "dksh-completion"]
 	const withSubs = ui.confirm("Take the subpackages too (-doc, -devel, -static, -libs, -dev, -lang, completions, ...)?")
 	var files = []
-	for (n in text.split(wanted, " ") |> where(w => w != "")) {
+	for (n in words(wanted)) {
 		const found = repoIndex(n)
 		var hit = false
 		for (p in list.keys(found) |> sortBy(x => x)) {
@@ -363,28 +330,25 @@ fn copyPackages() {
 			const sub = text.startsWith(p, "${n}-") && (text.slice(p, len(n) + 1) in subs)
 			if (own || (withSubs && sub)) { files = files + [found[p]]; hit = true }
 		}
-		if (!hit) { say("warning: no package named ${n} in ${repoDir()}") }
+		if (!hit) { note("no package named ${n} in ${repoDir()}") }
 	}
-	if (len(files) == 0) { pause(); return }
-	say("")
-	for (f in files) { say("  ${f}") }
+	if (len(files) == 0) { return }
 	const dest = ask("Copy ${len(files)} file(s) to which directory", "${root}/out/packages")
 	if (dest == null || dest == "") { return }
-	if (!ui.confirm("Copy them to ${dest}?")) { return }
+	if (!ui.confirm("Copy these to ${dest}?\n\n" + text.join(files, "\n"))) { return }
 	mkdir -p "${dest}"
+	var copied = 0
 	for (f in files) {
 		# the repository keeps NAME-VERSION-rN.apk; that is the name they get
-		if (exists("${dest}/${f}")) {
-			say("already there: ${f}")
-		} else {
+		if (!exists("${dest}/${f}")) {
 			cp -p "${repoDir()}/${f}" "${dest}/${f}"
-			say("copied ${f}")
+			copied += 1
 		}
 	}
-	pause()
+	note("copied ${copied} of ${len(files)} file(s) to ${dest}${copied < len(files) ? " (the rest were there already)" : ""}")
 }
 
-# ---- package sources ----------------------------------------------------------------------------------------------
+# ---- package sources --------------------------------------------------------------------------------------------
 # The cache (cache/sources) names every file by its sha256. A recipe's source line says what the file was: the file
 # name `fetch` gives it is the `name` of the line, or else the last part of the url. Both come from package.toml.
 
@@ -392,7 +356,7 @@ const urlRe = regex('url\s*=\s*"([^"]*)"')
 const shaRe = regex('sha256\s*=\s*"([0-9a-f]+)"')
 const nameRe = regex('[{,\s]name\s*=\s*"([^"]*)"')
 
-# the sources of one recipe: [{file, url, sha, cached, unpack}]
+# the sources of one recipe: [{file, url, sha, cached}]
 fn sourcesOf(recipe) {
 	var out = []
 	for (line in text.split(file.read(recipe), "\n")) {
@@ -401,10 +365,7 @@ fn sourcesOf(recipe) {
 		const sm = shaRe.match(line)
 		const nm = nameRe.match(line)
 		var fname = nm != null ? nm[1] : u[1]
-		if (nm == null) {
-			fname = text.split(text.split(fname, "#")[0], "?")[0]
-			fname = path.base(fname)
-		}
+		if (nm == null) { fname = path.base(text.split(text.split(fname, "#")[0], "?")[0]) }
 		const sha = sm != null ? sm[1] : ""
 		out = out + [{file: fname, url: u[1], sha: sha, cached: sha != "" && exists("${root}/cache/sources/${sha}")}]
 	}
@@ -422,28 +383,26 @@ fn pkgOfRecipe(recipe) { return path.base(path.dir(recipe)) }
 
 fn copySources(pkg, srcs) {
 	const have = srcs |> where(s => s.cached)
-	if (len(have) == 0) { say("none of ${pkg}'s sources is in the cache; run: dkbuild fetch ${pkg}"); pause(); return }
+	if (len(have) == 0) { note("none of ${pkg}'s sources is in the cache; run: dkbuild fetch ${pkg}"); return }
 	const dest = ask("Copy ${len(have)} source file(s) of ${pkg} to which directory", "${root}/out/sources/${pkg}")
 	if (dest == null || dest == "") { return }
 	mkdir -p "${dest}"
+	var copied = 0
 	for (s in have) {
-		if (exists("${dest}/${s.file}")) {
-			say("already there: ${s.file}")
-		} else {
+		if (!exists("${dest}/${s.file}")) {
 			cp -p "${root}/cache/sources/${s.sha}" "${dest}/${s.file}"
-			say("copied ${s.file}")
+			copied += 1
 		}
 	}
 	const gone = len(srcs) - len(have)
-	if (gone > 0) { say("${gone} source(s) are not in the cache: dkbuild fetch ${pkg}") }
-	pause()
+	note("copied ${copied} of ${len(have)} source(s) of ${pkg} to ${dest}${gone > 0 ? "; ${gone} not in the cache: dkbuild fetch ${pkg}" : ""}")
 }
 
 fn sourceMenu() {
 	const pat = ask("Find the source of which package (a part of the name is enough)")
 	if (pat == null || pat == "") { return }
 	const recipes = recipesFor(pat)
-	if (len(recipes) == 0) { say("no package named or containing '${pat}'"); pause(); return }
+	if (len(recipes) == 0) { note("no package named or containing '${pat}'"); return }
 	var recipe = recipes[0]
 	if (len(recipes) > 1) {
 		const i = ui.menu(recipes |> map(r => pkgOfRecipe(r)), {title: "${len(recipes)} packages contain '${pat}'"})
@@ -452,17 +411,13 @@ fn sourceMenu() {
 	}
 	const pkg = pkgOfRecipe(recipe)
 	const srcs = sourcesOf(recipe)
-	if (len(srcs) == 0) { say("${pkg} has no downloaded sources (git or files/ only)"); pause(); return }
+	if (len(srcs) == 0) { note("${pkg} has no downloaded sources (git or files/ only)"); return }
 	var lines = ["${pkg}  (${recipe})", ""]
 	for (s in srcs) {
 		lines = lines + [s.file, "    ${s.url}"]
-		if (s.sha == "") {
-			lines = lines + ["    no sha256 on this line"]
-		} else if (s.cached) {
-			lines = lines + ["    cache/sources/${s.sha}"]
-		} else {
-			lines = lines + ["    not in the cache: dkbuild fetch ${pkg}"]
-		}
+		if (s.sha == "") { lines = lines + ["    no sha256 on this line"] }
+		else if (s.cached) { lines = lines + ["    cache/sources/${s.sha}"] }
+		else { lines = lines + ["    not in the cache: dkbuild fetch ${pkg}"] }
 	}
 	ui.view(text.join(lines, "\n"), {title: "Sources of ${pkg}"})
 	const j = ui.menu(["Copy them to a directory with their file names from package.toml", "Back"], {title: "${pkg}: ${len(srcs)} source(s)"})
@@ -474,31 +429,34 @@ fn sourceMenu() {
 fn runOther() {
 	const cmds = [
 		["check", "validate recipes (names or files; empty: all)"],
-		["fetch", "download sources (names; empty: all)"],
 		["graph", "the build order of packages"],
 		["outdated", "recipes changed since their last build without a bump"],
-		["upstream", "recipes with a newer upstream release"],
-		["prune", "remove superseded packages from repo/, rebuild the index (refused while a build runs)"],
+		["upstream", "recipes with a newer upstream release (slow: asks the network)"],
 		["catalog", "write the signed catalog.json"],
 		["doctor", "check that this machine can run dkbuild"],
+		["prune", "remove superseded packages from repo/, rebuild the index (refused while a build runs)"],
 		["help", "dkbuild help (all the commands)"],
 	]
-	const i = ui.menu(cmds |> map(c => "${c[0]}  -  ${c[1]}"), {title: "Run a dkbuild command here (output below, kept in work/tui-last.log)"})
+	const i = ui.menu(cmds |> map(c => "${c[0]}  -  ${c[1]}"), {title: "Run a dkbuild command"})
 	if (i == null) { return }
 	const c = cmds[i][0]
 	var extra = []
-	if (c in ["check", "fetch", "graph", "outdated", "upstream", "help"]) {
+	if (c in ["check", "graph", "outdated", "upstream", "help"]) {
 		const a = ask("Arguments", "")
 		if (a == null) { return }
-		extra = text.split(a, " ") |> where(w => w != "")
+		extra = words(a)
 	}
-	if (c == "graph" && len(extra) == 0) { say("graph needs package names"); pause(); return }
+	if (c == "graph" && len(extra) == 0) { note("graph needs package names"); return }
 	if (c == "prune" && !ui.confirm("Prune repo/ now?")) { return }
-	set +e
-	$dkbin $c @extra 2>&1 | tee work/tui-last.log
-	set -e
-	say("")
-	if (ui.confirm("Read the output with less?")) { less -R work/tui-last.log }
+	note("running dkbuild ${c} ...")
+	redrawNow()
+	env.NO_COLOR = "1"
+	const r = capture($dkbin $c @extra)
+	env.NO_COLOR = null
+	const out = text.trim(r.out + (r.err != "" ? "\n" + r.err : ""))
+	file.write("work/tui-last.log", out + "\n")
+	note("dkbuild ${c} ${r.status == 0 ? "finished" : "failed (exit " + str(r.status) + ")"}; output kept in work/tui-last.log")
+	ui.view(out == "" ? "(no output)" : out, {title: "dkbuild ${c} ${text.join(extra, " ")}"})
 }
 
 # ---- settings ---------------------------------------------------------------------------------------------------
@@ -517,7 +475,7 @@ fn settings() {
 			if (a != null) { st.logfile = a }
 		}
 		if (i == 1) {
-			const a = ask("MemoryMax (e.g. 26G; the machine has ${$(free -g | awk '/^Mem:/ {print $2}')}G)", st.mem)
+			const a = ask("MemoryMax (e.g. 26G; this machine has ${$(free -g | awk '/^Mem:/ {print $2}')}G)", st.mem)
 			if (a != null && a != "") { st.mem = a }
 		}
 		if (i == 2) {
@@ -528,32 +486,195 @@ fn settings() {
 	}
 }
 
+# ---- the actions ------------------------------------------------------------------------------------------------
+
+const actions = [
+	{key: "s", label: "Start a build", run: startMenu},
+	{key: "a", label: "Running builds", run: attachMenu},
+	{key: "l", label: "View a log (less)", run: viewMenu},
+	{key: "r", label: "Search the repository", run: searchRepo},
+	{key: "c", label: "Copy packages out", run: copyPackages},
+	{key: "o", label: "Package sources", run: sourceMenu},
+	{key: "d", label: "Other commands", run: runOther},
+	{key: "t", label: "Settings", run: settings},
+	{key: "q", label: "Quit", run: null},
+]
+
+# ---- the screen -------------------------------------------------------------------------------------------------
+
+var builds = []
+var tailLines = []
+var tailTitle = ""
+var sel = 0
+var W = 100
+var H = 30
+var menuW = 28
+var buildsH = 8
+var c = null
+
+fn plain(s) { return text.replace(text.replace(s, "\t", "  "), "\r", "") }
+fn cut(s, n) { return n <= 0 ? "" : (len(s) > n ? text.slice(s, 0, n) : s) }
+
+# the log shown on the right: the first running build that writes to a file, else the newest log in work/
+fn followTarget() {
+	for (b in builds) { if (b.logKind == "file" && exists(b.log)) { return {file: b.log, live: true} } }
+	const logs = recentLogs()
+	return len(logs) > 0 ? {file: logs[0], live: false} : null
+}
+
+fn refresh() {
+	builds = runningBuilds()
+	const t = followTarget()
+	const rows = H - 6 - buildsH - 2
+	if (t == null || rows < 1) { tailLines = []; tailTitle = "no log"; return }
+	tailTitle = "${t.live ? "following" : "newest log, not running"}: ${t.file}"
+	# colours of the build's output are cut out; the screen draws characters only
+	tailLines = @(tail -n ${rows} "${t.file}" | sed -e 's/\x1b\[[0-9;]*[A-Za-z]//g' -e 's/\r/\n/g' | tail -n ${rows}) |> map(l => plain(l))
+}
+
+fn applyLayout() {
+	menuW = W < 80 ? 22 : 28
+	buildsH = H < 24 ? 5 : 8
+	ui.layer(c, "head", {x: 0, y: 0, width: W, height: 1, z: 1})
+	ui.layer(c, "menu", {x: 0, y: 1, width: menuW, height: H - 6, z: 1})
+	ui.layer(c, "builds", {x: menuW, y: 1, width: W - menuW, height: buildsH, z: 1})
+	ui.layer(c, "log", {x: menuW, y: 1 + buildsH, width: W - menuW, height: H - 6 - buildsH, z: 1})
+	ui.layer(c, "foot", {x: 0, y: H - 5, width: W, height: 5, z: 1})
+}
+
+fn draw(full) {
+	for (l in ["head", "menu", "builds", "log", "foot"]) { ui.clearLayer(c, l) }
+	const dim = {dim: true}
+	# head
+	ui.fill(c, "head", " ", {reverse: true}, {x: 0, y: 0, width: W, height: 1})
+	const busy = len(builds) == 0 ? "idle" : "${len(builds)} build(s) running"
+	ui.put(c, "head", 1, 0, cut("dkbuild  ${root}", W - 22), {reverse: true, bold: true})
+	ui.put(c, "head", W - len(busy) - 2, 0, busy, {reverse: true})
+	# the actions
+	ui.frame(c, "menu", {x: 0, y: 0, width: menuW, height: H - 6}, "Actions", {})
+	for (i in 0..len(actions)) {
+		const a = actions[i]
+		const line = cut(" ${a.key}  ${a.label}", menuW - 2)
+		ui.put(c, "menu", 1, 1 + i, line + text.repeat(" ", menuW - 2 - len(line)), i == sel ? {reverse: true} : {})
+	}
+	# the builds
+	ui.frame(c, "builds", {x: 0, y: 0, width: W - menuW, height: buildsH}, "Running builds", {})
+	const bw = W - menuW - 4
+	if (len(builds) == 0) {
+		ui.put(c, "builds", 2, 1, "nothing is running in this tree", dim)
+	}
+	var row = 1
+	for (b in builds) {
+		if (row + 1 >= buildsH - 1) { break }
+		ui.put(c, "builds", 2, row, cut("${buildName(b)}  ${ago(b.age)}  ${shortCmd(b.cmd)}", bw), {bold: true})
+		ui.put(c, "builds", 4, row + 1, cut("log: ${logWords(b)}", bw - 2), dim)
+		row += 2
+	}
+	# the log tail
+	ui.frame(c, "log", {x: 0, y: 0, width: W - menuW, height: H - 6 - buildsH}, cut(tailTitle, W - menuW - 4), {})
+	const lw = W - menuW - 4
+	for (i in 0..len(tailLines)) { ui.put(c, "log", 2, 1 + i, cut(tailLines[i], lw), {}) }
+	# the messages and the keys
+	ui.frame(c, "foot", {x: 0, y: 0, width: W, height: 5}, "Messages", {})
+	const shown = len(notes) >= 2 ? notes[len(notes) - 2..] : notes
+	for (i in 0..len(shown)) { ui.put(c, "foot", 2, 1 + i, cut(plain(shown[i]), W - 4), i == len(shown) - 1 ? {bold: true} : dim) }
+	ui.put(c, "foot", 2, 3, cut("Up/Down Enter or a letter: choose   q: leave", W - 4), dim)
+}
+
+fn redrawNow() {
+	draw(true)
+	ui.flush(c)
+}
+
+# run an action; the screens it opens (menus, input, pager) draw over this one, so this one is drawn again after
+fn perform(i) {
+	const a = actions[i]
+	if (a.run == null) { return "quit" }
+	a.run()
+	refresh()
+	draw(true)
+	ui.redraw(c)
+	if (pendingExec != null) { return {quit: "exec"} }
+	return null
+}
+
+fn key(name) {
+	if (name == "up") { sel = (sel + len(actions) - 1) % len(actions) }
+	else if (name == "down") { sel = (sel + 1) % len(actions) }
+	else if (name == "enter") { return perform(sel) }
+	else if (name == "escape" || name == "q") { return "quit" }
+	else {
+		for (i in 0..len(actions)) {
+			if (actions[i].key == name) { sel = i; return perform(i) }
+		}
+	}
+	return null
+}
+
+var ticks = 0
+fn tick() {
+	ticks += 1
+	refresh()
+}
+
+var clicks = ui.clicks()
+fn mouse(ev) {
+	if (ev.action != "press" || ev.button != "left") { return null }
+	const row = ui.rowAt({x: 1, y: 2, width: menuW - 2, height: len(actions)}, 0, ev.x, ev.y)
+	if (row != null && row >= 0 && row < len(actions)) {
+		sel = row
+		return perform(row)
+	}
+	return null
+}
+
+fn resize(size) {
+	W = size.columns
+	H = size.rows
+	applyLayout()
+}
+
+# ---- the plain terminal: a numbered menu ------------------------------------------------------------------------
+
+fn menuLoop() {
+	while (true) {
+		const running = runningBuilds() |> map(b => buildName(b))
+		const i = ui.menu(actions |> map(a => a.label), {title: "dkbuild  ${root}  [running: ${len(running) == 0 ? "nothing" : text.join(running, ", ")}]"})
+		if (i == null || actions[i].run == null) { return }
+		actions[i].run()
+		for (n in notes) { print("${n}\n") }
+		notes = []
+		pendingExec = null
+	}
+}
+
 # ---- main -------------------------------------------------------------------------------------------------------
 
+if (ui.level("") == "text") {
+	menuLoop()
+	exit(0)
+}
+
+const size = ui.caps().size
+W = size.columns
+H = size.rows
+c = ui.canvas({level: ui.level("")})
+applyLayout()
+refresh()
+note("ready. Builds already running here are found through /proc.")
+
 while (true) {
-	const running = runningBuilds() |> map(b => b.unit != "" ? b.unit : "pid ${b.pid}")
-	const i = ui.menu([
-		"Start a build",
-		"Stop a build",
-		"View a log (less)",
-		"Running builds (found through /proc): log, follow, stop",
-		"Status",
-		"Search the repository",
-		"Copy packages out of the repository",
-		"Search package sources (and copy them out under their real names)",
-		"Other dkbuild commands (check, fetch, graph, ...)",
-		"Settings",
-		"Quit",
-	], {title: "dkbuild  ${root}  [running: ${len(running) == 0 ? "nothing" : text.join(running, ", ")}]"})
-	if (i == null || i == 10) { break }
-	if (i == 0) { startMenu() }
-	if (i == 1) { stopUnit() }
-	if (i == 2) { viewMenu() }
-	if (i == 3) { attachMenu() }
-	if (i == 4) { statusView() }
-	if (i == 5) { searchRepo() }
-	if (i == 6) { copyPackages() }
-	if (i == 7) { sourceMenu() }
-	if (i == 8) { runOther() }
-	if (i == 9) { settings() }
+	ui.run({canvas: c, fps: 1, draw: draw, key: key, tick: tick, mouse: mouse, resize: resize})
+	if (pendingExec == null) { break }
+	const job = pendingExec
+	pendingExec = null
+	set +e
+	if ("unit" in job) {
+		journalctl --user -u "${job.unit}" -f -o cat | less -R +F
+	} else {
+		const largs = job.args
+		less @largs
+	}
+	set -e
+	refresh()
 }
