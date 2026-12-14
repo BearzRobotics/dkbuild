@@ -24,12 +24,23 @@ if (!("VISUAL" in env) || env.VISUAL == "") {
     env.VISUAL = env.EDITOR
 }
 
-# Packages' login settings (the dksh session of the desktop reads this file, not /etc/profile): /usr/lib/profile.d (theirs) and /etc/profile.d
-# (local) hold POSIX sh snippets, as /etc/profile sources them. They run in ONE sh, and every variable they changed or added comes back here
-# (PATH folders of rustup or claude-code, JAVA_HOME, XDG_DATA_DIRS of flatpak ...). A snippet that fails or prints is ignored.
+# Packages' login settings: /usr/lib/profile.d (theirs) and /etc/profile.d (local), as /etc/profile has them.
+# 1. NAME.dksh snippets are sourced here, in the order of their names (theirs first, then local); a snippet sets env.NAME and may use
+#    everything this file can.
+for (dir in ["/usr/lib/profile.d", "/etc/profile.d"]) {
+    for (f in glob("${dir}/*.dksh")) {
+        source $f
+    }
+}
+# 2. NAME.sh snippets (POSIX sh, what most packages ship) run in ONE sh, and every variable they changed or added comes back here (PATH folders of
+#    rustup or claude-code, JAVA_HOME, XDG_DATA_DIRS of flatpak ...). A package that ships NAME.dksh as well has its NAME.sh skipped; a snippet that
+#    fails or prints is ignored.
 var snippets = []
-for (f in glob("/usr/lib/profile.d/*.sh")) { list.push(snippets, f) }
-for (f in glob("/etc/profile.d/*.sh")) { list.push(snippets, f) }
+for (dir in ["/usr/lib/profile.d", "/etc/profile.d"]) {
+    for (f in glob("${dir}/*.sh")) {
+        if (!exists("${dir}/${path.stem(f)}.dksh")) { list.push(snippets, f) }
+    }
+}
 if (len(snippets) > 0) {
     const out = capture(sh -c 'for f; do [ -r "$f" ] && . "$f"; done > /dev/null 2>&1; echo @@FENRIR-ENV@@; env' sh @snippets).out
     const parts = text.split(out, "@@FENRIR-ENV@@\n")

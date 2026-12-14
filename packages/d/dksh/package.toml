@@ -14,6 +14,7 @@ name = "dksh"
 # dependency, fetched with the rest). dksh and the helper must be the same release. The roff man pages are left out: dkman reads the Markdown (docs/PACKAGING.md).
 # r3 (2026-12-13, the dkde session): files/profile.dksh also runs the packages' login snippets (/usr/lib/profile.d/*.sh and /etc/profile.d/*.sh, POSIX sh) in one sh and takes over the variables
 # they set or changed (PATH folders of rustup, claude-code and others, JAVA_HOME, XDG_DATA_DIRS ...): /etc/profile did that, this file did not, and dkde-session reads this file when it starts a session.
+# Also r3 (the user): NAME.dksh snippets in /usr/lib/profile.d and /etc/profile.d are sourced (a NAME.sh beside one is skipped), and this package makes both directories, so a package can ship a dksh snippet.
 version = "0.14.0"
 release = 3
 summary = "A small shell written in Zig"
@@ -47,6 +48,8 @@ if grep -n '[^.[:alnum:]_]split(' "$pkgdir/etc/dksh/dkshrc.dksh"; then exit 1; f
 install -Dm644 "$pkgfiles/05-fenriros-path.dksh" "$pkgdir/etc/dksh/dkshrc.d/05-fenriros-path.dksh"
 # the login profile: FenrirOS's settings, not only PATH
 install -Dm644 "$pkgfiles/profile.dksh" "$pkgdir/etc/dksh/profile.dksh"
+# the snippet directories (profile.dksh reads NAME.dksh and NAME.sh from both)
+mkdir -p "$pkgdir/etc/profile.d" "$pkgdir/usr/lib/profile.d"
 # the guides, beside the manual pages in dksh-doc
 for f in README.md CHANGELOG.md docs/language.md docs/shell.md docs/advanced-scripting.md; do
     install -Dm644 "$f" "$pkgdir/usr/share/doc/dksh/${f##*/}"
