@@ -12,11 +12,14 @@ name = "dksh"
 # 0.11.0 (2026-12-12, the dksh session's release for the user): `ffi` (calls C libraries) through dksh-ffi, a separate DYNAMIC helper built beside dksh (a static musl program cannot
 # dlopen); -Dffi-target=x86_64-linux-musl makes it for this system's C library (it needs /lib/ld-musl-x86_64.so.1); libffi is built from source by the zig build (a lazy
 # dependency, fetched with the rest). dksh and the helper must be the same release. The roff man pages are left out: dkman reads the Markdown (docs/PACKAGING.md).
-# r3 (2026-12-13, the dkde session): files/profile.dksh also runs the packages' login snippets (/usr/lib/profile.d/*.sh and /etc/profile.d/*.sh, POSIX sh) in one sh and takes over the variables
+# 0.15.0 (2026-12-14, the dksh session's release for the user): modules ship as .dksh files (share/dksh/lib) with drop-ins in etc/dksh/dkshrc.d (30-journal, 40-disk, 45-registry, 50-evtx,
+# 55-winfiles; a .disabled suffix turns one off; dksh-modules(7)). Our r2 sed step is dropped: the source's dkshrc.dksh has text.split itself. Our files/ (profile.dksh with the profile.d
+# snippets, 05-fenriros-path.dksh) are unchanged. Release 1 again with the new version (r2 and r3 of 0.14.0 are folded in).
+# r3 of 0.14.0 (2026-12-13, the dkde session): files/profile.dksh also runs the packages' login snippets (/usr/lib/profile.d/*.sh and /etc/profile.d/*.sh, POSIX sh) in one sh and takes over the variables
 # they set or changed (PATH folders of rustup, claude-code and others, JAVA_HOME, XDG_DATA_DIRS ...): /etc/profile did that, this file did not, and dkde-session reads this file when it starts a session.
 # Also r3 (the user): NAME.dksh snippets in /usr/lib/profile.d and /etc/profile.d are sourced (a NAME.sh beside one is skipped), and this package makes both directories, so a package can ship a dksh snippet.
-version = "0.14.0"
-release = 3
+version = "0.15.0"
+release = 1
 summary = "A small shell written in Zig"
 # r2: the licence is GPL (LICENSE and the editor extension say GPL-2.0-or-later), not MIT
 license = "GPL-2.0-or-later"
@@ -25,7 +28,7 @@ hostdeps = ["zig"]
 options = ["zigdeps", "!check"]  # zig builds static executables itself
 
 source = [
-    { url = "https://github.com/BearzRobotics/dksh/releases/download/v0.14.0/dksh-0.14.0.tar.gz", sha256 = "329faa45e6ba247282cb3340d0275924cb705f2ae4fca11f3333484cacaca814" },
+    { url = "https://github.com/BearzRobotics/dksh/releases/download/v0.15.0/dksh-0.15.0.tar.gz", sha256 = "f82680a236fac7f7589596342e95655d703155121ef429da58c1e0aab96b2603" },
 ]
 
 install = '''
@@ -39,11 +42,6 @@ for md in "$pkgdir"/usr/share/man/man*/*.md; do
 done
 # the build puts the system startup files in PREFIX/etc; dksh reads them from /etc/dksh
 mv "$pkgdir/usr/etc" "$pkgdir/etc"
-# r2 (2026-12-13, the dksh session): 0.14.0's etc/dksh/dkshrc.dksh calls the bare `split`, which the 0.13.0 regroup moved to `text.split`: an interactive shell stopped at line 37
-# with "error[E0002]: `split` is now `text.split`" (only when `ls --help` mentions --json and a description file for ls is installed). Fixed upstream in 0.15.0.
-sed -i 's|for (dir in split("${home}:${system}", ":"))|for (dir in text.split("${home}:${system}", ":"))|' "$pkgdir/etc/dksh/dkshrc.dksh"
-grep -q 'text.split("${home}:${system}"' "$pkgdir/etc/dksh/dkshrc.dksh"
-if grep -n '[^.[:alnum:]_]split(' "$pkgdir/etc/dksh/dkshrc.dksh"; then exit 1; fi
 # r2: dksh keeps a PATH it inherits, so a session without sbin stayed without it
 install -Dm644 "$pkgfiles/05-fenriros-path.dksh" "$pkgdir/etc/dksh/dkshrc.d/05-fenriros-path.dksh"
 # the login profile: FenrirOS's settings, not only PATH
