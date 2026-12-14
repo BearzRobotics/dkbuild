@@ -13,7 +13,7 @@ name = "dksh"
 # dlopen); -Dffi-target=x86_64-linux-musl makes it for this system's C library (it needs /lib/ld-musl-x86_64.so.1); libffi is built from source by the zig build (a lazy
 # dependency, fetched with the rest). dksh and the helper must be the same release. The roff man pages are left out: dkman reads the Markdown (docs/PACKAGING.md).
 version = "0.14.0"
-release = 1
+release = 2
 summary = "A small shell written in Zig"
 # r2: the licence is GPL (LICENSE and the editor extension say GPL-2.0-or-later), not MIT
 license = "GPL-2.0-or-later"
@@ -36,6 +36,11 @@ for md in "$pkgdir"/usr/share/man/man*/*.md; do
 done
 # the build puts the system startup files in PREFIX/etc; dksh reads them from /etc/dksh
 mv "$pkgdir/usr/etc" "$pkgdir/etc"
+# r2 (2026-12-13, the dksh session): 0.14.0's etc/dksh/dkshrc.dksh calls the bare `split`, which the 0.13.0 regroup moved to `text.split`: an interactive shell stopped at line 37
+# with "error[E0002]: `split` is now `text.split`" (only when `ls --help` mentions --json and a description file for ls is installed). Fixed upstream in 0.15.0.
+sed -i 's|for (dir in split("${home}:${system}", ":"))|for (dir in text.split("${home}:${system}", ":"))|' "$pkgdir/etc/dksh/dkshrc.dksh"
+grep -q 'text.split("${home}:${system}"' "$pkgdir/etc/dksh/dkshrc.dksh"
+if grep -n '[^.[:alnum:]_]split(' "$pkgdir/etc/dksh/dkshrc.dksh"; then exit 1; fi
 # r2: dksh keeps a PATH it inherits, so a session without sbin stayed without it
 install -Dm644 "$pkgfiles/05-fenriros-path.dksh" "$pkgdir/etc/dksh/dkshrc.d/05-fenriros-path.dksh"
 # the login profile: FenrirOS's settings, not only PATH
