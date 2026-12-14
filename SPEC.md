@@ -1274,7 +1274,7 @@ Every ISO says which build it is, whatever its file or USB stick is called: `/et
 and `live/image.info` on the disc hold the image's name, the build time (`BUILT=YYYYMMDD-HHMM`, the build machine's
 time zone) and the build ID (below). To report a problem, give that file (`cat /etc/fenriros-image`).
 
-With `--date`, once the image has succeeded, its ISO is also kept as `out/archive/<name>-<BUILT>.iso`, with
+With `--date`, once the image has succeeded, its ISO is also kept as `out/archive/FenrirOS-v<release>-<name>-<BUILT>.iso` (`<release>` is the first line of the file `RELEASE` at the top of the tree, `0` without one: FenrirOS has no 1.0 yet), with
 `.sha256` and the image's log beside it. Later builds replace `out/<name>/` and leave `out/archive/` alone. The kept
 ISO is a hard link (a copy where links do not work), nothing there is written over (a second one of the same minute
 gets `-2`), and nothing there is ever removed by dkbuild: delete old ones by hand. No image may be named `archive`.

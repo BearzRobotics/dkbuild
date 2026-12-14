@@ -2,7 +2,7 @@
 """The third stage of the ISO checks (after tests/iso-check.sh and tests/iso-boot.sh): install from a live ISO in
 QEMU, boot what was installed, and ask it.
 
-    python3 -I tests/iso-install.py out/archive/dkde-devel-YYYYMMDD-HHMM.iso [bios] [dual] [sdboot]
+    python3 -I tests/iso-install.py out/archive/FenrirOS-v0-dkde-devel-YYYYMMDD-HHMM.iso [bios] [dual] [sdboot]
 
   bios  BIOS, a blank disk, the whole disk, dklilo.
   dual  UEFI, GRUB, installed into the free space of a disk laid out like a Windows computer. The "Windows" is a
