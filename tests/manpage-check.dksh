@@ -1,0 +1,48 @@
+#!/usr/bin/dksh
+# Documentation consistency: every command in dkbuild's usage text and every option its argument parser accepts
+# must appear in docs/manpages/dkbuild.1.md. Run from anywhere; needs zig-out/bin/dkbuild. Changes nothing.
+# (It cannot tell whether the description is right, only that nothing is missing: read the page for that.)
+
+cd "${sys.scriptDir()}/.."
+const man = file.read("docs/manpages/dkbuild.1.md")
+var missing = 0
+
+# commands (each must have a SYNOPSIS line): the first word of each usage line that starts at the command column
+const usage = capture("./zig-out/bin/dkbuild").err
+for (line in text.split(usage, "\n")) {
+	const m = regex('^  ([a-z][a-z0-9-]*) ').match(line)
+	if (m == null) { continue }
+	if (!("dkbuild ${m[1]}" in man)) {
+		printErr("manual lacks the command: ${m[1]}\n")
+		missing += 1
+	}
+}
+
+# options: every "--name" the parser compares against
+const src = file.read("src/main.zig")
+var seen = []
+for (o in regex('"(--[a-z0-9-]+)"').matchAll(src)) {
+	if (o[1] in seen) { continue }
+	list.push(seen, o[1])
+	if (!(o[1] in man)) {
+		printErr("manual lacks the option: ${o[1]}\n")
+		missing += 1
+	}
+}
+
+# recipe keys and options (src/recipe.zig known_keys, known_options) in package.toml(5)
+const rman = file.read("docs/manpages/package.toml.5.md")
+const rsrc = file.read("src/recipe.zig")
+const kk = regex('const known_keys = \[_\]\[\]const u8\{([^}]*)\}').match(rsrc)
+const ko = regex('const known_options = \[_\]\[\]const u8\{([^}]*)\}').match(rsrc)
+for (found in [kk, ko]) {
+	if (found == null) { printErr("manpage-check: cannot find a key list in src/recipe.zig\n"); exit(1) }
+	for (w in regex('"([a-z0-9-]+)"').matchAll(found[1])) {
+		if (!(w[1] in rman)) {
+			printErr("package.toml(5) lacks: ${w[1]}\n")
+			missing += 1
+		}
+	}
+}
+if (missing > 0) { exit(1) }
+print("manpage-check: ok (${len(seen)} options)\n")
