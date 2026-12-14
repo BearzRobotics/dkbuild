@@ -1,0 +1,240 @@
+#!/usr/bin/dksh
+# dkalternatives: which program an /usr/bin name points to when several packages offer one (go: Go's own or GCC's gccgo tool).
+#
+# A package that offers a program ships one small file, /usr/lib/dkalternatives/NAME/PROVIDER:
+#     PRIORITY=100
+#     LINKS="/usr/bin/go:/usr/lib/go/bin/go /usr/bin/gofmt:/usr/lib/go/bin/gofmt"
+# (NAME groups the providers of one choice; LINKS are LINK:TARGET pairs that switch together.) The choice an administrator makes is
+# /etc/dkalternatives/NAME (the provider's name); without it the usable provider with the highest priority wins. The links this tool
+# makes are listed in /var/lib/dkalternatives/NAME so that it can remove them when the last provider goes.
+# It never replaces a file that is not a symbolic link.
+
+const LIB = "/usr/lib/dkalternatives"
+const ETC = "/etc/dkalternatives"
+const VAR = "/var/lib/dkalternatives"
+
+const opts = cli.parse({
+	root: {default: "", help: "work inside this root (an image's target, a chroot) instead of /"},
+	quiet: {short: "q", default: false, help: "say nothing when nothing changed"},
+}, {about: """Choose which package's program a name in /usr/bin points to.
+
+Commands:
+  list [NAME]            the alternatives, the one in use and why
+  set NAME PROVIDER      use PROVIDER for NAME from now on (until 'auto')
+  auto [NAME...]         go back to the automatic choice (the highest priority provider that is installed); all names if none
+  update [NAME...]       apply the current choices again; what the package triggers run (a manual choice is kept)
+
+Files: /usr/lib/dkalternatives/NAME/PROVIDER (from packages), /etc/dkalternatives/NAME (your choice), /var/lib/dkalternatives/NAME (links made).
+Exit status: 0 done; 1 a name or provider is unknown or unusable, or a link could not be made; 2 wrong command line."""})
+
+const R = opts.root
+
+fn getOr(m, k, d) {
+	if (k in m) { return m[k] }
+	return d
+}
+
+# one provider file -> {id, priority, links: [{link, target}]}
+fn readProvider(name, pfile) {
+	const vars = envfile.load(pfile)
+	var links = []
+	for (pair in text.split(getOr(vars, "LINKS", ""), " ")) {
+		if (pair == "") { continue }
+		const parts = text.split(pair, ":")
+		if (len(parts) != 2) { error("${pfile}: LINKS entry '${pair}' is not LINK:TARGET") }
+		list.push(links, {link: parts[0], target: parts[1]})
+	}
+	return {id: path.base(pfile), priority: int(getOr(vars, "PRIORITY", "0")), links: links}
+}
+
+fn providers(name) {
+	var found = []
+	for (f in glob("${R}${LIB}/${name}/*")) {
+		if (isFile(f)) { list.push(found, readProvider(name, f)) }
+	}
+	return found
+}
+
+fn names() {
+	var found = []
+	for (d in glob("${R}${LIB}/*")) {
+		if (isDir(d)) { list.push(found, path.base(d)) }
+	}
+	return found
+}
+
+# a provider is usable when everything its links point to is installed
+fn usable(p) {
+	for (l in p.links) {
+		if (!exists("${R}${l.target}")) { return false }
+	}
+	return len(p.links) > 0
+}
+
+# a link of ours whose target is gone (the target is read inside the root: an absolute link in an image leads into the image)
+fn dangling(at) {
+	if (!isLink(at)) { return false }
+	const t = text.trim($(readlink ${at}))
+	if (text.startsWith(t, "/")) { return !exists("${R}${t}") }
+	return !exists(at)
+}
+
+fn manual(name) {
+	const f = "${R}${ETC}/${name}"
+	if (!isFile(f)) { return "" }
+	return text.trim(file.read(f))
+}
+
+# the provider that should be in use: the manual choice when it is installed, else the best usable one
+fn choose(name) {
+	const all = providers(name)
+	const m = manual(name)
+	if (m != "") {
+		for (p in all) { if (p.id == m && usable(p)) { return p } }
+	}
+	var best = null
+	for (p in all) {
+		if (!usable(p)) { continue }
+		if (best == null || p.priority > best.priority || (p.priority == best.priority && p.id < best.id)) { best = p }
+	}
+	return best
+}
+
+# the provider the links now point to ("" when none of them matches)
+fn current(name) {
+	for (p in providers(name)) {
+		var all = len(p.links) > 0
+		for (l in p.links) {
+			const at = "${R}${l.link}"
+			if (!isLink(at) || text.trim($(readlink ${at})) != l.target) { all = false }
+		}
+		if (all) { return p.id }
+	}
+	return ""
+}
+
+fn point(l) {
+	const at = "${R}${l.link}"
+	const t = path.type(at)
+	if (t != null && t != "link") {
+		printErr("dkalternatives: ${l.link} is a ${t}, not a link: left alone\n")
+		return false
+	}
+	if (t == "link" && text.trim($(readlink ${at})) == l.target) { return true }
+	mkdir -p ${path.dir(at)}
+	const tmp = "${at}.dkalt-new"
+	if (status(ln -sfn ${l.target} ${tmp}) != 0 || status(mv -T ${tmp} ${at}) != 0) {
+		printErr("dkalternatives: cannot make the link ${l.link}\n")
+		rm -f ${tmp}
+		return false
+	}
+	return true
+}
+
+# make the links of the chosen provider; returns false on a failure
+fn apply(name) {
+	const p = choose(name)
+	var ok = true
+	if (p == null) {
+		# nothing usable is installed: take away the links this tool made that now lead nowhere
+		const rec = "${R}${VAR}/${name}"
+		if (isFile(rec)) {
+			for (line in file.lines(rec)) {
+				const at = "${R}${line}"
+				if (line != "" && dangling(at)) { rm -f ${at} }
+			}
+			rm -f ${rec}
+		}
+		return true
+	}
+	const before = current(name)
+	var made = []
+	for (l in p.links) {
+		if (point(l)) { list.push(made, l.link) } else { ok = false }
+	}
+	mkdir -p ${R}${VAR}
+	file.write("${R}${VAR}/${name}", text.join(made, "\n") + "\n")
+	if (before != p.id && !opts.quiet) { print("${name}: ${p.id}\n") }
+	return ok
+}
+
+fn pick(wanted) {
+	const known = names()
+	if (len(wanted) == 0) { return known }
+	for (w in wanted) {
+		if (!(w in known)) { printErr("dkalternatives: no alternative named '${w}' (see: dkalternatives list)\n"); exit(1) }
+	}
+	return wanted
+}
+
+fn pad(s, n) {
+	var out = s
+	while (len(out) < n) { out = out + " " }
+	return out
+}
+
+fn cmdList(wanted) {
+	const ns = pick(wanted)
+	if (len(ns) == 0) { print("no alternatives are installed\n"); return }
+	print("${pad("NAME", 12)}${pad("MODE", 8)}${pad("IN USE", 14)}PROVIDERS (priority; * = not installed)\n")
+	for (n in ns) {
+		const m = manual(n)
+		const cur = current(n)
+		var line = ""
+		for (p in providers(n)) {
+			line = line + "${p.id}(${p.priority})${usable(p) ? "" : "*"} "
+		}
+		print("${pad(n, 12)}${pad(m != "" ? "manual" : "auto", 8)}${pad(cur != "" ? cur : "-", 14)}${line}\n")
+	}
+}
+
+fn cmdSet(name, provider) {
+	pick([name])
+	var found = null
+	for (p in providers(name)) { if (p.id == provider) { found = p } }
+	if (found == null) { printErr("dkalternatives: ${name} has no provider '${provider}' (see: dkalternatives list ${name})\n"); exit(1) }
+	if (!usable(found)) { printErr("dkalternatives: '${provider}' is not installed (what ${name} would point to is missing)\n"); exit(1) }
+	mkdir -p ${R}${ETC}
+	file.write("${R}${ETC}/${name}", provider + "\n")
+	if (!apply(name)) { exit(1) }
+}
+
+fn cmdAuto(wanted) {
+	var ok = true
+	for (n in pick(wanted)) {
+		rm -f ${R}${ETC}/${n}
+		if (!apply(n)) { ok = false }
+	}
+	if (!ok) { exit(1) }
+}
+
+fn cmdUpdate(wanted) {
+	var ok = true
+	var ns = wanted
+	if (len(ns) == 0) {
+		ns = names()
+		# names whose providers are all gone, with links of ours left to clear
+		for (r in glob("${R}${VAR}/*")) {
+			const n = path.base(r)
+			if (!(n in ns)) { list.push(ns, n) }
+		}
+	} else { pick(wanted) }
+	for (n in ns) {
+		if (!apply(n)) { ok = false }
+	}
+	if (!ok) { exit(1) }
+}
+
+if (len(opts.args) == 0) { printErr("dkalternatives: a command is needed: list, set, auto or update (--help)\n"); exit(2) }
+const cmd = opts.args[0]
+const rest = opts.args[1..]
+switch (cmd) {
+	"list" => { cmdList(rest) }
+	"set" => {
+		if (len(rest) != 2) { printErr("usage: dkalternatives set NAME PROVIDER\n"); exit(2) }
+		cmdSet(rest[0], rest[1])
+	}
+	"auto" => { cmdAuto(rest) }
+	"update" => { cmdUpdate(rest) }
+	else => { printErr("dkalternatives: unknown command '${cmd}' (list, set, auto, update)\n"); exit(2) }
+}

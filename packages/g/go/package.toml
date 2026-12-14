@@ -7,7 +7,10 @@
 # reverted. Installed under /usr/lib/go with links in /usr/bin, like Chimera.
 name = "go"
 version = "1.27.4"
-release = 1
+# r2 (2026-12-13, the user): Go is a provider of dkalternatives ("go": priority 100, so it wins over GCC's gccgo tool, which has 10): /usr/lib/dkalternatives/go/gc, and the links in /usr/bin
+# are absolute (the tool compares the link text with the provider's target). The links are still in THIS package: dkbuild's build roots are laid with `apk extract`, which runs no scripts,
+# so a link that only a script made would be missing from every Go build. The post-install and post-upgrade scripts apply the administrator's choice again after an upgrade puts the link back.
+release = 2
 summary = "Go programming language"
 license = "BSD-3-Clause"
 homepage = "https://go.dev"
@@ -28,7 +31,10 @@ install = '''
 g="$pkgdir/usr/lib/go"
 mkdir -p "$g" "$pkgdir/usr/bin"
 cp -a bin lib pkg src doc misc go.env VERSION "$g/"
-for f in "$g"/bin/*; do ln -s "../lib/go/bin/${f##*/}" "$pkgdir/usr/bin/${f##*/}"; done
+for f in "$g"/bin/*; do ln -s "/usr/lib/go/bin/${f##*/}" "$pkgdir/usr/bin/${f##*/}"; done
+# the alternative: `dkalternatives list` shows it; GCC's gccgo tool offers go and gofmt too (gcc-links)
+mkdir -p "$pkgdir/usr/lib/dkalternatives/go"
+printf 'PRIORITY=100\nLINKS="/usr/bin/go:/usr/lib/go/bin/go /usr/bin/gofmt:/usr/lib/go/bin/gofmt"\n' > "$pkgdir/usr/lib/dkalternatives/go/gc"
 mkdir -p "$pkgdir/usr/share/go"
 ln -s ../../lib/go/doc "$pkgdir/usr/share/go/doc"
 ln -s ../../lib/go/misc "$pkgdir/usr/share/go/misc"
