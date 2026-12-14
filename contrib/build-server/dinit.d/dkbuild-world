@@ -1,0 +1,18 @@
+# The world build of the build server: prune, then `dkbuild world --keep-going`, repeated until a pass has no failures
+# (contrib/worldloop.dksh of the tree). Not enabled by the setup script: a build runs for days, so START it on purpose
+# (dinitctl start dkbuild-world) and enable it only if it should come back after a reboot (dinitctl enable dkbuild-world).
+# Installed by contrib/build-server-setup.dksh, which fills in the base folder and the account. Logs: the loop's own work/world<n>.log
+# files in the tree, and what the loop itself prints in /var/log/dkbuild-world.log. Stop: dinitctl stop dkbuild-world
+# (the cgroup service then ends the compilers that are left).
+type = process
+command = @BASE@/src/contrib/worldloop.dksh
+run-as = @USER@
+working-dir = @BASE@/src
+env-file = /etc/dkbuild/env
+logfile = /var/log/dkbuild-world.log
+run-in-cgroup = /dkbuild
+restart = false
+stop-timeout = 60
+
+depends-on: dkbuild-cgroup
+depends-on: rcboot

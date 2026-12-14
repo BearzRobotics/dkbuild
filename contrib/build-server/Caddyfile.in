@@ -1,0 +1,40 @@
+# Caddy of the FenrirOS build server (installed as /etc/caddy/Caddyfile by contrib/build-server-setup.dksh, which
+# fills in the names and the base folder). The router forwards 80 and 443 to this machine; Caddy gets and renews its
+# Let's Encrypt certificates by itself, so DNS must point both names at this machine BEFORE caddy starts.
+# Everything is read only. The packages are signed, so apk checks them whatever the transport.
+{
+	# no admin interface (it would listen on localhost:2019)
+	admin off
+}
+
+# the package repository: https://@REPOHOST@/x86_64/Packages.adb
+@REPOHOST@ {
+	root * @BASE@/repo
+	file_server
+	@notrepo not path /x86_64/* /robots.txt
+	respond @notrepo 404
+	header X-Content-Type-Options nosniff
+	log {
+		output file /var/log/caddy/repo-access.log
+	}
+}
+
+# the site (zine's output, made hourly by buildserver-site into @BASE@/site) and the archive of preserved images
+@DOMAIN@, www.@DOMAIN@ {
+	handle_path /archive/* {
+		root * @BASE@/web-archive
+		file_server browse
+	}
+	handle {
+		root * @BASE@/site
+		file_server
+	}
+	encode zstd gzip
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+	}
+	log {
+		output file /var/log/caddy/site-access.log
+	}
+}

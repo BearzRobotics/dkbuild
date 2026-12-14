@@ -1,0 +1,277 @@
+#!/usr/bin/dksh
+# Set up a FenrirOS machine as the build server and public package repository (Caddy on 80 and 443, dinit services,
+# firewalld). Run it as root on the server after the install. It shows what it would do; --apply does it.
+#     sudo contrib/build-server-setup.dksh [OPTIONS]            show the plan (changes nothing)
+#     sudo contrib/build-server-setup.dksh --apply [OPTIONS]    do it
+# Options:
+#     --base DIR        where the build tree and the published files live (default /srv/dkbuild)
+#     --user NAME       the account that builds (default dkbuild; made if missing, with sub-ids for the sandbox)
+#     --domain D        the site's name (default fenriros.dev; also www.D)
+#     --repo-host H     the repository's name (default repo.fenriros.dev)
+#     --mem SIZE        memory limit of the build group (default 26G: leave some of the RAM to the system)
+#     --install         also `apk add` what is missing (default: list it)
+#     --enable          also enable caddy, firewalld, chronyd and crond (default: nothing is enabled: the packages stay
+#                       inert until you choose). dkbuild-world is never enabled by this script.
+#     --no-firewall     leave firewalld alone
+#     --root DIR        write the files under DIR instead of / (to look at the result; commands that change the system
+#                       - users, apk, dinitctl, firewalld, SELinux - are skipped)
+#     -h, --help
+# What it makes: the folders of --base (repo, cache, work, out, logs, rootfs, site, keys, web-archive, src), the build
+# account, /etc/caddy/Caddyfile, the dinit services dkbuild-cgroup (memory limit) and dkbuild-world (the world loop,
+# started by hand: `dinitctl start dkbuild-world`), /etc/dkbuild/*, the firewall (build-server-firewall.dksh: 80, 443,
+# ssh) and the SELinux labels Caddy needs. Running it again changes nothing that is already right.
+# It does NOT: copy the signing key (keep it off the server's image; put it in ~/.config/dkbuild/ of the build account
+# yourself), clone the tree, change DNS or the router, or start a build. The nginx/port 8080 design of
+# buildserver-config (docs/build-server.md) is the private-network alternative; this script is the public one, and
+# does not enable nginx.
+
+const treeDir = "${sys.scriptDir()}/.."
+
+fn die(msg) {
+	printErr("error: ${msg}\n")
+	exit(1)
+}
+
+fn usage() {
+	for (l in text.split(file.read("${sys.scriptDir()}/build-server-setup.dksh"), "\n")[1..]) {
+		if (!text.startsWith(l, "#")) { break }
+		print("${text.slice(l, 2)}\n")
+	}
+}
+
+var apply = false
+var base = "/srv/dkbuild"
+var user = "dkbuild"
+var domain = "fenriros.dev"
+var repohost = "repo.fenriros.dev"
+var mem = "26G"
+var install = false
+var enable = false
+var firewall = true
+var prefix = ""
+
+var i = 0
+while (i < len(args)) {
+	const a = args[i]
+	if (a == "--apply") { apply = true }
+	else if (a == "--install") { install = true }
+	else if (a == "--enable") { enable = true }
+	else if (a == "--no-firewall") { firewall = false }
+	else if (a == "-h" || a == "--help") { usage(); exit(0) }
+	else if (a in ["--base", "--user", "--domain", "--repo-host", "--mem", "--root"]) {
+		if (i + 1 >= len(args)) { die("${a} needs a value") }
+		i += 1
+		const v = args[i]
+		if (a == "--base") { base = v }
+		if (a == "--user") { user = v }
+		if (a == "--domain") { domain = v }
+		if (a == "--repo-host") { repohost = v }
+		if (a == "--mem") { mem = v }
+		if (a == "--root") { prefix = text.trim(v) }
+	} else {
+		usage()
+		die("unknown option ${a}")
+	}
+	i += 1
+}
+# what goes into files and commands must be plain words
+for (pair in [["--base", base], ["--user", user], ["--domain", domain], ["--repo-host", repohost], ["--mem", mem]]) {
+	if (!regex('^[A-Za-z0-9._/-]+$').test(pair[1])) { die("${pair[0]} takes letters, digits and . _ / - only") }
+}
+if (!text.startsWith(base, "/")) { die("--base must be an absolute path") }
+if (prefix != "" && !isDir(prefix)) { die("--root ${prefix} is not a directory") }
+
+const live = prefix == ""                       # changing the running system, not a folder
+const isRoot = $(id -u) == "0"
+if (apply && live && !isRoot) { die("--apply needs root (sudo ${sys.scriptDir()}/build-server-setup.dksh --apply ...)") }
+
+var todo = 0
+var warnings = []
+
+fn at(p) { return "${prefix}${p}" }
+fn say(msg) { print("${msg}\n") }
+fn warn(msg) { warnings = warnings + [msg]; print("warning: ${msg}\n") }
+
+# a step: the words say what it is; it runs only with --apply
+fn act(what, argv) {
+	todo += 1
+	if (!apply) { say("would: ${what}"); return true }
+	say("+ ${what}")
+	const prog = argv[0]
+	const rest = argv[1..]
+	const r = capture($prog @rest)
+	if (r.status != 0) { warn("${what} failed: ${r.err != "" ? r.err : r.out}"); return false }
+	return true
+}
+
+# a file: written when it differs
+fn putFile(dest, content, mode) {
+	const d = at(dest)
+	if (exists(d) && file.read(d) == content) { say("ok: ${dest}"); return }
+	todo += 1
+	if (!apply) { say("would write ${dest}"); return }
+	mkdir -p "${path.dir(d)}"
+	file.write(d, content)
+	chmod ${mode} "${d}"
+	say("+ wrote ${dest}")
+}
+
+fn render(template, vars) {
+	var s = template
+	for (k in list.keys(vars)) { s = text.replace(s, "@${k}@", vars[k]) }
+	return s
+}
+
+fn systemStep(what, argv) {
+	if (!live) { say("skipped (--root): ${what}"); return }
+	act(what, argv)
+}
+
+const vars = {BASE: base, USER: user, DOMAIN: domain, REPOHOST: repohost, MEM: mem}
+
+# ---- 0. what this machine is ---------------------------------------------------------------------------------------
+say("build server setup: base ${base}, account ${user}, site ${domain} and www.${domain}, repository ${repohost}")
+say(apply ? "applying" : "plan only (nothing is changed; add --apply)")
+say("")
+if (live && (status(which dinitctl > /dev/null) != 0 || status(which apk > /dev/null) != 0)) {
+	die("this is not a FenrirOS system (no dinitctl or apk). To look at what the script writes, use --root DIR")
+}
+if (live && !exists("/proc/sys/user/max_user_namespaces")) { warn("the kernel has no user namespaces: dkbuild's sandbox needs them") }
+else if (live && int(file.read("/proc/sys/user/max_user_namespaces")) == 0) { warn("user.max_user_namespaces is 0: dkbuild's sandbox needs it above 0 (sysctl)") }
+
+# ---- 1. packages -------------------------------------------------------------------------------------------------------
+say("== packages")
+const wanted = ["caddy", "firewalld", "dksh", "git", "rsync", "zine", "dkpkgs", "chrony", "cronie", "policycoreutils", "selinux-python"]
+if (live) {
+	var missing = []
+	for (p in wanted) { if (status(apk info -e ${p} > /dev/null) != 0) { missing = missing + [p] } }
+	if (len(missing) == 0) { say("ok: all of ${text.join(wanted, " ")} are installed") }
+	else if (install) { act("apk add ${text.join(missing, " ")}", ["apk", "add"] + missing) }
+	else { warn("not installed: ${text.join(missing, " ")} (run: apk add ${text.join(missing, " ")}, or use --install)") }
+} else {
+	say("skipped (--root): ${text.join(wanted, " ")}")
+}
+
+# ---- 2. the build account ----------------------------------------------------------------------------------------
+say("== the build account")
+if (live) {
+	if (status(id ${user} > /dev/null) == 0) { say("ok: ${user} exists") }
+	else { act("useradd the system account ${user} (home ${base})", ["useradd", "-r", "-M", "-d", base, "-s", "/bin/sh", "-c", "dkbuild build account", user]) }
+	# the sandbox maps a range of sub-ids into its user namespace
+	for (f in ["/etc/subuid", "/etc/subgid"]) {
+		const have = exists(f) ? file.read(f) : ""
+		if (regex("(^|\n)${user}:").test(have)) { say("ok: ${user} has a range in ${f}") }
+		else {
+			const n = len(text.split(text.trim(have), "\n") |> where(l => l != ""))
+			const start = 100000 + 65536 * n
+			todo += 1
+			if (apply) { file.append(f, "${user}:${start}:65536\n"); say("+ ${f}: ${user}:${start}:65536") }
+			else { say("would add ${user}:${start}:65536 to ${f}") }
+		}
+	}
+} else {
+	say("skipped (--root): the account ${user} and its sub-id ranges")
+}
+
+# ---- 3. the folders ----------------------------------------------------------------------------------------------
+say("== folders")
+for (d in ["", "/repo", "/cache", "/work", "/out", "/logs", "/rootfs", "/site", "/keys", "/web-archive", "/src"]) {
+	const full = at("${base}${d}")
+	if (isDir(full)) { say("ok: ${base}${d}"); continue }
+	todo += 1
+	if (!apply) { say("would make ${base}${d}"); continue }
+	mkdir -p "${full}"
+	chmod 755 "${full}"
+	if (live) { chown "${user}:${user}" "${full}" }
+	say("+ made ${base}${d}")
+}
+# the tree: its big folders are links to the disk's folders, as on the development PC
+const srcDir = at("${base}/src")
+if (isDir(srcDir) && exists("${srcDir}/packages")) {
+	for (d in ["repo", "cache", "work", "out", "logs", "rootfs"]) {
+		const l = "${srcDir}/${d}"
+		if (status(test -L "${l}") == 0) { say("ok: src/${d} is a link"); continue }
+		if (isDir(l)) { warn("src/${d} is a real folder (the checkout's own): move it away and link ${base}/${d} yourself"); continue }
+		act("link src/${d} to ${base}/${d}", ["ln", "-s", "${base}/${d}", l])
+	}
+} else {
+	say("note: no dkbuild tree in ${base}/src yet: git clone it there, then run this again to link repo, cache, work, out, logs and rootfs")
+}
+
+# ---- 4. caddy ----------------------------------------------------------------------------------------------------------
+say("== caddy")
+putFile("/etc/caddy/Caddyfile", render(file.read("${treeDir}/contrib/build-server/Caddyfile.in"), vars), "644")
+if (live && status(id caddy > /dev/null) == 0) {
+	if (!isDir("/var/log/caddy")) {
+		if (act("make /var/log/caddy for caddy", ["mkdir", "-p", "/var/log/caddy"])) { if (apply) { chown caddy:caddy /var/log/caddy } }
+	} else { say("ok: /var/log/caddy") }
+} else if (live) {
+	warn("no caddy account yet (the caddy package makes it): make /var/log/caddy owned by caddy after installing it")
+}
+
+# ---- 5. the dinit services ---------------------------------------------------------------------------------------
+say("== dinit services")
+for (f in ["dkbuild-cgroup", "dkbuild-world"]) {
+	putFile("/etc/dinit.d/${f}", render(file.read("${treeDir}/contrib/build-server/dinit.d/${f}"), vars), "644")
+}
+putFile("/etc/dinit.d/dkbuild-cgroup.sh", file.read("${treeDir}/contrib/build-server/dinit.d/dkbuild-cgroup.sh"), "755")
+putFile("/etc/dkbuild/env", render(file.read("${treeDir}/contrib/build-server/dinit.d/dkbuild.env"), vars), "644")
+putFile("/etc/dkbuild/cgroup.conf", "# the memory limit of the build group (dkbuild-cgroup service); leave room for the system\nMEMORY_MAX=${mem}\n", "644")
+
+# ---- 6. the firewall ---------------------------------------------------------------------------------------------------
+say("== firewall")
+if (!firewall) { say("skipped (--no-firewall)") }
+else if (!live) { say("skipped (--root): build-server-firewall.dksh") }
+else if (!isRoot) { say("skipped: reading firewalld needs root; run the plan with sudo to see it") }
+else if (status(which firewall-cmd > /dev/null) != 0 || status(firewall-cmd --state > /dev/null) != 0) {
+	warn("firewalld is not installed or not running: start it (dinitctl start firewalld), then run this again")
+} else {
+	const dz = capture(firewall-cmd --get-default-zone).out
+	if (dz == "drop") {
+		# buildserver-config makes `drop` the default zone (private networks only); public traffic needs a zone that opens 80 and 443
+		act("set the default zone to public (it is drop: nothing public would get through)", ["firewall-cmd", "--set-default-zone=public"])
+	}
+	const fw = "${sys.scriptDir()}/build-server-firewall.dksh"
+	# the public zone is the one that gets 80 and 443 (a dry run before the default zone is changed must name it)
+	const fwArgs = ["--zone", "public", "--repo-https"] + (apply ? ["--apply"] : [])
+	const r = capture($fw @fwArgs)
+	print("${r.out}\n")
+	if (r.status != 0) { warn("the firewall script failed: ${r.err}") }
+}
+
+# ---- 7. SELinux --------------------------------------------------------------------------------------------------------
+say("== SELinux")
+if (!live) { say("skipped (--root)") }
+else if (status(which getenforce > /dev/null) != 0 || capture(getenforce).out == "Disabled") { say("SELinux is off here: nothing to label") }
+else if (status(which semanage > /dev/null) != 0) { warn("semanage is missing (selinux-python): the files Caddy serves keep the wrong label") }
+else {
+	act("label the published folders httpd_sys_content_t", ["semanage", "fcontext", "-a", "-t", "httpd_sys_content_t", "${base}/(repo|site|keys|web-archive)(/.*)?"])
+	act("restorecon the published folders", ["restorecon", "-R", "${base}/repo", "${base}/site", "${base}/keys", "${base}/web-archive"])
+	say("note: caddy's own domain in the targeted policy is untested; read the audit log (ausearch -m avc) if it cannot bind or read")
+}
+
+# ---- 8. services -------------------------------------------------------------------------------------------------------
+say("== enabling")
+if (!enable) { say("nothing enabled (--enable enables caddy, firewalld, chronyd and crond; dkbuild-world is started by hand)") }
+else if (!live) { say("skipped (--root)") }
+else {
+	for (s in ["caddy", "firewalld", "chronyd", "crond"]) {
+		if (exists("/etc/dinit.d/${s}")) { act("dinitctl enable ${s}", ["dinitctl", "enable", s]) }
+		else { warn("no /etc/dinit.d/${s} (its package is not installed)") }
+	}
+	if (exists("/etc/dinit.d/nginx") && status(dinitctl is-started nginx > /dev/null) == 0) {
+		warn("nginx is running and the Caddy setup uses ports 80 and 443; nginx on 8080 is the private design (docs/build-server.md). Stop it if it is not wanted: dinitctl stop nginx; dinitctl disable nginx")
+	}
+}
+
+# ---- done --------------------------------------------------------------------------------------------------------------
+say("")
+say(todo == 0 ? "nothing to change: this machine is already set up" : "${todo} step(s) ${apply ? "done" : "planned"}${apply ? "" : "; run again with --apply (as root) to make them"}")
+if (len(warnings) > 0) { say("${len(warnings)} warning(s) above") }
+say("")
+say("by hand, after this:")
+say("  1. the tree: git clone it into ${base}/src (as ${user}), then run this script again to link its folders")
+say("  2. the signing key: put the private key in ~${user}/.config/dkbuild/ (HOME is ${base}), never in an image; the public key goes to ${base}/keys/")
+say("  3. DNS: ${domain}, www.${domain} and ${repohost} must resolve to this machine; the router forwards 80 and 443 here")
+say("  4. start Caddy: dinitctl start caddy   (it asks Let's Encrypt for the certificates at once)")
+say("  5. a build: dinitctl start dkbuild-world   (logs: ${base}/src/work/world<n>.log; stop: dinitctl stop dkbuild-world)")
