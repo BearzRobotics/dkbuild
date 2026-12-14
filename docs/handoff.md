@@ -1,5 +1,20 @@
 # Handoff (2026-12-12): dkde-devel ISO run, then daily drivers (brave first), then a monitored world run
 
+## 2026-12-14 (early morning): internet going away for a while; how to pick up
+
+The user said the internet will drop for a bit. Builds are offline, so `dkworld` keeps running; only `dkbuild fetch` and cross-session messages that need a download wait.
+
+**State:** `dkworld` (user unit) builds the world; check `systemctl --user is-active dkworld`, `tail work/world17.log`, `work/worldloop.log`. Logs: `less -R +G work/world17.log`.
+**Changes since the 23:30 entry (committed locally, not pushed):**
+- dksh 0.15.0 r1 (replaces the 0.14.0 r3 recipe; modules and drop-ins come with the install) and util-core 0.6.3: built and in `repo/x86_64`. dkman 0.7.5 and util-terminal rc7 stay pinned to util-core 0.6.2.
+- selinux-policy-targeted r12: `role unconfined_r types gnome_atspi_t;` (the session's org.a11y.Bus could not start; found by the dkde session on the laptop). Queued, unbuilt, untested.
+- The three world failures fixed and queued (r2 each): embree (`<type_traits>` include by sed in setup; mitcad and mitcad-cycles were skipped because of it), apache-tika (zip path `/build/sources/...`), browsh (`cd /build/browsh-$version`: `$srcdir` is `/build` there; if it fails again, the log's working folder is the lead).
+- Images: public ISOs dkde, dkde-devel (new, slim, with qemu), base, rescue; `uj` is private for John; every ISO carries ZFS; Intel and Nouveau drivers in the desktop images. ISOs not built yet.
+- dksh 0.16.0-alpha.1 (branch hardening-0.16) has profile.d built in; not released. When 0.16.0 is a release: package it and drop our `profile.dksh`.
+
+**Standing orders:** enqueue any release from the user's projects (`dkbuild enqueue NAME`) after the recipe edit, `dkbuild fetch` and a commit; do not push or post; fix failed recipes in batches; do not edit `contrib/worldloop.sh` while `dkworld` runs; never `git checkout` files in the user's uncommitted set (zfs r5 bump etc.).
+**To do after the world run:** the ISOs, kdenlive and other daily drivers, live tests on the test machine (dkalternatives, FreeCAD after openblas r2, dkconsole rc8, dksh 0.15.0, consolefont), dksysconf rc.8 (the user pushes the tag), the stale zfs header comment.
+
 ## 2026-12-13 23:30: world run started; the day's changes; OS docs audited
 
 **Running:** user unit `dkworld` (contrib/worldloop.sh: prune, then `world --keep-going --color=always`, repeated until a clean pass; MemoryMax=26G, OOMPolicy=continue, ManagedOOMPreference=omit). Logs `work/world17.log`, `work/prune17.log`, one line per pass in `work/worldloop.log`. Plan was 1303 to build, 2197 up to date. chromium and euro-office were fetched first. Stop: `systemctl --user stop dkworld`. electron/code-oss/kdenlive come back as world builds (their old trees were deleted; brave 1.99.57 r3 is in repo/). The `dkheavy` unit was stopped by me, `dkafter` installed the new dkbuild binary (with `--help`) and cleaned the old kept trees.
