@@ -3,7 +3,7 @@
 # and chosen at run time.
 name = "embree"
 version = "4.4.1"
-release = 1
+release = 2
 summary = "High performance ray tracing kernels"
 license = "Apache-2.0"
 homepage = "https://www.embree.org"
@@ -17,6 +17,11 @@ source = [
 ]
 
 setup = '''
+# common/sys/vector.h uses std::alignment_of without including <type_traits>; this libc++ no longer pulls it in through
+# <vector>, so every file that includes it failed ("no member named 'alignment_of' in namespace 'std'"). One include, after the first
+# #include line of the header.
+sed -i '0,/^#include/s//#include <type_traits>\n#include/' common/sys/vector.h
+grep -q '^#include <type_traits>' common/sys/vector.h
 %cmake \
     -DEMBREE_ISPC_SUPPORT=OFF \
     -DEMBREE_TASKING_SYSTEM=TBB \
