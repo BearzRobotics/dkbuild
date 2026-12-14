@@ -1194,7 +1194,8 @@ The images in `images/` today:
 | `base.toml` | `iso` and `tar`: a command-line live system for any x86_64 PC, BIOS or UEFI, every firmware group included |
 | `dkde.toml` | `iso`: the system of `fenriros.toml` plus the live-disc parts; boots to the DKDE desktop through greetd (`login = "greetd"`) |
 | `rescue.toml` | `iso`: FenrirOS Rescue, DKRescue's successor, for repairing, imaging and recovering disks |
-| `dkde-devel.toml` | `iso`: the DKDE live system with `base-devel`, the rescue tools and other debugging tools added (`seat = "elogind"`) |
+| `dkde-devel.toml` | `iso`: the public development ISO: the `dkde.toml` system without the office suite, media player and mail, plus `base-devel`, gcc, qemu (with the UEFI firmware and input tools the ISO tests use) and ZFS (`seat = "elogind"`) |
+| `uj.toml` | `iso`: PRIVATE, the ISO for Uncle John: the former, much larger `dkde-devel.toml` (media and library lists, claude-code, the rescue tools, the video drivers of his machines, the LAN repository). Not published |
 | `hyprland.toml` | `iso`: a live system that boots to Hyprland with the ML4W dotfiles through greetd |
 | `lxqt.toml`, `kde.toml`, `lomiri.toml`, `cosmic.toml` | `iso`: the same base system and applications with LXQt, KDE Plasma, Lomiri or COSMIC (`cosmic.toml` needs `desktop-cosmic`) |
 | `dkinstall-test.toml` | `iso`: a small live system for testing dkinstaller in QEMU; not for users |
@@ -1606,7 +1607,7 @@ SPEC.md  README.md  LICENSE
 src/              the tool: one file per concern; src/scripts/ holds the embedded scripts
 packages/<character>/<name>/package.toml, patches/, files/, scripts/
 profiles/x86_64.toml, aarch64.toml, riscv64.toml
-images/           image files (8): fenriros, base, dkde, dkde-devel, hyprland,
+images/           image files (8): fenriros, base, dkde, dkde-devel, uj, hyprland,
                   rescue, container, container-build, dkinstall-test; repo and
                   source for `dkbuild discs`
 zig-pkg/          the committed copy of the toml-zig dependency

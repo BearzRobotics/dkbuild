@@ -1,22 +1,23 @@
-# FenrirOS with the DKDE desktop: a live ISO that boots straight to the
-# graphical desktop through greetd (the DKDE greeter; dkde-session starts for
-# the live user as greetd's initial_session, with no password typed). After a
-# logout the greeter asks for a login, and the live user's empty password is
-# accepted (the image's /etc/pam.d/greetd has nullok; the package's has none).
-# greetd and NetworkManager come with desktop-dkde; NetworkManager does DHCP,
-# so dhcpcd (base-net) is installed but its service is not enabled. greetd takes
-# vt 7, the text consoles tty1-tty6 keep their gettys. Every firmware group is
-# included.
+# FenrirOS with the DKDE desktop, as a live ISO: the system of images/fenriros.toml plus only the live-disc parts (live-initramfs, dkinstaller,
+# the "live" user, the automatic login, the dkinstall-auto service and the live console text), so what one tries on the disc is what gets
+# installed (dkinstaller copies the disc's system and removes the live user and the automatic login). KEEP THE PACKAGE AND SERVICE LISTS IN
+# STEP WITH fenriros.toml: image files cannot include one another.
+# It boots to the desktop through greetd (the DKDE greeter; dkde-session starts for the live user as greetd's initial_session). After a
+# logout the greeter asks for a login and the live user's empty password is accepted (the image's /etc/pam.d/greetd has nullok).
+# greetd and NetworkManager come with desktop-dkde. greetd takes vt 7; the text consoles tty1-tty6 keep agetty.
+# THE DEVELOPMENT ISO (2026-12-13, the user): the dkde system with what building and testing software needs, and nothing else: no office suite, media player,
+# password manager, mail client or rescue tools (the rescue ISO has those). Added to dkde: base-devel (clang, lld, Zig, Rust, make, cmake, git, gdb ...), gcc,
+# qemu with the UEFI firmware and the input tools the ISO tests use (our own tools prototype and test software in qemu), ZFS and encrypted roots (the only
+# ISO with ZFS), and dos2unix. The old, much larger image is images/uj.toml (private, for Uncle John).
 name     = "dkde-devel"
 arch     = "x86_64"
 hostname = "fenriros"
-# what the text consoles show above `login:`: what this is, how to log in and what to do next. A system installed from this image gets target_issue (below) instead:
-# \e{...} are agetty's colour escapes (agetty(8), "issue files"); a backslash is written twice here.
+label    = "FENRIROS_DKDE"
+# what the live system's text consoles show above `login:`. \e{...} are agetty's colour escapes (agetty(8), "issue files"); a backslash is written twice here.
 issue = """
 
-FenrirOS \\r (\\l): desktop system. This is a text console.
+FenrirOS \\r (\\l): DKDE desktop live system with development tools. This is a text console.
 The desktop is on console 7: press Ctrl+Alt+F7. Text consoles: Ctrl+Alt+F1 to F6.
-From the desktop, get here with  \\e{lightcyan}sudo chvt 1\\e{reset}  in a terminal.
 
 \\e{yellow}LOG IN\\e{reset}
   Live disc:  user  live    password: none (press Enter)
@@ -26,8 +27,8 @@ From the desktop, get here with  \\e{lightcyan}sudo chvt 1\\e{reset}  in a termi
   \\e{lightcyan}sudo dkinstall\\e{reset}             install FenrirOS onto a disk (live disc only)
   \\e{lightcyan}nmtui\\e{reset}                      set up the network (wired or Wi-Fi)
   \\e{lightcyan}ladybird --headless=terminal URL\\e{reset}   browse the web (on tty2 to tty6, or in dkde-term)
-  \\e{lightcyan}dkde-session --x11\\e{reset}         start the desktop by hand (X11)
   \\e{lightcyan}dkde-session\\e{reset}               start the desktop by hand (Wayland)
+  \\e{lightcyan}dkde-session --x11\\e{reset}         start the desktop by hand (X11)
   \\e{lightcyan}man NAME\\e{reset}                   read the manual for a command
   \\e{lightcyan}sudo reboot\\e{reset}                restart
   \\e{lightcyan}sudo poweroff\\e{reset}              shut down
@@ -51,98 +52,46 @@ To install it on this computer:
 
 User "live" has no password.
 """
-# what a system installed from this image shows (dkinstaller 0.0.9-rc.8 copies it to /etc/issue; without it the installed system keeps base-files' one line)
+# what a system installed from this image shows (dkinstaller copies it to /etc/issue)
 target_issue = """
 FenrirOS \\r (\\l): desktop system. This is a text console.
 Log in with the account you made during the install. The desktop is on console 7 (Ctrl+Alt+F7); text consoles: Ctrl+Alt+F1 to F6.
 Web browser, on tty2 to tty6 or in dkde-term:  ladybird --headless=terminal URL
 """
-label    = "FENRIROS_DKDE"
-# not base-net: it depends on dhcpcd, and NetworkManager does the DHCP here (two DHCP clients
-# fight); its other parts (OpenSSH, curl) are listed instead
-# firewalld: the firewall of this image (nftables backend; its recipe is in the tree since 2026-11-15). Not
-# firewalld-gui: dkde has its own front end for it.
-
-# dksysconf (2026-12-05): the optional system-setup add-on, v0.1.0-rc.1; its rules run on package triggers. Its author notes a real chroot, setcap and usermod are untested as root:
-# watch the first boot test. Remove it from this list if it breaks an install.
-# "claude-code" Is added for now So I can spin up an instance to help debug on the running system.
-packages = ["base", "dksysconf", "openssh", "openssh-server", "curl", "linux", "kernel-keep", "dkinitramfs", "cryptsetup", "cryptsetup-initramfs", "age", "plymouth", "zfs", "zfs-initramfs", "dkconsole", "util-terminal", "live-initramfs", "elogind", "dkinstaller", "firmware-linux-meta", "cron-maintenance", "base-doc", "base-devel-doc", "groff", "uchardet", "intel-media-driver", "libva-utils", "cpu-microcode", "sof-firmware", 
-"desktop-dkde", "firewalld", "claude-code", "base-devel", "xlibre-xserver", "xlibre-xf86-input-libinput", "xlibre-xf86-video-nouveau", "xlibre-xf86-video-intel", "xinit", "libselinux", 
-"policycoreutils", "selinux-python", "selinux-policy-targeted", "firefox", "ladybird", "libyuv", "thunderbird", "flatpak", "libfyaml", "libraw", "ncurses", "iputils", "net-tools", "iproute2", "iw", 
-"traceroute", "vim", "shellcheck", "gcc", "dos2unix", "rescue-tools",
-# GRUB's BIOS and 64-bit EFI modules: dkinstaller offers GRUB on a BIOS machine only when /usr/lib/grub/i386-pc is on the live disc; the
-# EFI modules are for GRUB on UEFI (grub itself comes with rescue-tools)
-"grub", "grub-i386-pc", "grub-x86_64-efi",
-# systemd-boot (UEFI only): the installer offers it when /usr/lib/systemd/boot/efi is on the live disc; gen-systemd-boot writes its entries
-"systemd-boot",
-# the manual pages and documentation of grub and of the tools in rescue-tools (about 3 MB; a new tool there needs its -doc here too).
-# No -doc package: nvme-cli, btrfs-progs, chntpw.
-"grub-doc", "ddrescue-doc", "testdisk-doc", "fsarchiver-doc", "nwipe-doc", "smartmontools-doc", "hdparm-doc",
-"parted-doc", "gptfdisk-doc", "util-linux-doc", "e2fsprogs-doc", "xfsprogs-doc", "dosfstools-doc", "exfatprogs-doc",
-"ntfs-3g-doc", "cryptsetup-doc", "lvm2-doc", "mdadm-doc", "efibootmgr-doc", "dklilo-doc", "dmidecode-doc",
-"pciutils-doc", "usbutils-doc", "squashfs-tools-doc", "xorriso-doc", "openssh-doc", "curl-doc", "rsync-doc",
-"f2fs-tools-doc", "jfsutils-doc", "reiserfsprogs-doc", "nilfs-utils-doc", "tmux-doc", "strace-doc", "partclone-doc",
-"safecopy-doc", "foremost-doc", "gpart-doc", "sg3-utils-doc", "lsscsi-doc", "lshw-doc", "kpartx-doc", "memtester-doc",
-"stress-ng-doc", "fio-doc", "pv-doc", "lsof-doc", "ncdu-doc", "mc-doc", "screen-doc", "dialog-doc", "lftp-doc",
-"mbuffer-doc", "par2cmdline-doc",
-# 2026-12-13 (the user): qemu runs the ISO tests and dkbuild uses it (the x86 system emulator, and the UEFI firmware the tests boot with); ydotool sends input on the console, X11 and Wayland, xdotool on X11.
-"qemu", "qemu-system-x86", "edk2-ovmf", "ydotool", "xdotool",
-# THE MAIN PACKAGES OF LIBRARIES (2026-11-26): programs pull in only <name>-libs, but these main packages hold files the libraries need
-# when they run (GTK and Qt modules and schemas, ALSA's configuration, GStreamer plugins, device databases ...): without gtk+3,
-# Firefox's file dialog aborted ("Settings schema org.gtk.Settings.FileChooser is not installed"). A workaround in this list; the
-# fix in the packages is for -libs to depend on its main package (icu does since r2). Services in them are not enabled.
-"alsa-lib", "aspell", "attr", "audit", "cairo", "capstone", "colord", "dtc", "libiscsi", "usbredir", "virglrenderer", "espeak-ng", "gcr", "gnutls", "gpgme", "gpm", "graphite2",
-"gst-plugins-bad", "gst-plugins-base", "gstreamer", "gtk+3", "gtk4", "harfbuzz", "heimdal", "iptables", "json-glib",
-"keyutils", "libadwaita", "libblockdev", "libbytesize", "libcamera",
-"libcanberra", "libgpg-error", "libgphoto2", "libgusb", "libidn", "libinput", "libjxl", "libnice", "libnl",
-"libpaper", "libsasl", "libsecret", "libwacom", "libxkbcommon", "libxslt", "lilv", "lksctp-tools", "lm-sensors",
-"modemmanager", "mpg123", "ndctl", "newt", "opencolorio", "openldap", "p11-kit", "pango", "pcsc-lite", "qt6-qtbase",
-"qt6-qtdeclarative", "rubberband", "samba", "sndio", "talloc-python", "tslib", "unbound", "v4l-utils", "wayland",
-# five the list above missed (2026-11-27): scanner drivers, libheif's dav1d plugin, the mobile broadband proxies, OpenAL's data
-"sane-backends", "libheif", "libmbim", "libqmi", "openal-soft",
-# FOR NOW (2026-11-27), for images of the packages built before that day: every other main package whose -libs
-# the image has. Remove with the lists above once an image of rebuilt packages works without them.
-"acl", "brotli", "bzip2", "c-ares", "cdparanoia", "chromaprint", "dav1d", "davs2", "efivar", "fftw", "flac",
-"flite", "fluidsynth", "fribidi", "giflib", "glslang", "gsm", "hunspell", "jbig2dec", "jbigkit", "kvazaar", "lame",
-"lcms2", "libaom", "libarchive", "libatasmart", "libavc1394", "libavif", "libbluray", "libbs2b", "libcap",
-"libcddb", "libcdio", "libcdio-paranoia", "libdatrie", "libdc1394", "libde265", "libdeflate", "libdisplay-info",
-"libei", "libevdev", "libexpat", "libfreeaptx", "libgcrypt", "libgd", "libidn2", "libiec61883", "libilbc",
-"libjpeg-turbo", "liblc3", "libndp", "libopenmpt", "libpcap", "libpng", "libpsl", "libraw1394", "librist",
-"libseccomp", "libsepol", "libsndfile", "libtasn1", "libtiff", "libtracefs", "libvmaf", "libvpx", "libxcvt",
-"libxml2", "llama-cpp", "lmdb", "lz4", "mbedtls", "mtdev", "net-snmp", "nettle", "nss", "numactl", "oapv",
-"ocl-icd", "openexr", "openjpeg", "openjph", "pcre2", "protobuf", "protobuf-c", "qpdf", "qrencode", "rabbitmq-c",
-"raptor", "rav1e", "roc-toolkit", "rtmpdump", "sbc", "sdl2-compat", "serd", "shaderc", "shine", "sord",
-"soundtouch", "speex", "spirv-llvm-translator", "spirv-tools", "sqlite", "srt", "svt-av1", "svt-jpeg-xs", "tdb",
-"twolame", "vamp-plugin-sdk", "vvenc", "x264", "x265", "xavs2", "xxhash", "zeromq", "zvbi",
-# (four the first image made with that list still lacked)
-"libimobiledevice", "libnfs", "libplist", "libusbmuxd",
-# jq links the system oniguruma (2026-11-30)
-"oniguruma",
-# the tree command, with its manual
-"tree", "tree-doc",
-# FOR NOW too: what clang, C++, static links and rustc need from those packages. The rebuilt base-devel brings
-# what is needed by itself.
-"llvm-libcxx-devel", "musl-static", "llvm-static"]
-#exclude  = ["*-devel", "*-doc", "*-static"]
+# not base-net: it depends on dhcpcd, and NetworkManager does the DHCP (two DHCP clients fight); OpenSSH and curl are listed instead.
+# firewalld: the firewall (the fenriros zone is its default); dkde has its own front end, so not firewalld-gui.
+packages = [
+            # the live disc only: its initramfs and the installer
+            "live-initramfs", "dkinstaller",
+            # from here: the list of images/fenriros.toml, unchanged
+            "base", "dksysconf", "openssh", "openssh-server", "curl", "linux", "kernel-keep", "dkinitramfs", "dkconsole", "elogind",
+            "firmware-linux-meta", "cpu-microcode", "sof-firmware",
+            "cron-maintenance", "base-doc", "groff", "uchardet", "tree", "tree-doc", "vim", "shellcheck",
+            "desktop-dkde", "firewalld", "xlibre-xserver", "xlibre-xf86-input-libinput", "xinit",
+            "libselinux", "policycoreutils", "selinux-python", "selinux-policy-targeted",
+            "firefox", "ladybird", "libyuv", "flatpak",
+            # a browser for the terminal
+            "chawan",
+            # development (2026-12-13): the toolchain, the second compiler, and what the tests and the build of FenrirOS itself use
+            "base-devel", "gcc", "dos2unix",
+            # qemu runs the ISO tests and prototypes; edk2-ovmf is the UEFI firmware they boot with; ydotool and xdotool send input to the console, Wayland and X11
+            "qemu", "qemu-system-x86", "edk2-ovmf", "ydotool", "xdotool",
+            # the other file systems of the installer: ZFS (this ISO only) and encrypted roots, with the splash that asks for the passphrase
+            "zfs", "zfs-initramfs", "cryptsetup", "cryptsetup-initramfs", "plymouth",
+            "ncurses", "iputils", "net-tools", "iproute2", "iw", "traceroute", "ntfs-3g",
+            # the boot loaders the installer can choose: dklilo (BIOS), GRUB for BIOS and UEFI, systemd-boot for UEFI
+            "dklilo", "dklilo-doc", "grub", "grub-i386-pc", "grub-x86_64-efi", "grub-doc", "systemd-boot", "efibootmgr"]
 # never installed, even as a dependency (apk stops with a conflict if something needs it)
-# desktop-dkde-qt (qt6ct, kvantum: an install_if subpackage of desktop-dkde that comes with qt6-qtbase-libs, which ladybird brings) is not
-# wanted on this ISO (the user, 2026-12-12), and with it the KDE Frameworks libraries it pulls in (kconfig, kguiaddons, kiconthemes ... were also
-# named in the list of main packages above; those three are gone from it)
-unwanted = ["dhcpcd", "desktop-dkde-qt"]
-services = ["udevd", "udev-trigger", "udev-settle", "modules", "keymap", "sysctl", "crond", "zram-swap", "chronyd", "bluetoothd", "syslogd", "elogind", "dbus", "networkmanager", "firewalld", "greetd", "dkinstall-auto"]
-# TESTING ONLY: the build machine's local repository (served by `python3 -m http.server 8080` in /mnt/dkbuild/repo),
-# so `apk update`, `apk search` and `apk upgrade` work without --repository. Before 1.0 this must point at a real
-# repository: `tests/release-check.sh` fails while it does.
-repositories = ["http://<dev PC address>:8080/x86_64/Packages.adb"]
-target_repositories = ["http://<dev PC address>:8080/x86_64/Packages.adb"]
-output   = ["iso"]
-# dkconsole 0.4.0-rc1 on tty2 to tty6 (the user's test, 2026-12-06); tty1 stays on agetty, as does ttyS0. dkconsole hands a VT to agetty itself if it cannot start.
+unwanted = ["dhcpcd"]
+services = ["udevd", "udev-trigger", "udev-settle", "modules", "keymap", "sysctl", "crond", "zram-swap", "chronyd", "bluetoothd",
+            "syslogd", "elogind", "dbus", "networkmanager", "firewalld", "greetd", "dkinstall-auto"]
+output    = ["iso"]
+# dkconsole on tty2 to tty6; tty1 stays on agetty (the user, 2026-12-06), as does ttyS0. dkconsole 0.4.0-rc3 no longer crashes at start.
 console       = "dkconsole"
 console_first = 2
 console_vts   = 6
 login     = "greetd"
-# elogind, not seatd: it registers the session, so Shut Down and Restart need no password (dkde 0.3.5).
-seat      = "elogind"
+seat      = "elogind"   # elogind registers the session (XDG_RUNTIME_DIR, Shut Down and Restart without a password)
 autologin = "live"
 session   = "dkde-session"
 
