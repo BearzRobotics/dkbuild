@@ -4,11 +4,12 @@
 
 | ISO | What you get |
 |---|---|
-| `dkde` | the DKDE desktop |
-| `dkde-devel` | DKDE with compilers and development tools; the only one with ZFS |
-| `kde`, `lxqt`, `cosmic`, `hyprland` | that desktop |
+| `dkde` | the DKDE desktop, with a browser, mail, an office suite and a media player |
+| `dkde-devel` | DKDE with the development tools: clang, Zig, Rust, gcc, make, cmake, git, gdb, and qemu with the UEFI firmware for testing; the only one with ZFS |
 | `base` | a console system |
-| `rescue` | repair and recovery tools |
+| `rescue` | repair, recovery and backup tools (disk imaging, wiping, file systems, encrypted volumes, borg, restic, clonezilla), on the DKDE desktop |
+
+Other desktops (KDE, LXQt, COSMIC, Hyprland, Lomiri) are not published yet.
 
 Write it to a USB stick (this erases the stick):
 

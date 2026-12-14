@@ -80,7 +80,7 @@ base=$(basename "$iso" .iso)
 want=
 case $base in
     dkde-devel-cli*) want=FENRIROS_CLI; kind=cli ;;
-    dkde-devel*) want=FENRIROS_DKDE; kind=desktop ;;
+    dkde-devel*|uj*) want=FENRIROS_DKDE; kind=desktop ;;
     *) kind=other ;;
 esac
 if [ -n "$want" ]; then
