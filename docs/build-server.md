@@ -1,6 +1,7 @@
-# The dedicated build server (plan, 2026-12-09)
+# The dedicated build server (plan, 2026-12-09; public with Caddy since 2026-12-14)
 
-Written before the machine is assembled. Nothing here has been built or run: the image (`images/buildserver.toml`) and the config package
+Written before the machine is assembled, and changed on 2026-12-14 from a private server (nginx on a LAN port) to a public one: Caddy serves the
+package repository and the site on 80 and 443 (below). Nothing here has been built or run: the image (`images/buildserver.toml`) and the config package
 (`packages/b/buildserver-config`) are written from the sources and the existing recipes; the first install will find mistakes, and this page says what
 was checked and what was not (the end). The existing `images/buildpc.toml` is the system of the development PC (Ryzen, desktop); this is a different machine.
 
@@ -48,33 +49,69 @@ it, and keep a backup of the private key that is offline and encrypted (as today
 - The base system, `dksysconf`, the kernel with `kernel-keep` and `dkinitramfs`, all firmware, microcode.
 - **To build:** `base-devel`, GCC, Zig 0.17.1, Rust, Go, Python, `patch`, `git`, `xorriso`, `squashfs-tools`, `mtools`, `syslinux`, QEMU (the ISO tests), `tmux`, `rsync`.
   `docs/setup-ubuntu.md` lists what `dkbuild` needs on a host by Ubuntu name; the package names are the same idea.
-- **The server:** firewalld, SELinux with the targeted policy, nginx, chrony, cron, `buildserver-config`.
+- **The server:** firewalld, SELinux with the targeted policy, Caddy, chrony, cron, `buildserver-config`.
 - **The machine:** btrfs-progs, smartmontools, lm-sensors, nvme-cli, hdparm, pciutils, htop, ncdu and so on.
 - **Not in it:** a desktop, a greeter, NetworkManager (dhcpcd gives the address), and any key or password. Do not copy the signing key into an image.
 
-Services enabled: udevd, modules, sysctl, dhcpcd, syslogd, crond, chronyd, firewalld, nginx. `sshd` is enabled by the installer's SSH screen.
+Services enabled: udevd, modules, sysctl, dhcpcd, syslogd, crond, chronyd, firewalld. `sshd` is enabled by the installer's SSH screen. **Caddy is installed but not
+enabled**: its first start asks Let's Encrypt for certificates, which needs DNS and the router ready; `contrib/build-server-setup.dksh --enable` (below) enables it.
 
 ## Security, as configured
 
 - **ssh by key only.** `buildserver-config` installs `/etc/ssh/sshd_config.d/00-buildserver.conf`: public keys, no passwords of any kind, no root, only the
   group `wheel`, three tries, no forwarding. In the installer's SSH screen choose a key and paste your public key (the installer writes it to
   `~/.ssh/authorized_keys`); give the user a locked password. `00-` is read before the installer's own `10-dkinstall.conf`, and sshd takes the first value.
-- **firewalld.** The zone `buildserver` (target DROP) takes traffic from the private ranges (10/8, 172.16/12, 192.168/16, fe80::/10, fc00::/7) and
-  allows ssh, TCP 8080 and ping; the default zone is `drop`, so the rest of the world gets no answer. Port forwarding on the router would defeat it:
-  do not forward ports to this machine. Check with `firewall-cmd --list-all-zones`.
-- **SELinux enforcing.** The installed system is enforcing. Two points: nginx may read only files labelled `httpd_sys_content_t`, which
-  `buildserver-label` sets on `/srv/dkbuild/repo` (a rule with `semanage`, `restorecon` now and every hour from cron, because a file moved in from
+- **firewalld.** The machine is reachable from the internet on purpose, so the firewall opens only what is served: `80/tcp` and `443/tcp` (Caddy) and the
+  `ssh` service, in the `public` zone, and refuses the rest. `contrib/build-server-firewall.dksh --repo-https` (run by the setup script) makes exactly that and
+  lists anything else that is open (`--prune` closes it). The router forwards only 80 and 443 to this machine (and 22 if ssh from outside is wanted: keys only,
+  as above). Check with `firewall-cmd --list-all`. (The earlier design, a zone `buildserver` with target DROP for private networks and the default zone `drop`, is gone
+  from `buildserver-config` r2: it would have dropped the public traffic.)
+- **SELinux enforcing.** The installed system is enforcing. Two points: the web server may read only files labelled `httpd_sys_content_t`, which
+  `buildserver-label` sets on `repo`, `site`, `keys` and `web-archive` under `/srv/dkbuild` (a rule with `semanage`, `restorecon` now and every hour from cron, because a file moved in from
   `work/` keeps its old label); and an ssh login must leave the daemon's domain, which needs `pam_selinux`: **`linux-pam` r2, `linux-pam-base` r2 and
   `openssh` r9 (written 2026-12-09) are required for this machine**. Without them a shell over ssh stays in `sshd_t` and has no job control (found by dksh).
 - **Updates.** `apk upgrade` from its own repository; `dksysconf configs` and `dksysconf restarts` after an upgrade (docs/os/updating.md).
 
-## The package repository
+## The package repository and the site (Caddy)
 
-nginx serves `/srv/dkbuild/repo` read-only on port 8080, which is what the images' `repositories` line already uses:
-`http://HOST:8080/x86_64/Packages.adb`. Replace the test address in `images/dkde-devel.toml` (and `target_repositories`) with this machine's name or
-address when it is running. Publish the repository's public key (`keys/*.pub`) so that machines can trust it (`/etc/apk/keys/`). Plain HTTP is what the
-LAN gets; the packages are signed. A certificate and port 443 are a later step, needed before anything leaves the LAN (`docs/` says a real host is needed
-before a public release). `tests/release-check.sh` fails while a test address is in an image.
+Caddy serves, read only, from `/srv/dkbuild`:
+
+| Name | What | Folder |
+|---|---|---|
+| `https://repo.fenriros.dev/x86_64/Packages.adb` | the package repository (nothing else is served there) | `repo/` |
+| `https://fenriros.dev/` and `www.` | the site: zine's output and the package browser data, made hourly by `buildserver-site` | `site/` |
+| `https://fenriros.dev/archive/` | preserved images (the `dkrescue.iso` prototype, later the milestones), with a listing | `web-archive/` |
+
+Caddy gets and renews the Let's Encrypt certificates itself; for that, DNS must point the three names at the machine (A records at the registrar) and the
+router must forward 80 and 443 to it, **before** Caddy starts (a name that points elsewhere fails and counts against the hourly limit). Installed systems use
+`https://repo.fenriros.dev/x86_64/Packages.adb` in `/etc/apk/repositories` (replace the test address in `images/dkde-devel.toml` and `target_repositories`
+when you move to it; `tests/release-check.sh` fails while a test address is in an image) and need the repository's public key (`keys/*.pub`, from the
+`fenriros-keys` package) in `/etc/apk/keys/`. The packages and the index are signed, so apk checks them whatever the transport. The development PC runs the
+same setup today (`contrib/caddy/Caddyfile`, a systemd user unit); the server's Caddyfile is `contrib/build-server/Caddyfile.in` with the names filled in.
+While a world build runs, the index changes and old files are pruned: a client can briefly see an index that names a file that is gone. Serving a published copy
+of `repo/` instead of the live one is the next step before real users.
+
+## The setup script and the services
+
+`contrib/build-server-setup.dksh` (a dksh script, from the dkbuild tree) sets the machine up after the install. As root it prints a plan and changes nothing; `--apply`
+does it, and a second run changes nothing that is already right:
+
+```sh
+sudo contrib/build-server-setup.dksh                      # the plan
+sudo contrib/build-server-setup.dksh --apply --install    # make it; apk add what is missing
+sudo contrib/build-server-setup.dksh --root /tmp/x        # look at the files it writes, into a folder, touching nothing
+```
+
+It makes the folders of `/srv/dkbuild`, the account `dkbuild` (with sub-id ranges: the sandbox needs them), `/etc/caddy/Caddyfile`, the firewall rules, the SELinux labels
+and the dinit services below, and enables nothing unless `--enable` (caddy, firewalld, chronyd, crond) is given. It does not copy the signing key, clone the tree,
+change DNS or the router, or start a build; it prints those steps at the end. Options: `--base`, `--user`, `--domain`, `--repo-host`, `--mem`, `--no-firewall`.
+
+The services (`contrib/build-server/dinit.d/`, installed to `/etc/dinit.d/`):
+
+| Service | What it does |
+|---|---|
+| `dkbuild-cgroup` | makes the control group `/dkbuild` with a memory limit (`/etc/dkbuild/cgroup.conf`, 26G by default: leave RAM for the system). An out-of-memory kill then takes one compiler (that package fails) and the machine lives. Stopping it kills what is left in the group. Needs cgroups v2 |
+| `dkbuild-world` | `contrib/worldloop.dksh` as the build account, inside that group: prune, then `world --keep-going`, repeated until a pass has no failures. **Start it by hand** (`dinitctl start dkbuild-world`); enable it only if it should come back after a reboot. Logs: `work/world<n>.log` in the tree, and `/var/log/dkbuild-world.log` |
 
 ## Setting up the build on it
 
@@ -87,13 +124,14 @@ cd /srv/dkbuild/src && zig build --release=safe
 ./zig-out/bin/dkbuild bootstrap-root dkrescue.iso
 ```
 
-Builds take days: run them in `tmux`, or as a dinit service. The development PC's world loop is `contrib/worldloop.sh`, started as a systemd user unit
-there; FenrirOS has no systemd, so on the server use `tmux new -s world './contrib/worldloop.sh'` until a dinit service exists. `smartctl -a` on the
+Builds take days. On the development PC the world loop is a systemd user unit (`systemd-run --user --unit=dkworld`, see `contrib/worldloop.dksh`); FenrirOS has no
+systemd, so on the server it is the dinit service `dkbuild-world` above (`dinitctl start dkbuild-world`; stop it with `dinitctl stop dkbuild-world`). `smartctl -a` on the
 disks, `sensors` for temperatures: a machine that runs for days should be looked at. `chronyd` keeps the time (the build logs and signatures use it).
 
 ## Not checked
 
-Everything on this page is unbuilt and untried: the image and `buildserver-config` have not been built, no machine has booted them, the firewall zone has
-not been loaded (`firewalld` reads the XML only at start: look for a zone error in `/var/log/firewalld`), `semanage fcontext` in the
-post-install and `buildserver-label` have not run, and the SELinux packages in the list above are not built yet. The sizes are from the development PC on
+Everything about the server machine is unbuilt and untried: the image and `buildserver-config` r2 have not been built, no machine has booted them,
+`buildserver-label` has not run, and the SELinux packages in the list above are not built yet. The setup script and the dinit services were tested only with `--root`
+on a scratch folder (files written, second run changes nothing) and never run under dinit, with `useradd`, firewalld or SELinux. What does run today is Caddy on the development PC
+(`contrib/caddy/Caddyfile`), serving the repository, the site and the archive over HTTPS. The sizes are from the development PC on
 2026-12-09; the power figure and the PCIe speed are estimates; the CPU model is unknown.
