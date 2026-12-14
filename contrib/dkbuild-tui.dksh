@@ -85,6 +85,104 @@ fn stopUnit() {
 	pause()
 }
 
+# ---- builds that are already running ----------------------------------------------------------------------------
+# Found through /proc, whoever started them (this menu, a terminal, a unit): a dkbuild process whose working folder
+# is this tree, and whoever holds work/dkbuild.lock (/proc/locks names the pid by the lock file's inode). The log is
+# where its standard output points (/proc/PID/fd/1), the unit comes from /proc/PID/cgroup.
+
+fn procLink(pid, what) {
+	const r = capture(readlink "/proc/${pid}/${what}")
+	return r.status == 0 ? r.out : ""
+}
+
+fn lockHolders() {
+	const r = capture(stat -c %i "${root}/work/dkbuild.lock")
+	if (r.status != 0) { return [] }
+	var pids = []
+	for (l in @(grep -F ":${r.out} " /proc/locks || true)) {
+		const f = text.split(l, " ") |> where(w => w != "")
+		if (len(f) >= 5) { pids = pids + [f[4]] }
+	}
+	return pids
+}
+
+# [{pid, cmd, log, logKind, unit, age, holder}] of the dkbuild processes of this tree, outermost first
+fn runningBuilds() {
+	const holders = lockHolders()
+	var out = []
+	for (d in glob("/proc/[0-9]*")) {
+		const pid = path.base(d)
+		const comm = capture(cat "/proc/${pid}/comm")
+		if (comm.status != 0 || comm.out != "dkbuild") { continue }
+		if (procLink(pid, "cwd") != root && !(pid in holders)) { continue }
+		const info = text.split($(ps -o ppid=,etimes= -p ${pid} || true), " ") |> where(w => w != "")
+		if (len(info) < 2) { continue }
+		# a dkbuild started by a dkbuild (world re-planning) is part of the same build
+		const parentComm = capture(cat "/proc/${info[0]}/comm")
+		if (parentComm.status == 0 && parentComm.out == "dkbuild") { continue }
+		const cmd = $(tr '\0' ' ' < "/proc/${pid}/cmdline")
+		var target = procLink(pid, "fd/1")
+		var kind = "file"
+		if (target == "" || text.startsWith(target, "/dev/null")) { kind = "none" }
+		else if (text.startsWith(target, "pipe:") || text.startsWith(target, "socket:")) { kind = "pipe" }
+		else if (text.startsWith(target, "/dev/pts") || text.startsWith(target, "/dev/tty")) { kind = "terminal" }
+		var unit = ""
+		for (u in @(grep -o '[^/]*\.service' "/proc/${pid}/cgroup" || true)) {
+			if (!text.startsWith(u, "user@") && !text.startsWith(u, "session")) { unit = text.replace(u, ".service", "") }
+		}
+		out = out + [{pid: pid, cmd: text.trim(cmd), log: target, logKind: kind, unit: unit, age: int(info[1]),
+			holder: pid in holders || len(@(pgrep -P ${pid} -x dkbuild || true)) > 0}]
+	}
+	return out
+}
+
+fn ago(secs) {
+	if (secs >= 86400) { return "${secs / 86400}d ${(secs % 86400) / 3600}h" }
+	if (secs >= 3600) { return "${secs / 3600}h ${(secs % 3600) / 60}m" }
+	return "${secs / 60}m"
+}
+
+fn describeBuild(b) {
+	var lines = ["pid ${b.pid}, running ${ago(b.age)}${b.unit != "" ? ", unit " + b.unit : ", not a unit (a terminal job?)"}", "  ${b.cmd}"]
+	if (b.logKind == "file") { lines = lines + ["  log: ${b.log}"] }
+	else if (b.logKind == "terminal") { lines = lines + ["  writes to a terminal (${b.log}): there is no log file"] }
+	else if (b.logKind == "pipe") { lines = lines + ["  writes to a pipe${b.unit != "" ? " (the journal: journalctl --user -u " + b.unit + " -f)" : ""}"] }
+	else { lines = lines + ["  output goes nowhere (/dev/null)"] }
+	return lines
+}
+
+# the running builds as menu lines, for the log picker and the status page
+fn attachMenu() {
+	const bs = runningBuilds()
+	if (len(bs) == 0) { say("no dkbuild is running in ${root}"); pause(); return }
+	const i = ui.menu(bs |> map(b => text.join(describeBuild(b)[0..2], "  ")), {title: "Running builds"})
+	if (i == null) { return }
+	const b = bs[i]
+	if (b.logKind == "file") {
+		const how = ui.menu(["follow the log (less +F)", "from the end", "stop this build"], {title: b.log})
+		if (how == 0) { viewLog(b.log, true) }
+		if (how == 1) { viewLog(b.log, false) }
+		if (how == 2) { stopBuild(b) }
+	} else if (b.unit != "") {
+		const how = ui.menu(["follow the journal", "stop this build"], {title: b.unit})
+		if (how == 0) { journalctl --user -u "${b.unit}" -f -o cat | less -R +F }
+		if (how == 1) { stopBuild(b) }
+	} else {
+		say("no log file to show; its output is on a terminal or lost")
+		if (ui.confirm("Stop pid ${b.pid}?")) { stopBuild(b) }
+	}
+}
+
+fn stopBuild(b) {
+	if (b.unit != "") {
+		if (ui.confirm("Stop unit ${b.unit}? The build is cut off (its kept tree stays).")) { systemctl --user stop "${b.unit}.service"; say("stopped") }
+	} else if (ui.confirm("Send SIGTERM to pid ${b.pid}? (Not a unit: its sandboxed children may stay behind.)")) {
+		kill -TERM ${b.pid}
+		say("signalled")
+	}
+	pause()
+}
+
 # ---- logs -------------------------------------------------------------------------------------------------------
 
 fn recentLogs() {
@@ -127,6 +225,10 @@ fn statusView() {
 	const us = units()
 	if (len(us) == 0) { out = out + ["  none running"] }
 	for (u in us) { out = out + ["  ${u}"] }
+	out = out + ["", "dkbuild processes in this tree:"]
+	const bs = runningBuilds()
+	if (len(bs) == 0) { out = out + ["  none"] }
+	for (b in bs) { out = out + (describeBuild(b) |> map(l => "  " + l)) }
 	if (status(flock -n work/dkbuild.lock true) == 0) {
 		out = out + ["", "tree lock: free (nothing builds in this tree)"]
 	} else {
@@ -429,11 +531,12 @@ fn settings() {
 # ---- main -------------------------------------------------------------------------------------------------------
 
 while (true) {
-	const running = units() |> where(u => text.endsWith(u, ".service")) |> map(u => text.replace(u, ".service", ""))
+	const running = runningBuilds() |> map(b => b.unit != "" ? b.unit : "pid ${b.pid}")
 	const i = ui.menu([
 		"Start a build",
 		"Stop a build",
 		"View a log (less)",
+		"Running builds (found through /proc): log, follow, stop",
 		"Status",
 		"Search the repository",
 		"Copy packages out of the repository",
@@ -442,14 +545,15 @@ while (true) {
 		"Settings",
 		"Quit",
 	], {title: "dkbuild  ${root}  [running: ${len(running) == 0 ? "nothing" : text.join(running, ", ")}]"})
-	if (i == null || i == 9) { break }
+	if (i == null || i == 10) { break }
 	if (i == 0) { startMenu() }
 	if (i == 1) { stopUnit() }
 	if (i == 2) { viewMenu() }
-	if (i == 3) { statusView() }
-	if (i == 4) { searchRepo() }
-	if (i == 5) { copyPackages() }
-	if (i == 6) { sourceMenu() }
-	if (i == 7) { runOther() }
-	if (i == 8) { settings() }
+	if (i == 3) { attachMenu() }
+	if (i == 4) { statusView() }
+	if (i == 5) { searchRepo() }
+	if (i == 6) { copyPackages() }
+	if (i == 7) { sourceMenu() }
+	if (i == 8) { runOther() }
+	if (i == 9) { settings() }
 }
