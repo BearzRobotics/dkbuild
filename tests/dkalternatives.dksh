@@ -1,0 +1,77 @@
+#!/usr/bin/dksh
+# dkalternatives on a scratch root: providers, automatic choice (priority, then version), a manual choice, priority overrides,
+# follow links, check/--fix, --dry-run, --json, and the cleanup when the last provider goes. Changes nothing outside /tmp.
+# Usage: tests/dkalternatives.dksh [path/to/dkalternatives]   (default: packages/d/dkalternatives/files/dkalternatives)
+
+cd "${sys.scriptDir()}/.."
+var tool = "packages/d/dkalternatives/files/dkalternatives"
+if (len(args) > 0) { tool = args[0] }
+const T = "/tmp/dkalt-test-${sys.pid()}"
+var failed = 0
+
+fn check(label, ok) {
+	if (!ok) { printErr("FAIL: ${label}\n"); failed += 1 }
+}
+fn link(p) { return text.trim($(readlink ${T}${p})) }
+fn run(...argv) { return capture(dksh $tool --root $T @argv) }
+
+mkdir -p ${T}/usr/lib/dkalternatives/go ${T}/usr/lib/dkalternatives/cc ${T}/usr/bin ${T}/usr/lib/go/bin ${T}/usr/lib/gcc15/bin ${T}/usr/lib/gcc16/bin ${T}/usr/share/man/man1
+file.write("${T}/usr/lib/dkalternatives/go/gc", "PRIORITY=100\nLINKS=\"/usr/bin/go:/usr/lib/go/bin/go /usr/bin/gofmt:/usr/lib/go/bin/gofmt\"\nFOLLOW=\"/usr/share/man/man1/go.1:/usr/lib/go/go.1\"\n")
+file.write("${T}/usr/lib/dkalternatives/go/gccgo", "PRIORITY=10\nLINKS=\"/usr/bin/go:/usr/lib/gcc16/bin/go /usr/bin/gofmt:/usr/lib/gcc16/bin/gofmt\"\nFOLLOW=\"/usr/share/man/man1/go.1:/usr/lib/gcc16/go.1\"\n")
+file.write("${T}/usr/lib/dkalternatives/cc/gcc15", "PRIORITY=50\nVERSION=15.2.0\nLINKS=\"/usr/bin/gcc:/usr/lib/gcc15/bin/gcc\"\n")
+file.write("${T}/usr/lib/dkalternatives/cc/gcc16", "PRIORITY=50\nVERSION=16.2.0\nLINKS=\"/usr/bin/gcc:/usr/lib/gcc16/bin/gcc\"\n")
+for (f in ["go/bin/go", "go/bin/gofmt", "go/go.1", "gcc16/bin/go", "gcc16/bin/gofmt", "gcc16/go.1", "gcc15/bin/gcc", "gcc16/bin/gcc"]) { file.write("${T}/usr/lib/${f}", "") }
+
+var r = run("update")
+check("update exits 0", r.status == 0)
+check("highest priority wins (go -> gc)", link("/usr/bin/go") == "/usr/lib/go/bin/go")
+check("equal priority: the higher version wins (gcc16)", link("/usr/bin/gcc") == "/usr/lib/gcc16/bin/gcc")
+check("a follow link is made", link("/usr/share/man/man1/go.1") == "/usr/lib/go/go.1")
+
+r = run("--dry-run", "set", "go", "gccgo")
+check("--dry-run changes nothing", link("/usr/bin/go") == "/usr/lib/go/bin/go" && !exists("${T}/etc/dkalternatives/go"))
+check("--dry-run says what it would do", "would link /usr/bin/go" in r.out)
+
+r = run("set", "go", "gccgo")
+check("set switches go and gofmt together", link("/usr/bin/go") == "/usr/lib/gcc16/bin/go" && link("/usr/bin/gofmt") == "/usr/lib/gcc16/bin/gofmt")
+check("set switches the follow link", link("/usr/share/man/man1/go.1") == "/usr/lib/gcc16/go.1")
+run("update")
+check("update keeps a manual choice", link("/usr/bin/go") == "/usr/lib/gcc16/bin/go")
+
+run("priority", "go", "gc", "500")
+check("a manual choice beats a priority change", link("/usr/bin/go") == "/usr/lib/gcc16/bin/go")
+run("auto", "go")
+check("auto uses the changed priority", link("/usr/bin/go") == "/usr/lib/go/bin/go")
+run("priority", "go", "gc", "reset")
+check("reset returns to the package's priority", link("/usr/bin/go") == "/usr/lib/go/bin/go")
+
+r = run("set", "go", "nope")
+check("an unknown provider exits 1", r.status == 1)
+r = run("priority", "go", "gc", "abc")
+check("a bad priority exits 2", r.status == 2)
+
+rm ${T}/usr/bin/gofmt
+r = run("check")
+check("check finds a missing link (exit 1)", r.status == 1 && "gofmt is missing" in r.out)
+r = run("check", "--fix")
+check("check --fix repairs it", link("/usr/bin/gofmt") == "/usr/lib/go/bin/gofmt")
+r = run("check")
+check("a clean root passes check", r.status == 0)
+
+r = run("--json", "list", "go")
+const parsed = json.parse(r.out)
+check("--json is valid and lists both providers", len(parsed) == 1 && len(parsed[0].providers) == 2)
+
+rm -f ${T}/usr/bin/go
+echo x > ${T}/usr/bin/go
+r = run("update", "go")
+check("a file that is not a link is left alone (exit 1)", r.status == 1 && isFile("${T}/usr/bin/go") && !isLink("${T}/usr/bin/go"))
+rm -f ${T}/usr/bin/go
+
+rm -rf ${T}/usr/lib/go ${T}/usr/lib/gcc16 ${T}/usr/lib/dkalternatives/go
+run("update")
+check("when the last provider goes its links go too", !isLink("${T}/usr/bin/gofmt") && !isLink("${T}/usr/bin/go"))
+
+rm -rf ${T}
+if (failed > 0) { exit(1) }
+print("dkalternatives: ok\n")
