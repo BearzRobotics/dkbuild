@@ -1,0 +1,34 @@
+#!/usr/bin/dksh
+# Help contract: `dkbuild --help`, `-h`, `help`, and `COMMAND --help` write to stdout, nothing to stderr, exit 0; a wrong
+# command line exits 2 with the text on stderr and nothing on stdout. Usage: tests/help.dksh [path/to/dkbuild]
+# (default zig-out/bin/dkbuild). Changes nothing: help reads no tree.
+
+cd "${sys.scriptDir()}/.."
+var bin = "zig-out/bin/dkbuild"
+if (len(args) > 0) { bin = args[0] }
+var failed = 0
+
+fn expect(label, argv, status, onOut) {
+	const r = capture($bin @argv)
+	const ok = r.status == status && (onOut && len(r.out) > 0 && len(r.err) == 0 || !onOut && len(r.out) == 0 && len(r.err) > 0)
+	if (!ok) {
+		printErr("FAIL: ${label}: status ${r.status} (want ${status}), stdout ${len(r.out)} bytes, stderr ${len(r.err)} bytes\n")
+		failed += 1
+	}
+}
+
+const cmds = ["check", "fetch", "enqueue", "pkg", "world", "image", "discs", "catalog", "prune", "outdated", "hackage-lock", "python-lock", "yarn-lock", "upstream", "graph", "import-cbuild", "doctor", "bootstrap-root"]
+expect("--help", ["--help"], 0, true)
+expect("-h", ["-h"], 0, true)
+expect("help", ["help"], 0, true)
+expect("no command", [], 2, false)
+expect("unknown command", ["frobnicate"], 2, false)
+expect("help unknown", ["help", "frobnicate"], 2, false)
+for (c in cmds) {
+	expect("${c} --help", [c, "--help"], 0, true)
+	expect("${c} -h", [c, "-h"], 0, true)
+	expect("help ${c}", ["help", c], 0, true)
+}
+expect("pkg without a name", ["pkg"], 2, false)
+if (failed > 0) { exit(1) }
+print("help: ok (${len(cmds) * 3 + 6} checks)\n")

@@ -19,60 +19,10 @@ const queue = @import("queue.zig");
 const imagefile = @import("image.zig");
 const discs = @import("discs.zig");
 
-const usage =
-    \\usage: dkbuild [--tree DIR] <command> [args]
-    \\
-    \\  check [name|file.toml]...   validate recipes (all of them if none given)
-    \\  fetch [name]...            download sources into cache/sources and check them
-    \\  enqueue [name]...          ask a running pkg or world to build these next (no name: make a new plan from the recipes as they are now)
-    \\  pkg [-j N] [-P N] [--key FILE] [--keep-root] [--reuse-root] [--no-check] [--stage2] [--keep-going] [--force] [--twice] [--dry-run] [--color=auto|always|never] [--arch=ARCH] <name>...
-    \\                             build packages and the dependencies in the tree
-    \\  world [-j N] [-P N] [--key FILE] [--keep-root] [--no-check] [--stage2] [--keep-going] [--force] [--twice] [--dry-run] [--color=auto|always|never]
-    \\                             build every recipe in the tree that is out of date
-    \\                             (-j: jobs per build; -P: builds at once, default 1)
-    \\  image [-v|--verbose] [--date] <file.toml>
-    \\                             make a root filesystem from repo/ (tarball, squashfs or
-    \\                             directory in out/<name>/); see SPEC.md 8. --verbose
-    \\                             lists the packages asked for and shows each package
-    \\                             apk installs (and the rest of the run) as it happens.
-    \\                             --date also keeps the ISO as
-    \\                             out/archive/<name>-YYYYMMDD-HHMM.iso
-    \\  discs [--media M] [--key FILE] <file.toml>
-    \\                             the repository (kind = "repo") or the sources ("source")
-    \\                             as ISO images in out/<name>/: one image (media usb) or a
-    \\                             set for discs (cd, dvd, dvd-dl, bd25, bd50, bd100)
-    \\  catalog [--rebuild] [--key FILE]
-    \\                             write the signed catalog.json next to Packages.adb (the desktop entries of the packages);
-    \\                             --rebuild first looks into the packages that have no record yet
-    \\  prune [--dry-run] [--key FILE]
-    \\                             remove packages from repo/ that their recipe no longer
-    \\                             builds (older versions), and rebuild the index
-    \\  outdated [--bump] [--arch=ARCH]
-    \\                             recipes changed since their last build without a new release (--bump raises it)
-    \\  hackage-lock <freeze file> [-o files/hackage.lock]
-    \\                             write a hackagedeps lock (pinned Hackage tarballs and
-    \\                             .cabal revisions) from a cabal freeze file
-    \\  python-lock <uv.lock|pylock.toml|requirements> [-o files/python.lock]
-    \\                             write a pydeps lock (pinned PyPI files: pure-Python wheels,
-    \\                             else source distributions)
-    \\  yarn-lock <yarn.lock> [-o files/yarn.package-lock.json]
-    \\                             pin a yarn lockfile's packages for npmdeps (yarn 2+: tarball
-    \\                             URLs and integrity from the npm registry)
-    \\  upstream [--all] [--refresh] [--notify] [name]...
-    \\                             which recipes have a newer upstream release (GitHub, GitLab,
-    \\                             SourceForge, GNOME, KDE, PyPI, crates.io, CPAN, directory
-    \\                             listings); overrides in upstream.toml; changes nothing
-    \\  graph <name>...            print the build order for packages
-    \\  import-cbuild [--out DIR] [--force] <template.py|dir>...
-    \\                             convert Chimera cbuild templates into draft recipes
-    \\                             (default DIR: imported/); see docs/decisions/0002
-    \\  doctor                     check this machine can run dkbuild; print the fixes
-    \\  bootstrap-root [--force] [--dest DIR] <image>
-    \\                             unpack the build machine (the DKRescue ISO, its
-    \\                             rootfs.sfs, or a root tarball) into rootfs/dkrescue
-    \\                             and check it (SPEC.md 9.2)
-    \\
-;
+const help = @import("help.zig");
+/// What a wrong command line prints (on standard error, exit 2): the command's own help once the command is known (`cur_cmd`), else the overview.
+const usage = help.top;
+var cur_cmd: []const u8 = "";
 
 /// One build or prune per tree at a time: a second would delete the first's build directories and share its
 /// half-written packages, and prune would delete what a build is using. The lock goes when the process does.
@@ -159,6 +109,27 @@ pub fn main(init: std.process.Init) !void {
     if (i >= args.len) return die(usage);
     const cmd = args[i];
     const rest = args[i + 1 ..];
+
+    // Explicit help: standard output, exit 0, before anything is read or locked.
+    if (std.mem.eql(u8, cmd, "-h") or std.mem.eql(u8, cmd, "--help") or std.mem.eql(u8, cmd, "help")) {
+        var text: []const u8 = help.top;
+        if (std.mem.eql(u8, cmd, "help") and rest.len > 0) text = help.forCommand(rest[0]) orelse {
+            std.debug.print("dkbuild: no command named '{s}'\n\n{s}", .{ rest[0], help.top });
+            std.process.exit(2);
+        };
+        try std.Io.File.stdout().writeStreamingAll(init.io, text);
+        return;
+    }
+    if (help.forCommand(cmd)) |text| {
+        for (rest) |a| {
+            if (std.mem.eql(u8, a, "--")) break;
+            if (std.mem.eql(u8, a, "-h") or std.mem.eql(u8, a, "--help")) {
+                try std.Io.File.stdout().writeStreamingAll(init.io, text);
+                return;
+            }
+        }
+        cur_cmd = cmd;
+    }
 
     var problems: std.ArrayList(tree.Problem) = .empty;
 
@@ -937,7 +908,7 @@ pub fn main(init: std.process.Init) !void {
 }
 
 fn die(msg: []const u8) noreturn {
-    std.debug.print("{s}", .{msg});
+    std.debug.print("{s}", .{if (cur_cmd.len > 0) help.forCommand(cur_cmd) orelse msg else msg});
     std.process.exit(2);
 }
 
