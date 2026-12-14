@@ -32,7 +32,7 @@
 # should still start; untested.
 name = "browsh"
 version = "1.8.3"
-release = 2
+release = 3
 summary = "Modern text-based terminal web browser, driving a headless Firefox"
 license = "LGPL-2.1-only"
 homepage = "https://www.brow.sh"
@@ -43,7 +43,7 @@ options = ["!check", "godeps"]
 patches = ["toplevel-gomod.patch"]
 
 source = [
-    { url = "https://github.com/browsh-org/browsh/archive/refs/tags/v1.8.3.tar.gz", sha256 = "88462530dbfac4e17c8f8ba560802d21042d90236043e11461a1cfbf458380ca", name = "browsh-1.8.3.tar.gz" },
+    { url = "https://github.com/browsh-org/browsh/archive/refs/tags/v1.8.3.tar.gz", sha256 = "88462530dbfac4e17c8f8ba560802d21042d90236043e11461a1cfbf458380ca" },
     { url = "https://github.com/browsh-org/browsh/releases/download/v1.8.3/browsh-1.8.3.xpi", sha256 = "c0b72d7c61c30a0cb79cc1bf9dcf3cdaa3631ce029f1578e65c116243ed04e16", unpack = false },
 ]
 
@@ -52,9 +52,8 @@ export GOFLAGS="-mod=mod -trimpath -buildvcs=false" GOTOOLCHAIN=local GOPROXY=of
 export GOCACHE=/tmp/go-cache GOPATH=/tmp/go CGO_ENABLED=0
 '''
 build = '''
-# $srcdir is /build here, not the source directory (the tarball's folder is not the only thing in /build once the second
-# source is there), so the first build run failed copying into interfacer/src/browsh: go to the source directory.
-cd /build/browsh-$version
+# The source tarball must not carry a `name =`: dkbuild copies a named source to /build/sources unpacked, so there was no source
+# directory at all (the first r2 build died in `cd`, the r1 one in the copy below).
 # the signed web extension, where main's //go:embed browsh.xpi wants it
 cp /build/sources/browsh-$version.xpi interfacer/src/browsh/browsh.xpi
 cd interfacer
