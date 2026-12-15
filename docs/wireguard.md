@@ -34,6 +34,22 @@ One machine in the house, always on (the closet server once it is installed), is
 
 The installer's "VPN (WireGuard)" stack installs `wireguard-tools`. On Ubuntu (this PC): `sudo apt install wireguard qrencode`.
 
+## The short way: the script
+
+`contrib/wireguard-setup.dksh` does steps 1 to 4 below. It shows a plan unless you add `--apply`, and running it again changes nothing it already did:
+
+```sh
+sudo contrib/wireguard-setup.dksh init --endpoint fenriros.dev --apply     # gateway keys, wg0.conf, ip forwarding, the firewalld port/zone/policy
+sudo contrib/wireguard-setup.dksh add laptop --apply                       # a device: its config is printed, with a QR code for a phone
+sudo contrib/wireguard-setup.dksh add phone --apply
+sudo contrib/wireguard-setup.dksh list                                     # the devices and their tunnel addresses
+sudo contrib/wireguard-setup.dksh show phone                               # print a device's config and QR code again
+sudo contrib/wireguard-setup.dksh remove phone --apply                     # take a device out (the key stops working at once)
+```
+
+`init --enable` also starts the tunnel at boot. Options: `--port`, `--net`, `--lan`, `--zone`, `--no-firewall`, `--dir`, `--iface` (`--help` lists them). Each device also gets its own
+pre-shared key. Tested only against stand-in `wg` and `firewall-cmd` programs, not on a real tunnel. The steps below are what the script does, by hand.
+
 ## 1. On the gateway
 
 Run as root. Keep the private key in `/etc/wireguard` (mode 0700, the package creates the folder).
@@ -140,3 +156,18 @@ Ubuntu: `sudo systemctl enable --now wg-quick@wg0`. Laptop on demand: `wg-quick 
 - **Losing a device:** delete its `[Peer]` block on the gateway and restart the tunnel. Nobody else's key is affected.
 - **ssh:** with the VPN up, forward only 80 and 443 on the router (the site and the repository) and **remove the 22 forward**: ssh is then reachable only through the tunnel. The fail2ban jails stay for Caddy.
 - **Keys:** `gateway.key` and each `*.key` never leave the machine they belong to; a backup of `/etc/wireguard` belongs in an encrypted place.
+
+## OpenVPN too
+
+OpenVPN is the older, slower-to-set-up alternative. It is worth having when a network blocks UDP 51820 (hotel and office wifi often only let TCP 443 out): it can run over TCP.
+Packages (2026-12-14), none built yet:
+
+| what | package | note |
+|------|---------|------|
+| the daemon and its plugins | `openvpn` | recipe exists; dinit service `openvpn` shipped, not enabled; reads `/etc/openvpn/openvpn.conf` |
+| a small certificate authority | `easy-rsa` | new recipe; `easyrsa init-pki`, `build-ca`, `build-server-full`, `build-client-full` |
+| NetworkManager plugin (dkde network settings, `nmcli`) | `networkmanager-openvpn`, `-gtk3`, `-gtk4` | new recipe; the main package is the service alone, each toolkit's editor is its own package |
+
+The installer's "VPN (OpenVPN)" stack installs `openvpn` and `easy-rsa`. WireGuard needs no plugin: NetworkManager supports it itself.
+Setting a server up is the usual OpenVPN procedure (a CA with easy-rsa, a server and a client certificate, a `server.conf` with `proto udp` or `tcp`, a forward on the router, the same
+firewalld masquerade as above); it is not scripted here.

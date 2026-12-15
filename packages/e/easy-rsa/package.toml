@@ -1,0 +1,37 @@
+# easy-rsa: OpenVPN's shell script for running a small certificate authority (the CA, the server and client certificates, revocation lists, the DH parameters)
+# that openvpn's configuration points at. Added 2026-12-14 (the user: make sure the OpenVPN packages are there). One POSIX shell script plus data files, nothing to
+# compile; it runs `openssl`. Installed inert: nothing is created, no key or certificate exists until the administrator runs `easyrsa init-pki` and `easyrsa build-ca`
+# (the PKI belongs in a directory of the administrator's choosing, not in /etc). Upstream's tarball (EasyRSA-3.2.7.tgz) is the release; there is no
+# configure step, and the Windows files in it are not installed.
+name = "easy-rsa"
+version = "3.2.7"
+release = 1
+summary = "Shell script to run a certificate authority for OpenVPN (and others)"
+license = "GPL-2.0-only"
+homepage = "https://github.com/OpenVPN/easy-rsa"
+rundeps = ["openssl"]
+options = ["!check", "!strip"]
+
+source = [
+    { url = "https://github.com/OpenVPN/easy-rsa/releases/download/v3.2.7/EasyRSA-3.2.7.tgz", sha256 = "308743bc9fe871b902d47dbe98d749daff3a05b27531684f02625ce7208d4598" },
+]
+
+install = '''
+# the script goes to /usr/bin; its data (the openssl configuration, the certificate types, an example vars file) to /usr/share/easy-rsa, where the script looks
+# for it next to a PKI that it makes in the directory it is run from
+install -Dm755 easyrsa "$pkgdir/usr/share/easy-rsa/easyrsa"
+install -d "$pkgdir/usr/bin"
+ln -s ../share/easy-rsa/easyrsa "$pkgdir/usr/bin/easyrsa"
+install -Dm644 openssl-easyrsa.cnf "$pkgdir/usr/share/easy-rsa/openssl-easyrsa.cnf"
+install -Dm644 vars.example "$pkgdir/usr/share/easy-rsa/vars.example"
+for f in x509-types/*; do install -Dm644 "$f" "$pkgdir/usr/share/easy-rsa/$f"; done
+install -Dm644 README.quickstart.md "$pkgdir/usr/share/doc/easy-rsa/README.quickstart.md"
+install -Dm644 ChangeLog "$pkgdir/usr/share/doc/easy-rsa/ChangeLog"
+for f in doc/*.md; do install -Dm644 "$f" "$pkgdir/usr/share/doc/easy-rsa/$(basename "$f")"; done
+install -Dm644 COPYING.md "$pkgdir/usr/share/licenses/easy-rsa/COPYING.md"
+install -Dm644 gpl-2.0.txt "$pkgdir/usr/share/licenses/easy-rsa/gpl-2.0.txt"
+'''
+
+[subpackages.doc]
+summary = "Documentation"
+paths   = ["/usr/share/doc"]

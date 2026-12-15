@@ -1,0 +1,346 @@
+#!/usr/bin/dksh
+# WireGuard on the gateway machine: set it up once, then add a device (laptop, phone) with one command and get its config and a QR code. See docs/wireguard.md.
+#   sudo contrib/wireguard-setup.dksh [--apply] COMMAND [OPTIONS]
+# Commands:
+#   init            the gateway: its keys, wg0.conf, ip forwarding, the firewalld port/zone/policy
+#   add NAME        a device: a key pair and a number in the tunnel; writes DIR/clients/NAME.conf, prints it and its QR code, adds the peer to wg0.conf
+#   show NAME       print a device's config and QR code again
+#   remove NAME     take a device out (its key stops working at once if the tunnel is up)
+#   list            the devices and their tunnel addresses
+# Options:
+#   --apply         do it (without it: a plan, nothing changed; it still needs root, the keys are root's)
+#   --dir DIR       where the configuration lives (default /etc/wireguard)
+#   --iface NAME    the tunnel interface (default wg0)
+#   --sysctl-dir D  where the ip_forward file goes (default /etc/sysctl.d; for tests)
+# init only:
+#   --endpoint HOST the public address or name devices connect to (required; it is written into every device config)
+#   --port N        the UDP port the router forwards here (default 51820)
+#   --net A.B.C.0/24  the tunnel's own network (default 10.44.0.0/24; the gateway is .1)
+#   --lan CIDR      the home network the tunnel reaches (default 192.168.1.0/24)
+#   --zone ZONE     the firewalld zone of the LAN interface, where the port opens and masquerading is on (default: the default zone)
+#   --no-firewall   leave firewalld alone
+#   --enable        also enable the service at boot (dinitctl enable wg-quick-all, or systemctl enable --now wg-quick@wg0)
+# add/show only:
+#   --no-qr         do not print the QR code
+# Dry run by default; running a command again changes nothing it already did. Private keys are written with mode 0600 in DIR (0700). The router needs one forward:
+# UDP PORT to this machine.
+# Needs: wg and wg-quick (wireguard-tools), bash (wg-quick), qrencode for the code, firewalld unless --no-firewall.
+
+const scriptFile = "${sys.scriptDir()}/wireguard-setup.dksh"
+
+fn die(msg) {
+	printErr("error: ${msg}\n")
+	exit(1)
+}
+
+fn usage() {
+	for (l in text.split(file.read(scriptFile), "\n")[1..]) {
+		if (!text.startsWith(l, "#")) { break }
+		print("${text.slice(l, 2)}\n")
+	}
+}
+
+var apply = false
+var dir = "/etc/wireguard"
+var iface = "wg0"
+var endpoint = ""
+var port = "51820"
+var net = "10.44.0.0/24"
+var lan = "192.168.1.0/24"
+var zone = ""
+var firewall = true
+var enableSvc = false
+var qr = true
+var sysctlDir = "/etc/sysctl.d"
+var cmd = ""
+var cmdArg = ""
+
+var i = 0
+while (i < len(args)) {
+	const a = args[i]
+	if (a == "--apply") { apply = true }
+	else if (a == "--no-firewall") { firewall = false }
+	else if (a == "--enable") { enableSvc = true }
+	else if (a == "--no-qr") { qr = false }
+	else if (a == "-h" || a == "--help") { usage(); exit(0) }
+	else if (a in ["--dir", "--iface", "--endpoint", "--port", "--net", "--lan", "--zone", "--sysctl-dir"]) {
+		if (i + 1 >= len(args)) { die("${a} needs a value") }
+		i += 1
+		const v = text.trim(args[i])
+		if (a == "--dir") { dir = v }
+		if (a == "--iface") { iface = v }
+		if (a == "--endpoint") { endpoint = v }
+		if (a == "--port") { port = v }
+		if (a == "--net") { net = v }
+		if (a == "--lan") { lan = v }
+		if (a == "--zone") { zone = v }
+		if (a == "--sysctl-dir") { sysctlDir = v }
+	} else if (text.startsWith(a, "-")) {
+		usage()
+		die("unknown option ${a}")
+	} else if (cmd == "") { cmd = a }
+	else if (cmdArg == "") { cmdArg = a }
+	else { die("too many arguments: ${a}") }
+	i += 1
+}
+if (cmd == "") { usage(); exit(2) }
+if (!(cmd in ["init", "add", "show", "remove", "list"])) { die("unknown command ${cmd}") }
+if (cmd in ["add", "show", "remove"] && cmdArg == "") { die("${cmd} needs a device name") }
+if (cmdArg != "" && !regex('^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$').test(cmdArg)) { die("a device name is letters, digits, - and _ (at most 32)") }
+if (!regex('^[a-z][a-z0-9_-]{0,14}$').test(iface)) { die("--iface takes an interface name like wg0") }
+if (!regex('^[0-9]+$').test(port) || int(port) < 1 || int(port) > 65535) { die("--port takes a port number") }
+if (!regex('^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.0/24$').test(net)) { die("--net takes a /24 network like 10.44.0.0/24") }
+if (!regex('^[0-9]{1,3}(\.[0-9]{1,3}){3}/[0-9]{1,2}$').test(lan)) { die("--lan takes a network like 192.168.1.0/24") }
+if (endpoint != "" && !regex('^[A-Za-z0-9.:-]+$').test(endpoint)) { die("--endpoint takes a host name or an address") }
+if ($(id -u) != "0") { die("run this as root (sudo ${scriptFile} ...); without --apply it only shows what would change") }
+
+const confPath = "${dir}/${iface}.conf"
+const settingsPath = "${dir}/setup.json"
+const netBase = text.slice(net, 0, len(net) - len("0/24"))     # "10.44.0."
+
+# ---- doing things (or saying what would be done) ---------------------------------------------------------------------
+
+var changes = 0
+fn say(msg) { print("${msg}\n") }
+
+fn run(argv) {
+	changes += 1
+	if (!apply) { say("would run: ${text.join(argv, " ")}"); return }
+	say("+ ${text.join(argv, " ")}")
+	const prog = argv[0]
+	const rest = argv[1..]
+	$prog @rest
+}
+
+# a file only root can read: the file exists with mode 0600 before the key goes in
+fn writeSecret(dest, content) {
+	if (exists(dest) && file.read(dest) == content) { say("ok: ${dest}"); return }
+	changes += 1
+	if (!apply) { say("would write ${dest} (mode 0600)"); return }
+	install -d -m 700 "${path.dir(dest)}"
+	if (!exists(dest)) { install -m 600 /dev/null "${dest}" }
+	file.write(dest, content)
+	chmod 600 "${dest}"
+	say("+ wrote ${dest}")
+}
+
+fn need(prog, why) {
+	if (status(which ${prog} > /dev/null 2>&1) != 0) { die("${prog} is missing (${why})") }
+}
+
+# the public key of a private one: wg reads it on stdin, and the key does not go on a command line
+fn pubkeyOf(priv) {
+	env.WG_SETUP_KEY = priv
+	const pub = $(sh -c 'printf "%s\n" "$WG_SETUP_KEY" | wg pubkey')
+	env.WG_SETUP_KEY = null
+	return pub
+}
+
+fn loadSettings() {
+	if (!exists(settingsPath)) { die("${settingsPath} is missing: run init first") }
+	return json.parse(file.read(settingsPath))
+}
+
+# [{name, pub, ip}] from the peer blocks of wg0.conf (a block is "[Peer]" then "# name" then PublicKey, PresharedKey, AllowedIPs)
+fn peers() {
+	var out = []
+	if (!exists(confPath)) { return out }
+	var cur = null
+	for (line in text.split(file.read(confPath), "\n")) {
+		const l = text.trim(line)
+		if (l == "[Peer]") { if (cur != null) { out = out + [cur] }; cur = {name: "", pub: "", ip: ""}; continue }
+		if (l == "[Interface]") { if (cur != null) { out = out + [cur] }; cur = null; continue }
+		if (cur == null) { continue }
+		if (text.startsWith(l, "# ")) { cur.name = text.slice(l, 2) }
+		const m = regex('^(PublicKey|AllowedIPs)\s*=\s*(\S+)').match(l)
+		if (m != null && m[1] == "PublicKey") { cur.pub = m[2] }
+		if (m != null && m[1] == "AllowedIPs") { cur.ip = text.split(m[2], "/")[0] }
+	}
+	if (cur != null) { out = out + [cur] }
+	return out
+}
+
+fn tunnelUp() { return status(wg show ${iface} > /dev/null 2>&1) == 0 }
+
+# put the file's peers into the running tunnel without dropping the others
+fn syncRunning() {
+	if (!tunnelUp()) { say("the tunnel ${iface} is not up: the change is in ${confPath} and applies when it starts"); return }
+	const stripped = "/run/wg-setup-${iface}.conf"
+	install -m 600 /dev/null "${stripped}"
+	file.write(stripped, $(wg-quick strip ${iface}) + "\n")
+	wg syncconf ${iface} "${stripped}"
+	rm -f "${stripped}"
+	say("+ the running tunnel ${iface} has the change")
+}
+
+fn deviceConfig(name, priv, psk, ip, s) {
+	return "[Interface]\n# ${name}\nAddress    = ${ip}/24\nPrivateKey = ${priv}\n\n[Peer]\n# the gateway\nPublicKey           = ${s.gatewayPub}\nPresharedKey        = ${psk}\nEndpoint            = ${s.endpoint}:${s.port}\nAllowedIPs          = ${s.lan}, ${s.net}\nPersistentKeepalive = 25\n"
+}
+
+fn showDevice(name, withQr) {
+	const f = "${dir}/clients/${name}.conf"
+	if (!exists(f)) { die("no config for ${name} in ${dir}/clients (add it first)") }
+	say("---- ${f} ----")
+	say(file.read(f))
+	if (withQr && qr) {
+		if (status(which qrencode > /dev/null 2>&1) != 0) { say("(qrencode is not installed: no QR code; copy the file to the device)"); return }
+		say("scan with the WireGuard app:")
+		sh -c 'qrencode -t ansiutf8 < "$0"' "${f}"
+	}
+}
+
+# ---- init ------------------------------------------------------------------------------------------------------------
+
+fn doInit() {
+	if (endpoint == "") { die("init needs --endpoint (the public address or name devices connect to, e.g. fenriros.dev)") }
+	need("wg", "install wireguard-tools")
+	need("wg-quick", "install wireguard-tools (and bash)")
+	say("== keys and wg0.conf")
+	var priv = ""
+	var gwPub = ""
+	if (exists("${dir}/gateway.key")) {
+		priv = text.trim(file.read("${dir}/gateway.key"))
+		gwPub = pubkeyOf(priv)
+		say("ok: ${dir}/gateway.key (kept)")
+	} else {
+		changes += 1
+		if (apply) {
+			install -d -m 700 "${dir}"
+			priv = $(wg genkey)
+			writeSecret("${dir}/gateway.key", priv + "\n")
+			gwPub = pubkeyOf(priv)
+			writeSecret("${dir}/gateway.pub", gwPub + "\n")
+		} else {
+			say("would make the gateway key pair in ${dir} (gateway.key mode 0600, gateway.pub)")
+			priv = "<gateway key>"
+			gwPub = "<gateway public key>"
+		}
+	}
+	const settings = {endpoint: endpoint, port: port, net: net, lan: lan, iface: iface, gatewayPub: gwPub}
+	if (exists(settingsPath)) {
+		const old = json.parse(file.read(settingsPath))
+		if (old.endpoint != endpoint || old.port != port || old.net != net) { say("note: ${settingsPath} had other settings (endpoint ${old.endpoint}, port ${old.port}, net ${old.net}); init does not rewrite an existing tunnel: remove ${confPath} and ${settingsPath} to start over") }
+	} else {
+		if (apply) { install -d -m 700 "${dir}"; file.write(settingsPath, json.stringify(settings) + "\n"); say("+ wrote ${settingsPath}") }
+		else { changes += 1; say("would write ${settingsPath}") }
+	}
+	if (exists(confPath)) { say("ok: ${confPath} (kept; devices are added with: add NAME)") }
+	else {
+		const body = "[Interface]\nAddress    = ${netBase}1/24\nListenPort = ${port}\nPrivateKey = ${priv}\nPostUp     = firewall-cmd --zone=wireguard --add-interface=${iface}\nPostDown   = firewall-cmd --zone=wireguard --remove-interface=${iface}\n"
+		writeSecret(confPath, body)
+	}
+
+	say("== ip forwarding")
+	const sysctlFile = "${sysctlDir}/90-wireguard.conf"
+	const sysctlBody = "net.ipv4.ip_forward = 1\n"
+	if (exists(sysctlFile) && file.read(sysctlFile) == sysctlBody) { say("ok: ${sysctlFile}") }
+	else {
+		changes += 1
+		if (apply) { install -d "${sysctlDir}"; file.write(sysctlFile, sysctlBody); say("+ wrote ${sysctlFile}") } else { say("would write ${sysctlFile}") }
+	}
+	if ($(cat /proc/sys/net/ipv4/ip_forward) != "1") { run(["sysctl", "-w", "net.ipv4.ip_forward=1"]) } else { say("ok: ip_forward is on") }
+
+	if (firewall) { doFirewall() } else { say("== firewall: left alone (--no-firewall)") }
+
+	say("== service")
+	const systemd = exists("/run/systemd/system")
+	if (enableSvc) {
+		if (systemd) { run(["systemctl", "enable", "--now", "wg-quick@${iface}"]) }
+		else { run(["dinitctl", "enable", "wg-quick-all"]); run(["dinitctl", "start", "wg-quick-all"]) }
+	} else {
+		say("not enabled at boot (add --enable, or: ${systemd ? "systemctl enable --now wg-quick@${iface}" : "dinitctl enable wg-quick-all"})")
+	}
+	say("")
+	say("the router needs one forward: UDP ${port} to this machine's LAN address. Then: add NAME")
+}
+
+fn doFirewall() {
+	say("== firewalld")
+	need("firewall-cmd", "install firewalld, or use --no-firewall")
+	if (status(firewall-cmd --state > /dev/null 2>&1) != 0) { die("firewalld is not running") }
+	var z = zone
+	if (z == "") { z = $(firewall-cmd --get-default-zone) }
+	if (!(z in text.split($(firewall-cmd --get-zones), " "))) { die("no zone named ${z}") }
+	if (capture(firewall-cmd --permanent --zone=${z} --query-port=${port}/udp).out != "yes") { run(["firewall-cmd", "--permanent", "--zone=${z}", "--add-port=${port}/udp"]) } else { say("ok: ${port}/udp is open in ${z}") }
+	if (!("wireguard" in text.split($(firewall-cmd --permanent --get-zones), " "))) { run(["firewall-cmd", "--permanent", "--new-zone=wireguard"]) } else { say("ok: zone wireguard") }
+	if (capture(firewall-cmd --permanent --zone=${z} --query-masquerade).out != "yes") { run(["firewall-cmd", "--permanent", "--zone=${z}", "--add-masquerade"]) } else { say("ok: masquerade in ${z}") }
+	if (!("wireguard-to-lan" in text.split($(firewall-cmd --permanent --get-policies), " "))) {
+		run(["firewall-cmd", "--permanent", "--new-policy=wireguard-to-lan"])
+		run(["firewall-cmd", "--permanent", "--policy=wireguard-to-lan", "--add-ingress-zone=wireguard"])
+		run(["firewall-cmd", "--permanent", "--policy=wireguard-to-lan", "--add-egress-zone=${z}"])
+		run(["firewall-cmd", "--permanent", "--policy=wireguard-to-lan", "--set-target=ACCEPT"])
+	} else { say("ok: policy wireguard-to-lan (its egress zone is not changed: check it with firewall-cmd --permanent --info-policy=wireguard-to-lan)") }
+	if (apply && changes > 0) { run(["firewall-cmd", "--reload"]) }
+}
+
+# ---- add / remove / list ---------------------------------------------------------------------------------------------
+
+fn doAdd() {
+	need("wg", "install wireguard-tools")
+	const s = loadSettings()
+	if (!exists(confPath)) { die("${confPath} is missing: run init first") }
+	const have = peers()
+	for (p in have) { if (p.name == cmdArg) { die("${cmdArg} is already a device (${p.ip}); show ${cmdArg} prints its config, remove ${cmdArg} deletes it") } }
+	var used = []
+	for (p in have) { used = used + [p.ip] }
+	var n = 2
+	while (n < 255 && "${netBase}${n}" in used) { n += 1 }
+	if (n >= 255) { die("the tunnel network is full") }
+	const ip = "${netBase}${n}"
+	say("device ${cmdArg} gets ${ip}")
+	if (!apply) {
+		say("would make a key pair and a pre-shared key, add [Peer] ${cmdArg} (${ip}/32) to ${confPath}, write ${dir}/clients/${cmdArg}.conf, print it with a QR code and add it to the running tunnel")
+		changes += 1
+		return
+	}
+	const priv = $(wg genkey)
+	const pub = pubkeyOf(priv)
+	const psk = $(wg genpsk)
+	const block = "\n[Peer]\n# ${cmdArg}\nPublicKey    = ${pub}\nPresharedKey = ${psk}\nAllowedIPs   = ${ip}/32\n"
+	writeSecret("${dir}/clients/${cmdArg}.conf", deviceConfig(cmdArg, priv, psk, ip, s))
+	writeSecret(confPath, file.read(confPath) + block)
+	syncRunning()
+	showDevice(cmdArg, true)
+}
+
+fn doRemove() {
+	const have = peers()
+	const mine = have |> where(p => p.name == cmdArg)
+	if (len(mine) == 0) { die("no device named ${cmdArg}") }
+	say("== removing ${cmdArg} (${mine[0].ip})")
+	if (!apply) { say("would take its [Peer] block out of ${confPath}, move ${dir}/clients/${cmdArg}.conf away and drop it from the running tunnel"); changes += 1; return }
+	# keep everything but that block
+	var out = []
+	var skipping = false
+	var pending = []
+	for (line in text.split(file.read(confPath), "\n")) {
+		const l = text.trim(line)
+		if (l == "[Peer]") { skipping = false; pending = [line]; continue }
+		if (len(pending) > 0) {
+			pending = pending + [line]
+			if (text.startsWith(l, "# ")) {
+				if (text.slice(l, 2) == cmdArg) { skipping = true; pending = [] } else { out = out + pending; pending = [] }
+			}
+			continue
+		}
+		if (l == "[Interface]") { skipping = false }
+		if (!skipping) { out = out + [line] }
+	}
+	writeSecret(confPath, text.join(out, "\n"))
+	if (exists("${dir}/clients/${cmdArg}.conf")) { mv "${dir}/clients/${cmdArg}.conf" "${dir}/clients/${cmdArg}.conf.removed" }
+	syncRunning()
+}
+
+fn doList() {
+	const have = peers()
+	if (len(have) == 0) { say("no devices yet: add NAME"); return }
+	for (p in have) { say("${p.ip}\t${p.name}") }
+}
+
+if (cmd == "init") { doInit() }
+else if (cmd == "add") { doAdd() }
+else if (cmd == "show") { showDevice(cmdArg, true) }
+else if (cmd == "remove") { doRemove() }
+else { doList() }
+
+if (!apply && changes > 0) { say("\n${changes} change(s) planned; add --apply to make them.") }
