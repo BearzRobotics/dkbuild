@@ -1,0 +1,39 @@
+# netCDF-C 4.10.1: the Unidata library and tools (ncdump, ncgen, nccopy) for array-oriented scientific data (the netCDF classic and
+# netCDF-4/HDF5 formats), with DAP and byte-range remote access, NCZarr (Zarr on disk and in zip files) and the compression filter
+# plug-ins whose libraries are in the tree (bzip2, zstd, szip through libaec). Needed by GDAL and, through it, QGIS.
+# 2026-12-15. Not built yet: expect first-build fixes. The Blosc filter is not built: Blosc is not in the tree (upstream
+# switches it on by itself when found). The parallel I/O variants (MPI/PnetCDF) are not built: there is no MPI here. S3 (needs the AWS SDK)
+# and HDF4 read support (HDF4 is not in the tree) are not built either. The tests and examples are not built. The static
+# library is a second build, installed first so the shared build's cmake and pkg-config files win.
+name = "netcdf"
+version = "4.10.1"
+release = 1
+summary = "Unidata netCDF library for array-oriented scientific data"
+license = "BSD-3-Clause"
+homepage = "https://www.unidata.ucar.edu/software/netcdf/"
+hostdeps = ["cmake", "ninja", "pkgconf"]
+builddeps = ["bzip2-devel", "curl-devel", "hdf5-devel", "libaec-devel", "libxml2-devel", "libzip-devel", "zlib-ng-compat-devel", "zstd-devel"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/Unidata/netcdf-c/archive/refs/tags/v4.10.1.tar.gz", sha256 = "33c27231c478c3b35da7c7758fbdd02da1fe407abcb16ddfe195f69d164f930d" },
+]
+
+setup = '''
+opts="-DNETCDF_ENABLE_TESTS=OFF -DNETCDF_ENABLE_EXAMPLES=OFF -DNETCDF_ENABLE_UNIT_TESTS=OFF -DNETCDF_ENABLE_DAP_REMOTE_TESTS=OFF \
+    -DNETCDF_BUILD_UTILITIES=ON -DNETCDF_ENABLE_NETCDF_4=ON -DNETCDF_ENABLE_HDF5=ON -DNETCDF_ENABLE_DAP=ON -DNETCDF_ENABLE_NCZARR=ON \
+    -DNETCDF_ENABLE_LIBXML2=ON -DNETCDF_ENABLE_PLUGINS=ON -DNETCDF_ENABLE_HDF4=OFF -DNETCDF_ENABLE_S3=OFF -DNETCDF_ENABLE_PARALLEL4=OFF \
+    -DCMAKE_POLICY_VERSION_MINIMUM=3.5"
+%cmake $opts -DBUILD_SHARED_LIBS=ON
+cmake -B build-static -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_BUILD_TYPE=Release $opts \
+    -DBUILD_SHARED_LIBS=OFF -DNETCDF_BUILD_UTILITIES=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON
+'''
+build = '''
+%cmake_build
+cmake --build build-static
+'''
+install = '''
+DESTDIR="$pkgdir" cmake --install build-static
+%cmake_install
+install -Dm644 COPYRIGHT "$pkgdir/usr/share/licenses/netcdf/COPYRIGHT"
+'''

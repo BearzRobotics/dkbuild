@@ -1,0 +1,43 @@
+# SoapySDR 0.9.0 (2026-10-10): vendor-neutral C/C++ API and plugin loader for software-defined radio hardware (RTL-SDR, HackRF,
+# LimeSDR, Airspy... each has a SoapySDR "driver module"); the command-line tool SoapySDRUtil; Python 3 bindings (SWIG).
+# 2026-12-15. Not built yet: expect first-build fixes. Needed by GNU Radio's gr-soapy.
+# Not built, with the reason: the LuaJIT bindings (LuaJIT is not in the tree; upstream detects it, so it joins by itself if it comes) and the C#
+# bindings (Windows/.NET only; upstream's CMake has no switch, it needs a C# compiler).
+# libSoapySDR.a: upstream builds the library SHARED only (add_library(SoapySDR SHARED ...)), so the static one is a second,
+# library-only build of a copy of the tree with that word changed to STATIC (sed, then checked).
+name = "soapysdr"
+version = "0.9.0"
+release = 1
+summary = "Vendor-neutral SDR hardware API and plugin loader"
+license = "BSL-1.0"
+homepage = "https://github.com/pothosware/SoapySDR"
+hostdeps = ["cmake", "ninja", "pkgconf", "python", "python-setuptools", "swig"]
+builddeps = ["python-devel", "python-numpy"]
+rundeps = ["python"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/pothosware/SoapySDR/archive/refs/tags/soapy-sdr-0.9.0.tar.gz", sha256 = "64f97c1ad241156fe299acb8902169019eab34517cd580b563968a43d7533509" },
+]
+
+setup = '''
+cp -a . ../soapysdr-static
+sed -i 's/^add_library(SoapySDR SHARED$/add_library(SoapySDR STATIC/' ../soapysdr-static/lib/CMakeLists.txt
+grep -q '^add_library(SoapySDR STATIC$' ../soapysdr-static/lib/CMakeLists.txt
+%cmake \
+    -DENABLE_TESTS=OFF \
+    -DENABLE_PYTHON3=ON \
+    -DENABLE_PYTHON2=OFF
+(cd ../soapysdr-static && cmake -B build -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_BUILD_TYPE=Release \
+    -DENABLE_TESTS=OFF -DENABLE_APPS=OFF -DENABLE_PYTHON3=OFF -DENABLE_PYTHON2=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON)
+'''
+build = '''
+%cmake_build
+(cd ../soapysdr-static && cmake --build build --target SoapySDR)
+'''
+install = '''
+%cmake_install
+a=$(find ../soapysdr-static/build -name libSoapySDR.a | head -n1)
+install -Dm644 "$a" "$pkgdir/usr/lib/libSoapySDR.a"
+install -Dm644 LICENSE_1_0.txt "$pkgdir/usr/share/licenses/soapysdr/LICENSE_1_0.txt"
+'''

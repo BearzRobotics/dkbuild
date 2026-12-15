@@ -1,0 +1,63 @@
+# UHD (USRP Hardware Driver) 4.11.0.0: the host driver and tools for Ettus Research / National Instruments USRP software-defined
+# radios (B2xx, B3xx, X3xx, X4xx, N2xx, N3xx, E3xx, USRP1/2, OctoClock), with C and C++ APIs, a Python API (pybind11) and the
+# utilities (uhd_find_devices, uhd_usrp_probe, uhd_image_loader, uhd_images_downloader...). The backend of GNU Radio's gr-uhd.
+# 2026-12-15. Not built yet: expect first-build fixes.
+# Built: LibUHD, the C API, the Python API and utils, examples, the man pages; the unit tests are not (they need the boost
+# test framework and run a lot of network code); the Doxygen API manual is not (large, and it is online at files.ettus.com).
+# Not built, with the reason: DPDK (the high-speed NIC transport; DPDK is not in the tree: found automatically if it ever
+# is) and the NI-RIO B300 PCIe path (needs National Instruments' proprietary NI-RIO headers).
+# The FPGA and firmware images (30+ zip files, 300 MB) are in the separate package uhd-images, which downloads nothing at
+# build time either; the large SD-card / SDK images of the embedded USRPs (E3xx, N3xx, X4xx; some GB each, flashed to the
+# device and never used by the host) are not packaged.
+# The udev rule (upstream: utils/uhd-usrp.rules, which gives every user rw access to USRP USB devices, mode 0666)
+# is installed unchanged to /usr/lib/udev/rules.d/ (upstream only leaves it in /usr/lib/uhd/utils).
+# libuhd.a: upstream's ENABLE_STATIC_LIBS adds the static library to the shared one.
+name = "uhd"
+version = "4.11.0.0"
+release = 1
+summary = "USRP Hardware Driver for Ettus Research software-defined radios"
+license = "GPL-3.0-or-later"
+homepage = "https://github.com/EttusResearch/uhd"
+hostdeps = ["cmake", "ninja", "pkgconf", "python", "python-mako", "python-numpy", "python-requests", "python-ruamel-yaml", "python-setuptools"]
+builddeps = ["boost-devel", "libusb-devel", "python-devel", "python-numpy", "python-pybind11-devel"]
+rundeps = ["python", "python-numpy", "python-requests", "python-ruamel-yaml"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/EttusResearch/uhd/archive/refs/tags/v4.11.0.0.tar.gz", sha256 = "1e53faec13ea2be9dd8f765956157d1434f41fa0a124fac8f7b2340f8445b026" },
+]
+
+# libc++ no longer includes these transitively
+environment = '''
+export CXXFLAGS="$CXXFLAGS -include cstdint -include cstdlib -include cstring -include memory -include algorithm -include vector -include string"
+'''
+setup = '''
+pyver=$(python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])')
+cd host
+%cmake \
+    -DENABLE_TESTS=OFF \
+    -DENABLE_EXAMPLES=ON \
+    -DENABLE_UTILS=ON \
+    -DENABLE_C_API=ON \
+    -DENABLE_PYTHON_API=ON \
+    -DENABLE_PYMOD_UTILS=ON \
+    -DENABLE_MAN_PAGES=ON \
+    -DENABLE_MANUAL=OFF \
+    -DENABLE_STATIC_LIBS=ON \
+    -DENABLE_DPDK=OFF \
+    -DUHD_PYTHON_DIR="lib/python$pyver/site-packages" \
+    -DPYTHON_EXECUTABLE=/usr/bin/python3 \
+    -DUHD_RELEASE_MODE=release \
+    -DCMAKE_INSTALL_PREFIX=/usr
+'''
+build = '''
+cd host
+%cmake_build
+'''
+install = '''
+cd host
+%cmake_install
+# the udev rule, in the place udev reads
+install -Dm644 utils/uhd-usrp.rules "$pkgdir/usr/lib/udev/rules.d/70-uhd-usrp.rules"
+install -Dm644 ../LICENSE.md "$pkgdir/usr/share/licenses/uhd/LICENSE.md"
+'''

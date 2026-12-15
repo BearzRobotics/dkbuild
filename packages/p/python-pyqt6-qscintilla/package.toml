@@ -1,0 +1,32 @@
+# PyQt6-QScintilla 2.14.1: Python bindings for the QScintilla editor widget (PyQt6.Qsci), matching the C++ library qscintilla
+# 2.14.1. Needed by QGIS' Python console and the code editors in its Processing and plug-in tools.
+# 2026-12-15. Not built yet: expect first-build fixes. Same sip-build flow as python-pyqt6; the build finds the installed
+# QScintilla headers and library (/usr/include/qt6/Qsci, libqscintilla2_qt6) through qmake.
+name = "python-pyqt6-qscintilla"
+version = "2.14.1"
+release = 1
+summary = "Python Qt6 bindings for QScintilla"
+license = "GPL-3.0-only"
+homepage = "https://www.riverbankcomputing.com/software/qscintilla"
+hostdeps = ["pkgconf", "python", "python-pyqt-builder", "python-pyqt6", "python-setuptools", "python-sip"]
+builddeps = ["python-devel", "python-pyqt6", "qscintilla-devel", "qt6-qtbase-devel"]
+rundeps = ["python-pyqt6", "python-pyqt6-sip", "qscintilla"]
+options = ["!cross", "!check"]
+
+source = [
+    { url = "https://files.pythonhosted.org/packages/e8/06/799c04a51f6cc2111f0cfb090ed4938fc044c5c12d1d9671280e235f2f2e/PyQt6_QScintilla-2.14.1.tar.gz", sha256 = "8849a4a9847bbf3698d0c1cf47e6d08552a49a66928543a73f10d6dcba617d10" },
+]
+
+setup = '''
+sip-build --confirm-license --no-make --qmake /usr/bin/qmake6 --verbose
+'''
+build = '''
+cd build
+%make
+'''
+install = '''
+cd build
+# qmake-made Makefiles install under INSTALL_ROOT.
+make INSTALL_ROOT="$pkgdir" install STRIP=true
+test -d "$pkgdir"/usr/lib/python3*/site-packages/PyQt6
+'''

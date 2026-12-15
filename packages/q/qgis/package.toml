@@ -1,0 +1,103 @@
+# QGIS 4.4.0: the geographic information system (desktop application, the PyQGIS Python API, the processing framework with its
+# algorithm providers, qgis_process, 3D map views, point-cloud, mesh and vector-tile layers, the Python console and plug-in system).
+# 2026-12-15. Not built yet: expect first-build fixes (a very large C++ and SIP build; allow hours and some 16 GB of memory).
+# Release: 4.4.0 of the "latest release" branch (qgis.org lists it as the Early Adopter release, 2026-11), a .0 release, because the
+# long-term release is still 3.44.x (3.44.16); QGIS 4 is the Qt 6 line (the 3.x line is Qt 5, and this tree's Qt is 6): the newest stable release was
+# taken, as asked. If the .0 proves rough, 4.2.3 (qgis-4.2.3.tar.bz2) is the previous series' last patch release; same recipe.
+# Qt 6 everywhere: Core, Gui, Widgets, Network, Xml, Svg, Sql, Concurrent, Test, SerialPort (GPS), Positioning, Core5Compat, PrintSupport, 3D (qt6-qt3d,
+# added for this), WebEngine (qt6-qtwebengine, the help and the browser panels), Qml/Quick (QGIS Quick, mobile-style views), WaylandClient.
+# Python bindings: on (PyQGIS, the Processing plug-in, the console and the Python plug-ins), through sip and PyQt6: python-pyqt6, python-pyqt6-sip,
+# python-pyqt6-3d (added), python-pyqt6-qscintilla (added), python-pyqt6-webengine, python-sip, python-pyqt-builder are all in the tree. The Python modules QGIS imports at
+# run time are runtime dependencies (gdal-python, numpy, jinja2, yaml, requests, dateutil, pygments, pytz, lxml, owslib and psycopg2, pyproj, which were added).
+# Libraries built in (all optional ones whose library is in the tree): PDAL (point clouds, pdal added), Draco (draco added), SFCGAL (sfcgal added), GeographicLib (geographiclib
+# added), spatialite (libspatialite added), PostgreSQL/PostGIS, QCA (authentication; the OpenSSL plug-in is in qca), qtkeychain, qscintilla, qwt (qwt added), exiv2, libzip, GSL, protobuf
+# (vector tiles), OpenCL (headers and the ICD loader, for the GPU raster algorithms), GDAL, PROJ and GEOS.
+# Libraries QGIS carries itself, used here on purpose: libspatialindex (WITH_INTERNAL_SPATIALINDEX=ON: QGIS 4.4 refuses libspatialindex >= 2.1
+# ("Cannot build QGIS using libspatialindex >= 2.1"), and the tree has 2.1.0 for python-rtree), MDAL (mesh formats: upstream's recommended internal copy),
+# laz-perf (likewise), poly2tri, meshoptimizer and nlohmann-json (its default when not using vcpkg).
+# Not built, with the reason: GRASS (the GRASS GIS provider; GRASS is not packaged), QGIS Server (needs FastCGI, fcgi, not packaged; and a web server in front, which
+# is a separate decision), the Oracle and SAP HANA providers (proprietary client libraries), Qt Gamepad (WITH_QTGAMEPAD needs the
+# external qtgamepadlegacy module, which is not packaged), PDF4Qt (WITH_PDF4QT: experimental, off upstream), the Designer custom widgets
+# (WITH_CUSTOM_WIDGETS: developer feature), the unit tests (ENABLE_TESTS=OFF: they need a display, PostgreSQL and the 10 GB test data set).
+# Source edits: none made blind; a first build will show what musl or libc++ need (src/app/main.cpp already guards its execinfo use with __GLIBC__).
+name = "qgis"
+version = "4.4.0"
+release = 1
+summary = "Geographic information system (desktop, PyQGIS, processing)"
+license = "GPL-2.0-or-later"
+homepage = "https://qgis.org"
+hostdeps = [
+    "bison", "cmake", "flex", "ninja", "pkgconf", "protobuf", "python", "python-pyqt-builder", "python-pyqt6", "python-pyqt6-3d", "python-pyqt6-qscintilla",
+    "python-pyqt6-webengine", "python-setuptools", "python-sip", "qt6-qttools",
+]
+builddeps = [
+    "exiv2-devel", "geographiclib-devel", "gdal-devel", "geos-devel", "gsl-devel", "libexpat-devel", "libspatialite-devel", "libzip-devel", "ocl-icd-devel",
+    "opencl-headers", "draco-devel", "pdal-devel", "postgresql-devel", "proj-devel", "protobuf-devel", "python-devel", "python-pyqt6", "python-pyqt6-3d",
+    "python-pyqt6-qscintilla", "python-pyqt6-sip", "qca-devel", "qscintilla-devel", "qt6-qt3d-devel", "qt6-qt5compat-devel", "qt6-qtbase-devel",
+    "qt6-qtdeclarative-devel", "qt6-qtpositioning-devel", "qt6-qtserialport-devel", "qt6-qtsvg-devel", "qt6-qttools-devel", "qt6-qtwayland-devel",
+    "qt6-qtwebengine-devel", "qtkeychain-devel", "qwt-devel", "sfcgal-devel", "sqlite-devel", "zlib-ng-compat-devel", "zstd-devel",
+]
+rundeps = [
+    "gdal-python", "python", "python-dateutil", "python-jinja2", "python-lxml", "python-markupsafe", "python-numpy", "python-owslib", "python-psycopg2",
+    "python-pygments", "python-pyproj", "python-pyqt6", "python-pyqt6-3d", "python-pyqt6-qscintilla", "python-pyqt6-sip", "python-pyqt6-webengine", "python-pytz",
+    "python-pyyaml", "python-requests", "python-setuptools", "python-six", "qca",
+]
+options = ["!check", "!lto"]
+
+source = [
+    { url = "https://qgis.org/downloads/qgis-4.4.0.tar.bz2", sha256 = "1080c2c27e90c77d149ed3fee4f7098847ce4ecb37aec599ed296cd549bda454" },
+]
+
+# libc++ no longer includes these transitively
+environment = '''
+export CXXFLAGS="$CXXFLAGS -include cstdint -include cstdlib -include cstring -include memory -include algorithm -include vector -include string"
+'''
+setup = '''
+%cmake \
+    -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+    -DBUILD_TESTING=OFF \
+    -DENABLE_TESTS=OFF \
+    -DUSE_CCACHE=OFF \
+    -DUSE_PRECOMPILED_HEADERS=OFF \
+    -DPython_EXECUTABLE=/usr/bin/python3 \
+    -DWITH_PYTHON=ON \
+    -DWITH_BINDINGS=ON \
+    -DBINDINGS_GLOBAL_INSTALL=ON \
+    -DWITH_DESKTOP=ON \
+    -DWITH_QGIS_PROCESS=ON \
+    -DWITH_3D=ON \
+    -DWITH_PDAL=ON \
+    -DWITH_EPT=ON \
+    -DWITH_COPC=ON \
+    -DWITH_DRACO=ON \
+    -DWITH_SFCGAL=ON \
+    -DWITH_GEOGRAPHICLIB=ON \
+    -DWITH_QUICK=ON \
+    -DWITH_QTWEBENGINE=ON \
+    -DWITH_QTSERIALPORT=ON \
+    -DWITH_QTPOSITIONING=ON \
+    -DWITH_POSTGRESQL=ON \
+    -DWITH_SPATIALITE=ON \
+    -DWITH_EXIV2=ON \
+    -DWITH_AUTH=ON \
+    -DWITH_GRASS7=OFF \
+    -DWITH_GRASS8=OFF \
+    -DWITH_SERVER=OFF \
+    -DWITH_ORACLE=OFF \
+    -DWITH_HANA=OFF \
+    -DWITH_CUSTOM_WIDGETS=OFF \
+    -DWITH_INTERNAL_SPATIALINDEX=ON \
+    -DWITH_INTERNAL_MDAL=ON \
+    -DWITH_INTERNAL_LAZPERF=ON \
+    -DWITH_INTERNAL_QWT=OFF \
+    -DUSE_OPENCL=ON \
+    -DQWT_INCLUDE_DIR=/usr/include/qwt-qt6 \
+    -DQWT_LIBRARY=/usr/lib/libqwt-qt6.so
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+%cmake_install
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/qgis/COPYING"
+'''

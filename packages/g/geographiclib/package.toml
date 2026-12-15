@@ -1,0 +1,34 @@
+# GeographicLib 2.7: C++ library and tools (GeodSolve, GeoConvert, Geod, Gravity, MagneticField...) for geodesics on the ellipsoid,
+# geocentric/UTM/MGRS conversions, the geoid, gravity and magnetic models. Optional dependency of QGIS (geodesic
+# calculations: WITH_GEOGRAPHICLIB).
+# 2026-12-15. Not built yet: expect first-build fixes. BUILD_BOTH_LIBS builds the shared and the static library. The geoid, gravity
+# and magnetic model data files are not part of the source (upstream's geographiclib-get-* scripts download them at run time,
+# from SourceForge); the tools work without them except Gravity, MagneticField and GeoidEval.
+# The Doxygen manual is off (BUILD_DOCUMENTATION=OFF is upstream's default); the man pages are installed from upstream's pre-made ones.
+name = "geographiclib"
+version = "2.7"
+release = 1
+summary = "Library for geodesic and geographic coordinate computations"
+license = "MIT"
+homepage = "https://geographiclib.sourceforge.io"
+hostdeps = ["cmake", "ninja"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/geographiclib/geographiclib/archive/refs/tags/v2.7.tar.gz", sha256 = "78d77cc8216843b78d14b41970ed9de3dedc34b9cd50ad84af2849c63a41eff8" },
+]
+
+setup = '''
+%cmake \
+    -DBUILD_BOTH_LIBS=ON \
+    -DBUILD_DOCUMENTATION=OFF \
+    -DEXAMPLEDIR=OFF \
+    -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+%cmake_install
+install -Dm644 LICENSE.txt "$pkgdir/usr/share/licenses/geographiclib/LICENSE.txt"
+'''

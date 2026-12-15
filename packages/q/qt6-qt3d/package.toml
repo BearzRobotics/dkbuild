@@ -1,0 +1,31 @@
+# Qt 3D 6.12.0: Qt's 3D rendering framework (Qt3DCore, Qt3DRender, Qt3DInput, Qt3DLogic, Qt3DExtras, Qt3DAnimation, Qt3DQuick...).
+# Needed by QGIS' 3D map view (WITH_3D) and PyQt6-3D. Same layout and flow as the other qt6-* modules.
+# 2026-12-15. Not built yet: expect first-build fixes. Qt3D builds its own copy of Assimp (src/3rdparty/assimp, Qt-patched,
+# QT_FEATURE_qt3d_assimp) for the scene-parser plug-in; the system assimp (6.x) is not used: the module's find script
+# is written for Assimp 5 and Qt tests the bundled one. The tests are not built.
+name = "qt6-qt3d"
+version = "6.12.0"
+release = 1
+summary = "Qt 6 3D module"
+license = "LGPL-2.1-only AND LGPL-3.0-only AND GPL-3.0-only WITH Qt-GPL-exception-1.0"
+homepage = "https://www.qt.io"
+hostdeps = ["cmake", "ninja", "perl", "pkgconf", "qt6-qtbase"]
+builddeps = ["qt6-qtbase-devel", "qt6-qtdeclarative-devel", "qt6-qtshadertools-devel"]
+options = ["!check"]
+
+source = [
+    { url = "https://download.qt.io/official_releases/qt/6.12/6.12.0/submodules/qt3d-everywhere-src-6.12.0.tar.xz", sha256 = "d16f7489945c6c9e971cedd4362202a2681f3c10393461e1f5e74425f7fef59a" },
+]
+
+setup = '''
+%cmake \
+    -DQT_BUILD_TESTS=OFF \
+    -DQT_BUILD_EXAMPLES=OFF
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+%cmake_install
+rm -rf "$pkgdir/usr/tests"
+'''

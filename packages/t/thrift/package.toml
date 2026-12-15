@@ -1,0 +1,40 @@
+# Apache Thrift 0.25.0: RPC framework with an IDL compiler (`thrift`) and C++ and C (GLib) libraries. Wanted by GNU Radio:
+# its ControlPort (gr-ctrlport) uses Thrift to expose block parameters over RPC.
+# 2026-12-15. Not built yet: expect first-build fixes.
+# Built: the compiler, libthrift (C++), libthriftz (zlib), libthriftnb (libevent), libthrift_c_glib. Not built, with the
+# reason: the Java, JavaScript, Node.js and Python language libraries (they are installed from their own package indexes
+# or the language's package, not from this source; the Python one would pull a pip install), the Qt 5 binding libthriftqt5
+# (nothing in the tree uses it), the tests and tutorials (need boost test and run servers).
+# The static libraries are a second build, installed first so the shared build's cmake/pkg-config files win.
+name = "thrift"
+version = "0.25.0"
+release = 1
+summary = "Apache Thrift RPC framework and IDL compiler"
+license = "Apache-2.0"
+homepage = "https://thrift.apache.org"
+hostdeps = ["bison", "cmake", "flex", "ninja", "pkgconf"]
+builddeps = ["glib-devel", "libevent-devel", "openssl-devel", "zlib-ng-compat-devel"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/apache/thrift/archive/refs/tags/v0.25.0.tar.gz", sha256 = "f6aa5fadd01320e17c73e0c1f3b22c858bd235fe5214a5dd9cd5c830822c4529" },
+]
+
+setup = '''
+opts="-DBUILD_COMPILER=ON -DBUILD_LIBRARIES=ON -DBUILD_TESTING=OFF -DBUILD_TUTORIALS=OFF -DBUILD_EXAMPLES=OFF \
+    -DWITH_CPP=ON -DWITH_C_GLIB=ON -DWITH_OPENSSL=ON -DWITH_ZLIB=ON -DWITH_LIBEVENT=ON \
+    -DWITH_QT5=OFF -DWITH_JAVA=OFF -DWITH_JAVASCRIPT=OFF -DWITH_NODEJS=OFF -DWITH_PYTHON=OFF \
+    -DCMAKE_POLICY_VERSION_MINIMUM=3.5"
+%cmake $opts -DBUILD_SHARED_LIBS=ON
+cmake -B build-static -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_BUILD_TYPE=Release $opts \
+    -DBUILD_SHARED_LIBS=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON
+'''
+build = '''
+%cmake_build
+cmake --build build-static
+'''
+install = '''
+DESTDIR="$pkgdir" cmake --install build-static
+%cmake_install
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/thrift/LICENSE"
+'''

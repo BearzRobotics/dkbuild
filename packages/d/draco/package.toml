@@ -1,0 +1,35 @@
+# Draco 1.5.9: Google's library for compressing and decompressing 3D meshes and point clouds (draco_encoder, draco_decoder), used by
+# QGIS (glTF/3D tiles decoding, WITH_DRACO) and by glTF viewers.
+# 2026-12-15. Not built yet: expect first-build fixes. The core library only: the glTF transcoder (DRACO_TRANSCODER_SUPPORTED, needs
+# git submodules tinygltf and eigen from the project's third_party list, which the GitHub tag archive does not contain) is not built;
+# nothing here uses it. The unit tests, the JS/WASM glue and the Unity/Maya plug-ins are not built. The static
+# library is a second build, installed first so the shared build's cmake and pkg-config files win.
+name = "draco"
+version = "1.5.9"
+release = 1
+summary = "Library for compressing 3D meshes and point clouds"
+license = "Apache-2.0"
+homepage = "https://google.github.io/draco/"
+hostdeps = ["cmake", "ninja", "pkgconf"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/google/draco/archive/refs/tags/1.5.9.tar.gz", sha256 = "5b84e0e212ccc7b03ace681760a65a66fe2481a5f54df65154cfc8f0cbb87148" },
+]
+
+setup = '''
+opts="-DDRACO_TESTS=OFF -DDRACO_JS_GLUE=OFF -DDRACO_WASM=OFF -DDRACO_TRANSCODER_SUPPORTED=OFF -DDRACO_ANIMATION_ENCODING=OFF \
+    -DCMAKE_POLICY_VERSION_MINIMUM=3.5"
+%cmake $opts -DBUILD_SHARED_LIBS=ON
+cmake -B build-static -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_BUILD_TYPE=Release $opts \
+    -DBUILD_SHARED_LIBS=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON
+'''
+build = '''
+%cmake_build
+cmake --build build-static
+'''
+install = '''
+DESTDIR="$pkgdir" cmake --install build-static
+%cmake_install
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/draco/LICENSE"
+'''
