@@ -1,0 +1,47 @@
+# NetworkManager-openvpn: the plugin that lets NetworkManager (and dkde's network settings) set up and connect OpenVPN tunnels: the service and the helper
+# NetworkManager starts, and the editor and the password dialog for the settings window. Added 2026-12-14 (the user: make sure the OpenVPN packages are there).
+# One build, one package per toolkit as the other desktop libraries are (libnma): the main package is the service alone (no toolkit: `nmcli` and files configure
+# a tunnel), `-gtk3` the editor and password dialog for GTK 3 settings windows, `-gtk4` the editor for GTK 4. Not built or tested.
+# Built with GNOME support and the GTK 4 editor (--with-gtk4); the plugins go to /usr/lib/NetworkManager and the helpers beside them. The sysusers/tmpfiles files make the
+# `nm-openvpn` account that the service drops to (home /var/lib/openvpn/chroot); the sd-tools triggers apply them. Installed inert: a plugin only acts when a connection
+# of type "openvpn" is configured.
+name = "networkmanager-openvpn"
+version = "1.12.5"
+release = 1
+summary = "NetworkManager plugin for OpenVPN"
+license = "GPL-2.0-or-later"
+homepage = "https://gitlab.gnome.org/GNOME/NetworkManager-openvpn"
+hostdeps = ["gettext", "pkgconf"]
+builddeps = ["networkmanager-devel", "glib-devel", "libsecret-devel", "gtk+3-devel", "gtk4-devel", "libnma-devel", "linux-headers"]
+rundeps = ["networkmanager", "openvpn"]
+options = ["!check", "!cross"]
+
+source = [
+    { url = "https://download.gnome.org/sources/NetworkManager-openvpn/1.12/NetworkManager-openvpn-1.12.5.tar.xz", sha256 = "ce32e38b0500eddf2fc8072ca17679817fc2d35eb91f6ff7b9904209c14b5afd" },
+]
+
+setup = '''
+%configure \
+    --libexecdir=/usr/lib/NetworkManager \
+    --localstatedir=/var \
+    --with-gnome \
+    --with-gtk4
+'''
+build = '''
+%make
+'''
+install = '''
+%make_install
+'''
+
+[subpackages.gtk3]
+summary = "NetworkManager OpenVPN editor and password dialog for GTK 3"
+paths = ["/usr/lib/NetworkManager/libnm-vpn-plugin-openvpn-editor.so", "/usr/lib/NetworkManager/nm-openvpn-auth-dialog"]
+depends = ["networkmanager-openvpn", "libnma-gtk3"]
+install_if = ["networkmanager-openvpn", "libnma-gtk3"]
+
+[subpackages.gtk4]
+summary = "NetworkManager OpenVPN editor for GTK 4"
+paths = ["/usr/lib/NetworkManager/libnm-gtk4-vpn-plugin-openvpn-editor.so"]
+depends = ["networkmanager-openvpn", "libnma-gtk4"]
+install_if = ["networkmanager-openvpn", "libnma-gtk4"]
