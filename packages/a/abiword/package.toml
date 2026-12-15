@@ -11,7 +11,7 @@
 # wv-devel: configure requires wv-1.0 (the Word importer).
 name = "abiword"
 version = "3.0.8"
-release = 7
+release = 8
 summary = "Word processor"
 license = "GPL-2.0-or-later"
 homepage = "https://gitlab.gnome.org/World/AbiWord"
@@ -61,6 +61,12 @@ sed -i -e 's/^\tUT_StringImpl(const std::basic_string<char_type> &s);$/\ttemplat
     -e 's/^UT_StringImpl<char_type>::UT_StringImpl(const std::basic_string<char_type> &s)$/template <typename Traits, typename Alloc>\nUT_StringImpl<char_type>::UT_StringImpl(const std::basic_string<char_type, Traits, Alloc> \&s)/' \
     src/af/util/xp/ut_stringbuf.h
 test "$(grep -c 'typename Traits, typename Alloc' src/af/util/xp/ut_stringbuf.h)" = 2
+# r8 (2026-12-15): std::binary_function is gone from this libc++ (pd_DocumentRDF.h:155, ie_exp_RTF_AttrProp.h:80: "no template named 'binary_function' in namespace 'std'").
+# Both structs only inherit it for its typedefs, and nothing in src uses result_type or first/second_argument_type of them (grepped), so the base class is dropped
+# (source edit: sed and perl; the grep after it checks that no binary_function is left).
+sed -i 's/struct PD_URIListCompare : public std::binary_function<PD_URI, PD_URI, bool> {/struct PD_URIListCompare {/' src/text/ptbl/xp/pd_DocumentRDF.h
+perl -0pi -e 's/class APFilterList\s*:\s*public std::binary_function<[^>]*>\s*\{/class APFilterList\n{/' src/wp/impexp/xp/ie_exp_RTF_AttrProp.h
+! grep -rq 'binary_function' src
 ./autogen-common.sh
 autoreconf --force --install
 %configure \
