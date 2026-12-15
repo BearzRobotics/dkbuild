@@ -1,0 +1,60 @@
+# arpack-ng: ARPACK, Fortran 77 library for large sparse eigenvalue problems. 2026-12-15.
+# Not built yet: expect first-build fixes.
+# Needed by GNU Octave (eigs, svds). Fortran with LLVM flang, as python-scipy does (target
+# triple and runtime directory below); BLAS and LAPACK from OpenBLAS (32-bit integers, the
+# build is not INTERFACE64). Built with the ISO_C_BINDING interface (ICB: arpack.h, the
+# *_c entry points) and the Eigen-based C++ solver header (EIGEN, needs ICB); the MPI
+# variant (parpack) is not built: no MPI implementation in the tree is used for it
+# (stated reason: it needs a Fortran MPI binding; add it with an openmpi/mpich package).
+# The test suite is not built or run (-DTESTS=OFF): ARPACK's tests are long and flang-built
+# executables are untested; turn them on after a first successful build.
+# Uncertain: flang with the ICB sources (they use iso_c_binding heavily), and that cmake's
+# FindBLAS/FindLAPACK accept OpenBLAS with a Fortran-enabled project (BLA_VENDOR given).
+name = "arpack-ng"
+version = "3.9.1"
+release = 1
+summary = "Fortran library for large-scale eigenvalue problems"
+license = "BSD-3-Clause"
+homepage = "https://github.com/opencollab/arpack-ng"
+hostdeps = ["cmake", "ninja", "pkgconf", "flang"]
+builddeps = ["eigen", "openblas-devel", "flang-rt-devel"]
+rundeps = ["flang-rt"]
+options = ["!check", "!lto"]
+
+source = [
+    { url = "https://github.com/opencollab/arpack-ng/archive/refs/tags/3.9.1.tar.gz", sha256 = "f6641deb07fa69165b7815de9008af3ea47eb39b2bb97521fbf74c97aba6e844" },
+]
+
+# flang's default target is the glibc triple, not this system's musl one, and its runtime
+# sits under that triple's directory (see python-scipy): the triple is given in FC and the
+# directory is added to the link path.
+environment = '''
+export FC="flang --target=x86_64-fenriros-linux-musl"
+export LDFLAGS="$LDFLAGS -L/usr/lib/clang/23/lib/x86_64-unknown-linux-gnu"
+'''
+setup = '''
+%cmake \
+    -DBUILD_SHARED_LIBS=ON \
+    -DICB=ON \
+    -DEIGEN=ON \
+    -DMPI=OFF \
+    -DTESTS=OFF \
+    -DEXAMPLES=OFF \
+    -DBLA_VENDOR=OpenBLAS
+# upstream builds either the shared or the static library (BUILD_SHARED_LIBS), not both:
+# the static one is a second build in its own directory, and only its libarpack.a is installed
+cmake -B build-static -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib \
+    -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DICB=ON -DEIGEN=ON -DMPI=OFF \
+    -DTESTS=OFF -DEXAMPLES=OFF -DBLA_VENDOR=OpenBLAS
+'''
+build = '''
+%cmake_build
+cmake --build build-static
+'''
+install = '''
+%cmake_install
+a=$(find build-static -name libarpack.a | head -n 1)
+test -n "$a"
+install -Dm644 "$a" "$pkgdir/usr/lib/libarpack.a"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/arpack-ng/COPYING"
+'''

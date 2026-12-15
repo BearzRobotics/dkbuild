@@ -1,0 +1,47 @@
+# wxMaxima: the wxWidgets (GTK 3) graphical interface for the Maxima computer algebra
+# system: notebooks (.wxmx), inline plots, LaTeX/PDF export. 2026-12-15.
+# Not built yet: expect first-build fixes.
+# A separate package from maxima (the base package needs no toolkit); runs Maxima as a
+# child process, so `maxima` is a run dependency, and gnuplot draws its plots.
+# wxWidgets here is 3.2.8: wxMaxima's AI-chat sidebar needs 3.3.4, so the build turns it
+# off by itself (it says so at configure time). The webview and qa wxWidgets components
+# are auto-detected by upstream's CMake.
+# The HTML manual is the one committed in the source (info/wxmaxima*.html): pandoc, po4a
+# and LaTeX are not used (they only regenerate it), so no build dependency on them.
+# Translations (.mo) are built with gettext's msgfmt.
+# Uncertain: C++20 with libc++ (-std=c++20 is upstream's minimum), the precompiled
+# headers under clang, and wxWidgets 3.2's `webview` component (webkitgtk is in its deps).
+name = "wxmaxima"
+version = "26.12.1"
+release = 1
+summary = "Graphical interface for the Maxima computer algebra system"
+license = "GPL-2.0-or-later"
+homepage = "https://wxmaxima-developers.github.io/wxmaxima"
+hostdeps = ["cmake", "ninja", "pkgconf", "gettext"]
+builddeps = ["wxwidgets-devel"]
+rundeps = ["maxima", "gnuplot"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/wxMaxima-developers/wxmaxima/archive/refs/tags/Version-26.12.1.tar.gz", sha256 = "eb3b4bd1e5c93c2b225b80bb8fde8acc1f8c41837d6c2d8c4ee20ffea93718a6" },
+]
+
+# libc++ no longer includes <algorithm>, <vector> and the like transitively (see the
+# wxwidgets recipe): the usual gap headers are force-included for every C++ file.
+environment = '''
+export CXXFLAGS="$CXXFLAGS -include algorithm -include vector -include cstdint -include cstdlib -include cstring -include string -include memory"
+'''
+# check is off: the unit tests (WXM_UNIT_TESTS) need a display and a running Maxima.
+setup = '''
+%cmake \
+    -DWXM_UNIT_TESTS=OFF \
+    -DWXM_USE_CPPCHECK=OFF
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+%cmake_install
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/wxmaxima/COPYING"
+install -Dm644 THIRD-PARTY-NOTICES.txt "$pkgdir/usr/share/licenses/wxmaxima/THIRD-PARTY-NOTICES.txt"
+'''

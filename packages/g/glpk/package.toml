@@ -1,0 +1,41 @@
+# GNU Linear Programming Kit (GLPK): LP and MIP solver library plus glpsol. 2026-12-15.
+# Not built yet: expect first-build fixes.
+# Needed by GNU Octave (glpk, qp helpers). Built with GMP (exact arithmetic in the
+# simplex solver), reentrancy (the default), the dynamic-loader support for MathProg
+# table drivers (--enable-dl=dlfcn, i.e. plain dlopen), and the ODBC and MySQL table
+# drivers (unixodbc, mariadb connector). The two table drivers load libodbc.so and
+# libmysqlclient.so with dlopen when a MathProg model asks for them, so only their headers
+# are build dependencies (the libraries are not run dependencies). configure adds
+# -I/usr/include/mysql by itself for the MySQL driver. Uncertain: that mariadb-devel puts
+# mysql.h there.
+name = "glpk"
+version = "5.0"
+release = 1
+summary = "GNU Linear Programming Kit"
+license = "GPL-3.0-or-later"
+homepage = "https://www.gnu.org/software/glpk"
+hostdeps = ["make", "pkgconf"]
+builddeps = ["gmp-devel", "mariadb-devel", "unixodbc-devel"]
+options = ["!check"]
+
+source = [
+    { url = "https://ftp.gnu.org/gnu/glpk/glpk-5.0.tar.gz", sha256 = "4a1013eebb50f728fc601bdd833b0b2870333c3b3e5a816eeba921d95bec6f15" },
+]
+
+# The test suite (make check) runs the examples against glpsol; it is not run here
+# because the table-driver tests want an ODBC data source and a MySQL server.
+setup = '''
+%configure \
+    --with-gmp \
+    --enable-dl=dlfcn \
+    --enable-odbc=unix \
+    --enable-mysql \
+    --enable-reentrant
+'''
+build = '''
+%make
+'''
+install = '''
+%make_install
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/glpk/COPYING"
+'''
