@@ -50,6 +50,25 @@ DNS (Porkbun) — the public address is the same for everything, so the existing
 - **Reverse DNS (PTR) for 162.246.113.4** must be `mail.fenriros.dev`: only the address's owner (your ISP) can set it; ask them. Mail from an address with no matching PTR is often refused.
 - **Port 25.** Many home ISPs block inbound and outbound 25. Test before building anything (`nc -vz some-mail-host 25` from outside, and ask the ISP); if it is blocked the mail server cannot work from home and a relay is needed.
 
+## Split DNS: one repository name, a local answer at home
+
+Servers that never leave the network should not pull their packages over the internet, and the desktop and the laptop, which do travel, should still use the public name. One setting does both:
+**the home DNS answers `repo.fenriros.dev` (and `fenriros.dev`) with the web server's LAN address.** Everything keeps one `/etc/apk/repositories` line,
+`https://repo.fenriros.dev/x86_64/Packages.adb`, and the name resolves to wherever the machine is:
+
+- At home the name points at the web server's LAN address, so the traffic stays in the house, and the certificate is still valid (the same name, served by the same Caddy).
+- Away (the laptop on other wifi, the desktop at a friend's) the public DNS answers with 162.246.113.4 and nothing needs changing.
+- It also fixes the router not looping a request for its own public address back in (`curl https://fenriros.dev` from inside the house times out today), so browsers and `apk` on the LAN reach the site at all.
+
+How to set it, in order of effort: (1) a "local DNS" or "host override" entry on the router, if it has one: `repo.fenriros.dev` and `fenriros.dev` to the web server's LAN address; (2) otherwise run
+`unbound` (built; the "DNS resolver (Unbound)" stack) on a server and hand its address out as the DNS server in the router's DHCP settings, with `local-data: "repo.fenriros.dev A 192.168.1.NNN"`
+(and the same for `fenriros.dev`, `www.fenriros.dev`); (3) a one-line `/etc/hosts` entry on a single machine, for a test. The VPN's `DNS = 10.44.0.1` line (`docs/wireguard.md`) gives the same answer
+to a laptop connected from away, if you want it to use the home copy through the tunnel.
+
+Notes: do not list the LAN address and the public name as **two** repositories on one machine: if one is unreachable `apk update` complains and can fail. Until the web server exists, the local answer would
+be beavercreek's address (192.168.1.234); it becomes the web server's at step F. `apk` over plain `http://192.168.1.NNN/...` also works on the LAN (the index and every package are signature-checked, so tampering is
+caught), but needs an HTTP-only Caddy site because Let's Encrypt cannot certify an address; split DNS avoids that. The build server needs none of this: its own `repo/` is a file path, `/srv/dkbuild/repo/x86_64/Packages.adb`.
+
 ## Package readiness (state of `repo/x86_64` on 2026-12-15)
 
 | Needed for | Package | State |
@@ -77,6 +96,7 @@ Each step is something you can stop after, with beavercreek still serving, so no
 1. Let the world pass finish (brave, electron, the rest). Then `zig build` a new `dkbuild` (new ISO names, package sets in `dkbuild discs`) and the next pass with the failures fixed (abiword, ardour, cockpit, chromium, cef, biometryd).
 2. Build `server-config`, `wireguard-tools`, `mox`, `prosody` (the next pass does it) and the images `images/server.toml` and `images/buildserver.toml` (after the follow-ups above); boot each in QEMU with UEFI and BIOS.
 3. Copy `images/package-sets.txt` to `repo/x86_64/` after any change (already done today).
+4. Set up the split DNS (section above) when the router or Unbound is ready; it can be done before the move.
 
 **B. Build the closet server:** assemble (power supply, graphics card, case, the M.2 adapter with the 1.8 TB NVMe). Firmware: AHCI for the SATA disk; the board **cannot boot from NVMe**, so the system goes on the 120 GB SATA SSD and the NVMe is the data disk at `/srv/dkbuild`
 (`docs/build-server.md`, "Disks"). Install from the `buildserver` ISO with `sudo dkinstall`, choose **ssh by key** at the SSH screen and paste the laptop's public key. Set a DHCP reservation.
