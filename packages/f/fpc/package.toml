@@ -23,7 +23,7 @@
 # r4: rescan: needs so:libc.so, not the loader's path (BC-09).
 name = "fpc"
 version = "3.2.4"
-release = 4
+release = 5
 summary = "Free Pascal compiler"
 license = "GPL-2.0-or-later WITH Linking-exception"
 homepage = "https://www.freepascal.org"
@@ -67,10 +67,12 @@ build = '''
 # build runs after compiling it (fpmake) was "No such file or directory" (exit 127: the file is there, its interpreter is not) right after "Linking fpmake";
 # musl's is /lib/ld-musl-<arch>.so.1. Also in the installed fpc.cfg, for every program FPC builds on this system.
 ldso=/lib/ld-musl-$(uname -m).so.1
-make all PP="$PP" OPT="-O2 -FL$ldso" -j1
+# r5 (2026-12-14): when a 3.2.4 compiler is already installed in the build root, the makefile stops with "The only supported starting compiler
+# version is 3.2.2. You are trying to build with 3.2.4." (Makefile:3316): OVERRIDEVERSIONCHECK=1 is the makefile's own switch for a newer starting compiler.
+make all PP="$PP" OPT="-O2 -FL$ldso" OVERRIDEVERSIONCHECK=1 -j1
 '''
 install = '''
-make install PP="$PP" PREFIX=/usr INSTALL_PREFIX="$pkgdir/usr"
+make install PP="$PP" OVERRIDEVERSIONCHECK=1 PREFIX=/usr INSTALL_PREFIX="$pkgdir/usr"
 v=$version
 ln -sf ../lib/fpc/$v/ppcx64 "$pkgdir/usr/bin/ppcx64"
 # /etc/fpc.cfg: the unit and library paths of this version

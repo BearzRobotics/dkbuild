@@ -11,7 +11,7 @@
 # wv-devel: configure requires wv-1.0 (the Word importer).
 name = "abiword"
 version = "3.0.8"
-release = 5
+release = 6
 summary = "Word processor"
 license = "GPL-2.0-or-later"
 homepage = "https://gitlab.gnome.org/World/AbiWord"
@@ -46,6 +46,10 @@ sed -i 's/std::pointer_to_unary_function<int, gboolean>/std::function<gboolean(i
     src/af/xap/gtk/xap_UnixDialogHelper.h src/af/xap/gtk/xap_UnixDialogHelper.cpp src/wp/ap/gtk/ap_UnixDialog_Lists.cpp
 sed -i 's/std::ptr_fun(s_update)/std::function<gboolean(int)>(s_update)/' src/wp/ap/gtk/ap_UnixDialog_Lists.cpp
 ! grep -rq 'pointer_to_unary_function\|ptr_fun' src
+# r6 (2026-12-14): std::auto_ptr is gone from libc++ ('no template named auto_ptr in namespace std', xap_UnixDlg_ColorChooser.cpp and 7 more files):
+# unique_ptr is the replacement; every use returns or initialises from a temporary, so the move semantics are enough (source edit: sed).
+grep -rl 'std::auto_ptr' src | xargs sed -i 's/std::auto_ptr</std::unique_ptr</g'
+! grep -rq 'auto_ptr<' src
 sed -i -e 's/^\tUT_StringImpl(const std::basic_string<char_type> &s);$/\ttemplate <typename Traits, typename Alloc> UT_StringImpl(const std::basic_string<char_type, Traits, Alloc> \&s);/' \
     -e 's/^UT_StringImpl<char_type>::UT_StringImpl(const std::basic_string<char_type> &s)$/template <typename Traits, typename Alloc>\nUT_StringImpl<char_type>::UT_StringImpl(const std::basic_string<char_type, Traits, Alloc> \&s)/' \
     src/af/util/xp/ut_stringbuf.h
