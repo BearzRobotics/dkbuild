@@ -1,0 +1,30 @@
+# fail2ban on a FenrirOS server (server-config). The package fail2ban ships no jail enabled; the server image enables these two on purpose.
+# Bans are firewalld rich rules (the server's firewall is firewalld). Addresses in `ignoreip` are never banned: add your own address and your office
+# (in /etc/fail2ban/jail.d/20-trusted.local; contrib/build-server-setup.dksh --trusted ADDR writes it).
+[DEFAULT]
+banaction          = firewallcmd-rich-rules
+banaction_allports = firewallcmd-allports
+# no inotify back end in this build: the log files are polled (every second or so)
+backend            = polling
+bantime            = 1h
+findtime           = 10m
+maxretry           = 5
+ignoreip           = 127.0.0.1/8 ::1 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fe80::/10 fc00::/7
+
+[sshd]
+enabled  = true
+port     = ssh
+logpath  = /var/log/auth.log
+# "aggressive" also counts a connection that closed before logging in and a key that was not accepted, which is how keys-only servers get probed
+mode     = aggressive
+maxretry = 3
+bantime  = 4h
+
+# whoever is banned over and over is banned from everything for a week
+[recidive]
+enabled   = true
+logpath   = /var/log/fail2ban.log
+banaction = %(banaction_allports)s
+bantime   = 1w
+findtime  = 1d
+maxretry  = 3

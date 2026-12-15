@@ -1,0 +1,41 @@
+# FenrirOS server (v0, 2026-12-14, the user: "a FenrirOS-v0-server toml"; NOT built or tested): a text-console live disc that installs with `dkinstall` onto a server
+# (BIOS or UEFI). No desktop, no compilers: the base system, ssh, the firewall, SELinux, fail2ban, the audit daemon, time, log rotation and the tools for looking after
+# a machine that runs unattended. `dkbuild image --date images/server.toml` keeps it as out/archive/FenrirOS-v0-server-<stamp>.iso.
+# What makes it a server rather than the base image: firewalld, fail2ban (sshd and recidive jails), auditd with a rule set, longer log retention, ssh logging at VERBOSE
+# (all in the package server-config), chrony, SELinux with the targeted policy, and the disk and hardware tools (smartmontools, nvme-cli, lm-sensors).
+# What it does not do: open a port besides ssh (a web server, for instance Caddy, is a package you add; the maintainers' build server is images/buildserver.toml), set a
+# password or a key (choose ssh by key in the installer's SSH screen), or enable a service that is not on the list below.
+name     = "server"
+arch     = "x86_64"
+hostname = "fenriros-server"
+label    = "FENRIROS_SERVER"
+packages = [
+    "base", "base-net", "dksysconf", "openssh", "openssh-server", "curl", "linux", "kernel-keep", "dkinitramfs", "live-initramfs", "dkinstaller",
+    "firmware-linux-meta", "cpu-microcode", "cron-maintenance", "base-doc", "dkman", "msedit",
+    # ZFS on every ISO (the user, 2026-12-13): the installer offers it when these are on the disc
+    "zfs", "zfs-initramfs",
+    # the guard: firewall, SELinux, intrusion bans, audit, time, logs
+    "firewalld", "libselinux", "policycoreutils", "selinux-python", "selinux-policy-targeted", "fail2ban", "audit", "logrotate", "sysklogd", "chrony", "server-config",
+    # disks and hardware: look at their health and temperatures
+    "btrfs-progs", "smartmontools", "lm-sensors", "nvme-cli", "hdparm", "pciutils", "usbutils", "dmidecode", "iproute2", "iputils", "net-tools",
+    "htop", "ncdu", "lsof", "strace", "tmux", "rsync", "vim",
+]
+unwanted = ["networkmanager"]
+services = ["udevd", "udev-trigger", "udev-settle", "modules", "keymap", "sysctl", "dhcpcd", "syslogd", "crond", "chronyd", "firewalld", "fail2ban", "auditd", "audit-rules"]
+issue    = """
+FenrirOS server \\r (\\l)
+Install with:  sudo dkinstall   (choose ssh by key, and paste your public key)
+Live user: live  (no password; sudo works).
+"""
+target_issue = """
+FenrirOS server \\n (\\l)
+Authorised use only. ssh by public key. Failed logins are logged and banned.
+"""
+console   = "agetty"
+output    = ["iso"]
+autologin = "live"
+
+[[users]]
+name     = "live"
+groups   = ["wheel", "video", "render", "audio", "input", "plugdev"]
+password = "empty"

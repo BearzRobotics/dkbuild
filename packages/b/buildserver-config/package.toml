@@ -5,17 +5,18 @@
 # gone: no nginx site on 8080, no firewalld zone `buildserver` and no `drop` default zone. Caddy's config, the dinit services of the build and the firewall
 # rules come from contrib/build-server-setup.dksh of the dkbuild tree (docs/build-server.md), which needs the machine's names. What it does:
 #  - /etc/ssh/sshd_config.d/00-buildserver.conf: public keys only, no root, wheel only (read before the installer's 10-dkinstall.conf; sshd takes the first value).
+# r3 (2026-12-14): depends on server-config (ssh logging, fail2ban, log retention, audit); the web jails come from the setup script.
 #  - /usr/sbin/buildserver-site and an hourly cron job (as dakota): zine renders fenriros-web (if checked out in /srv/dkbuild/src) and dkpkgs writes the package browser's data into the site.
 #  - /usr/sbin/buildserver-label and an hourly cron job: SELinux label httpd_sys_content_t on the folders Caddy serves (a file moved in keeps its old label).
 name = "buildserver-config"
 version = "1"
-release = 2
+release = 3
 summary = "FenrirOS build server: ssh by key only, site and package data, SELinux labels"
 license = "MIT"
 homepage = "https://github.com/BearzRobotics/dkbuild"
 archs = ["x86_64"]
 options = ["!check"]
-rundeps = ["openssh-server", "firewalld", "caddy", "cronie", "policycoreutils", "selinux-python", "dkpkgs", "zine"]
+rundeps = ["server-config", "openssh-server", "firewalld", "caddy", "cronie", "policycoreutils", "selinux-python", "dkpkgs", "zine"]
 
 install = '''
 install -Dm644 $pkgfiles/00-buildserver.conf "$pkgdir/etc/ssh/sshd_config.d/00-buildserver.conf"

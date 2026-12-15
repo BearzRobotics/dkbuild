@@ -1,7 +1,8 @@
 # Caddy of the FenrirOS build server (installed as /etc/caddy/Caddyfile by contrib/build-server-setup.dksh, which
 # fills in the names and the base folder). The router forwards 80 and 443 to this machine; Caddy gets and renews its
 # Let's Encrypt certificates by itself, so DNS must point both names at this machine BEFORE caddy starts.
-# Everything is read only. The packages are signed, so apk checks them whatever the transport.
+# Access logs are JSON, one line per request, in /var/log/caddy/ (rolled by Caddy at 50 MiB, twenty kept, ninety days); fail2ban reads them
+# (contrib/build-server/fail2ban/). Everything is read only. The packages are signed, so apk checks them whatever the transport.
 {
 	# no admin interface (it would listen on localhost:2019)
 	admin off
@@ -15,7 +16,11 @@
 	respond @notrepo 404
 	header X-Content-Type-Options nosniff
 	log {
-		output file /var/log/caddy/repo-access.log
+		output file /var/log/caddy/repo-access.log {
+			roll_size 50MiB
+			roll_keep 20
+			roll_keep_for 2160h
+		}
 	}
 }
 
@@ -35,6 +40,10 @@
 		Referrer-Policy strict-origin-when-cross-origin
 	}
 	log {
-		output file /var/log/caddy/site-access.log
+		output file /var/log/caddy/site-access.log {
+			roll_size 50MiB
+			roll_keep 20
+			roll_keep_for 2160h
+		}
 	}
 }
