@@ -5,6 +5,8 @@ package repository and the site on 80 and 443 (below). Nothing here has been bui
 (`packages/b/buildserver-config`) are written from the sources and the existing recipes; the first install will find mistakes, and this page says what
 was checked and what was not (the end). The existing `images/buildpc.toml` is the system of the development PC (Ryzen, desktop); this is a different machine.
 
+**Update 2026-12-15:** the plan is now to keep the build server private (no public ports, reached over ssh and the VPN) and to serve the repository and the site from a separate web server; `docs/migration.md` has the whole plan, and says which parts of this page change.
+
 ## The machine
 
 An old desktop board from the Windows 7 era with an i7 and 48 GB of RAM, to run 24 hours a day so that builds do not compete with other work. What
@@ -159,6 +161,33 @@ cd /srv/dkbuild/src && zig build --release=safe
 Builds take days. On the development PC the world loop is a systemd user unit (`systemd-run --user --unit=dkworld`, see `contrib/worldloop.dksh`); FenrirOS has no
 systemd, so on the server it is the dinit service `dkbuild-world` above (`dinitctl start dkbuild-world`; stop it with `dinitctl stop dkbuild-world`). `smartctl -a` on the
 disks, `sensors` for temperatures: a machine that runs for days should be looked at. `chronyd` keeps the time (the build logs and signatures use it).
+
+## Managing it from another machine (ssh, no tools on the server)
+
+The server is looked after from the development PC or the laptop over ssh. Nothing that drives it (no assistant, no remote-control agent) runs on the server itself: it
+holds the build tree, the services and the logs, and is reached with a shell. What this takes:
+
+- **Two accounts.** `dakota` (in `wheel`) is the administrator; `dkbuild` is the account the builds run as (the setup script makes it, with sub-id ranges for the sandbox). Nobody logs in as `root`:
+  the server's `sshd_config.d/00-buildserver.conf` already says `PermitRootLogin no` and keys only (`PasswordAuthentication no`).
+- **A key per machine you log in from.** On each: `ssh-keygen -t ed25519`, then put the public key in `~dakota/.ssh/authorized_keys` on the server (`ssh-copy-id`, or paste it once at the install's
+  SSH screen). Each key is revocable by deleting its line. Keep the private keys on the machines, in `ssh-agent`, with a passphrase.
+- **Only through the tunnel.** Once WireGuard is up (`docs/wireguard.md`), ssh is not forwarded on the router at all: close it to everything but the home network and the tunnel with
+  `sudo contrib/build-server-firewall.dksh --ssh-from 192.168.1.0/24 --apply` (`--ssh-from` takes one network; tunnel traffic is masqueraded onto the LAN by the gateway, so it arrives from a LAN address and the same rule covers it). Both the LAN and the tunnel ranges are on fail2ban's never-ban list, so a mistyped key from you cannot lock you out; a stranger cannot even reach the port.
+- **`~/.ssh/config` on the laptop:**
+
+```
+Host buildserver
+    HostName 192.168.1.NNN        # the server's reserved LAN address (through the tunnel when away)
+    User dakota
+    IdentityFile ~/.ssh/id_ed25519
+```
+
+- **sudo without a password, for named commands only,** if you want routine care without typing it each time: a file in `/etc/sudoers.d/` listing `dinitctl`, `apk` and `fail2ban-client`
+  for `dakota`, never `ALL`. Everything else asks for the password.
+- **Everyday commands** (all over `ssh buildserver '...'`):
+  `dinitctl list`, `dinitctl start|stop dkbuild-world` (the build loop, started by hand), `tail -f /srv/dkbuild/work/world.log`, `less -R` on the same file,
+  `dkbuild` (the TUI, `contrib/dkbuild-tui.dksh`, inside `tmux` so it survives the connection), `fail2ban-client status`, `smartctl -a /dev/sda`, `sensors`, `df -h /srv/dkbuild`.
+- **Copying results out:** `rsync -aHAX buildserver:/srv/dkbuild/out/archive/ ~/isos/` (ISOs), and the repository goes to the web server (see `docs/migration.md`).
 
 ## Not checked
 
