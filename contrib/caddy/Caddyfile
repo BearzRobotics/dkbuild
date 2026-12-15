@@ -1,4 +1,4 @@
-# Public package repository of FenrirOS: https://repo.fenriros.dev/x86_64/Packages.adb
+# Public package repository of FenrirOS: https://repo.fenriros.dev/unstable/x86_64/Packages.adb (and /stable/..., once a snapshot is promoted; /x86_64/... is unstable)
 # Run it from the tree:  caddy run --config contrib/caddy/Caddyfile
 # Caddy binds 80 and 443 itself (the router forwards each port to the same port on this PC), so the binary needs
 #     sudo setcap cap_net_bind_service=+ep ~/.local/bin/caddy
@@ -11,11 +11,32 @@
 }
 
 repo.fenriros.dev {
-	# repo/ holds x86_64/ (a link to the repository disk); nothing else is served: no listing, no other folders
-	root * /stuff/git/dkbuild/repo
-	file_server
-	@notrepo not path /x86_64/* /robots.txt
-	respond @notrepo 404
+	# Two channels (docs/repositories.md). unstable is repo/ as dkbuild writes it; stable is the snapshot that contrib/promote-stable.dksh made current.
+	# The old address, /x86_64/..., is unstable too, so machines that were set up before the channels keep working. Only <arch>/ below each root and
+	# robots.txt are served: no listing, no other folders.
+	handle_path /unstable/* {
+		root * /stuff/git/dkbuild/repo
+		@notrepo not path /x86_64/*
+		respond @notrepo 404
+		file_server
+	}
+	handle_path /stable/* {
+		root * /mnt/dkbuild/stable/current
+		@notrepo not path /x86_64/*
+		respond @notrepo 404
+		file_server
+	}
+	handle /x86_64/* {
+		root * /stuff/git/dkbuild/repo
+		file_server
+	}
+	handle /robots.txt {
+		root * /stuff/git/dkbuild/repo
+		file_server
+	}
+	handle {
+		respond 404
+	}
 	header X-Content-Type-Options nosniff
 	log {
 		output file /stuff/git/dkbuild/work/caddy-access.log {

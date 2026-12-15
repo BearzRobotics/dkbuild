@@ -8,12 +8,33 @@
 	admin off
 }
 
-# the package repository: https://@REPOHOST@/x86_64/Packages.adb
+# the package repository: https://@REPOHOST@/unstable/x86_64/Packages.adb and /stable/x86_64/Packages.adb
 @REPOHOST@ {
-	root * @BASE@/repo
-	file_server
-	@notrepo not path /x86_64/* /robots.txt
-	respond @notrepo 404
+	# Two channels (docs/repositories.md): unstable is @BASE@/repo as dkbuild writes it, stable the snapshot contrib/promote-stable.dksh made current. The old
+	# address /x86_64/... is unstable, so machines set up before the channels keep working. Only <arch>/ below each root and robots.txt are served.
+	handle_path /unstable/* {
+		root * @BASE@/repo
+		@notrepo not path /x86_64/*
+		respond @notrepo 404
+		file_server
+	}
+	handle_path /stable/* {
+		root * @BASE@/stable/current
+		@notrepo not path /x86_64/*
+		respond @notrepo 404
+		file_server
+	}
+	handle /x86_64/* {
+		root * @BASE@/repo
+		file_server
+	}
+	handle /robots.txt {
+		root * @BASE@/repo
+		file_server
+	}
+	handle {
+		respond 404
+	}
 	header X-Content-Type-Options nosniff
 	log {
 		output file /var/log/caddy/repo-access.log {

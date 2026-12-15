@@ -1,0 +1,213 @@
+#!/usr/bin/dksh
+# Make a stable snapshot of the unstable repository (the one dkbuild writes to repo/), switch `stable` to it, or go back to an older one.
+#   contrib/promote-stable.dksh [--apply] [OPTIONS]            snapshot unstable now (without --apply: a plan)
+#   contrib/promote-stable.dksh --list                         the snapshots and the current one
+#   contrib/promote-stable.dksh --rollback [STAMP] [--apply]   make an older snapshot current (default: the one before the current)
+# Options:
+#   --tree DIR       the dkbuild tree (default: the current directory)
+#   --repo DIR       the unstable repository (default TREE/repo)
+#   --stable DIR     where snapshots live (default TREE/stable; it must be on the same disk as the repository unless --copy is given)
+#   --arch NAME      the architecture (default x86_64)
+#   --keep N         snapshots to keep (default 5; the current one and the one before are never removed)
+#   --copy           copy the files instead of hard-linking them (a snapshot then needs as much disk as the repository)
+#   --force          promote even though a dkbuild holds the tree lock (a running build can change the index during the copy: do not)
+#   --apk CMD        the apk used to read the index (default: apk, else the one in rootfs/dkrescue run through its own loader)
+# Layout:  STABLE/<stamp>/<arch>/{*.apk, Packages.adb, packages-sets.txt}  and the link  STABLE/current -> <stamp>.  The web server serves STABLE/current at
+# /stable/ and the repository itself at /unstable/ (contrib/caddy/Caddyfile).
+# Why a copy of the index is enough: Packages.adb is signed with the project key, and every package it lists is checked against it. A snapshot is the index plus
+# exactly the files it lists, so it is a complete repository that needs no new signature, and it can never miss a dependency (the unstable repository is already consistent).
+# Dry run by default; running it twice in the same minute does nothing the second time.
+
+const scriptFile = "${sys.scriptDir()}/promote-stable.dksh"
+
+fn die(msg) {
+	printErr("error: ${msg}\n")
+	exit(1)
+}
+
+fn usage() {
+	for (l in text.split(file.read(scriptFile), "\n")[1..]) {
+		if (!text.startsWith(l, "#")) { break }
+		print("${text.slice(l, 2)}\n")
+	}
+}
+
+var apply = false
+var tree = cwd()
+var repo = ""
+var stable = ""
+var arch = "x86_64"
+var keep = 5
+var copy = false
+var force = false
+var apkCmd = ""
+var mode = "promote"
+var rollbackTo = ""
+
+var i = 0
+while (i < len(args)) {
+	const a = args[i]
+	if (a == "--apply") { apply = true }
+	else if (a == "--copy") { copy = true }
+	else if (a == "--force") { force = true }
+	else if (a == "--list") { mode = "list" }
+	else if (a == "--rollback") {
+		mode = "rollback"
+		if (i + 1 < len(args) && !text.startsWith(args[i + 1], "-")) { i += 1; rollbackTo = args[i] }
+	}
+	else if (a == "-h" || a == "--help") { usage(); exit(0) }
+	else if (a in ["--tree", "--repo", "--stable", "--arch", "--keep", "--apk"]) {
+		if (i + 1 >= len(args)) { die("${a} needs a value") }
+		i += 1
+		if (a == "--tree") { tree = args[i] }
+		if (a == "--repo") { repo = args[i] }
+		if (a == "--stable") { stable = args[i] }
+		if (a == "--arch") { arch = args[i] }
+		if (a == "--keep") { keep = int(args[i]) }
+		if (a == "--apk") { apkCmd = args[i] }
+	} else {
+		usage()
+		die("unknown option ${a}")
+	}
+	i += 1
+}
+if (repo == "") { repo = "${tree}/repo" }
+if (stable == "") { stable = "${tree}/stable" }
+if (!regex('^[A-Za-z0-9_.-]+$').test(arch)) { die("--arch takes an architecture name") }
+if (rollbackTo != "" && !regex('^[A-Za-z0-9_.-]+$').test(rollbackTo)) { die("a snapshot name is letters, digits, . _ -") }
+if (keep < 2) { die("--keep must be at least 2 (the current snapshot and the one before it)") }
+
+fn say(msg) { print("${msg}\n") }
+
+# the snapshots, oldest first
+fn snapshots() {
+	if (!isDir(stable)) { return [] }
+	return @(ls -1 "${stable}") |> where(n => n != "current" && n != "current.new" && isDir("${stable}/${n}")) |> sortBy(n => n)
+}
+
+fn currentName() {
+	if (!exists("${stable}/current")) { return "" }
+	return path.base($(readlink "${stable}/current"))
+}
+
+fn switchTo(stamp) {
+	# one rename: clients see the old snapshot or the new one, never a half
+	ln -sfn "${stamp}" "${stable}/current.new"
+	mv -T "${stable}/current.new" "${stable}/current"
+	say("+ ${stable}/current -> ${stamp}")
+}
+
+if (mode == "list") {
+	const cur = currentName()
+	const all = snapshots()
+	if (len(all) == 0) { say("no snapshots yet in ${stable}") }
+	for (n in all) { say("${n == cur ? "* " : "  "}${n}") }
+	exit(0)
+}
+
+if (mode == "rollback") {
+	const all = snapshots()
+	const cur = currentName()
+	var target = rollbackTo
+	if (target == "") {
+		const before = all |> where(n => n < cur)
+		if (len(before) == 0) { die("there is no snapshot before ${cur == "" ? "the current one" : cur}") }
+		target = before[len(before) - 1]
+	}
+	if (!(target in all)) { die("no snapshot named ${target} in ${stable} (--list shows them)") }
+	if (target == cur) { say("${target} is already current"); exit(0) }
+	if (!apply) { say("would make ${target} current (now: ${cur == "" ? "none" : cur}); add --apply") ; exit(0) }
+	switchTo(target)
+	exit(0)
+}
+
+# ---- promote -------------------------------------------------------------------------------------------------------
+
+const indexFile = "${repo}/${arch}/Packages.adb"
+if (!exists(indexFile)) { die("${indexFile} is missing") }
+
+# a running build can rewrite the index while it is copied
+if (!force && exists("${tree}/work/dkbuild.lock") && status(flock -n "${tree}/work/dkbuild.lock" true) != 0) {
+	die("a dkbuild holds ${tree}/work/dkbuild.lock (a build or the world loop is running); wait for it, or --force at your own risk")
+}
+
+# apk, to read the index
+var apkArgv = []
+if (apkCmd != "") { apkArgv = text.split(apkCmd, " ") |> where(w => w != "") }
+else if (status(which apk > /dev/null 2>&1) == 0) { apkArgv = ["apk"] }
+else if (exists("${tree}/rootfs/dkrescue/usr/bin/apk")) {
+	const r = "${tree}/rootfs/dkrescue"
+	apkArgv = ["${r}/usr/lib/libc.so", "--library-path", "${r}/usr/lib", "${r}/usr/bin/apk"]
+} else { die("no apk to read the index with (--apk CMD)") }
+const apkProg = apkArgv[0]
+const apkRest = apkArgv[1..]
+
+const dump = capture($apkProg @apkRest adbdump "${indexFile}")
+if (dump.status != 0) { die("apk adbdump ${indexFile} failed: ${dump.err}") }
+
+# the file names the index lists: <name>-<version>.apk
+const nameRe = regex('^\s+- name: (\S+)\s*$')
+const verRe = regex('^\s+version: (\S+)\s*$')
+var files = []
+var pending = ""
+for (line in text.split(dump.out, "\n")) {
+	const n = nameRe.match(line)
+	if (n != null) { pending = n[1]; continue }
+	const v = verRe.match(line)
+	if (v != null && pending != "") { files = files + ["${pending}-${v[1]}.apk"]; pending = "" }
+}
+if (len(files) == 0) { die("the index lists no packages") }
+
+var missing = []
+for (f in files) { if (!exists("${repo}/${arch}/${f}")) { missing = missing + [f] } }
+if (len(missing) > 0) {
+	printErr("error: ${len(missing)} package file(s) the index lists are not in ${repo}/${arch}/ (prune ran, or a build is half done); first ones:\n")
+	for (f in missing[0..(len(missing) > 8 ? 8 : len(missing))]) { printErr("  ${f}\n") }
+	exit(1)
+}
+
+if (!copy && isDir(stable) && $(stat -c %d "${repo}/${arch}") != $(stat -c %d "${stable}")) {
+	die("${stable} and ${repo} are on different disks: hard links cannot cross; put --stable on the repository's disk, or use --copy")
+}
+
+const stamp = $(date -u +%Y%m%d-%H%M)
+const dest = "${stable}/${stamp}/${arch}"
+const cur = currentName()
+say("unstable: ${len(files)} packages in the index of ${indexFile}")
+say("snapshot: ${stable}/${stamp}  (${copy ? "copied" : "hard-linked"})")
+if (exists(dest)) { say("${stamp} already exists: nothing to do"); exit(0) }
+if (cur != "" && file.read("${stable}/${cur}/${arch}/Packages.adb") == file.read(indexFile)) {
+	say("the current snapshot (${cur}) already has this index: nothing to do")
+	exit(0)
+}
+if (!apply) {
+	say("would make the snapshot, switch ${stable}/current to it, and keep the newest ${keep} snapshots; add --apply")
+	exit(0)
+}
+
+mkdir -p "${dest}"
+const how = copy ? "cp" : "ln"
+for (f in files) {
+	if (copy) { cp -p "${repo}/${arch}/${f}" "${dest}/${f}" } else { ln "${repo}/${arch}/${f}" "${dest}/${f}" }
+}
+# the index last: nothing in the snapshot points at a file that is not there yet
+if (exists("${repo}/${arch}/packages-sets.txt")) { cp -p "${repo}/${arch}/packages-sets.txt" "${dest}/packages-sets.txt" }
+cp -p "${indexFile}" "${dest}/Packages.adb.new"
+mv "${dest}/Packages.adb.new" "${dest}/Packages.adb"
+const written = @(ls -1 "${dest}") |> where(n => text.endsWith(n, ".apk"))
+if (len(written) != len(files)) { die("the snapshot has ${len(written)} package files, the index lists ${len(files)}; ${stable}/${stamp} was left for you to look at, and `current` is unchanged") }
+say("+ ${len(files)} package files and the index in ${dest}")
+switchTo(stamp)
+
+# old snapshots: keep the newest N, and never the current one or the one before it
+var all = snapshots()
+const protectedNames = [stamp, cur]
+var removable = all |> where(n => !(n in protectedNames))
+var extra = len(all) - keep
+var k = 0
+while (extra > 0 && k < len(removable)) {
+	say("- removing the old snapshot ${removable[k]}")
+	rm -rf "${stable}/${removable[k]}"
+	extra -= 1
+	k += 1
+}
