@@ -13,7 +13,7 @@
 # system's own accounts through PAM (the `cockpit` stack), no default credentials.
 name = "cockpit"
 version = "372"
-release = 2
+release = 3
 summary = "Web interface for servers"
 license = "LGPL-2.1-or-later"
 homepage = "https://cockpit-project.org"
@@ -32,6 +32,18 @@ setup = '''
 # (SYS_close_range in musl's <sys/syscall.h>): the one call closes the child's file descriptors from 3 up through syscall() (source edit: sed).
 sed -i 's|^#include "cockpitauth.h"|#include "cockpitauth.h"\n#include <sys/syscall.h>|; s|close_range (3, ~0U, 0);|syscall (SYS_close_range, 3, ~0U, 0);|' src/ws/cockpitauth.c
 grep -q 'SYS_close_range, 3' src/ws/cockpitauth.c
+# r3 (2026-12-15), three more first-build errors of the same kind:
+#  - src/session/session-utils.c:567 calls close_range (n_remap_fds, ~0U, 0) too: the same syscall, through the same one-line edit (sed; grep -q checks it).
+#  - src/tls/main.c:58 uses INT_MAX and UINT_MAX without <limits.h> (glibc's headers pull it in): the include is added (sed; grep -q).
+#  - src/session/session.c:17 includes <gssapi/gssapi_generic.h>, which Heimdal (the Kerberos here, not MIT) does not ship; what the file uses (GSS_C_*, gss_display_status ...) is in
+#    <gssapi/gssapi.h> and <gssapi/gssapi_krb5.h>, so the include line is dropped (sed; grep -q). Anything it still misses shows at the first build.
+sed -i 's|^#include "session-utils.h"|#include "session-utils.h"\n#include <sys/syscall.h>|; s|close_range (n_remap_fds, ~0U, 0);|syscall (SYS_close_range, n_remap_fds, ~0U, 0);|' src/session/session-utils.c
+grep -q 'SYS_close_range, n_remap_fds' src/session/session-utils.c
+grep -q '#include <sys/syscall.h>' src/session/session-utils.c
+sed -i '0,/^#include "config.h"/s||#include "config.h"\n#include <limits.h>|' src/tls/main.c
+grep -q '#include <limits.h>' src/tls/main.c
+sed -i '/#include <gssapi\/gssapi_generic.h>/d' src/session/session.c
+! grep -q gssapi_generic src/session/session.c
 %configure \
     --libexecdir=/usr/lib \
     --localstatedir=/var \

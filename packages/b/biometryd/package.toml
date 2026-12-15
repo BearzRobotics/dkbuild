@@ -3,7 +3,7 @@
 # Not built (queued, wip/queue): expect first-build fixes.
 name = "biometryd"
 version = "0.4.1"
-release = 3
+release = 4
 summary = "biometryd: biometric authentication service of Lomiri (Qt 5 build)"
 license = "GPL-3.0-only"
 homepage = "https://gitlab.com/ubports"
@@ -16,19 +16,12 @@ source = [
     { url = "https://gitlab.com/ubports/development/core/biometryd/-/archive/0.4.1/biometryd-0.4.1.tar.gz", sha256 = "e0ff6a5ed63517592679520e8f30f94cff9d6b07b2acbf9ad94c01d4008df70c" },
 ]
 
-# r3 (2026-12-15): the -Werror removal below did not take: `grep -rlE -- PATTERN --include=...` treats the --include words as file names ("grep: --include=CMakeLists.txt: No such
-# file"), and the error "class 'User' was previously declared as a struct" (-Wmismatched-tags, include/biometry/identifier.h:35) stopped device_registrar.cpp. The grep is fixed and the warning
-# is switched off whatever the flag order (-Wno-mismatched-tags, no source edit).
-environment = '''
-export CXXFLAGS="$CXXFLAGS -Wno-mismatched-tags"
-'''
+# r4 (2026-12-15): r3's -Wno-mismatched-tags came BEFORE the project's own -Wall on the command line and so was switched back on, and the sed for -Werror found nothing:
+# the project adds -Werror through `add_compile_options("-Werror")` guarded by the option ENABLE_WERROR (CMakeLists.txt:11, default ON; the ChangeLog says upstream made it an option on
+# purpose). The option is switched off below: no source edit. It also ends the second error (runtime.cpp:68, ~Runtime() noexcept mismatch, -Wimplicit-exception-spec-mismatch).
 setup = '''
-# The project passes -Werror, and this clang makes -Wmismatched-tags (class User / struct User in the headers) an error. -Werror is removed, as in
-# dbus-cpp (r2, 2026-12-06; source edit: sed, grep -q checks that it was there).
-files=$(grep -rlE --include=CMakeLists.txt --include='*.cmake' -e '-Werror' . || true)
-[ -n "$files" ]
-sed -i 's/ -Werror//g' $files
 %cmake \
+    -DENABLE_WERROR=OFF \
     -DUSE_SYSTEMD=OFF \
     -DENABLE_QT6=OFF \
     -DBUILD_SHARED_LIBS=ON

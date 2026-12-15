@@ -8,7 +8,7 @@
 # defaults replaced by explicit --with-sysroot options.
 name = "dj64dev"
 version = "0.5"
-release = 2
+release = 3
 summary = "DJGPP-64 tool-chain and the djdev64 loader libraries"
 license = "LGPL-2.1-or-later AND GPL-3.0-or-later"
 homepage = "https://github.com/stsp/dj64dev"
@@ -35,12 +35,20 @@ sed -i '/^-Werror \\$/d' configure.ac
     --with-sysroot=/usr/lib/x86_64-pc-dj64 \
     --with-sysroot32=/usr/lib/i386-pc-dj64
 '''
+# r3 (2026-12-15): the r2 diagnostic printed nothing (the log of pass 19 ends at "configure: error: C compiler cannot create executables" with other jobs' output after it), so
+# the cause is still unknown. The step is now repeated with one job (nothing interleaves, and a configure that raced the libraries it links is ruled out) and, if it fails again,
+# the whole of the 32-bit ncurses config.log from "checking whether the C compiler works" is printed, plus the compiler wrapper's own answer for a one-line program.
 build = '''
 %make || {
-    # diagnostics: the 32-bit ncurses configure says only "C compiler cannot create executables"; its config.log has the
-    # compiler's own message
-    sed -n '/checking whether the C compiler works/,/configure: failed program was/p' contrib/ncurses/build32/config.log >&2 || true
-    exit 1
+    echo "== dj64dev: first make failed; repeating with one job" >&2
+    make -j1 || {
+        echo "== dj64dev: 32-bit ncurses config.log" >&2
+        sed -n '/checking whether the C compiler works/,$p' contrib/ncurses/build32/config.log | head -80 >&2 || true
+        echo "== dj64dev: the 32-bit compiler on a one-line program" >&2
+        echo 'int main(void){return 0;}' > /tmp/t32.c
+        i686-linux-gnu-gcc -v -o /tmp/t32 /tmp/t32.c >&2 || true
+        exit 1
+    }
 }
 '''
 install = '''
