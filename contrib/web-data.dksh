@@ -1,0 +1,19 @@
+#!/usr/bin/dksh
+# Refresh the data of the package browser (https://fenriros.dev/packages/): dkpkgs reads repo/ and writes JSON to /mnt/dkbuild/web-data, which Caddy serves at /packages/data/.
+#     contrib/web-data.dksh [--tree DIR] [--out DIR]
+# A rerun only redoes packages that changed (dkpkgs keeps a cache in the output folder), so it is cheap after the first run (about an hour for 6000 packages).
+# apk is the one in rootfs/dkrescue, run through its own loader (this PC has no apk). Needs dkpkgs: /stuff/git/dkpkgs/zig-out/bin/dkpkgs, or `dkpkgs` on PATH.
+var tree = "/mnt/dkbuild"
+var out = "/mnt/dkbuild/web-data"
+var i = 0
+while (i < len(args)) {
+	if (args[i] == "--tree" && i + 1 < len(args)) { tree = args[i + 1]; i += 1 }
+	else if (args[i] == "--out" && i + 1 < len(args)) { out = args[i + 1]; i += 1 }
+	else { printErr("usage: web-data.dksh [--tree DIR] [--out DIR]\n"); exit(2) }
+	i += 1
+}
+const bin = exists("/stuff/git/dkpkgs/zig-out/bin/dkpkgs") ? "/stuff/git/dkpkgs/zig-out/bin/dkpkgs" : "dkpkgs"
+const r = "${tree}/rootfs/dkrescue"
+if (!exists("${r}/usr/bin/apk")) { printErr("error: ${r}/usr/bin/apk is missing\n"); exit(1) }
+mkdir -p "${out}"
+$bin --repo "${tree}/repo" --out "${out}" --apk "${r}/usr/lib/libc.so" --apk-arg --library-path --apk-arg "${r}/usr/lib" --apk-arg "${r}/usr/bin/apk" --repo-name main -v
