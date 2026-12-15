@@ -1,0 +1,71 @@
+# openfx-misc: Natron's standard set of OpenFX nodes (the bundles Misc.ofx.bundle with about 100 nodes: Merge, Transform, Grade,
+# ColorCorrect, Keyer, Roto, Blur-less filters, Reformat, CornerPin, Tracker, ...; Shadertoy.ofx.bundle; and CImg.ofx.bundle with the CImg-based
+# filters: Blur, Bilateral, Denoise, Erode, Median, Inpaint, ... as the subpackage openfx-misc-cimg). Version Natron-2.5.0, the tag that
+# goes with Natron 2.5.0 (the newest stable release).
+# Written 2026-12-15. Not built yet: expect first-build fixes.
+# Built with the Makefile build: `make` at the top builds Misc, Shadertoy and CImg (HAVE_CIMG defaults to 1) as combined bundles, `make install`
+# puts them in $(DESTDIR)/usr/OFX/Plugins, where Natron looks. OPENMP=1: the CImg and Misc code use OpenMP (libomp, package openmp).
+# Sources (offline). The tag archive has the submodule directories empty; the two submodules are the GitHub archives of the commits
+# Natron-2.5.0 pins: openfx a5d9ca88512692b0a872044cfde90e3181ff5ad6 and SupportExt (openfx-supportext) 8aff0b0ae59f50fd9a06abb560367ef7534730cf.
+# CImg: CImg/Makefile downloads CImg.h and plugins/inpaint.h with curl at build time, from dtschump/CImg at commit
+# b33dcc8f9f1acf1f276ded92c04f8231f6c23fcd (CImg 2.9.9; the Makefile's CIMGVERSION). The two files are sources here, at that commit's raw URLs,
+# and are put where the Makefile's rules would put them; the Makefile's own inpaint.h.patch (abortable inpainting) is applied to inpaint.h as the
+# rule does (`patch -p0 -d. < Inpaint/inpaint.h.patch`). CImg.h is touched after inpaint.h: its rule says `CImg.h: Inpaint/inpaint.h`, and
+# a newer inpaint.h would make make run curl.
+# openfx's Support/Plugins/Makefile.master assigns CXXFLAGS with `:=`, so the environment's CXXFLAGS is dropped: the build flags are given as
+# CXXFLAGS_EXTRA and LDFLAGS_EXTRA, which it appends. It asks `getconf LONG_BIT` for the word size and falls back to 32 (-m32) when there is no
+# getconf; BITS=64 is given. CONFIG=release gives -O2 -DNDEBUG.
+# Not built, with the reason: Shadertoy's optional software renderer needs a "mangled OSMesa" (OSMESA=1 and /opt/osmesa; symbols renamed so that
+# it can live beside the system's GL); Mesa's own OSMesa is not that. Shadertoy renders through the host's OpenGL context (OFX_SUPPORTS_OPENGLRENDER),
+# which is the default path. The `Test` and `DebugProxy` bundles are developer tools of a debug build.
+# License: the plugins are GPL-2.0-or-later; CImg.h is CeCILL-C / CeCILL (dual) and is compiled into the CImg bundle.
+# Uncertain: 2022 code against libc++ 23 and C++17 as the default standard. Most of the nodes only need the OpenFX support library; a missing
+# include (<limits>, <cstdint>) is the likely sort of failure.
+name = "openfx-misc"
+version = "2.5.0"
+release = 1
+summary = "Natron's standard OpenFX nodes (Misc, Shadertoy, CImg)"
+license = "GPL-2.0-or-later"
+homepage = "https://github.com/NatronGitHub/openfx-misc"
+archs = ["x86_64"]
+hostdeps = ["make", "pkgconf", "patch"]
+builddeps = ["libglvnd-devel", "openmp-devel", "zlib-ng-compat-devel"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/NatronGitHub/openfx-misc/archive/refs/tags/Natron-2.5.0.tar.gz", sha256 = "5db48aa0479a8a1c962434a42d6a2c5441b16ab78fc5d69153faaaf505627be6" },
+    { url = "https://github.com/NatronGitHub/openfx/archive/a5d9ca88512692b0a872044cfde90e3181ff5ad6.tar.gz", sha256 = "3e4c9ebf5cf264852c8249e870cf825bdb8d042695b0bd644a1650a5ea36d664" },
+    { url = "https://github.com/NatronGitHub/openfx-supportext/archive/8aff0b0ae59f50fd9a06abb560367ef7534730cf.tar.gz", sha256 = "ba6a7bcb93247ba0ab17537b5e3397481ad3932009338b49b3c396a50f132e6c" },
+    { url = "https://raw.githubusercontent.com/dtschump/CImg/b33dcc8f9f1acf1f276ded92c04f8231f6c23fcd/CImg.h", sha256 = "bf8574b55d6bfc5a4849e4380d514e8886bd26b2f3af02b9a6e36eeb3295229f", name = "CImg-b33dcc8.h" },
+    { url = "https://raw.githubusercontent.com/dtschump/CImg/b33dcc8f9f1acf1f276ded92c04f8231f6c23fcd/plugins/inpaint.h", sha256 = "71ddbc6b754eb39d34d8692d84791b214af165f2ae1a1a8860ee0ec5eff61c84", name = "CImg-inpaint-b33dcc8.h" },
+]
+
+setup = '''
+# the submodules, into the empty directories of the tag archive
+cp -a ../openfx-a5d9ca88512692b0a872044cfde90e3181ff5ad6/. openfx/
+cp -a ../openfx-supportext-8aff0b0ae59f50fd9a06abb560367ef7534730cf/. SupportExt/
+test -f openfx/Support/Plugins/Makefile.master
+test -f SupportExt/ofxsLut.cpp
+
+# the two files CImg/Makefile would download (see the top), then the Makefile's patch for inpaint.h
+cp ../sources/CImg-inpaint-b33dcc8.h CImg/Inpaint/inpaint.h
+(cd CImg && patch -p0 -d. < Inpaint/inpaint.h.patch)
+grep -q cimg_abort_init CImg/Inpaint/inpaint.h
+cp ../sources/CImg-b33dcc8.h CImg/CImg.h
+touch CImg/CImg.h
+grep -q 'cimg_version 299' CImg/CImg.h
+'''
+build = '''
+%make CONFIG=release BITS=64 OPENMP=1 CXXFLAGS_EXTRA="$CXXFLAGS" LDFLAGS_EXTRA="$LDFLAGS"
+'''
+install = '''
+%make_install CONFIG=release BITS=64 OPENMP=1
+test -f "$pkgdir/usr/OFX/Plugins/Misc.ofx.bundle/Contents/Linux-x86-64/Misc.ofx"
+test -f "$pkgdir/usr/OFX/Plugins/Shadertoy.ofx.bundle/Contents/Linux-x86-64/Shadertoy.ofx"
+test -f "$pkgdir/usr/OFX/Plugins/CImg.ofx.bundle/Contents/Linux-x86-64/CImg.ofx"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/openfx-misc/LICENSE"
+'''
+
+[subpackages.cimg]
+summary = "Natron's CImg-based OpenFX filters (CImg.ofx.bundle)"
+paths   = ["/usr/OFX/Plugins/CImg.ofx.bundle"]

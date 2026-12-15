@@ -1,0 +1,64 @@
+# openfx-io: the Read/Write and colour-management nodes of Natron (OpenFX plugin bundle IO.ofx.bundle): ReadOIIO/WriteOIIO (every format
+# OpenImageIO has, with libraw, webp, tiff, openjpeg and png), ReadEXR/WriteEXR, ReadFFmpeg/WriteFFmpeg, ReadPNG/WritePNG, ReadPFM/WritePFM,
+# the OCIO nodes (ColorSpace, Display, CDLTransform, FileTransform, LogConvert, LookTransform), SeExpr nodes and RunScript. Version Natron-2.5.0
+# (the tag that goes with Natron 2.5.0; upstream keeps one plugin tag per Natron release, and v2.5.0 is the newest stable one).
+# Written 2026-12-15. Not built yet: expect first-build fixes.
+# Built with the Makefile build (README.md): `make` at the top builds the one combined bundle IO.ofx.bundle (SUBDIRS = IO), `make install`
+# copies it to $(DESTDIR)/usr/OFX/Plugins, the place Natron searches. The CMake build in the same tree needs cmake/Modules finders for
+# OpenImageIO, FFmpeg, OpenColorIO, LibRaw and SeExpr2 that predate the config files of the current libraries; the Makefile asks pkg-config.
+# Sources (offline: the tag archive has the submodule directories empty). The three submodules are the GitHub archives of the commits
+# Natron-2.5.0 pins:
+#  - openfx                      NatronGitHub/openfx            a5d9ca88512692b0a872044cfde90e3181ff5ad6  (not the same commit as Natron's own libs/OpenFX)
+#  - IOSupport/SequenceParsing   NatronGitHub/SequenceParsing   3c93fcc488632b0bdfeee3181586809932357598
+#  - SupportExt                  NatronGitHub/openfx-supportext 8aff0b0ae59f50fd9a06abb560367ef7534730cf
+# openfx's Support/Plugins/Makefile.master (included by this tree's Makefile.master) assigns CXXFLAGS with `:=`, so the environment's
+# CXXFLAGS is dropped: the build flags are given as CXXFLAGS_EXTRA and LDFLAGS_EXTRA, which it appends. It also asks `getconf LONG_BIT`
+# for the word size (BITS) and falls back to 32 (-m32) if getconf is missing; BITS=64 is given. CONFIG=release gives -O2 -DNDEBUG.
+# SeExpr: openfx-io's SeExpr nodes are written for SeExpr 2.x (package seexpr2, headers in /usr/include/SeExpr2), not SeExpr 3.
+# Source edits:
+#  - FFmpeg/FFmpegFile.cpp copies AVFrame.pkt_duration from the decoded frame to the converted one; FFmpeg 8 removed that field (it was
+#    deprecated for the new AVFrame.duration in FFmpeg 6/7), so the line copies .duration. Checked with grep.
+# Uncertain: the plugin code is from 2022 and the libraries in this tree are newer. OpenImageIO 3.1 (ReadOIIO, WriteOIIO, OIIOText,
+# OIIOResize use API OIIO 3.0 removed or changed), FFmpeg 8.1 (more removed fields than the one fixed above may exist), OpenEXR 3.5 and
+# OpenColorIO 2.6 are the likely first-build failures. None of them is switched off: the Makefile has no option to leave a format out
+# except by removing it from the combined bundle's object list.
+name = "openfx-io"
+version = "2.5.0"
+release = 1
+summary = "Natron's OpenFX input/output and colour management plugins (IO.ofx.bundle)"
+license = "GPL-2.0-or-later"
+homepage = "https://github.com/NatronGitHub/openfx-io"
+archs = ["x86_64"]
+hostdeps = ["make", "pkgconf", "sed"]
+builddeps = ["openexr-devel", "imath-devel", "ffmpeg-devel", "openimageio-devel", "opencolorio-devel", "libraw-devel", "libwebp-devel", "libtiff-devel", "openjpeg-devel", "libpng-devel", "seexpr2-devel", "libglvnd-devel", "zlib-ng-compat-devel"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/NatronGitHub/openfx-io/archive/refs/tags/Natron-2.5.0.tar.gz", sha256 = "1b1957e0f454e5013525dfbcd463cd023d0b3dbf98f300083b4cd4808805ccf9" },
+    { url = "https://github.com/NatronGitHub/openfx/archive/a5d9ca88512692b0a872044cfde90e3181ff5ad6.tar.gz", sha256 = "3e4c9ebf5cf264852c8249e870cf825bdb8d042695b0bd644a1650a5ea36d664" },
+    { url = "https://github.com/NatronGitHub/SequenceParsing/archive/3c93fcc488632b0bdfeee3181586809932357598.tar.gz", sha256 = "b3a2db99901e3edaadb301c91f845db832559ad3c003a13d45e74b6816d2f67f" },
+    { url = "https://github.com/NatronGitHub/openfx-supportext/archive/8aff0b0ae59f50fd9a06abb560367ef7534730cf.tar.gz", sha256 = "ba6a7bcb93247ba0ab17537b5e3397481ad3932009338b49b3c396a50f132e6c" },
+]
+
+setup = '''
+# the submodules, into the empty directories of the tag archive
+cp -a ../openfx-a5d9ca88512692b0a872044cfde90e3181ff5ad6/. openfx/
+mkdir -p IOSupport/SequenceParsing
+cp -a ../SequenceParsing-3c93fcc488632b0bdfeee3181586809932357598/. IOSupport/SequenceParsing/
+cp -a ../openfx-supportext-8aff0b0ae59f50fd9a06abb560367ef7534730cf/. SupportExt/
+test -f openfx/Support/Plugins/Makefile.master
+test -f IOSupport/SequenceParsing/SequenceParsing.cpp
+test -f SupportExt/ofxsLut.cpp
+
+# FFmpeg 8 has no AVFrame.pkt_duration (see the top)
+sed -i 's/avFrameOut->pkt_duration = avFrameIn->pkt_duration;/avFrameOut->duration = avFrameIn->duration;/' FFmpeg/FFmpegFile.cpp
+grep -q 'avFrameOut->duration = avFrameIn->duration;' FFmpeg/FFmpegFile.cpp
+'''
+build = '''
+%make CONFIG=release BITS=64 CXXFLAGS_EXTRA="$CXXFLAGS -I/usr/include/SeExpr2" LDFLAGS_EXTRA="$LDFLAGS"
+'''
+install = '''
+%make_install CONFIG=release BITS=64
+test -f "$pkgdir/usr/OFX/Plugins/IO.ofx.bundle/Contents/Linux-x86-64/IO.ofx"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/openfx-io/LICENSE"
+'''

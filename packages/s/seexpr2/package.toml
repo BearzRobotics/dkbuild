@@ -1,0 +1,63 @@
+# SeExpr 2.11: Disney Animation's embeddable expression language (the C++ core library). Natron's openfx-io has a SeExpr node (SeExpr,
+# SeExprSimple, SeGrain, SeNoise) written against this version's API: classes named SeExpression, SeExprNode, SeVec3d and the headers
+# SeExpression.h, SeExprBuiltins.h and so on (openfx-io's SeExpr.cpp has `#define SEEXPR2` and a `#error` for SeExpr 3), so the newest
+# SeExpr (3.0.1) cannot be used. 2.11 is the last 2.x tag.
+# Written 2026-12-15. Not built yet: expect first-build fixes.
+# Source edits (sed, each followed by a grep check):
+#  - the top CMakeLists adds SeExprEditor, doc, demos and tests: the editor is a Qt 4 widget (PyQt4/Qt4 glue; Qt 4 is not in this tree,
+#    and the editor is a GUI library Natron does not use), demos and tests need the editor or a Python/doc toolchain. Only the core
+#    library (src/SeExpr) is built; this is the only reason for leaving them out.
+#  - the headers install flat into /usr/include (SeNoise.h, SeContext.h ...): the install step moves them to /usr/include/SeExpr2 so they do
+#    not litter the include root; users add -I/usr/include/SeExpr2 (openfx-io does).
+# Built as C++14: the 2013 code has dynamic exception specifications and `register`, which C++17 (clang's default) rejects.
+name = "seexpr2"
+version = "2.11"
+release = 1
+summary = "Embeddable expression language (SeExpr 2.x core library)"
+license = "Apache-2.0"
+homepage = "https://wdas.github.io/SeExpr/"
+archs = ["x86_64"]
+hostdeps = ["cmake", "ninja", "flex", "bison", "sed"]
+builddeps = []
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/wdas/SeExpr/archive/refs/tags/v2.11.tar.gz", sha256 = "bf4a498f86aa3fc19aad3d7384de11d5df76f7f71587c9bd789f5e50f8090e1a" },
+]
+
+setup = '''
+sed -i -e '/^ADD_SUBDIRECTORY *(src\/SeExprEditor)/d' -e '/^ADD_SUBDIRECTORY *(src\/doc)/d' \
+    -e '/^ADD_SUBDIRECTORY *(src\/demos)/d' -e '/^ADD_SUBDIRECTORY *(src\/tests)/d' CMakeLists.txt
+grep -q 'ADD_SUBDIRECTORY (src/SeExpr)' CMakeLists.txt
+! grep -q -E 'ADD_SUBDIRECTORY *\(src/(SeExprEditor|doc|demos|tests)\)' CMakeLists.txt
+# the flat header install is moved to include/SeExpr2 after the install; this keeps the destination in one place
+%cmake \
+    -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+    -DCMAKE_CXX_STANDARD=14 \
+    -DCMAKE_CXX_STANDARD_REQUIRED=ON
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+%cmake_install
+mkdir -p "$pkgdir/usr/include/SeExpr2"
+for h in "$pkgdir"/usr/include/*.h; do mv "$h" "$pkgdir/usr/include/SeExpr2/"; done
+test -f "$pkgdir/usr/include/SeExpr2/SeExpression.h"
+test -f "$pkgdir/usr/lib/libSeExpr.so"
+test -f "$pkgdir/usr/lib/libSeExpr.a"
+install -dm755 "$pkgdir/usr/lib/pkgconfig"
+cat > "$pkgdir/usr/lib/pkgconfig/seexpr2.pc" <<PC
+prefix=/usr
+libdir=\${prefix}/lib
+includedir=\${prefix}/include/SeExpr2
+
+Name: SeExpr2
+Description: SeExpr 2.x expression language
+Version: 2.11
+Libs: -L\${libdir} -lSeExpr
+Libs.private: -ldl -lpthread
+Cflags: -I\${includedir}
+PC
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/seexpr2/LICENSE"
+'''

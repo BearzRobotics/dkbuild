@@ -1,0 +1,124 @@
+# Natron 2.5.0: open source compositing (node graph) and visual effects software, https://natrongithub.github.io. 2.5.0 (2022-11-26) is
+# the newest stable release; later tags (v2.5.1-pre1/-pre2, v2.6.0-alpha1) are pre-releases and are not used.
+# Written 2026-12-15. Not built yet: expect first-build fixes.
+# Build: Natron's CMake build (CMakeLists.txt at the top of the 2.5.0 tree; the qmake Project.pro is the older way and needs a hand-made
+# config.pri). It has install rules for Natron, NatronRenderer, natron-python, the .desktop file, appdata, mime type and icons. It is the
+# less used of the two upstream builds, so first-build fixes are likely.
+# Qt 5 and Python 3.12, and why:
+#  - Natron's Python API (NatronEngine and NatronGui modules) is generated at build time by shiboken2 from Qt 5's PySide2 typesystems:
+#    Engine/CMakeLists.txt and Gui/CMakeLists.txt call find_package(Shiboken2 5.15), find_package(PySide2 5.15) and `-T${PYSIDE_TYPESYSTEMS}`;
+#    typesystem_engine.xml and typesystem_natronGui.xml `load-typesystem` PySide2's QtCore/QtGui/QtWidgets. 2.5.0 has no PySide6 or Qt 6
+#    support at all (CMakeLists.txt: find_package(Qt5 5.15 ...), `set(QT_VERSION_MAJOR 5)`), and the bindings cannot be left out (the
+#    Python API is the product: PyPlugs, scripting, render scripts). So Natron stays on Qt 5 + PySide2 until upstream's Qt 6 work (2.6, only
+#    an alpha tag so far) is released.
+#  - PySide2 5.15 supports Python up to 3.11 upstream; the `pyside2` recipe is patched (Debian's backports) to run on Python 3.12, which is
+#    the `python3.12` package. So Natron is built against Python 3.12, not the system's 3.14: -DPython3_EXECUTABLE below. Natron itself was
+#    written for Python 3.7 to 3.10; whether its embedding code (Global/PythonUtils.cpp uses Py_SetPythonHome, deprecated in 3.11) and
+#    Python-side scripts run on 3.12 is untested upstream. If they do not, the next step is Python 3.11 (not in this tree).
+# Sources (offline, no git submodules): the tag archive has the submodule directories empty. The CMake build uses two of Natron's five
+# submodules, each fetched as the GitHub archive of the exact commit the v2.5.0 tag pins:
+#  - libs/OpenFX            NatronGitHub/openfx           d5db5d0483faab6a85c104b436f7460897a90aa8
+#  - libs/SequenceParsing   NatronGitHub/SequenceParsing  3c93fcc488632b0bdfeee3181586809932357598
+#  Not used: Tests/google-test and Tests/google-mock (the test suite, -DNATRON_BUILD_TESTS=OFF: it needs a display and an OpenFX plugin
+#  set; the tests are not run by upstream CI either), libs/google-breakpad (only the qmake build's crash reporter uses it; the CMake build
+#  has no CrashReporter).
+# The OpenColorIO configs (blender, blender-cycles, natron, nuke-default) that Natron's qmake build downloads separately are a source here
+# (NatronGitHub/OpenColorIO-Configs tag Natron-v2.5) and go to /usr/share/OpenColorIO-Configs, where Engine/Settings.cpp looks first. They
+# are the package natron-ocio-configs (a subpackage).
+# Bundled libraries (the tree keeps patched copies of ceres 1.x, glog, gflags, Eigen, libmv, openMVG, hoedown, libtess, qhttpserver; the
+# tracker and the solver are written against those versions). NATRON_SYSTEM_LIBS stays OFF: the system ceres 2.x lacks the 1.x API that
+# libmv's patched code uses (LocalParameterization etc.), so the bundled copies are built, as upstream's own binaries do.
+# OpenFX plugins (the actual nodes: Read/Write, colour, transforms, filters) are separate packages: openfx-io, openfx-misc (with its
+# subpackage openfx-misc-cimg) and openfx-arena, installed in /usr/OFX/Plugins, which is where Natron looks (Engine/Settings.cpp); natron
+# depends on all of them. Not packaged: openfx-gmic (G'MIC nodes): its Makefile downloads G'MIC 2.8.4 from gmic.eu, which refuses a plain
+# HTTP client (403) and has no GitHub tag at that version; the plugin needs that exact libcgmic API, a newer G'MIC does not fit.
+# Source edits (each is a sed or a patch and is followed by a grep check):
+#  - Engine/AppManager.cpp: the SIGSEGV handler prints a backtrace with execinfo.h's backtrace(); musl has no execinfo.h. On musl the
+#    handler keeps its other output (signal, thread, faulting address) and prints no frames: backtrace() is replaced by stubs there.
+#  - Global/FloatingPointExceptions.h: trap_exceptions() calls glibc's feenableexcept/fedisableexcept/fegetexcept, which musl does not
+#    have. `#ifdef __linux` becomes `#if defined(__linux) && defined(__GLIBC__)`: on musl the functions do nothing and the is_*_trapped()
+#    queries return false (the file's own fallback for platforms it does not know). Trapping is a debugging aid: Natron's render threads
+#    call trap_exceptions(false, false, false), which is already "off".
+#  - libs/openMVG/openMVG/tracks/tracks.hpp: std::auto_ptr is gone from libc++ in C++17 mode and deprecated in 14; std::unique_ptr does the
+#    same here (the members are only assigned from a freshly built object).
+# Dependencies that wait on others: `extra-cmake-modules` plus wayland and mesa headers switch on Natron's Wayland (EGL) offscreen
+# context when wayland-egl.pc is found; if it is not, CMake just leaves Wayland out (find_package without REQUIRED) and X11 is used.
+# Uncertain: Boost 1.91 against Natron's 2022 boost::serialization code; ceres 1.x and openMVG (2014 code) under clang 23 and libc++; shiboken2
+# on LLVM 23's libclang (see the pyside2 recipe); Python 3.12 (above). The `-include` list in CXXFLAGS is a precaution: libc++ no longer pulls
+# these headers in from others, and the code was written against libstdc++; they are only given to the C++ compiler, so the C files (glad,
+# http_parser) are not affected.
+name = "natron"
+version = "2.5.0"
+release = 1
+summary = "Node-based compositing and visual effects software"
+license = "GPL-2.0-or-later"
+homepage = "https://natrongithub.github.io/"
+archs = ["x86_64"]
+hostdeps = ["cmake", "ninja", "pkgconf", "python3.12", "bash", "sed", "extra-cmake-modules", "llvm", "llvm-clang", "qt5-qtbase"]
+builddeps = ["boost-devel", "cairo-devel", "fontconfig-devel", "libexpat-devel", "libx11-devel", "qt5-qtbase-devel", "python3.12-devel", "pyside2-devel", "pyside2-shiboken2", "wayland-devel", "mesa-devel", "libglvnd-devel", "zlib-ng-compat-devel"]
+rundeps = ["python3.12", "pyside2", "pyside2-shiboken2", "libglvnd", "natron-ocio-configs", "openfx-io", "openfx-misc", "openfx-misc-cimg", "openfx-arena"]
+options = ["!check", "jobs:8"]
+
+source = [
+    { url = "https://github.com/NatronGitHub/Natron/archive/refs/tags/v2.5.0.tar.gz", sha256 = "013c75b9b443cb22eafea4a18ea06d4fefe4c4985a2801ab402251cbf88cc384" },
+    { url = "https://github.com/NatronGitHub/openfx/archive/d5db5d0483faab6a85c104b436f7460897a90aa8.tar.gz", sha256 = "040687e06fd995eb381cdf6d5286cf5a92fff32fcee15560fccac3697f0c70ee" },
+    { url = "https://github.com/NatronGitHub/SequenceParsing/archive/3c93fcc488632b0bdfeee3181586809932357598.tar.gz", sha256 = "b3a2db99901e3edaadb301c91f845db832559ad3c003a13d45e74b6816d2f67f" },
+    { url = "https://github.com/NatronGitHub/OpenColorIO-Configs/archive/refs/tags/Natron-v2.5.tar.gz", sha256 = "94daa957ebb748b85ea652ed332911afd8a1987ee2a48b790b1f0527e3a51b18" },
+]
+
+environment = '''
+# shiboken2 (run during the build to generate the NatronEngine and NatronGui bindings) finds libclang and clang's builtin headers here
+export LLVM_INSTALL_DIR=/usr
+export CLANG_INSTALL_DIR=/usr
+'''
+setup = '''
+# the two submodule archives go where the submodules are: their directories are empty in the tag archive
+cp -a ../openfx-d5db5d0483faab6a85c104b436f7460897a90aa8/. libs/OpenFX/
+cp -a ../SequenceParsing-3c93fcc488632b0bdfeee3181586809932357598/. libs/SequenceParsing/
+test -f libs/OpenFX/HostSupport/src/ofxhImageEffect.cpp
+test -f libs/SequenceParsing/SequenceParsing.cpp
+
+# musl has no execinfo.h (see the top): stubs for backtrace() there
+sed -i 's/^#include <execinfo.h>$/#ifdef __GLIBC__\n#include <execinfo.h>\n#else\nstatic int backtrace(void **, int) { return 0; }\nstatic char **backtrace_symbols(void *const *, int) { return nullptr; }\n#endif/' Engine/AppManager.cpp
+grep -q '^#ifdef __GLIBC__$' Engine/AppManager.cpp
+# musl has no feenableexcept and friends (see the top)
+sed -i 's/^\( *\)#ifdef __linux$/\1#if defined(__linux) \&\& defined(__GLIBC__)/' Global/FloatingPointExceptions.h
+test "$(grep -c 'defined(__linux) && defined(__GLIBC__)' Global/FloatingPointExceptions.h)" = 4
+! grep -q '^ *#ifdef __linux$' Global/FloatingPointExceptions.h
+# std::auto_ptr -> std::unique_ptr (see the top)
+sed -i 's/std::auto_ptr</std::unique_ptr</g' libs/openMVG/openMVG/tracks/tracks.hpp
+! grep -q 'auto_ptr' libs/openMVG/openMVG/tracks/tracks.hpp
+grep -q '#include <memory>' libs/openMVG/openMVG/tracks/tracks.hpp || sed -i '0,/^#include/s//#include <memory>\n&/' libs/openMVG/openMVG/tracks/tracks.hpp
+grep -q '#include <memory>' libs/openMVG/openMVG/tracks/tracks.hpp
+
+export CXXFLAGS="$CXXFLAGS -include cstdint -include cstdlib -include cstring -include limits -include memory -include algorithm -include vector -include string"
+cmake -B build -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+    -DNATRON_BUILD_TESTS=OFF \
+    -DNATRON_SYSTEM_LIBS=OFF \
+    -DBUILD_USER_NAME=FenrirOS \
+    -DPython3_EXECUTABLE=/usr/bin/python3.12 \
+    -DPython3_INCLUDE_DIR=/usr/include/python3.12 \
+    -DPython3_LIBRARY=/usr/lib/libpython3.12.so
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+%cmake_install
+install -Dm644 LICENSE.txt "$pkgdir/usr/share/licenses/natron/LICENSE.txt"
+# the colour management configs, as their own package
+ocio=../OpenColorIO-Configs-Natron-v2.5
+install -dm755 "$pkgdir/usr/share/OpenColorIO-Configs"
+for d in blender blender-cycles natron nuke-default; do
+    cp -a "$ocio/$d" "$pkgdir/usr/share/OpenColorIO-Configs/$d"
+done
+cp "$ocio/ChangeLog" "$ocio/README" "$pkgdir/usr/share/OpenColorIO-Configs/"
+test -f "$pkgdir/usr/share/OpenColorIO-Configs/natron/config.ocio"
+test -x "$pkgdir/usr/bin/Natron"
+test -x "$pkgdir/usr/bin/NatronRenderer"
+'''
+
+[subpackages.ocio-configs]
+summary = "OpenColorIO configurations shipped with Natron (blender, blender-cycles, natron, nuke-default)"
+paths   = ["/usr/share/OpenColorIO-Configs"]

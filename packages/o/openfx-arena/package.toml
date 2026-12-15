@@ -1,0 +1,69 @@
+# openfx-arena: extra OpenFX nodes for Natron (Arena.ofx.bundle): ImageMagick effects (Arc, Charcoal, Edges, Implode, Modulate, Morphology,
+# Oilpaint, Polar, Polaroid, Reflection, Roll, Sketch, Swirl, Texture, Tile, Wave), Text (pango/cairo), readers for SVG, PDF (poppler),
+# CorelDRAW (libcdr), Krita, OpenRaster, PSD and everything ImageMagick reads (ReadMisc), and AudioCurve (sox). Version Natron-2.5.0, the tag
+# that goes with Natron 2.5.0 (Natron's own binary builds ship this bundle).
+# Written 2026-12-15. Not built yet: expect first-build fixes.
+# Built with the Makefile build: `make` at the top builds Bundle (one combined bundle), `make install` copies Arena.ofx.bundle to
+# $(DESTDIR)/usr/OFX/Plugins.
+# Sources (offline). The tag archive has the submodule directories empty; the four submodules are GitHub archives of the commits
+# Natron-2.5.0 pins:
+#  - OpenFX      NatronGitHub/openfx            a5d9ca88512692b0a872044cfde90e3181ff5ad6
+#  - SupportExt  NatronGitHub/openfx-supportext 8aff0b0ae59f50fd9a06abb560367ef7534730cf
+#  - OpenFX-IO   NatronGitHub/openfx-io         d4c96127a19dae08ddc651db8189b7cbdd77f923 (= the tag Natron-2.5.0, the same archive the openfx-io
+#                package builds from; Arena only uses its IOSupport directory: GenericReader, GenericOCIO, and, from that directory's own
+#                submodule, SequenceParsing 3c93fcc488632b0bdfeee3181586809932357598)
+#  - lodepng     lvandeve/lodepng               997936fd2b45842031e4180d73d7880e381cf33f
+# openfx's Support/Plugins/Makefile.master assigns CXXFLAGS with `:=`, so the environment's CXXFLAGS is dropped: the build flags are given as
+# CXXFLAGS_EXTRA and LDFLAGS_EXTRA, which it appends. It asks `getconf LONG_BIT` for the word size and falls back to 32 (-m32) when there is no
+# getconf; BITS=64 is given. CONFIG=release gives -O2 -DNDEBUG.
+# Libraries come from pkg-config as the Makefile asks: Magick++ (ImageMagick 7), librevenge, libcdr, lcms2, fontconfig, libxml-2.0, libzip,
+# librsvg-2.0, pangocairo, glib-2.0, cairo, poppler-glib, sox (AudioCurve is made when sox.pc exists: sox-ng provides it), OpenColorIO. The
+# Makefile uses `pkg-config --libs --static` for all of them, so every -devel package has to be installed with the .pc files of its own
+# requirements (the builddeps below).
+# LICENSE is not COMMERCIAL, so ReadPDF (poppler, GPL) is built. RICHTEXT is left at its default (off): Text/RichTextOFX.cpp is upstream's
+# unfinished second text node and Natron's own bundles do not enable it; this is upstream's switch, not a missing library.
+# Not built: the OpenCL directory (OCL/) is an unused sample, and Magick/magick.sh and the im6/im7-mingw patches are the Windows build.
+# Uncertain: ImageMagick 7.1.2 against 2022 plugin code (the code has IM7 paths; the LEGACYIM and IM=68 switches are for IM 6), poppler 26's
+# poppler-glib, and the many dependencies' static-link lists.
+name = "openfx-arena"
+version = "2.5.0"
+release = 1
+summary = "Natron's extra OpenFX nodes: ImageMagick effects, text, SVG/PDF/CDR/Krita readers (Arena.ofx.bundle)"
+license = "GPL-2.0-or-later"
+homepage = "https://github.com/NatronGitHub/openfx-arena"
+archs = ["x86_64"]
+hostdeps = ["make", "pkgconf"]
+builddeps = ["imagemagick-devel", "libcdr-devel", "librevenge-devel", "libzip-devel", "librsvg-devel", "pango-devel", "cairo-devel", "poppler-devel", "sox-ng-devel", "lcms2-devel", "fontconfig-devel", "libxml2-devel", "glib-devel", "opencolorio-devel", "libglvnd-devel", "zlib-ng-compat-devel"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/NatronGitHub/openfx-arena/archive/refs/tags/Natron-2.5.0.tar.gz", sha256 = "474195004056809f9260e11d80309cbef62ce27e12c7a22d8c1fbc468b88ea0e" },
+    { url = "https://github.com/NatronGitHub/openfx/archive/a5d9ca88512692b0a872044cfde90e3181ff5ad6.tar.gz", sha256 = "3e4c9ebf5cf264852c8249e870cf825bdb8d042695b0bd644a1650a5ea36d664" },
+    { url = "https://github.com/NatronGitHub/openfx-supportext/archive/8aff0b0ae59f50fd9a06abb560367ef7534730cf.tar.gz", sha256 = "ba6a7bcb93247ba0ab17537b5e3397481ad3932009338b49b3c396a50f132e6c" },
+    { url = "https://github.com/NatronGitHub/openfx-io/archive/refs/tags/Natron-2.5.0.tar.gz", sha256 = "1b1957e0f454e5013525dfbcd463cd023d0b3dbf98f300083b4cd4808805ccf9" },
+    { url = "https://github.com/NatronGitHub/SequenceParsing/archive/3c93fcc488632b0bdfeee3181586809932357598.tar.gz", sha256 = "b3a2db99901e3edaadb301c91f845db832559ad3c003a13d45e74b6816d2f67f" },
+    { url = "https://github.com/lvandeve/lodepng/archive/997936fd2b45842031e4180d73d7880e381cf33f.tar.gz", sha256 = "50db5b9a95ae74cdae6bd8e27a17baaf9b63e6479d73830a961ebcbe500263ca" },
+]
+
+setup = '''
+# the submodules, into the empty directories of the tag archive
+cp -a ../openfx-a5d9ca88512692b0a872044cfde90e3181ff5ad6/. OpenFX/
+cp -a ../openfx-supportext-8aff0b0ae59f50fd9a06abb560367ef7534730cf/. SupportExt/
+cp -a ../openfx-io-Natron-2.5.0/. OpenFX-IO/
+mkdir -p OpenFX-IO/IOSupport/SequenceParsing
+cp -a ../SequenceParsing-3c93fcc488632b0bdfeee3181586809932357598/. OpenFX-IO/IOSupport/SequenceParsing/
+cp -a ../lodepng-997936fd2b45842031e4180d73d7880e381cf33f/. lodepng/
+test -f OpenFX/Support/Plugins/Makefile.master
+test -f SupportExt/ofxsLut.cpp
+test -f OpenFX-IO/IOSupport/GenericReader.cpp
+test -f OpenFX-IO/IOSupport/SequenceParsing/SequenceParsing.cpp
+test -f lodepng/lodepng.cpp
+'''
+build = '''
+%make CONFIG=release BITS=64 CXXFLAGS_EXTRA="$CXXFLAGS" LDFLAGS_EXTRA="$LDFLAGS"
+'''
+install = '''
+%make_install CONFIG=release BITS=64
+test -f "$pkgdir/usr/OFX/Plugins/Arena.ofx.bundle/Contents/Linux-x86-64/Arena.ofx"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/openfx-arena/LICENSE"
+'''
