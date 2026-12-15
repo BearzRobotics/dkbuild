@@ -63,13 +63,12 @@ into `cache/`, named by checksum, and from then on everything rebuilds offline.
 Upstream builds that would download things themselves get those as pinned
 sources in their recipes instead.
 
-There is no repository server: packages travel on discs. `dkbuild discs` makes a
-**repository ISO** set of every package, signed (`images/repo.toml`), that any
-FenrirOS machine mounts as an apk repository to install and upgrade from, and a
-**source ISO** set of `cache/`, the git tree and the build image
-(`images/source.toml`), enough to rebuild the whole distribution offline. The
-private signing key goes on neither: keep it encrypted on a drive of its own
-(docs/setup-ubuntu.md, 8).
+The repository is published at **<https://repo.fenriros.dev>** (served from the build machine by Caddy; `contrib/caddy/`, `docs/build-server.md`), in two channels
+(`docs/repositories.md`): **unstable** is `repo/` exactly as dkbuild writes it (`https://repo.fenriros.dev/unstable/x86_64/Packages.adb`; the older `/x86_64/` address is the same thing),
+and **stable** is a dated snapshot of it that `contrib/promote-stable.dksh` makes when a maintainer decides (`https://repo.fenriros.dev/stable/x86_64/Packages.adb`; none made yet). Packages can
+also travel on discs: `dkbuild discs` makes a **repository ISO** set of every package, signed (`images/repo.toml`), that any FenrirOS machine mounts as an apk repository to install and upgrade from,
+and a **source ISO** set of `cache/`, the git tree and the build image (`images/source.toml`), enough to rebuild the whole distribution offline. The private signing key goes on neither: keep it
+encrypted on a drive of its own (docs/setup-ubuntu.md, 8).
 
 ## Tests
 
@@ -93,6 +92,8 @@ dependency chains; rebuilds; installing from the repository. They run once for e
 | `dkbuild outdated [--bump]` | recipes changed since their last build without a new release |
 | `dkbuild upstream [--all] [--refresh] [name]...` | which recipes have a newer upstream release (changes nothing) |
 | `dkbuild graph <name>...` | prints the build order |
+| `dkbuild enqueue [name]...` | asks a running `pkg` or `world` to build these next (no name: re-plan from the recipes as they are now) |
+| `dkbuild catalog` | writes the signed `catalog.json` of the packages' desktop entries |
 | `dkbuild fetch [name]...` | downloads sources and checks their checksums |
 | `dkbuild world [--force] [-P N] [--keep-going] [--no-check] [--twice] [--dry-run] [--key FILE]` | builds every recipe that is out of date (`-P N`: N builds at once; `--twice`, also for `pkg`: build each one a second time and fail it if the two differ); `--dry-run` prints the plan (build order, reasons, sources not fetched, recipes edited without a release bump) and builds nothing; exit 1 if something would stop the run |
 | `dkbuild pkg [--force] [--dry-run] [--key FILE] <name>...` | builds packages, their in-tree dependencies and whatever else their build roots hold |
@@ -103,16 +104,19 @@ dependency chains; rebuilds; installing from the repository. They run once for e
 
 ## Status
 
-x86_64 only: 3185 recipes in `packages/`. As of 2026-11-25, before the fixes below, 2809 of 3188 had their main package built at the recipe's
-current version and release, 5 only at an older one, and 374 have none (many were never reached or are blocked by
-another that fails). `repo/x86_64` holds 6852 apk files. The base system, LLVM 23, Zig, Rust (from source), Go,
-the kernel (7.3), dklilo, dkde, Hyprland, Firefox and many desktop applications are built. Not built yet include
-Brave, Electron, Code - OSS, LibreOffice, Thunderbird, Plasma and Kdenlive. The newest live ISO
-(`images/dkde-devel.toml`, 2026-11-24) was tested in QEMU with BIOS only; the user reports it booting on real hardware. Installing from
-it was not tested. aarch64 and riscv64 are profiles only. Current state: `docs/handoff.md`; plan:
-`docs/roadmap.md`; failures: `docs/unbuildable.md`. The cbuild importer (SPEC 5.9) writes draft recipes with
-`TODO(cbuild)` markers; there is no Solus `package.yml` importer (dropped: recipes come from Chimera and Alpine).
+As of 2026-12-15. x86_64 only: 3573 recipes in `packages/`; `repo/x86_64` holds 6026 apk files. The base system, LLVM 23, Zig, Rust (from source), Go, the kernel (7.x), dklilo, dkde,
+Hyprland, Firefox, Brave, Electron and many desktop applications are built; the world run (`contrib/worldloop.dksh`, `docs/handoff.md`) is on its nineteenth pass over the tree and the
+failures of each pass are fixed in the recipes for the next. Many recipes written recently (Octave, QGIS, GNU Radio, Natron, Signal Desktop and the other Signal clients, remote desktop
+servers) have **never been built**: their header says so. Live ISOs (`images/*.toml`) boot in QEMU (BIOS and UEFI) and on real hardware; installing is done with `dkinstaller`.
+aarch64 and riscv64 are profiles only (paused). Current state: `docs/handoff.md`; plan: `docs/roadmap.md`; failures: `docs/unbuildable.md`; moving the build to its own server:
+`docs/migration.md`.
 
-On 2026-11-26 an audit's findings (security and correctness, in dkbuild, its tests and many recipes) were fixed.
-Recipe changes from it are mostly **not built yet**, and a full rebuild from an empty repository is planned
-(`docs/roadmap.md`, `docs/handoff.md`).
+## Scripts in `contrib/`
+
+`worldloop.dksh` (the world run), `dkbuild-tui.dksh` (a terminal view of it), `promote-stable.dksh` (make the stable snapshot), `web-data.dksh` (data for the package browser),
+`build-server-setup.dksh`, `wireguard-setup.dksh`, `vaultwarden-setup.dksh` (a server, a VPN and a password vault; dry runs by default). Most are written in [dksh](https://github.com/BearzRobotics/dksh).
+
+## Contributing, and AI
+
+FenrirOS has one maintainer, and AI tools write a large part of the code and the recipes under their direction. Contributors are welcome: see `CONTRIBUTING.md`. Agents working here follow
+`AGENTS.md` (and the engineering standards in `ai/AGENTS.md`).
