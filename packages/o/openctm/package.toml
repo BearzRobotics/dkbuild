@@ -1,0 +1,55 @@
+# OpenCTM 1.0.3: compressed 3D triangle mesh file format library (.ctm). Written 2026-12-15. Not built yet: expect
+# first-build fixes. MeshLab's io_ctm plugin uses the system library when it finds one.
+# The upstream build is a set of gcc-only Makefiles (Makefile.linux hard-codes gcc and -s), so the recipe compiles the
+# library's ten C files (five of OpenCTM, five of the LZMA SDK copy in lib/liblzma, built with LZMA_PREFIX_CTM so its
+# symbols do not clash with a system LZMA) with the build's compiler and links the shared and static libraries itself.
+# Not built, with the reason: the tools/ directory (ctmconv, ctmviewer, ctmbench). They carry bundled copies of zlib,
+# libjpeg, pnglite, tinyxml, rply and glew and a GTK2/OpenGL viewer, so building them is a project of its own; nothing
+# in the tree needs them. Add them in a later revision if the converter is wanted.
+name = "openctm"
+version = "1.0.3"
+release = 1
+summary = "Library for compressing 3D triangle meshes (OpenCTM file format)"
+license = "Zlib"
+homepage = "https://openctm.sourceforge.net"
+hostdeps = ["pkgconf"]
+options = ["!check"]
+
+source = [
+    { url = "https://www.meshlab.net/data/libs/OpenCTM-1.0.3-src.zip", sha256 = "1310346651d96dc310022fde23a7d1a7810f32bccdfda4be0ea1b7a3cfd2b583" },
+]
+
+build = '''
+cd lib
+for f in openctm stream compressRAW compressMG1 compressMG2; do
+    ${CC:-clang} $CFLAGS -O2 -fPIC -std=gnu99 -DOPENCTM_BUILD -Iliblzma -DLZMA_PREFIX_CTM -c $f.c -o $f.o
+done
+for f in Alloc LzFind LzmaDec LzmaEnc LzmaLib; do
+    ${CC:-clang} $CFLAGS -O2 -fPIC -std=gnu99 -DLZMA_PREFIX_CTM -c liblzma/$f.c -o lzma-$f.o
+done
+${CC:-clang} $CFLAGS $LDFLAGS -shared -Wl,-soname,libopenctm.so.1 -o libopenctm.so.1.0.3 openctm.o stream.o compressRAW.o compressMG1.o compressMG2.o lzma-*.o -lm
+ar rcs libopenctm.a openctm.o stream.o compressRAW.o compressMG1.o compressMG2.o lzma-*.o
+'''
+install = '''
+cd lib
+install -Dm755 libopenctm.so.1.0.3 "$pkgdir/usr/lib/libopenctm.so.1.0.3"
+ln -s libopenctm.so.1.0.3 "$pkgdir/usr/lib/libopenctm.so.1"
+ln -s libopenctm.so.1 "$pkgdir/usr/lib/libopenctm.so"
+install -Dm644 libopenctm.a "$pkgdir/usr/lib/libopenctm.a"
+install -Dm644 openctm.h "$pkgdir/usr/include/openctm.h"
+install -Dm644 openctmpp.h "$pkgdir/usr/include/openctmpp.h"
+mkdir -p "$pkgdir/usr/lib/pkgconfig"
+cat > "$pkgdir/usr/lib/pkgconfig/openctm.pc" <<PC
+prefix=/usr
+libdir=\${prefix}/lib
+includedir=\${prefix}/include
+
+Name: OpenCTM
+Description: Compressed 3D triangle mesh library
+Version: 1.0.3
+Libs: -L\${libdir} -lopenctm
+Cflags: -I\${includedir}
+PC
+cd ..
+install -Dm644 LICENSE.txt "$pkgdir/usr/share/licenses/openctm/LICENSE.txt"
+'''

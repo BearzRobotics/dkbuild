@@ -1,0 +1,55 @@
+# Hugin: panorama photo stitcher (GUI on wxWidgets 3.2 GTK3; plus the command line tools nona, cpfind, autooptimiser,
+# pto_*, hugin_executor, fulla, ...). Written 2026-12-15 from the 2026.0.0 release tarball.
+# Not built yet: expect first-build fixes. Uncertain: wxWidgets' wx-config being found by CMake's FindwxWidgets (it
+# runs wx-config; the tree's wxwidgets installs it with the CMake build), whether vigra's OpenEXR/boost.python parts
+# were configured (see the vigra recipe), and the Python scripting interface (swig).
+# Bundled (not system): FLANN (src/foreign/flann, used by cpfind; FLANN is not packaged) and levmar (src/foreign/levmar,
+# an adapted copy that upstream always uses; built with LAPACK from openblas). Everything else is the system's: libpano13,
+# vigra (with OpenEXR), exiv2, lcms2, FFTW, sqlite, glew, TIFF/JPEG/PNG/zlib, OpenMP.
+# On: the Python scripting interface (BUILD_HSI, with swig) and OpenGL fast preview through X11 (HAVE_X11 path). Off,
+# with the reason: BUILD_WITH_EGL (the X11 context is what upstream's default and X11 session use; an EGL context needs
+# a glew built with EGL, which the tree's is not), BUILD_WITH_EPOXY (glew is used instead), GLUT (needed on macOS only),
+# SuiteSparse levmar (not packaged). Runtime helpers: enblend-enfuse (blending), libpano13 (PTmender etc.),
+# perl-image-exiftool (EXIF copy), make (the stitcher drives a makefile); autopano-sift-c is not packaged and not
+# needed (cpfind is Hugin's own control point finder).
+name = "hugin"
+version = "2026.0.0"
+release = 1
+summary = "Panorama photo stitcher and photo editing GUI"
+license = "GPL-2.0-or-later"
+homepage = "https://hugin.sourceforge.io"
+hostdeps = ["cmake", "ninja", "pkgconf", "gettext", "perl", "swig", "python"]
+builddeps = ["boost-devel", "exiv2-devel", "fftw-devel", "glew-devel", "glu-devel", "gtk+3-devel", "imath-devel", "lcms2-devel", "libjpeg-turbo-devel", "libpano13-devel", "libpng-devel", "libtiff-devel", "libx11-devel", "mesa-devel", "openblas-devel", "openexr-devel", "openmp-devel", "python-devel", "sqlite-devel", "vigra-devel", "wxwidgets-devel", "zlib-ng-compat-devel"]
+rundeps = ["enblend-enfuse", "libpano13", "perl-image-exiftool", "make", "hicolor-icon-theme"]
+options = ["!check"]
+
+source = [
+    { url = "https://downloads.sourceforge.net/project/hugin/hugin/hugin-2026.0/hugin-2026.0.0.tar.bz2", sha256 = "61de89179d97c2b601b4636ba17dfdcf25d423e75f6ad50f86acbdd9bff4dde4" },
+]
+
+# the vigra headers (and hugin's own vigra_ext) still use things C++17 removed from libc++ (std::unary_function,
+# std::random_shuffle, std::auto_ptr); the macro brings them back. If the first build shows it is not needed, drop it.
+environment = '''
+export CXXFLAGS="$CXXFLAGS -D_LIBCPP_ENABLE_CXX17_REMOVED_FEATURES"
+'''
+setup = '''
+# CMakeModules/FindVIGRA.cmake runs `ldd libvigraimpex.so` and greps the output for libilmimf/libopenexr to refuse a
+# vigra built without OpenEXR; the build root may have no ldd and the check is a hard error then. vigra's recipe builds
+# with WITH_OPENEXR=ON, so the check is skipped.
+sed -i 's/IF(CMAKE_SYSTEM_NAME STREQUAL "Linux")/IF(FALSE)/' CMakeModules/FindVIGRA.cmake
+grep -q 'IF(FALSE)' CMakeModules/FindVIGRA.cmake
+%cmake \
+    -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+    -DDISABLE_DPKG=ON \
+    -DBUILD_HSI=ON \
+    -DENABLE_LAPACK=ON \
+    -DBUILD_WITH_EGL=OFF \
+    -DBUILD_WITH_EPOXY=OFF
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+%cmake_install
+install -Dm644 COPYING.txt "$pkgdir/usr/share/licenses/hugin/COPYING.txt"
+'''
