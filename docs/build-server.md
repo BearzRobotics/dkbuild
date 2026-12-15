@@ -91,6 +91,12 @@ had stopped others before they reached the machine; this is what got through. Th
   Quick looks: `tail -f /var/log/auth.log`, `fail2ban-client status`, `ausearch -m avc -ts recent`, `jq -r '.request.remote_ip' /var/log/caddy/site-access.log | sort | uniq -c | sort -rn | head`.
 - Not done yet: sending the logs off the machine (a second copy that an intruder cannot edit), and alerts (mail or a message when a ban or an audit rule fires). Written and tested here only as far as the filters and the file contents; the jails, auditd and its rules have not run on a FenrirOS machine.
 
+## Package sets (server stacks)
+
+`images/package-sets.txt` lists the groups the installer offers on its packages screen (Caddy web server, PostgreSQL, Incus, podman, Samba, NFS, Unbound, BIND, a native mail server of Postfix, Dovecot and Rspamd, Prometheus with Grafana, WireGuard, backups ...).
+No stack needs Docker; a stack only installs packages and enables nothing. The installer reads the file from the repository: online installs fetch `https://repo.fenriros.dev/x86_64/packages-sets.txt` (the address is taken from `/etc/apk/repositories`),
+and `dkbuild discs` copies the file onto the repo ISO for offline installs. After changing it, publish it with `cp images/package-sets.txt repo/x86_64/`. `dkbuild prune` leaves it alone.
+
 ## The server image
 
 `images/server.toml` (image name `server`; `dkbuild image --date images/server.toml` keeps it as `out/archive/FenrirOS-v0-server-<stamp>.iso`) is the general server: the base system with ssh,
