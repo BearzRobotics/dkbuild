@@ -1,0 +1,35 @@
+# neatvnc 1.0.4 (Andri Yngvason): VNC server library used by wayvnc. Written 2026-12-15.
+# Not built yet: expect first-build fixes. Every optional feature that has a package is on: JPEG (libjpeg-turbo's turbojpeg,
+# Tight encoding), TLS (gnutls: VeNCrypt and anonymous TLS), nettle (RSA-AES security types and WebSocket support), GBM (dmabuf
+# frames) and H.264 (ffmpeg libavcodec/libavfilter/libavutil with libdrm). Not enabled: systemtap tracing (no sdt.h
+# probes wanted), experimental features (upstream marks them unfinished), examples, benchmarks, tests (need extra libraries
+# and are for upstream's use). Shared and static libraries (-static is split off automatically).
+name = "neatvnc"
+version = "1.0.4"
+release = 1
+summary = "VNC server library"
+license = "ISC"
+homepage = "https://github.com/any1/neatvnc"
+hostdeps = ["meson", "pkgconf"]
+builddeps = ["aml-devel", "pixman-devel", "libdrm-devel", "libjpeg-turbo-devel", "gnutls-devel", "nettle-devel", "gmp-devel", "mesa-devel", "ffmpeg-devel", "zlib-ng-compat-devel", "libpng-devel"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/any1/neatvnc/archive/refs/tags/v1.0.4.tar.gz", sha256 = "c40d74bb788a60519e6c926f04515502de7859abcfd74f2a18f97bd02f4dc231" },
+]
+
+setup = '''
+%meson \
+    -Djpeg=enabled \
+    -Dtls=enabled \
+    -Dnettle=enabled \
+    -Dgbm=enabled \
+    -Dh264=enabled
+'''
+build = '''
+%meson_build
+'''
+install = '''
+%meson_install
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/neatvnc/COPYING"
+'''
