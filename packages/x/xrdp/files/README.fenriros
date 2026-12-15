@@ -1,0 +1,20 @@
+xrdp on FenrirOS: switching the RDP server on
+==============================================
+
+The package installs the server but leaves it OFF: no service enabled, no certificate or key, no account.
+Users log in with their normal system account (PAM service xrdp-sesman); root login is off
+(AllowRootLogin=false in /etc/xrdp/sesman.ini).
+
+1. Install the X driver for sessions: apk add xorgxrdp   (the [Xorg] session type in /etc/xrdp/xrdp.ini)
+2. Make the TLS certificate and key (xrdp.ini requires security_layer=tls and reads these two files):
+     openssl req -x509 -newkey rsa:4096 -sha256 -nodes -days 3650 -subj "/CN=$(hostname)" \
+         -keyout /etc/xrdp/key.pem -out /etc/xrdp/cert.pem
+     chmod 600 /etc/xrdp/key.pem
+   For the classic-layer keys xrdp reads at start:  xrdp-keygen xrdp /etc/xrdp/rsakeys.ini
+3. Start it now and at every boot:  dinitctl enable xrdp   (xrdp-sesman is started with it)
+4. Open 3389/tcp in the firewall (firewalld: firewall-cmd --permanent --add-port=3389/tcp).
+5. Connect from a client (Remmina, KRDC, xfreerdp, mstsc). The session type is chosen on the xrdp login
+   screen; the desktop is what /etc/X11/Xsession starts (dkde-session --x11).
+
+Using a certificate from your own CA: replace the two files and restart xrdp.
+/usr/share/doc/xrdp/xrdp.ini.sample is the shipped /etc/xrdp/xrdp.ini (TLS required, no default credentials).

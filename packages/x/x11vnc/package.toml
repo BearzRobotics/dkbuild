@@ -1,0 +1,52 @@
+# x11vnc 0.9.17: VNC server for an X display that is already running (the X11 session, dkde-wm on XLibre Xorg). Written 2026-12-15.
+# Not built yet: expect first-build fixes (autoreconf is run: the GitHub tag has no configure).
+# INERT: the package installs a program and a desktop launcher only. No service, no password file, no listener until a user runs x11vnc.
+# Documented use (also in /usr/share/doc/x11vnc/README.fenriros): x11vnc -display :0 -rfbauth ~/.vnc/passwd -localhost -ssl (store the
+# password with `x11vnc -storepasswd`; -localhost with an SSH tunnel is the safest). Built against our libvncserver 0.9.15 (libvncserver and libvncclient).
+# Optional features, all on (the packages exist): OpenSSL (-ssl, -sslonly), libdrm (DRM/KMS framebuffer capture), Avahi (mDNS announce), cairo
+# (cursor and text overlays), XInput2, Xinerama, Xrandr, Xfixes, Xdamage, Xcomposite, Xcursor, XTest, XKB. Not on: v4l (no capture hardware wanted),
+# Mac OS X native (platform). The tk GUI (tkx11vnc) is a script that needs tk and is not installed as a dependency.
+name = "x11vnc"
+version = "0.9.17"
+release = 1
+summary = "VNC server for real X displays"
+license = "GPL-2.0-or-later"
+homepage = "https://github.com/LibVNC/x11vnc"
+hostdeps = ["autoconf", "automake", "autoconf-archive", "libtool", "pkgconf"]
+builddeps = ["libvncserver-devel", "openssl-devel", "libjpeg-turbo-devel", "zlib-ng-compat-devel", "libdrm-devel", "avahi-devel", "cairo-devel", "libx11-devel", "libxext-devel", "libxtst-devel", "libxinerama-devel", "libxrandr-devel", "libxfixes-devel", "libxdamage-devel", "libxcomposite-devel", "libxcursor-devel", "libxi-devel", "xorgproto"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/LibVNC/x11vnc/archive/refs/tags/0.9.17.tar.gz", sha256 = "3ab47c042bc1c33f00c7e9273ab674665b85ab10592a8e0425589fe7f3eb1a69" },
+]
+
+# !check: `make check` has no tests that can run without an X display.
+setup = '''
+mkdir -p m4
+autoreconf -fi
+./configure \
+    --prefix=/usr \
+    --sysconfdir=/etc \
+    --localstatedir=/var \
+    --with-ssl \
+    --with-crypto \
+    --with-drm \
+    --with-avahi \
+    --with-cairo \
+    --with-xkeyboard \
+    --with-xinerama \
+    --with-xrandr \
+    --with-xfixes \
+    --with-xdamage \
+    --with-xcomposite \
+    --with-xrecord \
+    --without-v4l
+'''
+build = '''
+%make
+'''
+install = '''
+%make_install
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/x11vnc/COPYING"
+install -Dm644 $pkgfiles/README.fenriros "$pkgdir/usr/share/doc/x11vnc/README.fenriros"
+'''

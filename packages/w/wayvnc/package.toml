@@ -1,0 +1,48 @@
+# wayvnc 0.10.2 (Andri Yngvason): VNC server for wlroots-style Wayland compositors (wlr-screencopy or ext-image-copy-capture,
+# virtual pointer and virtual keyboard: dkde-compositor offers all of them). Written 2026-12-15.
+# Not built yet: expect first-build fixes.
+# INERT: the package enables nothing, listens on nothing and ships no config and no password. It installs
+#   /usr/lib/dinit.d/user/wayvnc   a dinit USER service (same place as krdp's); off until the user runs `dinitctl enable wayvnc`
+#   /usr/lib/pam.d/wayvnc          PAM stack (system-remote-login), used when the config says enable_pam=true
+#   /usr/share/doc/wayvnc/config.example   documented example config (TLS + PAM; no password in it)
+# Optional features, all on: PAM authentication (-Dpam=enabled), GPU-side screencopy through GBM (-Dscreencopy-dmabuf=enabled),
+# man pages (scdoc). TLS/RSA-AES/H.264 come from neatvnc (built with gnutls, nettle and ffmpeg). Tests (-Dtests=true, cmocka) run in check.
+# Upstream's wayvnc.pam (pam_unix only) is not installed: ours includes the system's remote-login stack like sshd's.
+name = "wayvnc"
+version = "0.10.2"
+release = 1
+summary = "VNC server for Wayland compositors"
+license = "ISC"
+homepage = "https://github.com/any1/wayvnc"
+archs = ["x86_64", "aarch64"]
+hostdeps = ["meson", "pkgconf", "scdoc", "wayland", "wayland-protocols"]
+builddeps = ["aml-devel", "neatvnc-devel", "wayland-devel", "wayland-protocols", "libxkbcommon-devel", "pixman-devel", "libdrm-devel", "jansson-devel", "mesa-devel", "linux-pam-devel"]
+checkdeps = ["cmocka-devel"]
+rundeps = ["linux-pam-base"]
+
+source = [
+    { url = "https://github.com/any1/wayvnc/archive/refs/tags/v0.10.2.tar.gz", sha256 = "a85c6556a249b631551213f1e0fc20861458aea381996fd30a11fea431a465f9" },
+]
+
+setup = '''
+%meson \
+    -Dpam=enabled \
+    -Dscreencopy-dmabuf=enabled \
+    -Dman-pages=enabled \
+    -Dtests=true
+'''
+build = '''
+%meson_build
+'''
+check = '''
+meson test -C build --no-rebuild --print-errorlogs
+'''
+install = '''
+%meson_install
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/wayvnc/COPYING"
+install -Dm644 $pkgfiles/wayvnc.user "$pkgdir/usr/lib/dinit.d/user/wayvnc"
+install -Dm644 $pkgfiles/wayvnc.pam "$pkgdir/usr/lib/pam.d/wayvnc"
+install -Dm644 $pkgfiles/config.example "$pkgdir/usr/share/doc/wayvnc/config.example"
+install -Dm644 README.md "$pkgdir/usr/share/doc/wayvnc/README.md"
+install -Dm644 FAQ.md "$pkgdir/usr/share/doc/wayvnc/FAQ.md"
+'''

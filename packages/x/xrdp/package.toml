@@ -1,0 +1,99 @@
+# xrdp 0.10.7: RDP server for Linux (a login screen, then an X session through xorgxrdp, or a VNC session). Written 2026-12-15.
+# Not built yet: expect first-build fixes (the release tarball ships a generated configure, libtool is not regenerated).
+# INERT, by the project's rules for servers: the package installs /etc/dinit.d/xrdp and /etc/dinit.d/xrdp-sesman but enables neither, ships NO
+# certificate, key or rsakeys.ini (upstream's `make install` generates them: the install step deletes them), no default account and no password
+# (logins go through PAM). The system's setup tool, to switch it on: (1) make the TLS pair
+#   openssl req -x509 -newkey rsa:4096 -sha256 -nodes -days 3650 -subj "/CN=$(hostname)" -keyout /etc/xrdp/key.pem -out /etc/xrdp/cert.pem
+#   chmod 640 /etc/xrdp/key.pem   (group: root; xrdp runs as root and drops privileges per session)
+#   xrdp-keygen xrdp /etc/xrdp/rsakeys.ini   (only needed by the classic RDP security layer; harmless, xrdp reads it at start)
+# (2) dinitctl enable xrdp (it depends on xrdp-sesman); the port is 3389/tcp in /etc/xrdp/xrdp.ini. See /usr/share/doc/xrdp/README.fenriros.
+# Source changes (each followed by a grep -q check):
+#  - configure: upstream appends -Werror on Linux (AX_APPEND_COMPILE_FLAGS([-Werror])); Alpine removes it too. clang warns where gcc does not, and a
+#    warning must not stop a package build. Done on the generated configure (the loop `for flag in -Werror`), not configure.ac: no autoreconf.
+#  - xrdp.ini.in: security_layer=negotiate becomes tls (the user's rule: TLS required, no fallback to the classic RDP layer), with certificate and
+#    key_file set to /etc/xrdp/cert.pem and key.pem. Clients must support TLS (all current ones: FreeRDP, Remmina, Windows mstsc, KRDC do).
+#  - sesman.ini.in: AllowRootLogin=false (an RDP login as root is not wanted by default); [Xorg] param=Xorg becomes /usr/libexec/Xorg (the
+#    non-suid server; the one in /usr/bin is the suid-wrapper path which refuses sesman's -config; same fix as Alpine's and Fedora's).
+#  - /usr/lib/pam.d/xrdp-sesman is our own (system-remote-login, as sshd's) instead of upstream's pam_unix/system-auth variants.
+# Optional features, all with packages in the tree are on: PAM, IPv6 (upstream calls it experimental), AF_VSOCK (Hyper-V/VMware/KVM guests), FUSE 3
+# (drive redirection, clipboard files), turbojpeg and jpeg modules, pixman, fdk-aac, opus, lame (sound codecs), x264, openh264 (H.264 for RDP
+# graphics), imlib2 (non-BMP backgrounds), freetype2 (login screen fonts), unit tests (check, cmocka).
+# Off, with reasons: neutrinordp (the RDP proxy module is written against FreeRDP 1/2 API, direct freerdp->settings access; the tree has FreeRDP 3);
+# kerberos (PAM is used); xrdpvr (an unfinished ffmpeg demo, uses removed ffmpeg APIs); smartcard (upstream: experimental, not for production);
+# utmp (musl's utmp functions are stubs); BSD auth (not our OS); devel-* (debugging options). Sound needs pulseaudio-module-xrdp, which builds against
+# PulseAudio's source; the tree has PipeWire's pulse server, no PulseAudio: sound redirection is not built (see the report).
+name = "xrdp"
+version = "0.10.7"
+release = 1
+summary = "RDP server for Linux"
+license = "Apache-2.0"
+homepage = "https://www.xrdp.org"
+hostdeps = ["pkgconf", "nasm", "openssl"]
+builddeps = ["openssl-devel", "linux-pam-devel", "libx11-devel", "libxfixes-devel", "libxrandr-devel", "fuse-devel", "libjpeg-turbo-devel", "pixman-devel", "fdk-aac-devel", "opus-devel", "lame-devel", "x264-devel", "openh264-devel", "imlib2-devel", "freetype-devel", "linux-headers"]
+checkdeps = ["check-devel", "cmocka-devel"]
+rundeps = ["bash", "xinit", "linux-pam-base"]
+
+source = [
+    { url = "https://github.com/neutrinolabs/xrdp/releases/download/v0.10.7/xrdp-0.10.7.tar.gz", sha256 = "0db1c3a492f4533708202b20232521e8d5654738afe4656d63a4da70c75cc896" },
+]
+
+setup = '''
+# -Werror off (see the header): the generated configure
+sed -i 's/^for flag in -Werror; do$/for flag in ; do/' configure
+if grep -q '^for flag in -Werror; do$' configure; then exit 1; fi
+# TLS only, certificate paths (see the header)
+sed -i -e 's/^security_layer=negotiate$/security_layer=tls/' \
+    -e 's|^certificate=$|certificate=/etc/xrdp/cert.pem|' \
+    -e 's|^key_file=$|key_file=/etc/xrdp/key.pem|' xrdp/xrdp.ini.in
+grep -q '^security_layer=tls$' xrdp/xrdp.ini.in
+grep -q '^certificate=/etc/xrdp/cert.pem$' xrdp/xrdp.ini.in
+grep -q '^key_file=/etc/xrdp/key.pem$' xrdp/xrdp.ini.in
+# no root login, non-suid Xorg (see the header)
+sed -i -e 's/^AllowRootLogin=true$/AllowRootLogin=false/' \
+    -e 's|^param=Xorg$|param=/usr/libexec/Xorg|' sesman/sesman.ini.in
+grep -q '^AllowRootLogin=false$' sesman/sesman.ini.in
+grep -q '^param=/usr/libexec/Xorg$' sesman/sesman.ini.in
+./configure \
+    --prefix=/usr \
+    --sysconfdir=/etc \
+    --localstatedir=/var \
+    --sbindir=/usr/sbin \
+    --libexecdir=/usr/libexec \
+    --with-systemdsystemunitdir=no \
+    --with-pamconfdir=/usr/lib/pam.d \
+    --enable-pam \
+    --enable-ipv6 \
+    --enable-vsock \
+    --enable-fuse \
+    --enable-jpeg \
+    --enable-tjpeg \
+    --enable-pixman \
+    --enable-fdkaac \
+    --enable-opus \
+    --enable-mp3lame \
+    --enable-x264 \
+    --enable-openh264 \
+    --with-imlib2=yes \
+    --with-freetype2=yes \
+    --enable-tests
+'''
+build = '''
+%make
+'''
+check = '''
+make check
+'''
+install = '''
+%make_install
+# upstream's install hook made a certificate, a key and rsakeys.ini here: never ship key material (see the header)
+rm -f "$pkgdir/etc/xrdp/cert.pem" "$pkgdir/etc/xrdp/key.pem" "$pkgdir/etc/xrdp/rsakeys.ini"
+# our PAM stack replaces upstream's (see the header)
+install -Dm644 $pkgfiles/xrdp-sesman.pam "$pkgdir/usr/lib/pam.d/xrdp-sesman"
+# dinit services: installed, NOT enabled (no symlink in boot.d)
+install -Dm644 $pkgfiles/xrdp "$pkgdir/etc/dinit.d/xrdp"
+install -Dm644 $pkgfiles/xrdp-sesman "$pkgdir/etc/dinit.d/xrdp-sesman"
+install -Dm644 $pkgfiles/xrdp-tmpfiles.conf "$pkgdir/usr/lib/tmpfiles.d/xrdp.conf"
+install -Dm644 $pkgfiles/README.fenriros "$pkgdir/usr/share/doc/xrdp/README.fenriros"
+install -Dm644 /dev/stdin "$pkgdir/usr/share/doc/xrdp/xrdp.ini.sample" < "$pkgdir/etc/xrdp/xrdp.ini"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/xrdp/COPYING"
+'''

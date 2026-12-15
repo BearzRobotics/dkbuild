@@ -1,0 +1,14 @@
+x11vnc on FenrirOS
+===================
+
+x11vnc shares the X display of a running X11 session (the dkde X11 session, dkde-wm). Nothing runs until
+you start it; the package ships no service, no password and no configuration.
+(For the Wayland session use wayvnc; for a separate remote login screen use xrdp.)
+
+Recommended start (password file, encrypted, reachable only through an SSH tunnel):
+  x11vnc -storepasswd                   # asks for a password, stores it in ~/.vnc/passwd (mode 600)
+  x11vnc -display :0 -auth guess -rfbauth ~/.vnc/passwd -localhost -forever -ssl SAVE
+and from the other machine:  ssh -L 5900:localhost:5900 user@host   then connect a VNC client to localhost:5900.
+
+To listen on the network, drop -localhost, keep -ssl (and -rfbauth); open 5900/tcp in the firewall.
+Without -rfbauth or -passwd x11vnc asks nothing: never run it that way on a network.

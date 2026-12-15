@@ -1,0 +1,39 @@
+# xorgxrdp 0.10.5: the Xorg modules xrdp's [Xorg] session type needs (xrdpdev video driver, xrdpkeyb and xrdpmouse input drivers, the
+# xorgxrdp module that sends the screen to xrdp). Written 2026-12-15. Not built yet: expect first-build fixes.
+# It is built against XLibre's server (xlibre-xserver-devel provides xorg-server.pc; configure takes the module directory from that file's moduledir,
+# so the modules land where XLibre looks, /usr/lib/xorg/modules/xlibre-25 if the .pc says so). UNCERTAIN: xorgxrdp is written for X.org 1.20-21.1 internals;
+# XLibre 25.x has changed driver-visible server APIs (it removed some legacy code), so the compile may fail on a removed symbol; nothing in the source
+# was checked against XLibre's headers. If it breaks, the fix is a patch here, or building xrdp's [Xvnc] session type with another server instead.
+# Optional features: glamor (--enable-glamor: GPU-accelerated drawing through DRI3 and GBM; libdrm, mesa/gbm, epoxy, EGL), SIMD routines (nasm, x86_64).
+# Inert: it only installs modules and /etc/X11/xrdp/xorg.conf (used by xrdp's sessions); no service, no listener.
+name = "xorgxrdp"
+version = "0.10.5"
+release = 1
+summary = "Xorg drivers for xrdp"
+license = "X11"
+homepage = "https://github.com/neutrinolabs/xorgxrdp"
+hostdeps = ["pkgconf", "nasm"]
+builddeps = ["xlibre-xserver-devel", "xrdp-devel", "libdrm-devel", "mesa-devel", "libepoxy-devel", "xorgproto", "libx11-devel"]
+rundeps = ["xrdp", "xlibre-xserver"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/neutrinolabs/xorgxrdp/releases/download/v0.10.5/xorgxrdp-0.10.5.tar.gz", sha256 = "a5d03435f0ef48bf3d5010e63d9264f2334e7063cba3ecd8d4c0a15616a4f712" },
+]
+
+# !check: upstream's test suite starts an X server and a client (needs a display and sockets the sandbox lacks); Alpine disables it too.
+setup = '''
+echo "xorg-server moduledir: $(pkg-config --variable=moduledir xorg-server)"
+./configure \
+    --prefix=/usr \
+    --sysconfdir=/etc \
+    --localstatedir=/var \
+    --enable-glamor
+'''
+build = '''
+%make
+'''
+install = '''
+%make_install
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/xorgxrdp/COPYING"
+'''

@@ -1,13 +1,17 @@
-# Remmina with FreeRDP 3, SSH, SPICE and web plugins (its VNC plugin needs
-# libvncserver, not in the tree yet).
+# Remmina with FreeRDP 3, SSH, SPICE, web, VNC (libvncserver's client), GVNC (gtk-vnc) and X2Go plugins.
+# r2 (2026-12-15, remote desktop for dkde): VNC plugin on (libvncserver is built now), the GVNC plugin on (gtk-vnc; it handles the VNC
+# encodings and TLS types the libvncclient plugin lacks) and the X2Go plugin on (it only needs libssh/libxkbfile; at runtime it
+# runs pyhoca-cli, which is not in the tree: the plugin shows up but connecting fails until pyhoca-cli is installed).
+# KDE Wallet plugin stays off: Remmina 1.4.44 supports KWallet through KDE Frameworks 5 (KF5Wallet) only, the tree has Frameworks 6.
+# Not built yet: expect first-build fixes.
 name = "remmina"
 version = "1.4.44"
-release = 1
+release = 2
 summary = "Remote desktop client (RDP, VNC, SPICE, SSH, ...)"
 license = "GPL-2.0-or-later"
 homepage = "https://remmina.org"
 hostdeps = ["cmake", "ninja", "pkgconf", "gettext"]
-builddeps = ["gtk+3-devel", "freerdp-devel", "libssh-devel", "vte-devel", "libsecret-devel", "avahi-devel", "spice-gtk-devel", "libsodium-devel", "json-glib-devel", "curl-devel", "harfbuzz-devel", "openssl-devel", "webkitgtk-devel", "libx11-devel", "libxkbfile-devel", "wayland-devel", "pcre2-devel", "libayatana-appindicator-devel", "glib-devel"]
+builddeps = ["gtk+3-devel", "freerdp-devel", "libssh-devel", "vte-devel", "libsecret-devel", "avahi-devel", "spice-gtk-devel", "libsodium-devel", "json-glib-devel", "curl-devel", "harfbuzz-devel", "openssl-devel", "webkitgtk-devel", "libx11-devel", "libxkbfile-devel", "wayland-devel", "pcre2-devel", "libvncserver-devel", "gtk-vnc-devel", "libayatana-appindicator-devel", "glib-devel"]
 options = ["!check"]
 
 source = [
@@ -17,13 +21,13 @@ source = [
 setup = '''
 %cmake \
     -DWITH_FREERDP3=ON \
-    -DWITH_LIBVNCSERVER=OFF \
-    -DWITH_X2GO=OFF \
+    -DWITH_LIBVNCSERVER=ON \
+    -DWITH_X2GO=ON \
     -DWITH_KF5WALLET=OFF \
     -DWITH_PYTHONLIBS=OFF \
     -DWITH_NEWS=OFF \
     -DWITH_WWW=ON \
-    -DWITH_GVNC=OFF
+    -DWITH_GVNC=ON
 '''
 build = '''
 %cmake_build
