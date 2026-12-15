@@ -58,4 +58,4 @@ app (Tools, Export vault, encrypted) somewhere else. The archive holds the vault
 ## Not done / untested
 
 The script is tested against fake `firewall-cmd`, `dinitctl` and a real sqlite3 database; nothing here has run on a real machine. The `vaultwarden` package is built from this tree's recipe (1.37.5) but has not been installed
-or started anywhere yet; its dinit file runs it as `_vaultwarden` with `/etc/vaultwarden.env`. The `caddy` recipe is a draft imported from another distribution and has not been built.
+or started anywhere yet; its dinit file runs it as `_vaultwarden` with `/etc/vaultwarden.env`. `caddy` 2.11.9 is built (the recipe began as an import from another distribution); `vaultwarden` was not in the repository on 2026-12-15 and was queued in the world run.
