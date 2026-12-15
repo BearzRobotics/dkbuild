@@ -41,7 +41,7 @@
 # Not built yet.
 name = "cef"
 version = "156.0.15"
-release = 1
+release = 2
 summary = "Chromium Embedded Framework"
 license = "BSD-3-Clause"
 homepage = "https://github.com/chromiumembedded/cef"
@@ -155,6 +155,12 @@ grep -qx x86_64-unknown-linux-musl build/rust/known-target-triples.txt ||
 mv ../crubit-a355b02da81bc9f350925c73ec0322ce4d5140f1 crubit
 mkdir -p third_party/rust-toolchain-intermediate out/crubit/target/cargo_home
 ln -sfn ../../crubit third_party/rust-toolchain-intermediate/crubit
+# r2 (2026-12-15): this crubit imports the trait that has Region::get_name() only for compilers dated 2026-07-31 up to (not including) 2026-09-05
+# (`#[rustversion::before(2026-09-05)]` over `use rustc_middle::ty::RegionExt as _;`, cc_bindings_from_rs/generate_bindings/format_type.rs): the system rustc is newer than that date
+# and still has RegionExt, so the four calls fail ("error[E0599]: no method named `get_name` found ... trait `RegionExt` ... is not in scope"). The upper date limit is removed
+# (source edit: sed; grep -q checks that the import is left without it).
+sed -i '/^#\[rustversion::before(2026-09-05)\]$/d' crubit/cc_bindings_from_rs/generate_bindings/format_type.rs
+! grep -q 'rustversion::before(2026-09-05)' crubit/cc_bindings_from_rs/generate_bindings/format_type.rs
 sed "s|^directory = \"vendor\"|directory = \"$PWD/crubit/vendor\"|" crubit/.cargo/config.toml \
     > out/crubit/target/cargo_home/config.toml
 grep -q "$PWD/crubit/vendor" out/crubit/target/cargo_home/config.toml

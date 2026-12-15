@@ -13,7 +13,7 @@
 # system's own accounts through PAM (the `cockpit` stack), no default credentials.
 name = "cockpit"
 version = "372"
-release = 1
+release = 2
 summary = "Web interface for servers"
 license = "LGPL-2.1-or-later"
 homepage = "https://cockpit-project.org"
@@ -28,6 +28,10 @@ source = [
 ]
 
 setup = '''
+# r2 (2026-12-14): musl 1.2.6's unistd.h has no close_range() ("call to undeclared function 'close_range'", src/ws/cockpitauth.c:457), but the kernel call exists
+# (SYS_close_range in musl's <sys/syscall.h>): the one call closes the child's file descriptors from 3 up through syscall() (source edit: sed).
+sed -i 's|^#include "cockpitauth.h"|#include "cockpitauth.h"\n#include <sys/syscall.h>|; s|close_range (3, ~0U, 0);|syscall (SYS_close_range, 3, ~0U, 0);|' src/ws/cockpitauth.c
+grep -q 'SYS_close_range, 3' src/ws/cockpitauth.c
 %configure \
     --libexecdir=/usr/lib \
     --localstatedir=/var \
