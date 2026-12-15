@@ -1,0 +1,35 @@
+# libpano13 (Panorama Tools library and command line tools: PTmender, PTblender, PToptimizer, PTroller, PTcrop, ...), the
+# stitching engine Hugin links against. Written 2026-12-15 from the upstream CMake build. Not built yet: expect first-build fixes.
+# Choices: upstream builds both libpano13.so and libpano13.a (the static archive is shipped by the -static split).
+# Off: SUPPORT_JAVA_PROGRAMS (the ptpicker/pteditor Java GUI stubs, which nothing in the tree uses and which need a JDK
+# and JNI at build time) and USE_SPARSE_LEVMAR (an alternative optimiser that needs SuiteSparse, which is not packaged;
+# the default dense Levenberg-Marquardt is what Hugin's PToptimizer path expects). Uncertain: the man pages come from
+# .pod files through pod2man (perl), which is why perl is a hostdep.
+name = "libpano13"
+version = "2.9.23"
+release = 1
+summary = "Panorama Tools library and tools for stitching and transforming panoramic images"
+license = "GPL-2.0-or-later"
+homepage = "https://panotools.sourceforge.net"
+hostdeps = ["cmake", "ninja", "pkgconf", "perl"]
+builddeps = ["libjpeg-turbo-devel", "libpng-devel", "libtiff-devel", "zlib-ng-compat-devel"]
+options = ["!check"]
+
+source = [
+    { url = "https://downloads.sourceforge.net/project/panotools/libpano13/libpano13-2.9.23/libpano13-2.9.23.tar.gz", sha256 = "e7c076d37a14c39434962115e47ddbe18452ca3de5ce40e2aaefa7cf5815ea28" },
+]
+
+# upstream's tests/ directory has no automated suite wired into CMake (options "!check")
+setup = '''
+%cmake \
+    -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+    -DSUPPORT_JAVA_PROGRAMS=OFF \
+    -DUSE_SPARSE_LEVMAR=OFF
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+%cmake_install
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/libpano13/COPYING"
+'''

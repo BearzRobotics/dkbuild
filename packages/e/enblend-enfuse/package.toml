@@ -1,0 +1,48 @@
+# enblend and enfuse: image blenders (multi-resolution spline) and exposure fusion, the helper programs Hugin calls to
+# blend stitched panoramas. Written 2026-12-15 from the 4.2 release tarball (2016; upstream cut no later release, and
+# distros such as Arch build an hg snapshot of the 4.2 maintenance branch instead: a snapshot is not allowed here).
+# Not built yet: expect first-build fixes. The code is old C++ and is the most likely part of this set to fail on
+# clang 20+/libc++/Boost 1.91; the two source edits below are the ones visible from reading it.
+# Features: OpenMP on, OpenEXR on (through pkg-config), dynamic loading on (check). Off by default upstream and left
+# off: --enable-image-cache (an experimental large-image mode), --with-dmalloc (debug allocator). tcmalloc is picked up
+# if gperftools is ever packaged (not in the tree). The PDF/HTML manual needs LaTeX, hevea and gnuplot at build time and
+# is not built (configure skips it when they are missing); the man pages are made by help2man from the built programs.
+name = "enblend-enfuse"
+version = "4.2"
+release = 1
+summary = "Tools to blend overlapping images and to fuse exposure brackets"
+license = "GPL-2.0-or-later"
+homepage = "https://enblend.sourceforge.net"
+hostdeps = ["autoconf", "automake", "libtool", "perl", "help2man", "pkgconf"]
+builddeps = ["boost-devel", "gsl-devel", "lcms2-devel", "libjpeg-turbo-devel", "libpng-devel", "libtiff-devel", "openexr-devel", "imath-devel", "openmp-devel", "vigra-devel", "zlib-ng-compat-devel"]
+options = ["!check"]
+
+source = [
+    { url = "https://downloads.sourceforge.net/project/enblend/enblend-enfuse/enblend-enfuse-4.2/enblend-enfuse-4.2.tar.gz", sha256 = "8703e324939ebd70d76afd350e56800f5ea2c053a040a5f5218b2a1a4300bd48" },
+]
+
+# 2016 code written for C++11 libraries: it derives its functors from std::unary_function and std::binary_function, which
+# libc++ hides in C++17 and later; the macro brings back every feature C++17 removed (unary/binary_function, auto_ptr,
+# random_shuffle) without touching the sources
+environment = '''
+export CXXFLAGS="$CXXFLAGS -D_LIBCPP_ENABLE_CXX17_REMOVED_FEATURES"
+'''
+setup = '''
+# musl's <glob.h> has no GLOB_BRACE and no GLOB_TILDE (glibc extensions): src/filespec.cc's "shell" globbing algorithm
+# ORs them into its flags. Defined as 0 after the include, that algorithm then behaves like the "wildcard" one (no {a,b}
+# or ~ expansion in file names given on the command line; the shell does both before enblend sees them)
+sed -i '/^#include <glob.h>$/a #ifndef GLOB_BRACE\n#define GLOB_BRACE 0\n#endif\n#ifndef GLOB_TILDE\n#define GLOB_TILDE 0\n#endif' src/filespec.cc
+grep -q 'define GLOB_BRACE 0' src/filespec.cc
+# the 2016 configure and config.guess do not know this target triple: regenerate them
+autoreconf -fi
+%configure \
+    --enable-openmp \
+    --with-openexr
+'''
+build = '''
+%make
+'''
+install = '''
+%make_install
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/enblend-enfuse/COPYING"
+'''

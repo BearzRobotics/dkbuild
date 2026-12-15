@@ -1,0 +1,43 @@
+# VIGRA computer vision library (C++ templates + the libvigraimpex image import/export library), the image engine of Hugin,
+# enblend/enfuse and several other tools. Written 2026-12-15 from the upstream CMake build. Not built yet: expect first-build fixes.
+# 1.12.4 is the newest tagged release; upstream publishes no release tarballs, so this is the GitHub tag archive (Version-1-12-4).
+# On: OpenEXR (Hugin refuses a libvigraimpex without it), HDF5, Boost Graph, FFTW (double and float), JPEG/PNG/TIFF/zlib, and the
+# Python bindings (vigranumpy, using boost.python and numpy; if CMake does not find those it only prints "vigranumpy disabled",
+# so check the log of the first build for that line).
+# Off, with the reason: LEMON graph library (WITH_LEMON: not packaged; the Boost Graph back end covers the same algorithms),
+# the Doxygen/Sphinx manuals (BUILD_DOCS: they need doxygen and sphinx at build time and are 100 MB of HTML), the test programs
+# (BUILD_TESTS: the suite takes hours; the recipe has no check step).
+name = "vigra"
+version = "1.12.4"
+release = 1
+summary = "Generic computer vision library with an image import/export library"
+license = "MIT"
+homepage = "https://ukoethe.github.io/vigra/"
+hostdeps = ["cmake", "ninja", "pkgconf", "python"]
+builddeps = ["boost-devel", "fftw-devel", "hdf5-devel", "imath-devel", "libjpeg-turbo-devel", "libpng-devel", "libtiff-devel", "openexr-devel", "python-devel", "python-numpy", "zlib-ng-compat-devel"]
+rundeps = ["python-numpy"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/ukoethe/vigra/archive/refs/tags/Version-1-12-4.tar.gz", sha256 = "fa516eeb19f72ae98a6d5a284c033bc0e0070cb73a8c72985696d2ad73a9292a" },
+]
+
+setup = '''
+%cmake \
+    -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+    -DBUILD_DOCS=OFF \
+    -DBUILD_TESTS=OFF \
+    -DWITH_OPENEXR=ON \
+    -DWITH_HDF5=ON \
+    -DWITH_BOOST_GRAPH=ON \
+    -DWITH_LEMON=OFF \
+    -DWITH_VIGRANUMPY=ON \
+    -DAUTOEXEC_TESTS=OFF
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+%cmake_install
+install -Dm644 LICENSE.txt "$pkgdir/usr/share/licenses/vigra/LICENSE.txt"
+'''

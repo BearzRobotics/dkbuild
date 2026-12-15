@@ -1,0 +1,111 @@
+# MeshLab 2025.07: 3D mesh processing and editing (Qt5 GUI, about 80 plugins for I/O, cleaning, remeshing, booleans,
+# texturing, point cloud filters). Written 2026-12-15. Not built yet: expect first-build fixes.
+#
+# Version and source: upstream publishes only git tags (no source tarball); this is the GitHub tag archive of the newest
+# release tag, MeshLab-2025.07. Qt: this release is Qt5 only (src/CMakeLists.txt does find_package(Qt5 ...) and asks for 5.15+;
+# the Qt6 port exists only on upstream's devel branch, which is not a release), so it builds with the tree's qt5-qtbase.
+#
+# What is bundled, honestly. The tag archive has the git submodule src/vcglib EMPTY and fetches everything below from the
+# network while CMake configures (src/external/*.cmake, download_and_unzip into src/external/downloads). A build here is
+# offline, so every one of those sources is a `source` entry with a sha256, and setup puts each where MeshLab's CMake looks
+# first (it skips the download when its CHECK file exists):
+#   vcglib c94ef4e (the commit the MeshLab-2025.07 submodule points at = vcglib tag 2025.07; header-only library plus a few
+#       .cpp in wrap/; MeshLab compiles parts of it, so it is used as src/vcglib and not as a separate package),
+#   levmar 2.6.1 (a MeshLab fork), nexus 2025.05 + corto 2025.07 (multiresolution meshes), u3d 1.5.1 (a MeshLab fork of
+#   the U3D SDK), StructureSynth 1.5.1, tinygltf 2.6.3, libigl 2.4.0 (header-only), libE57Format 3.1.1, lib3mf 2.4.1 with its
+#   submodules (the 55 MB zip, which has no top directory, is unzipped into place), and CGAL 5.6 (header-only).
+#   MeshLab's own tree also carries glew 2.2.0 and easyexif 1.0 (only used if the system glew is not found: it is).
+#   All of these are built statically into or beside MeshLab (some as private shared libraries in /usr/lib/meshlab).
+# From the system instead: Eigen, Boost, GLEW, muparser (2.3.5), Qhull, Xerces-C (for E57), lib3ds 1.3.0 and OpenCTM 1.0.3
+#   (both written as packages for this: lib3ds and openctm), embree 4 with oneTBB, OpenMP.
+# CGAL is NOT the system's: the tree has CGAL 6.2.1, MeshLab 2025.07 is written and tested against 5.6 (CGAL 6 removed
+#   deprecated interfaces and the booleans/alpha-wrap plugins use them), so MESHLAB_ALLOW_SYSTEM_CGAL=OFF makes it use the
+#   pinned 5.6 sources. If CGAL 6 is wanted later, drop the cgal source and that option and try.
+# Not built: filter_sketchfab and the Windows/macOS-only parts need nothing here; the MeshLab command line server was
+# removed upstream before 2025.07 (docs/man/meshlabserver.1 is not installed for that reason).
+name = "meshlab"
+version = "2025.07"
+release = 1
+summary = "System for processing and editing 3D triangular meshes"
+license = "GPL-3.0-or-later"
+homepage = "https://www.meshlab.net"
+hostdeps = ["cmake", "ninja", "pkgconf", "unzip"]
+builddeps = ["boost-devel", "eigen", "embree-devel", "glew-devel", "glu-devel", "gmp-devel", "lib3ds-devel", "libx11-devel", "mesa-devel", "mpfr-devel", "muparser-devel", "onetbb-devel", "openctm-devel", "openmp-devel", "qhull-devel", "qt5-qtbase-devel", "xerces-c-devel", "zlib-ng-compat-devel"]
+rundeps = ["hicolor-icon-theme"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/cnr-isti-vclab/meshlab/archive/refs/tags/MeshLab-2025.07.tar.gz", sha256 = "c05dd022b42af69c3de5ae88d35a1445d879630a2496f440cd3e7edad40e71b9", name = "meshlab-MeshLab-2025.07.tar.gz" },
+    # the submodule src/vcglib (commit pinned by the MeshLab-2025.07 tree object; equals vcglib tag 2025.07)
+    { url = "https://github.com/cnr-isti-vclab/vcglib/archive/c94ef4e12e9ea3ae986d9af91005be8328d13719.tar.gz", sha256 = "346ff5386be9454fc6b70552d6e397c3d82efd3f8097bf06704c7a44ba3296d5", name = "vcglib-c94ef4e12e9ea3ae986d9af91005be8328d13719.tar.gz" },
+    # sources src/external/*.cmake would download (versions and links as pinned there)
+    { url = "https://github.com/alemuntoni/levmar/archive/refs/tags/2.6.1.tar.gz", sha256 = "6942d62cac8a05e0c576bc1ed82ab008a6314c3cdde31bcf64dd61812618d5cb", name = "levmar-2.6.1.tar.gz" },
+    { url = "https://github.com/cnr-isti-vclab/nexus/archive/refs/tags/v2025.05.tar.gz", sha256 = "8045402931d9667b295095e663ef8fbeed0902d91f16a46e7f3c13b6834c946b", name = "nexus-2025.05.tar.gz" },
+    { url = "https://github.com/cnr-isti-vclab/corto/archive/refs/tags/v2025.07.tar.gz", sha256 = "8d0c9d80cd8796e733c889c453d95fd99c2bb0b9f2636d7c9108c81d0f1bfe5f", name = "corto-2025.07.tar.gz" },
+    { url = "https://github.com/alemuntoni/u3d/archive/refs/tags/1.5.1.tar.gz", sha256 = "1b5369f37885ee6cc6d7c010616e2234f0d25d7d4aa3149b4ad1a45d8e20ff3d", name = "u3d-1.5.1.tar.gz" },
+    { url = "https://github.com/alemuntoni/StructureSynth/archive/refs/tags/1.5.1.tar.gz", sha256 = "a285c35bd2167e471efd63f1a06ee4ff56b77391f53b08cf45bc6c9b43ae9e6d", name = "StructureSynth-1.5.1.tar.gz" },
+    { url = "https://github.com/syoyo/tinygltf/archive/refs/tags/v2.6.3.tar.gz", sha256 = "759037c58b2bf074943bd07e31219e9dbbb4a6126641c0feb45fee9ac16c0d47", name = "tinygltf-2.6.3.tar.gz" },
+    { url = "https://github.com/libigl/libigl/archive/refs/tags/v2.4.0.tar.gz", sha256 = "f3f53ee6f1e9a6c529378c6b0439cd2cfc0e30b2178b483fe6bea169ce6deb22", name = "libigl-2.4.0.tar.gz" },
+    { url = "https://github.com/asmaloney/libE57Format/archive/refs/tags/v3.1.1.tar.gz", sha256 = "949e73db3cb90ed7d286c49d12c6925813ead8d92ff9b84e0fba17fa015194d0", name = "libE57Format-3.1.1.tar.gz" },
+    { url = "https://github.com/CGAL/cgal/releases/download/v5.6/CGAL-5.6.tar.xz", sha256 = "dcab9b08a50a06a7cc2cc69a8a12200f8d8f391b9b8013ae476965c10b45161f", name = "CGAL-5.6.tar.xz" },
+    # no top directory in this zip, so it is not unpacked automatically (setup unzips it into place)
+    { url = "https://github.com/3MFConsortium/lib3mf/releases/download/v2.4.1/lib3mf-2.4.1-source-with-submodules.zip", sha256 = "4e9e1776f4dd1b3dfce684ce9bb4ad1157dadf29908a1f3aabb6cd4358bf3248", unpack = false, name = "lib3mf-2.4.1-source-with-submodules.zip" },
+]
+
+# the gap headers libc++ no longer includes by itself (as in the wxwidgets recipe); a guess that costs nothing, -k 0 in
+# the build lists every file that still fails
+environment = '''
+export CXXFLAGS="$CXXFLAGS -include algorithm -include vector -include cstdint -include cstdlib -include cstring -include string -include memory"
+'''
+setup = '''
+# the tag archive has no submodule content (src/vcglib is an empty directory): the pinned vcglib archive takes its place
+rm -rf src/vcglib
+cp -a ../vcglib-c94ef4e12e9ea3ae986d9af91005be8328d13719 src/vcglib
+test -f src/vcglib/vcg/complex/complex.h
+# src/external/*.cmake use these directories when their CHECK file exists and download otherwise; offline, the build
+# must find them filled
+dl=src/external/downloads
+mkdir -p "$dl"
+cp -a ../levmar-2.6.1 "$dl/levmar-2.6.1"
+cp -a ../nexus-2025.05 "$dl/nexus-2025.05"
+rm -rf "$dl/nexus-2025.05/src/corto"
+cp -a ../corto-2025.07 "$dl/nexus-2025.05/src/corto"
+cp -a ../u3d-1.5.1 "$dl/u3d-1.5.1"
+cp -a ../StructureSynth-1.5.1 "$dl/StructureSynth-1.5.1"
+cp -a ../tinygltf-2.6.3 "$dl/tinygltf-2.6.3"
+cp -a ../libigl-2.4.0 "$dl/libigl-2.4.0"
+cp -a ../libE57Format-3.1.1 "$dl/libE57Format-3.1.1"
+cp -a ../CGAL-5.6 "$dl/CGAL-5.6"
+mkdir -p "$dl/lib3mf-2.4.1"
+unzip -q /build/sources/lib3mf-2.4.1-source-with-submodules.zip -d "$dl/lib3mf-2.4.1"
+# each CHECK file of the cmake scripts must be there, or the script would try to download
+test -f "$dl/levmar-2.6.1/lm.h"
+test -f "$dl/nexus-2025.05/CMakeLists.txt"
+test -f "$dl/nexus-2025.05/src/corto/CMakeLists.txt"
+test -f "$dl/u3d-1.5.1/CMakeLists.txt"
+test -f "$dl/StructureSynth-1.5.1/StructureSynth/Model/Action.h"
+test -f "$dl/tinygltf-2.6.3/tiny_gltf.h"
+test -f "$dl/libigl-2.4.0/include/igl/igl_inline.h"
+test -f "$dl/libE57Format-3.1.1/CMakeLists.txt"
+test -f "$dl/CGAL-5.6/include/CGAL/version.h"
+test -f "$dl/lib3mf-2.4.1/CMakeLists.txt"
+%cmake \
+    -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+    -DMESHLAB_ALLOW_SYSTEM_CGAL=OFF \
+    -DMESHLAB_ALLOW_SYSTEM_GLEW=ON \
+    -DMESHLAB_ALLOW_SYSTEM_MUPARSER=ON \
+    -DMESHLAB_ALLOW_SYSTEM_QHULL=ON \
+    -DMESHLAB_ALLOW_SYSTEM_XERCES=ON \
+    -DMESHLAB_ALLOW_SYSTEM_LIB3DS=ON \
+    -DMESHLAB_ALLOW_SYSTEM_OPENCTM=ON \
+    -DMESHLAB_ALLOW_SYSTEM_EMBREE=ON \
+    -DMESHLAB_ALLOW_SYSTEM_BOOST=ON
+'''
+build = '''
+ninja -C build -k 0
+'''
+install = '''
+%cmake_install
+install -Dm644 LICENSE.txt "$pkgdir/usr/share/licenses/meshlab/LICENSE.txt"
+install -Dm644 docs/man/meshlab.1 "$pkgdir/usr/share/man/man1/meshlab.1"
+'''
