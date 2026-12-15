@@ -1,0 +1,45 @@
+# flare: GTK 4 / libadwaita Signal client (Rust; by Schmiddiii), release 0.23.1.
+# THIRD-PARTY and UNOFFICIAL: not made or endorsed by Signal Messenger. It links as a secondary
+# (linked) device to the Signal account of a phone, through presage and libsignal-service-rs
+# (whisperfish) over Signal's own libsignal (v0.108.2).
+# 2026-12-15. Not built yet: expect first-build fixes.
+# Meson drives cargo (blueprint-compiler for the UI, glib resources, schemas, desktop/appdata files).
+# Crates vendored on the host (`cargodeps`, from the release's Cargo.lock): all crates plus the five git
+# dependencies it names (flare-backend, presage, libsignal-service-rs, signalapp/libsignal v0.108.2,
+# SparsePostQuantumRatchet v1.7.0), each pinned by commit. Nothing is known that cannot be vendored.
+# Meson sets CARGO_HOME to its build directory for the cargo call, but the vendored sources are found through
+# the .cargo/config.toml the build lays in the source tree, so that does not matter.
+# subprojects/blueprint-compiler.wrap (a git download) is never used: blueprint-compiler is a host dependency.
+# libspelling is found by meson and enables the spell-check feature (built in, not disabled).
+# prost-build runs protoc for libsignal's protocol buffers: PROTOC points at the system one.
+# Not sure: the meson `git rev-parse` only runs in the "development" profile (not used here); the lto-less
+# release build is large (jobs:8).
+name = "flare"
+version = "0.23.1"
+release = 1
+summary = "Chat with your friends on Signal (unofficial, third-party GTK client)"
+license = "AGPL-3.0-only"
+homepage = "https://mobile.schmidhuberj.de/flare"
+hostdeps = ["rust", "meson", "pkgconf", "protobuf", "cmake", "perl", "blueprint-compiler", "glib", "gettext", "desktop-file-utils", "appstream"]
+builddeps = ["gtk4-devel", "libadwaita-devel", "glib-devel", "gtksourceview5-devel", "libspelling-devel", "libsecret-devel"]
+rundeps = ["gtk4", "libadwaita", "gtksourceview5", "libspelling", "xdg-desktop-portal", "adwaita-icon-theme"]
+options = ["!check", "cargodeps", "jobs:8"]
+
+source = [
+    { url = "https://gitlab.com/schmiddi-on-mobile/flare/-/archive/0.23.1/flare-0.23.1.tar.gz", sha256 = "0fc8a1d875805526213cbcad9cc1370c68e32c2b6408798bf215a0b3873f01a5" },
+]
+
+environment = '''
+export CARGO_HOME=/tmp/cargo-home CARGO_NET_OFFLINE=true
+export PROTOC=/usr/bin/protoc
+'''
+setup = '''
+%meson -Dprofile=default
+'''
+build = '''
+%meson_build
+'''
+install = '''
+%meson_install
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/flare/LICENSE"
+'''

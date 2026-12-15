@@ -1,0 +1,63 @@
+# signal-cli: unofficial command-line, D-Bus and JSON-RPC client for Signal (Java, by AsamK), release v0.14.11.
+# THIRD-PARTY and UNOFFICIAL: not made or endorsed by Signal Messenger. It registers as, or links to as a
+# secondary (linked) device of, a Signal account (a phone number or a phone's Signal app); automated use
+# can conflict with Signal's terms, which is the user's decision.
+# 2026-12-15. Not built yet: expect first-build fixes.
+# Build: Gradle 9.9.3 (a source of the recipe, as the other gradledeps recipes) with its dependencies in the
+# Maven store (`gradledeps`: Maven Central, the plugin portal and build-artifacts.signal.org, all the
+# repositories the build declares), `gradle installDist` on JDK 25 (upstream's own target, openjdk25 is in
+# the tree). Libraries: signal-network "2.15.3_unofficial_158" (Turasa's patched libsignal-service-java,
+# a Maven Central artifact), BouncyCastle, Jackson, SQLite JDBC (xerial's, with its own musl natives) and others.
+# libsignal: the org.signal:libsignal-client jar (0.108.8) carries Java classes and a glibc build of the JNI
+# library; that one cannot load on musl. The native library comes from the libsignal-jni package (built from
+# the libsignal v0.108.8 Rust source), and the glibc copy is removed from the installed jar so that the JVM
+# finds /usr/lib/libsignal_jni.so through java.library.path (upstream's documented "option 2" for a custom
+# native library). Without libsignal-jni signal-cli cannot run.
+# Source edit: none. The installed jar is edited (zip -d) as explained above, and checked.
+# Not built: the native GraalVM variant (nativeCompile, needs GraalVM, not in the tree), the Rust
+# signal-cli-client (client/, a second Cargo project with its own crates, optional front end for the daemon).
+# The man pages are made with a2x from asciidoc (the draft asciidoc recipe in the tree: first-build fix likely).
+# No service is enabled (upstream's systemd units and D-Bus files are not installed: this system has no systemd;
+# the daemon is started by hand or a user's own dinit service).
+# Not sure: the gradledeps resolve step reaching every configuration (the GraalVM plugin's, the
+# annotation-processor one); the JDK finding libsignal_jni by java.library.path name.
+name = "signal-cli"
+version = "0.14.11"
+release = 1
+summary = "Command-line client for Signal (unofficial, third-party)"
+license = "GPL-3.0-only"
+homepage = "https://github.com/AsamK/signal-cli"
+hostdeps = ["openjdk25", "unzip", "zip", "asciidoc"]
+rundeps = ["openjdk25", "libsignal-jni"]
+options = ["!check", "gradledeps"]
+
+source = [
+    { url = "https://github.com/AsamK/signal-cli/archive/refs/tags/v0.14.11.tar.gz", sha256 = "91759ebe52801aa4d891c7dda1b4f66e44db5bf30313533aa39c4bcea7ad0b63" },
+    { url = "https://services.gradle.org/distributions/gradle-9.9.3-bin.zip", sha256 = "4f2135b741f272acc88c168a52202a0a63fceee0cd61ee753da79694cd2b1e4b", unpack = false },
+]
+
+environment = '''
+export JAVA_HOME=/usr/lib/jvm/java-25-openjdk
+export GRADLE_OPTS="-Dorg.gradle.java.installations.paths=/usr/lib/jvm/java-25-openjdk -Dorg.gradle.java.installations.auto-download=false"
+'''
+build = '''
+gradle installDist
+test -x build/install/signal-cli/bin/signal-cli
+make -C man all
+'''
+install = '''
+d="$pkgdir/usr/share/signal-cli"
+mkdir -p "$d"
+cp -r build/install/signal-cli/bin build/install/signal-cli/lib "$d/"
+# the libsignal-client jar bundles a glibc libsignal_jni_amd64.so, which would be loaded first and cannot run on musl:
+# remove it, the JVM then loads libsignal_jni.so from /usr/lib (libsignal-jni)
+for j in "$d"/lib/libsignal-client-*.jar; do
+    zip -q -d "$j" libsignal_jni_amd64.so
+    if unzip -l "$j" | grep -q 'libsignal_jni'; then echo "libsignal_jni still in $j"; exit 1; fi
+done
+install -Dm755 $pkgfiles/signal-cli "$pkgdir/usr/bin/signal-cli"
+install -Dm644 man/signal-cli.1 "$pkgdir/usr/share/man/man1/signal-cli.1"
+install -Dm644 man/signal-cli-dbus.5 "$pkgdir/usr/share/man/man5/signal-cli-dbus.5"
+install -Dm644 man/signal-cli-jsonrpc.5 "$pkgdir/usr/share/man/man5/signal-cli-jsonrpc.5"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/signal-cli/LICENSE"
+'''

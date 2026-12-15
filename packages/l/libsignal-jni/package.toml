@@ -1,0 +1,49 @@
+# libsignal-jni: the native (Rust) half of Signal's libsignal Java bindings, built from the source of release
+# v0.108.8 (the exact version signal-cli 0.14.11 and its signal-network 2.15.3_unofficial_158 pin) as
+# /usr/lib/libsignal_jni.so for the JVM's java.library.path. Why: the libsignal-client jar from Maven carries
+# only a glibc build of this library (libsignal_jni_amd64.so), which cannot load on musl; signal-cli's recipe
+# removes it from the jar so the JVM finds this one (the upstream-documented "option 2" of
+# https://github.com/AsamK/signal-cli/wiki/Provide-native-lib-for-libsignal).
+# 2026-12-15. Not built yet: expect first-build fixes.
+# THIRD-PARTY note: libsignal is Signal Messenger's own library; this package only serves signal-cli (an
+# unofficial client).
+# Crates vendored on the host (`cargodeps`, from libsignal's Cargo.lock). Git dependencies: signalapp/boring
+# (tag signal-v5.4.0: boring and boring-sys, which builds BoringSSL from its own submodule: cargo vendors
+# submodules; cmake and a C++ compiler are needed) and SparsePostQuantumRatchet v1.7.0.
+# Same build as upstream's java/build_jni.sh desktop, minus the testing library (libsignal-jni-testing is
+# not shipped): release profile with thin LTO (on Linux a cdylib only exports its dependencies' symbols
+# with LTO, as that script says), `--cfg tokio_unstable`, log/release_max_level_info.
+# musl's Rust defaults to static linking, which cannot make a cdylib: -crt-static.
+# BoringSSL is C++: BORING_BSSL_RUST_CPPLIB=c++ makes boring-sys link libc++ instead of libstdc++, and
+# CXXSTDLIB=c++ does the same for the cc crate (as artcraft-native). bindgen needs libclang (LIBCLANG_PATH).
+# A JNI module, not a link-time library: no -static or -devel subpackage.
+# Not sure: boring-sys' bindgen/cmake step on musl with libc++; whether the Java classes in the Maven
+# libsignal-client jar accept this library name (libsignal_jni.so) as the wiki says.
+name = "libsignal-jni"
+version = "0.108.8"
+release = 1
+summary = "Native library of Signal's libsignal for the JVM (JNI), for signal-cli"
+license = "AGPL-3.0-only"
+homepage = "https://github.com/signalapp/libsignal"
+hostdeps = ["rust", "protobuf", "cmake", "perl", "pkgconf", "llvm", "make"]
+options = ["!check", "cargodeps", "jobs:8"]
+
+source = [
+    { url = "https://github.com/signalapp/libsignal/archive/refs/tags/v0.108.8.tar.gz", sha256 = "d8b7aa94d158ee962b0bef9daed22a6f5d508a2626485405a5eef342956ebc39" },
+]
+
+environment = '''
+export CARGO_HOME=/tmp/cargo-home CARGO_NET_OFFLINE=true
+export PROTOC=/usr/bin/protoc LIBCLANG_PATH=/usr/lib
+export CXXSTDLIB=c++ BORING_BSSL_RUST_CPPLIB=c++
+export RUSTFLAGS="--cfg tokio_unstable -C target-feature=-crt-static"
+export CARGO_PROFILE_RELEASE_LTO=thin
+'''
+build = '''
+cargo build --release --frozen --offline --locked -j $jobs -p libsignal-jni --features log/release_max_level_info
+test -f target/release/libsignal_jni.so
+'''
+install = '''
+install -Dm755 target/release/libsignal_jni.so "$pkgdir/usr/lib/libsignal_jni.so"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/libsignal-jni/LICENSE"
+'''

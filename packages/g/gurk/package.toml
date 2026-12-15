@@ -1,0 +1,39 @@
+# gurk: Signal Messenger client for the terminal (Rust, ratatui; gurk-rs by boxdot), release v0.11.0.
+# THIRD-PARTY and UNOFFICIAL: not made or endorsed by Signal Messenger. It links as a secondary
+# (linked) device to the Signal account of a phone, through presage and libsignal-service-rs
+# (whisperfish) over Signal's own libsignal protocol crate.
+# 2026-12-15. Not built yet: expect first-build fixes.
+# Vendoring (`cargodeps`, at fetch time, from the release's own Cargo.lock): every crate, and all five git
+# dependencies the lock names (presage, libsignal-service-rs, signalapp/libsignal v0.106.2,
+# SparsePostQuantumRatchet v1.6.0 and boxdot's rusqlite fork that supplies the custom-crypto sqlcipher in
+# libsqlite3-sys), are pinned by commit in Cargo.lock. Nothing is known that cannot be vendored.
+# The database is SQLCipher compiled from the libsqlite3-sys crate ("bundled-sqlcipher-custom-crypto": its
+# crypto is a Rust provider, no OpenSSL needed), so it needs only the C compiler.
+# prost-build runs protoc for libsignal's protocol buffers: PROTOC points at the system one.
+# Not sure: the Rust 2024 edition / rust-version 1.95 (tree has 1.99, fine); the lto = "thin" release profile on musl.
+name = "gurk"
+version = "0.11.0"
+release = 1
+summary = "Signal Messenger client for the terminal (unofficial, third-party)"
+license = "AGPL-3.0-only"
+homepage = "https://github.com/boxdot/gurk-rs"
+hostdeps = ["rust", "protobuf", "pkgconf", "cmake", "perl"]
+rundeps = ["wl-clipboard"]
+options = ["!check", "cargodeps", "jobs:8"]
+
+source = [
+    { url = "https://github.com/boxdot/gurk-rs/archive/refs/tags/v0.11.0.tar.gz", sha256 = "b5e5d40a03a9b96795c406824fabd9feed281e8a4d5b49235bd75f1d06edcc9f" },
+]
+
+environment = '''
+export CARGO_HOME=/tmp/cargo-home CARGO_NET_OFFLINE=true
+export PROTOC=/usr/bin/protoc
+'''
+build = '''
+cargo build --release --frozen --offline --locked -j $jobs
+test -x target/release/gurk
+'''
+install = '''
+install -Dm755 target/release/gurk "$pkgdir/usr/bin/gurk"
+install -Dm644 LICENSE-AGPL-3.0 "$pkgdir/usr/share/licenses/gurk/LICENSE-AGPL-3.0"
+'''
