@@ -1,0 +1,33 @@
+# librttopo 1.1.0: the RT Topology library (the topology and geometry code split out of PostGIS' liblwgeom), which libspatialite uses for its
+# topology and some geometry functions (SpatiaLite's "RT" functions). On GEOS.
+# 2026-12-15. Not built yet: expect first-build fixes. Source: the gitea archive of the librttopo-1.1.0 tag at git.osgeo.org (upstream
+# publishes no release tarball), so there is no configure script: autogen.sh runs libtoolize, aclocal, autoheader, automake and
+# autoconf first. Uncertain: its use of GEOS C API calls that GEOS 3.15 has deprecated (a build warning, not an error, so far as I can see).
+name = "librttopo"
+version = "1.1.0"
+release = 1
+summary = "RT Topology library (PostGIS liblwgeom derivative)"
+license = "GPL-2.0-or-later"
+homepage = "https://git.osgeo.org/gitea/rttopo/librttopo"
+hostdeps = ["autoconf", "automake", "libtool", "pkgconf"]
+builddeps = ["geos-devel"]
+options = ["!check"]
+
+source = [
+    { url = "https://git.osgeo.org/gitea/rttopo/librttopo/archive/librttopo-1.1.0.tar.gz", sha256 = "60b49acb493c1ab545116fb0b0d223ee115166874902ad8165eb39e9fd98eaa9" },
+]
+
+setup = '''
+sh ./autogen.sh
+%configure \
+    --enable-shared \
+    --enable-static \
+    --with-geosconfig=/usr/bin/geos-config
+'''
+build = '''
+%make
+'''
+install = '''
+%make_install
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/librttopo/COPYING"
+'''

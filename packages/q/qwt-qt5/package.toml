@@ -1,0 +1,57 @@
+# Qwt 6.3.0 built for Qt 5: GNU Radio 3.10's gr-qtgui is a Qt 5 program (its CMake looks for Qt5Widgets and PyQt5) and needs
+# a Qwt built against Qt 5, which cannot be the Qt 6 one (qwt). The two sit side by side: libqwt-qt5, headers in
+# /usr/include/qwt-qt5, feature file in Qt 5's mkspecs, pkg-config file Qt5Qwt6.pc. Same source and edits as qwt (see there).
+# 2026-12-15. Not built yet: expect first-build fixes. The Qt Designer plugin is not built here (QwtDesigner removed): the Qt 5
+# build exists only for gr-qtgui, and the Qt 6 package has the plugin. Examples, playground and tests are not built.
+name = "qwt-qt5"
+version = "6.3.0"
+release = 1
+summary = "Qt widgets for technical applications (Qt 5)"
+license = "LGPL-2.1-only WITH Qwt-exception-1.0"
+homepage = "https://qwt.sourceforge.io"
+hostdeps = ["pkgconf", "qt5-qtbase"]
+builddeps = ["qt5-qtbase-devel", "qt5-qtsvg-devel"]
+options = ["!check"]
+
+source = [
+    { url = "https://downloads.sourceforge.net/project/qwt/qwt/6.3.0/qwt-6.3.0.tar.bz2", sha256 = "dcb085896c28aaec5518cbc08c0ee2b4e60ada7ac929d82639f6189851a6129a" },
+]
+
+setup = '''
+# install locations (see the header); no designer plugin, examples, playground or tests
+sed -i \
+    -e 's|^\( *QWT_INSTALL_PREFIX *=\) */usr/local/qwt-.*|\1 /usr|' \
+    -e 's|^\( *QWT_INSTALL_DOCS *=\).*|\1 /usr/share/doc/qwt-qt5|' \
+    -e 's|^\( *QWT_INSTALL_HEADERS *=\).*|\1 /usr/include/qwt-qt5|' \
+    -e 's|^\( *QWT_INSTALL_LIBS *=\).*|\1 /usr/lib|' \
+    -e 's|^\( *QWT_INSTALL_PLUGINS *=\).*|\1 /usr/lib/qt5/plugins/designer|' \
+    -e 's|^\( *QWT_INSTALL_FEATURES *=\).*|\1 /usr/lib/qt5/mkspecs/features|' \
+    -e '/QWT_CONFIG *+= *QwtDesigner$/d' \
+    -e '/QWT_CONFIG *+= *QwtExamples/d' \
+    -e '/QWT_CONFIG *+= *QwtPlayground/d' \
+    -e '/QWT_CONFIG *+= *QwtTests/d' \
+    qwtconfig.pri
+grep -q '^ *QWT_INSTALL_HEADERS *= /usr/include/qwt-qt5' qwtconfig.pri
+grep -q '^ *QWT_INSTALL_PREFIX *= /usr$' qwtconfig.pri
+! grep -q 'QwtExamples\|QwtDesigner$' qwtconfig.pri
+# the library name, so that it does not clash with the Qt 6 one
+sed -i -e 's|^TARGET *= *\$\$qwtLibraryTarget(qwt)|TARGET = $$qwtLibraryTarget(qwt-qt5)|' src/src.pro
+grep -q 'qwtLibraryTarget(qwt-qt5)' src/src.pro
+# the static build: a copy of the tree without QwtDll (qmake then makes a static library)
+cp -a . ../qwt-static
+sed -i '/QWT_CONFIG *+= *QwtDll/d' ../qwt-static/qwtconfig.pri
+! grep -q 'QwtDll' ../qwt-static/qwtconfig.pri
+qmake-qt5 qwt.pro
+(cd ../qwt-static && qmake-qt5 qwt.pro)
+'''
+build = '''
+%make
+(cd ../qwt-static && %make)
+'''
+install = '''
+# the static copy first (headers and feature file are the same), then the shared build
+(cd ../qwt-static && make INSTALL_ROOT="$pkgdir" install)
+make INSTALL_ROOT="$pkgdir" install
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/qwt-qt5/COPYING"
+test -f "$pkgdir/usr/include/qwt-qt5/qwt.h"
+'''

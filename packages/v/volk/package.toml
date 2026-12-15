@@ -1,0 +1,39 @@
+# VOLK (Vector-Optimized Library of Kernels): SIMD kernels (SSE/AVX/AVX2/AVX512, NEON...) picked at run time per CPU; the
+# signal-processing core of GNU Radio, also used on its own. Version 3.3.0 (the newest release tag, a stable release).
+# 2026-12-15. Not built yet: expect first-build fixes. Uncertain: the x86 kernel set compiles with clang's -mavx512*
+# flags (upstream tests for them in cmake/Toolchains and masks off what the compiler lacks).
+# Orc (the tree has it) is built in: ENABLE_ORC finds it and volk uses it for a few kernels.
+# The release tarball includes the cpu_features sources (bundled in cpu_features/), so nothing is downloaded.
+# ENABLE_TESTING is off because the QA binary (volk_test_all) is run by hand and takes minutes; static libvolk.a
+# comes from upstream's own ENABLE_STATIC_LIBS.
+name = "volk"
+version = "3.3.0"
+release = 1
+summary = "Vector-Optimized Library of Kernels (SIMD signal-processing kernels)"
+license = "LGPL-3.0-or-later"
+homepage = "https://www.libvolk.org"
+hostdeps = ["cmake", "ninja", "pkgconf", "python", "python-mako"]
+builddeps = ["fmt-devel", "orc-devel", "python-devel"]
+rundeps = ["python"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/gnuradio/volk/releases/download/v3.3.0/volk-3.3.0.tar.gz", sha256 = "89d11c8c8d4213b1b780354cfdbda1fed0c0b65c82847e710638eb3e21418628" },
+]
+
+setup = '''
+%cmake \
+    -DBUILD_SHARED_LIBS=ON \
+    -DENABLE_STATIC_LIBS=ON \
+    -DENABLE_TESTING=OFF \
+    -DENABLE_ORC=ON \
+    -DENABLE_MODTOOL=ON \
+    -DPYTHON_EXECUTABLE=/usr/bin/python3
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+%cmake_install
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/volk/COPYING"
+'''

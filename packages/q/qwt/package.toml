@@ -1,0 +1,61 @@
+# Qwt: Qt Widgets for Technical Applications (plots, scales, dials, knobs...), version 6.3.0, built for Qt 6. Needed by QGIS
+# (its plot widgets; QGIS would otherwise use its bundled copy of this very version) and, for Qt 5, see qwt-qt5.
+# 2026-12-15. Not built yet: expect first-build fixes. Uncertain: the Qt Designer plugin (needs qt6-qttools' designer library).
+# Upstream installs to /usr/local/qwt-6.3.0 with its own layout; the seds below send everything to the usual places:
+# headers in /usr/include/qwt-qt6, library libqwt-qt6.so in /usr/lib, the qmake feature file in Qt 6's mkspecs, the pkg-config file
+# Qt6Qwt6.pc, the designer plugin among Qt's plugins. The library is renamed libqwt-qt6 so that it can sit beside libqwt-qt5 (both
+# names are among those the CMake finders of QGIS and GNU Radio look for). The examples, playground and tests are not built.
+# A static libqwt-qt6.a comes from a second qmake run on a copy of the tree with QwtDll removed.
+name = "qwt"
+version = "6.3.0"
+release = 1
+summary = "Qt widgets for technical applications (Qt 6)"
+license = "LGPL-2.1-only WITH Qwt-exception-1.0"
+homepage = "https://qwt.sourceforge.io"
+hostdeps = ["pkgconf", "qt6-qtbase", "qt6-qttools"]
+builddeps = ["qt6-qtbase-devel", "qt6-qtsvg-devel", "qt6-qttools-devel"]
+options = ["!check"]
+
+source = [
+    { url = "https://downloads.sourceforge.net/project/qwt/qwt/6.3.0/qwt-6.3.0.tar.bz2", sha256 = "dcb085896c28aaec5518cbc08c0ee2b4e60ada7ac929d82639f6189851a6129a" },
+]
+
+setup = '''
+# install locations (see the header): the prefix, headers, libs, designer plugin and qmake feature file
+sed -i \
+    -e 's|^\( *QWT_INSTALL_PREFIX *=\) */usr/local/qwt-.*|\1 /usr|' \
+    -e 's|^\( *QWT_INSTALL_DOCS *=\).*|\1 /usr/share/doc/qwt|' \
+    -e 's|^\( *QWT_INSTALL_HEADERS *=\).*|\1 /usr/include/qwt-qt6|' \
+    -e 's|^\( *QWT_INSTALL_LIBS *=\).*|\1 /usr/lib|' \
+    -e 's|^\( *QWT_INSTALL_PLUGINS *=\).*|\1 /usr/lib/qt6/plugins/designer|' \
+    -e 's|^\( *QWT_INSTALL_FEATURES *=\).*|\1 /usr/lib/qt6/mkspecs/features|' \
+    -e '/QWT_CONFIG *+= *QwtExamples/d' \
+    -e '/QWT_CONFIG *+= *QwtPlayground/d' \
+    -e '/QWT_CONFIG *+= *QwtTests/d' \
+    qwtconfig.pri
+grep -q '^ *QWT_INSTALL_HEADERS *= /usr/include/qwt-qt6' qwtconfig.pri
+grep -q '^ *QWT_INSTALL_PREFIX *= /usr$' qwtconfig.pri
+! grep -q 'QwtExamples' qwtconfig.pri
+# the library name, and the pkg-config requirements (upstream writes the Qt 5 names whatever Qt it is built with)
+sed -i -e 's|^TARGET *= *\$\$qwtLibraryTarget(qwt)|TARGET = $$qwtLibraryTarget(qwt-qt6)|' \
+    -e 's|Qt5\(Widgets\|Concurrent\|PrintSupport\|Svg\|OpenGL\)|Qt6\1|g' src/src.pro
+grep -q 'qwtLibraryTarget(qwt-qt6)' src/src.pro
+grep -q 'Qt6PrintSupport' src/src.pro
+# the static build: a copy of the tree without QwtDll (qmake then makes a static library)
+cp -a . ../qwt-static
+sed -i '/QWT_CONFIG *+= *QwtDll/d' ../qwt-static/qwtconfig.pri
+! grep -q 'QwtDll' ../qwt-static/qwtconfig.pri
+qmake6 qwt.pro
+(cd ../qwt-static && qmake6 qwt.pro)
+'''
+build = '''
+%make
+(cd ../qwt-static && %make)
+'''
+install = '''
+# the static copy first (headers and feature file are the same), then the shared build
+(cd ../qwt-static && make INSTALL_ROOT="$pkgdir" install)
+make INSTALL_ROOT="$pkgdir" install
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/qwt/COPYING"
+test -f "$pkgdir/usr/include/qwt-qt6/qwt.h"
+'''

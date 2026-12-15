@@ -1,0 +1,74 @@
+# GDAL 3.13.4 (the newest release; 3.13 is the current series): the translator library for raster and vector geospatial data
+# (200+ raster formats, 80+ vector formats: GeoTIFF, GeoPackage, Shapefile, NetCDF, HDF5, PostGIS, WMS/WFS, PDF...), the gdal* and ogr* command-line programs,
+# the Python bindings (osgeo, osgeo_utils, gdal_calc.py...: package gdal-python). The base of QGIS, PostGIS' raster support, MapServer.
+# 2026-12-15. Not built yet: expect first-build fixes (a very large C++ build; two passes: shared with the programs, then static libgdal.a).
+# Drivers built on libraries the tree has: GeoTIFF (libgeotiff, libtiff), PNG, JPEG, GIF, WebP, OpenJPEG (JPEG 2000), JPEG-XL, HEIF, AVIF, NetCDF, HDF5, CFITSIO, PDF (poppler), SQLite and
+# SpatiaLite (libspatialite, FreeXL), PostgreSQL/PostGIS, MySQL (MariaDB), ODBC, GML (Xerces-C and libxml2), GEOS, SFCGAL, QHull, zstd, lz4, brotli, libdeflate, libarchive, curl
+# (/vsicurl, WMS, WFS), OpenSSL. Bundled in the tarball and used because no system copy is packaged: LERC, libcsf, shapelib (GDAL's usual internal copies).
+# Not built, with the reason: the drivers whose libraries are not packaged (HDF4, Blosc, TileDB, Arrow/Parquet, KEA, libkml, Armadillo,
+# CryptoPP, OpenCL, Kakadu...; GDAL enables each by itself when its library appears in the build root), proprietary ones (ECW, MrSID, FileGDB SDK, Oracle, Kakadu)
+# and the Java/C# bindings (no JDK or .NET). The unit tests (BUILD_TESTING=OFF) are not run: they need the autotest suite, which is a separate source archive.
+# Python bindings: upstream installs them with `setup.py install` run from cmake (install(SCRIPT ...)), with the DESTDIR as --root.
+# If setuptools no longer has that command, the install step fails here: use `pip install` on the build/swig/python directory.
+# Uncertain: GDAL's driver dependency search on libc++ and musl (it has been built on Alpine with GCC and musl).
+# The static libgdal.a is a second build without programs or bindings (library target only).
+name = "gdal"
+version = "3.13.4"
+release = 1
+summary = "Geospatial Data Abstraction Library for raster and vector formats"
+license = "MIT"
+homepage = "https://gdal.org"
+hostdeps = ["cmake", "ninja", "pkgconf", "python", "python-numpy", "python-setuptools", "python-wheel", "swig"]
+builddeps = [
+    "brotli-devel", "cfitsio-devel", "curl-devel", "freexl-devel", "geos-devel", "giflib-devel", "hdf5-devel", "json-c-devel",
+    "libarchive-devel", "libavif-devel", "libdeflate-devel", "libexpat-devel", "libgeotiff-devel", "libheif-devel", "libjpeg-turbo-devel",
+    "libjxl-devel", "libpng-devel", "libspatialite-devel", "libtiff-devel", "libwebp-devel", "libxml2-devel", "lz4-devel", "mariadb-devel",
+    "netcdf-devel", "openjpeg-devel", "openssl-devel", "pcre2-devel", "poppler-devel", "postgresql-devel", "proj-devel", "python-devel",
+    "python-numpy", "qhull-devel", "sfcgal-devel", "sqlite-devel", "unixodbc-devel", "xerces-c-devel", "xz-devel", "zlib-ng-compat-devel", "zstd-devel",
+]
+rundeps = ["proj"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/OSGeo/gdal/releases/download/v3.13.4/gdal-3.13.4.tar.xz", sha256 = "25a42ef83b89f24686aea4f6ef83c245c507100a3733543512dad468209d819b" },
+]
+
+# libc++ no longer includes these transitively
+environment = '''
+export CXXFLAGS="$CXXFLAGS -include cstdint -include cstdlib -include cstring -include memory -include algorithm -include vector -include string"
+'''
+setup = '''
+opts="-DBUILD_TESTING=OFF -DUSE_PRECOMPILED_HEADERS=OFF -DGDAL_USE_EXTERNAL_LIBS=ON -DCMAKE_POLICY_VERSION_MINIMUM=3.5"
+%cmake $opts \
+    -DBUILD_SHARED_LIBS=ON \
+    -DBUILD_APPS=ON \
+    -DBUILD_PYTHON_BINDINGS=ON \
+    -DBUILD_JAVA_BINDINGS=OFF \
+    -DBUILD_CSHARP_BINDINGS=OFF
+cmake -B build-static -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_BUILD_TYPE=Release $opts \
+    -DBUILD_SHARED_LIBS=OFF -DBUILD_APPS=OFF -DBUILD_PYTHON_BINDINGS=OFF -DBUILD_JAVA_BINDINGS=OFF -DBUILD_CSHARP_BINDINGS=OFF \
+    -DCMAKE_POSITION_INDEPENDENT_CODE=ON
+'''
+build = '''
+%cmake_build
+cmake --build build-static --target gdal
+'''
+install = '''
+%cmake_install
+a=$(find build-static -name libgdal.a | head -n1)
+install -Dm644 "$a" "$pkgdir/usr/lib/libgdal.a"
+install -Dm644 LICENSE.TXT "$pkgdir/usr/share/licenses/gdal/LICENSE.TXT"
+test -d "$pkgdir"/usr/lib/python3*/site-packages/osgeo
+'''
+
+[subpackages.python]
+summary = "Python bindings for GDAL (osgeo) and the gdal-utils scripts"
+paths = [
+    "/usr/lib/python3*/site-packages/osgeo",
+    "/usr/lib/python3*/site-packages/osgeo_utils",
+    "/usr/lib/python3*/site-packages/gdal-*",
+    "/usr/lib/python3*/site-packages/GDAL-*",
+    "/usr/lib/python3*/site-packages/gdal_utils-*",
+    "/usr/bin/*.py",
+]
+depends = ["gdal", "python", "python-numpy"]

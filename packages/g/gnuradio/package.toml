@@ -1,0 +1,118 @@
+# GNU Radio 3.10.12.0: the software-defined radio framework (signal-processing blocks in C++, flowgraphs in Python, the GNU
+# Radio Companion (GRC) graphical editor, command-line tools gr_modtool/grcc, hardware sources and sinks).
+# 2026-12-15. Not built yet: expect first-build fixes.
+# Version: 3.10.12.0, the newest stable release of the 3.10 series (v3.11.0.0git is the development branch, not a release; 3.10 is
+# a Qt 5 and PyQt5 program: Qt 6 comes with 3.11).
+# Packages from this one source: gnuradio (the runtime, all blocks, Python, GRC without its window, tools), gnuradio-qtgui
+# (gr-qtgui: the Qt 5 plot sinks and widgets, its Python module, themes and GRC blocks), gnuradio-grc (the GTK 3 and Qt
+# windows of GNU Radio Companion, the menu entry, icons, MIME type), each with -devel where it has headers. The core needs no toolkit.
+# Components built: runtime (ControlPort over Thrift, performance counters, Python bindings with pybind11), blocks, fft, filter, analog,
+# digital, fec, dtv, channels, pdu, network, trellis, wavelet, audio (ALSA, OSS and PortAudio backends), video-sdl (SDL 1.2 through
+# sdl12-compat), vocoder (codec2, gsm), zeromq, uhd, soapy, iio, qtgui, grc, utils. VOLK is the separate volk package
+# (GNU Radio 3.10 finds VOLK on the system, find_package(Volk), and has no internal copy).
+# Not built, with the reason: the JACK audio backend (JACK is not in the tree; PipeWire's JACK emulation covers the use at run time:
+# when jack2 or its headers get a package, gr-audio picks the backend up by itself); the unit tests (ENABLE_TESTING=OFF: they need audio
+# devices, a display for the Qt tests and take hours; options !check); the Doxygen API manual (ENABLE_DOXYGEN=OFF: very large, online
+# at gnuradio.org; the man pages are installed).
+# No -static package: GNU Radio loads its component libraries by name at run time (the block registry, the Python extension
+# modules link to the shared libgnuradio-*), and upstream's BUILD_SHARED_LIBS switches the whole tree, so a static build would not
+# have the Python bindings, GRC or the plug-in blocks: a static-only variant is not offered.
+# Source edits (each followed by a grep check):
+#  - cmake/Modules/GrBoost.cmake: `system` leaves the list of required Boost components. Boost.System has been header-only since Boost
+#    1.89, with no compiled library and no component to find; the headers are still found through Boost::headers.
+#  - the freedesktop post-install script (xdg-desktop-menu, which writes to the building user's home) is switched off with
+#    ENABLE_POSTINSTALL=OFF, and the menu entry, icons, MIME type and AppStream file are installed by hand below.
+name = "gnuradio"
+version = "3.10.12.0"
+release = 1
+summary = "GNU Radio software-defined radio framework"
+license = "GPL-3.0-or-later"
+homepage = "https://www.gnuradio.org"
+hostdeps = ["cmake", "gobject-introspection", "gtk+3", "ninja", "pango", "pkgconf", "python", "python-cairo", "python-click", "python-click-plugins", "python-gobject", "python-jsonschema", "python-mako", "python-numpy", "python-packaging", "python-pybind11", "python-pyqt5", "python-pyyaml", "python-setuptools", "thrift"]
+builddeps = [
+    "alsa-lib-devel", "boost-devel", "cairo-devel", "codec2-devel", "cppzmq-devel", "fftw-devel", "fmt-devel", "gmp-devel", "gsl-devel",
+    "gsm-devel", "gtk+3-devel", "libad9361-devel", "libiio-devel", "libsndfile-devel", "pango-devel", "portaudio-devel", "python-devel",
+    "python-numpy", "python-pybind11-devel", "qt5-qtbase-devel", "qwt-qt5-devel", "sdl12-compat-devel", "soapysdr-devel",
+    "spdlog-devel", "thrift-devel", "uhd-devel", "volk-devel", "zeromq-devel",
+]
+rundeps = ["python", "python-click", "python-click-plugins", "python-jsonschema", "python-lxml", "python-mako", "python-numpy", "python-packaging", "python-pyyaml", "python-setuptools", "volk"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/gnuradio/gnuradio/archive/refs/tags/v3.10.12.0.tar.gz", sha256 = "fe78ad9f74c8ebf93d5c8ad6fa2c13236af330f3c67149d91a0647b3dc6f3958" },
+]
+
+# libc++ no longer includes these transitively
+environment = '''
+export CXXFLAGS="$CXXFLAGS -include cstdint -include cstdlib -include cstring -include memory -include algorithm -include vector -include string"
+'''
+setup = '''
+# Boost.System is header-only (see the header comment): no compiled component to require
+sed -i 's/^set(BOOST_REQUIRED_COMPONENTS date_time program_options system regex thread)$/set(BOOST_REQUIRED_COMPONENTS date_time program_options regex thread)/' cmake/Modules/GrBoost.cmake
+grep -q '^set(BOOST_REQUIRED_COMPONENTS date_time program_options regex thread)$' cmake/Modules/GrBoost.cmake
+pyver=$(python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])')
+%cmake \
+    -DBUILD_SHARED_LIBS=ON \
+    -DENABLE_DEFAULT=ON \
+    -DENABLE_PYTHON=ON \
+    -DENABLE_GRC=ON \
+    -DENABLE_GR_QTGUI=ON \
+    -DENABLE_GR_CTRLPORT=ON \
+    -DENABLE_CTRLPORT_THRIFT=ON \
+    -DENABLE_EXAMPLES=ON \
+    -DENABLE_TESTING=OFF \
+    -DENABLE_DOXYGEN=OFF \
+    -DENABLE_MANPAGES=ON \
+    -DENABLE_POSTINSTALL=OFF \
+    -DENABLE_NATIVE=OFF \
+    -DPYTHON_EXECUTABLE=/usr/bin/python3 \
+    -DGR_PYTHON_DIR="lib/python$pyver/site-packages" \
+    -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+%cmake_install
+# the menu entry, icons, MIME type and AppStream file of GNU Radio Companion (the freedesktop script is off, see the header)
+fd=grc/scripts/freedesktop
+install -Dm644 $fd/gnuradio-grc.desktop "$pkgdir/usr/share/applications/gnuradio-grc.desktop"
+for s in 16 24 32 48 64 128 256; do
+    install -Dm644 $fd/grc-icon-$s.png "$pkgdir/usr/share/icons/hicolor/${s}x${s}/apps/gnuradio-grc.png"
+    install -Dm644 $fd/grc-icon-$s.png "$pkgdir/usr/share/icons/hicolor/${s}x${s}/mimetypes/application-gnuradio-grc.png"
+done
+install -Dm644 $fd/gnuradio_logo_icon-square.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/gnuradio-grc.svg"
+install -Dm644 $fd/gnuradio-grc.xml "$pkgdir/usr/share/mime/packages/gnuradio-grc.xml"
+install -Dm644 $fd/org.gnuradio.grc.metainfo.xml "$pkgdir/usr/share/metainfo/org.gnuradio.grc.metainfo.xml"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/gnuradio/COPYING"
+'''
+
+[subpackages.qtgui]
+summary = "GNU Radio Qt 5 GUI blocks (gr-qtgui)"
+paths = [
+    "/usr/lib/libgnuradio-qtgui.so.*",
+    "/usr/lib/python3*/site-packages/gnuradio/qtgui",
+    "/usr/share/gnuradio/grc/blocks/qtgui_*",
+    "/usr/share/gnuradio/themes",
+    "/usr/share/gnuradio/examples/qt-gui",
+    "/etc/gnuradio/conf.d/gr-qtgui.conf",
+]
+depends = ["gnuradio", "python-pyqt5", "python-pyqt5-sip"]
+
+[subpackages.qtgui-devel]
+summary = "GNU Radio gr-qtgui headers and development files"
+paths = ["/usr/include/gnuradio/qtgui", "/usr/lib/libgnuradio-qtgui.so", "/usr/lib/pkgconfig/gnuradio-qtgui.pc"]
+depends = ["gnuradio-qtgui", "gnuradio-devel", "qt5-qtbase-devel", "qwt-qt5-devel"]
+
+[subpackages.grc]
+summary = "GNU Radio Companion windows (GTK 3 and Qt 5)"
+paths = [
+    "/usr/bin/gnuradio-companion",
+    "/usr/lib/python3*/site-packages/gnuradio/grc/gui",
+    "/usr/lib/python3*/site-packages/gnuradio/grc/gui_qt",
+    "/usr/share/applications",
+    "/usr/share/icons",
+    "/usr/share/mime",
+    "/usr/share/metainfo",
+]
+depends = ["gnuradio", "gtk+3", "pango", "python-cairo", "python-gobject", "python-pyqt5"]

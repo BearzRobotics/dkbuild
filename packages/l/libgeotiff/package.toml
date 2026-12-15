@@ -1,0 +1,33 @@
+# libgeotiff 1.7.4: library and tools (listgeo, geotifcp, applygeo...) for reading and writing GeoTIFF georeferencing tags in TIFF
+# files, on libtiff and PROJ. Needed by GDAL (which would otherwise use its bundled copy) and PDAL.
+# 2026-12-15. Not built yet: expect first-build fixes. Autotools (the tarball ships configure); shared and static libraries both.
+name = "libgeotiff"
+version = "1.7.4"
+release = 1
+summary = "Library for GeoTIFF georeferencing tags"
+license = "MIT"
+homepage = "https://github.com/OSGeo/libgeotiff"
+hostdeps = ["pkgconf"]
+builddeps = ["libjpeg-turbo-devel", "libtiff-devel", "proj-devel", "zlib-ng-compat-devel"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/OSGeo/libgeotiff/releases/download/1.7.4/libgeotiff-1.7.4.tar.gz", sha256 = "c598d04fdf2ba25c4352844dafa81dde3f7fd968daa7ad131228cd91e9d3dc47" },
+]
+
+setup = '''
+%configure \
+    --enable-shared \
+    --enable-static \
+    --with-libtiff=/usr \
+    --with-proj=/usr \
+    --with-zip=yes \
+    --with-jpeg=yes
+'''
+build = '''
+%make
+'''
+install = '''
+%make_install
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/libgeotiff/COPYING"
+'''

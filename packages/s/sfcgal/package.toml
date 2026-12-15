@@ -1,0 +1,37 @@
+# SFCGAL 2.3.0: C++ wrapper library around CGAL for ISO 19107 3D geometry operations (3D extrusion, Minkowski sums, straight skeleton,
+# 3D intersection and union...), used by PostGIS, and by QGIS and GDAL as an optional geometry engine.
+# 2026-12-15. Not built yet: expect first-build fixes (CGAL is heavy template code; allow a long, memory-hungry compile).
+# Source: the release tag v2.3.0 archive from gitlab.com/sfcgal/SFCGAL. The static library is a second build with upstream's
+# SFCGAL_USE_STATIC_LIBS, installed first so the shared build's cmake and pkg-config files win.
+# Not built: OpenSceneGraph export and Eigen-assisted simplification (SFCGAL_WITH_OSG, SFCGAL_WITH_EIGEN: optional upstream
+# and OpenSceneGraph is not in the tree), the tests, examples and docs.
+name = "sfcgal"
+version = "2.3.0"
+release = 1
+summary = "CGAL-based 3D geometry library (ISO 19107)"
+license = "LGPL-2.0-or-later"
+homepage = "https://sfcgal.gitlab.io"
+hostdeps = ["cmake", "ninja", "pkgconf"]
+builddeps = ["boost-devel", "cgal", "gmp-devel", "mpfr-devel", "nlohmann-json"]
+options = ["!check"]
+
+source = [
+    { url = "https://gitlab.com/sfcgal/SFCGAL/-/archive/v2.3.0/SFCGAL-v2.3.0.tar.gz", sha256 = "5f6aa1838e5ae31523ebf410cde0240b7a88d7e062b7ffff945e4fae2aaba0fa" },
+]
+
+setup = '''
+opts="-DSFCGAL_BUILD_TESTS=OFF -DSFCGAL_BUILD_EXAMPLES=OFF -DSFCGAL_BUILD_DOC=OFF -DSFCGAL_WITH_OSG=OFF -DSFCGAL_WITH_EIGEN=OFF -DUSE_CCACHE=OFF \
+    -DCMAKE_POLICY_VERSION_MINIMUM=3.5"
+%cmake $opts
+cmake -B build-static -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_BUILD_TYPE=Release $opts \
+    -DSFCGAL_USE_STATIC_LIBS=ON
+'''
+build = '''
+%cmake_build
+cmake --build build-static
+'''
+install = '''
+DESTDIR="$pkgdir" cmake --install build-static
+%cmake_install
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/sfcgal/LICENSE"
+'''

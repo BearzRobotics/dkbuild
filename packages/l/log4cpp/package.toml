@@ -1,0 +1,34 @@
+# log4cpp: C++ logging library modelled on log4j, version 1.1.6 (the 2026-03-12 release; the CMake build is the maintained one).
+# 2026-12-15. Not built yet: expect first-build fixes. Packaged for the GNU Radio ecosystem (out-of-tree modules and older GNU Radio code
+# log through log4cpp; GNU Radio 3.10 itself uses spdlog).
+# BUILD_SHARED_LIBS is left undefined on purpose: upstream then builds both the shared and the static library
+# (log4cpp_shared, log4cpp_static). Only those two targets are built: upstream's CMake adds the test directory
+# unconditionally, and the tests are not installed.
+name = "log4cpp"
+version = "1.1.6"
+release = 1
+summary = "C++ logging library modelled on log4j"
+license = "LGPL-2.1-or-later"
+homepage = "https://log4cpp.sourceforge.net"
+hostdeps = ["cmake", "ninja"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/log4cpp/log4cpp/archive/refs/tags/REL_1.1.6_Mar_12_2026.tar.gz", sha256 = "00a4c14e92bef300328c38405ac505f237bbd720cba69497305fd8a12d10c251" },
+]
+
+# libc++ no longer includes <cstring>/<cstdlib>/<cstdio>/<memory> transitively
+environment = '''
+export CXXFLAGS="$CXXFLAGS -include cstring -include cstdlib -include cstdio -include memory -include string"
+'''
+setup = '''
+%cmake \
+    -DLOG4CPP_BUILD_EXAMPLES=OFF
+'''
+build = '''
+cmake --build build --target log4cpp_shared log4cpp_static
+'''
+install = '''
+%cmake_install
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/log4cpp/COPYING"
+'''

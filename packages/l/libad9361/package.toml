@@ -1,0 +1,35 @@
+# libad9361-iio 0.3: helper library for the Analog Devices AD9361/AD9364/AD9363 RF transceivers (filter design, base-band rate
+# and RF clock-chain calculation, multichip sync) on top of libiio. Needed by GNU Radio's gr-iio (fmcomms2/PlutoSDR blocks).
+# 2026-12-15. Not built yet: expect first-build fixes. Version 0.3 is the latest GitHub release (a v0.4.0 tag exists without a release).
+# Upstream's CMake builds the library with the type left to BUILD_SHARED_LIBS, so the static one is a second build. The tests (always
+# added by upstream's CMake) and the Doxygen manual are not built: only the `ad9361` target is. Python/MATLAB bindings are not built (off upstream).
+name = "libad9361"
+version = "0.3"
+release = 1
+summary = "Library for AD9361 RF transceiver support (on libiio)"
+license = "LGPL-2.1-or-later"
+homepage = "https://github.com/analogdevicesinc/libad9361-iio"
+hostdeps = ["cmake", "ninja"]
+builddeps = ["libiio-devel"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/analogdevicesinc/libad9361-iio/archive/refs/tags/v0.3.tar.gz", sha256 = "1dc35dd997e1938a97489fa1f349ee16889f9de8901a2c7af46184468dc90598" },
+]
+
+setup = '''
+opts="-DWITH_DOC=OFF -DENABLE_PACKAGING=OFF -DOSX_PACKAGE=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.5"
+%cmake $opts -DBUILD_SHARED_LIBS=ON
+cmake -B build-static -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_BUILD_TYPE=Release $opts \
+    -DBUILD_SHARED_LIBS=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON
+'''
+build = '''
+cmake --build build --target ad9361
+cmake --build build-static --target ad9361
+'''
+install = '''
+a=$(find build-static -name libad9361.a | head -n1)
+install -Dm644 "$a" "$pkgdir/usr/lib/libad9361.a"
+%cmake_install
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/libad9361/LICENSE"
+'''

@@ -1,0 +1,43 @@
+# libspatialite 5.1.0: SpatiaLite, the spatial extension of SQLite (geometry types, spatial indexes, 400+ SQL functions on GEOS and
+# PROJ; the loadable module mod_spatialite). Needed by GDAL's SQLite/SpatiaLite driver and by QGIS.
+# 2026-12-15. Not built yet: expect first-build fixes.
+# Built in: GEOS (with every GEOS feature switch left at its default, "yes"), PROJ, FreeXL, librttopo (RT functions), libxml2
+# (XMLDocuments), minizip (zipped formats), the GeoPackage and GCP support, the EPSG data, iconv (musl's libc), and mod_spatialite.
+# OpenStreetMap-specific tests and the examples are not built. Shared and static libraries.
+name = "libspatialite"
+version = "5.1.0"
+release = 1
+summary = "SpatiaLite: spatial extension of SQLite"
+license = "MPL-1.1 OR GPL-2.0-or-later OR LGPL-2.1-or-later"
+homepage = "https://www.gaia-gis.it/fossil/libspatialite"
+hostdeps = ["pkgconf"]
+builddeps = ["freexl-devel", "geos-devel", "librttopo-devel", "libxml2-devel", "minizip-devel", "proj-devel", "sqlite-devel", "zlib-ng-compat-devel"]
+options = ["!check"]
+
+source = [
+    { url = "https://www.gaia-gis.it/gaia-sins/libspatialite-sources/libspatialite-5.1.0.tar.gz", sha256 = "43be2dd349daffe016dd1400c5d11285828c22fea35ca5109f21f3ed50605080" },
+]
+
+setup = '''
+%configure \
+    --enable-shared \
+    --enable-static \
+    --enable-freexl=yes \
+    --enable-rttopo=yes \
+    --enable-libxml2=yes \
+    --enable-minizip=yes \
+    --enable-geos=yes \
+    --enable-proj=yes \
+    --enable-epsg=yes \
+    --enable-geopackage=yes \
+    --enable-gcp=yes \
+    --enable-mod-spatialite=yes \
+    --enable-examples=no
+'''
+build = '''
+%make
+'''
+install = '''
+%make_install
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/libspatialite/COPYING"
+'''

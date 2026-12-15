@@ -1,0 +1,43 @@
+# libiio 0.26: library and tools for Linux Industrial I/O devices (ADCs, DACs, SDR front ends like the ADALM-PLUTO and AD9361 boards), local,
+# USB, network (with Avahi discovery), serial and XML backends; iiod, the IIO daemon; iio_info, iio_readdev, iio_writedev...
+# 2026-12-15. Not built yet: expect first-build fixes. Needed (with libad9361) by GNU Radio's gr-iio.
+# Version: 0.26, the last of the 0.x API series, not the 1.0.0 release: GNU Radio 3.10's gr-iio is written against the 0.x
+# API (iio_buffer_push(buf) ... changed in 1.0) and does not compile against 1.0.
+# iiod is installed but no service file is: upstream's systemd, SysV and upstart switches are off (this system uses dinit),
+# nothing starts at boot. Not built: the Python bindings (pylibiio: nothing in the tree uses them; setuptools-driven
+# install), the C++ and C# bindings, the test programs and the Doxygen manual.
+# The udev rule goes to /usr/lib/udev/rules.d (upstream's default is /lib).
+name = "libiio"
+version = "0.26"
+release = 1
+summary = "Library for the Linux Industrial I/O subsystem"
+license = "LGPL-2.1-or-later"
+homepage = "https://github.com/analogdevicesinc/libiio"
+hostdeps = ["bison", "cmake", "flex", "ninja", "pkgconf"]
+builddeps = ["avahi-devel", "libserialport-devel", "libusb-devel", "libxml2-devel", "linux-headers", "zstd-devel"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/analogdevicesinc/libiio/archive/refs/tags/v0.26.tar.gz", sha256 = "fb445fb860ef1248759f45d4273a4eff360534480ec87af64c6b8db3b99be7e5" },
+]
+
+# the static library is a second build (BUILD_SHARED_LIBS=OFF), installed first so that the shared build's files win
+setup = '''
+opts="-DWITH_TESTS=OFF -DWITH_EXAMPLES=OFF -DWITH_DOC=OFF -DWITH_MAN=OFF -DPYTHON_BINDINGS=OFF -DCPP_BINDINGS=OFF \
+    -DWITH_USB_BACKEND=ON -DWITH_NETWORK_BACKEND=ON -DWITH_SERIAL_BACKEND=ON -DWITH_XML_BACKEND=ON -DWITH_ZSTD=ON \
+    -DHAVE_DNS_SD=ON -DWITH_IIOD=ON -DWITH_SYSTEMD=OFF -DWITH_SYSVINIT=OFF -DWITH_UPSTART=OFF \
+    -DUDEV_RULES_INSTALL_DIR=/usr/lib/udev/rules.d -DCMAKE_POLICY_VERSION_MINIMUM=3.5"
+%cmake $opts -DBUILD_SHARED_LIBS=ON
+cmake -B build-static -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_BUILD_TYPE=Release $opts \
+    -DBUILD_SHARED_LIBS=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON
+'''
+build = '''
+%cmake_build
+cmake --build build-static --target iio
+'''
+install = '''
+a=$(find build-static -name libiio.a | head -n1)
+install -Dm644 "$a" "$pkgdir/usr/lib/libiio.a"
+%cmake_install
+install -Dm644 COPYING.txt "$pkgdir/usr/share/licenses/libiio/COPYING.txt"
+'''
