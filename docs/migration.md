@@ -13,6 +13,7 @@ and scratch folders; the first real install will find mistakes. Sections marked 
 | **the closet server** (new parts: power supply, case, basic graphics, M.2 PCIe adapter, monitor, keyboard; the old i7 board with 48 GB) | not assembled | **the build server**: the build tree, the world loop, the signing key. Private: no public port; reached over ssh and the VPN. It is also the **VPN gateway** (one UDP port) |
 | **the test machine** (192.168.1.157, **confirm this is the one**) | runs test installs of the ISOs | **the web server**: Caddy serving `fenriros.dev` (the site), `repo.fenriros.dev` (the package repository) and `/archive/` (preserved images) |
 | **Origimagic** | spare | **the mail server and the XMPP chat server** |
+| **the vault machine** (decided 2026-12-15: its own system, not beside the web server) | none | **Vaultwarden**, the password manager: home network and VPN only, no router port. For now it can run on the build server (`docs/vaultwarden.md`) |
 | **the laptop** (192.168.1.175) | daily machine | the administrator's client: ssh, VPN, phone for the VPN too |
 
 **Decision.** The build server builds and signs; the web server only *serves* what the build server hands it. That keeps the signing key and the build tree off the machine that faces the internet. A

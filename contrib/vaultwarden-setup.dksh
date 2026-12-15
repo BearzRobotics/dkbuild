@@ -1,0 +1,275 @@
+#!/usr/bin/dksh
+# The password vault (Vaultwarden, Bitwarden's apps work with it) on its OWN machine, reachable only from the home network and the VPN. See docs/vaultwarden.md.
+#   sudo contrib/vaultwarden-setup.dksh [--apply] COMMAND [OPTIONS]
+# Commands:
+#   init            settings (/etc/vaultwarden.env), Caddy in front (/etc/caddy/Caddyfile, its own private certificate), the firewall rule; sign-ups OFF, admin page OFF
+#   signups on|off  allow creating accounts (needed once, for the first one) or stop it again; restarts the service
+#   backup          a consistent copy of the data (database, keys, attachments) as a .tar.gz, newest N kept
+#   status          what is set, whether the service and Caddy run, the newest backup
+# Options:
+#   --apply         do it (without it: a plan, nothing changed)
+#   --domain NAME   the name the apps use, for example vault.fenriros.dev (init; required; written into the settings and the certificate)
+#   --allow LIST    networks that may reach port 443, comma separated (init; default 192.168.1.0/24,10.44.0.0/24: the home network and the WireGuard tunnel)
+#   --zone ZONE     the firewalld zone of the LAN interface (init; default: the default zone)
+#   --no-firewall   leave firewalld alone (init)
+#   --no-caddy      do not write a Caddyfile: you put your own proxy in front (init)
+#   --enable        also enable vaultwarden and caddy at boot (init; dinitctl enable ...)
+#   --env FILE      the settings file (default /etc/vaultwarden.env)
+#   --data DIR      the data folder (default /var/lib/vaultwarden)
+#   --caddyfile F   (default /etc/caddy/Caddyfile; an existing one that this script did not write is never overwritten)
+#   --dest DIR      backup folder (default /var/backups/vaultwarden)
+#   --keep N        backups to keep (default 14)
+# What init sets: ROCKET_ADDRESS=127.0.0.1 (only Caddy can reach it), ROCKET_PORT=8000, DOMAIN=https://NAME, SIGNUPS_ALLOWED=false, INVITATIONS_ALLOWED=false, no ADMIN_TOKEN (the admin page
+# stays off), PASSWORD_HINTS_ALLOWED=false. Bitwarden's apps need HTTPS, so Caddy answers with a certificate from its own private authority (`tls internal`): each device installs
+# Caddy's root certificate once (docs/vaultwarden.md). Dry run by default; running a command again changes nothing it already did. Needs sqlite3 for backup, tar, firewalld unless --no-firewall.
+
+const scriptFile = "${sys.scriptDir()}/vaultwarden-setup.dksh"
+const marker = "# written by vaultwarden-setup.dksh"
+
+fn die(msg) {
+	printErr("error: ${msg}\n")
+	exit(1)
+}
+
+fn usage() {
+	for (l in text.split(file.read(scriptFile), "\n")[1..]) {
+		if (!text.startsWith(l, "#")) { break }
+		print("${text.slice(l, 2)}\n")
+	}
+}
+
+var apply = false
+var domain = ""
+var allow = "192.168.1.0/24,10.44.0.0/24"
+var zone = ""
+var firewall = true
+var caddy = true
+var enableSvc = false
+var envFile = "/etc/vaultwarden.env"
+var dataDir = "/var/lib/vaultwarden"
+var caddyfile = "/etc/caddy/Caddyfile"
+var dest = "/var/backups/vaultwarden"
+var keep = 14
+var cmd = ""
+var cmdArg = ""
+
+var i = 0
+while (i < len(args)) {
+	const a = args[i]
+	if (a == "--apply") { apply = true }
+	else if (a == "--no-firewall") { firewall = false }
+	else if (a == "--no-caddy") { caddy = false }
+	else if (a == "--enable") { enableSvc = true }
+	else if (a == "-h" || a == "--help") { usage(); exit(0) }
+	else if (a in ["--domain", "--allow", "--zone", "--env", "--data", "--caddyfile", "--dest", "--keep"]) {
+		if (i + 1 >= len(args)) { die("${a} needs a value") }
+		i += 1
+		const v = text.trim(args[i])
+		if (a == "--domain") { domain = v }
+		if (a == "--allow") { allow = v }
+		if (a == "--zone") { zone = v }
+		if (a == "--env") { envFile = v }
+		if (a == "--data") { dataDir = v }
+		if (a == "--caddyfile") { caddyfile = v }
+		if (a == "--dest") { dest = v }
+		if (a == "--keep") { keep = int(v) }
+	} else if (text.startsWith(a, "-")) {
+		usage()
+		die("unknown option ${a}")
+	} else if (cmd == "") { cmd = a }
+	else if (cmdArg == "") { cmdArg = a }
+	else { die("too many arguments: ${a}") }
+	i += 1
+}
+if (cmd == "") { usage(); exit(2) }
+if (!(cmd in ["init", "signups", "backup", "status"])) { die("unknown command ${cmd}") }
+if (cmd == "signups" && !(cmdArg in ["on", "off"])) { die("signups takes on or off") }
+if (cmd != "signups" && cmdArg != "") { die("too many arguments: ${cmdArg}") }
+if (domain != "" && !regex('^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$').test(domain)) { die("--domain takes a host name like vault.fenriros.dev") }
+for (n in text.split(allow, ",")) {
+	if (!regex('^[0-9]{1,3}(\.[0-9]{1,3}){3}/[0-9]{1,2}$').test(n)) { die("--allow takes networks like 192.168.1.0/24, comma separated (not ${n})") }
+}
+if (keep < 1) { die("--keep must be at least 1") }
+if ($(id -u) != "0") { die("run this as root (sudo ${scriptFile} ...); without --apply it only shows what would change") }
+
+var changes = 0
+fn say(msg) { print("${msg}\n") }
+
+# text.contains does not exist
+fn has(hay, needle) { return len(text.split(hay, needle)) > 1 }
+
+fn need(prog, why) {
+	if (status(which ${prog} > /dev/null 2>&1) != 0) { die("${prog} is missing (${why})") }
+}
+
+fn run(argv) {
+	changes += 1
+	if (!apply) { say("would run: ${text.join(argv, " ")}"); return }
+	say("+ ${text.join(argv, " ")}")
+	const prog = argv[0]
+	const rest = argv[1..]
+	$prog @rest
+}
+
+# KEY=value in the settings file: the first KEY= line (commented or not) is replaced, other copies are dropped, a missing one is appended
+fn setKey(key, value) {
+	const want = "${key}=${value}"
+	const lineRe = regex('^#?\s*' + key + '=')
+	const lines = exists(envFile) ? text.split(file.read(envFile), "\n") : []
+	var out = []
+	var done = false
+	for (l in lines) {
+		if (lineRe.test(l)) {
+			if (!done) { out = out + [want]; done = true }
+		} else { out = out + [l] }
+	}
+	if (!done) {
+		while (len(out) > 0 && out[len(out) - 1] == "") { out = out[0..(len(out) - 1)] }
+		out = out + [want, ""]
+	}
+	const body = text.join(out, "\n")
+	if (exists(envFile) && file.read(envFile) == body) { say("ok: ${want}"); return }
+	changes += 1
+	if (!apply) { say("would set ${want} in ${envFile}"); return }
+	file.write(envFile, body)
+	say("+ ${want}")
+}
+
+fn dropKey(key) {
+	if (!exists(envFile)) { return }
+	const lineRe = regex('^' + key + '=')
+	const lines = text.split(file.read(envFile), "\n")
+	const out = lines |> where(l => !lineRe.test(l))
+	if (len(out) == len(lines)) { say("ok: no ${key}"); return }
+	changes += 1
+	if (!apply) { say("would remove ${key} from ${envFile}"); return }
+	file.write(envFile, text.join(out, "\n"))
+	say("+ removed ${key}")
+}
+
+fn restartService() {
+	if (status(dinitctl is-started vaultwarden > /dev/null 2>&1) == 0) { run(["dinitctl", "restart", "vaultwarden"]) }
+	else { say("note: vaultwarden is not running; the setting applies when it starts") }
+}
+
+# ---- commands ---------------------------------------------------------------------------------------------------------
+
+if (cmd == "signups") {
+	if (!exists(envFile)) { die("${envFile} is missing: is vaultwarden installed, and has init run?") }
+	setKey("SIGNUPS_ALLOWED", cmdArg == "on" ? "true" : "false")
+	if (changes > 0) { restartService() }
+	if (cmdArg == "on") { say("Create your account now, then run: ${scriptFile} --apply signups off") }
+	exit(0)
+}
+
+if (cmd == "backup") {
+	need("sqlite3", "install sqlite")
+	need("tar", "tar")
+	const db = "${dataDir}/db.sqlite3"
+	if (!exists(db)) { die("${db} is missing (nothing to back up yet, or this is not the data folder)") }
+	const stamp = $(date -u +%Y%m%d-%H%M%S)
+	const out = "${dest}/vaultwarden-${stamp}.tar.gz"
+	say("backup: ${db} and the keys and attachments beside it -> ${out}")
+	if (!apply) { say("would keep the newest ${keep} backups in ${dest}; add --apply"); exit(0) }
+	install -d -m 700 "${dest}"
+	const tmp = $(mktemp -d "${dest}/.work.XXXXXX")
+	# the database is copied through sqlite itself: a plain cp of a file in use can be torn
+	sqlite3 "${db}" ".backup '${tmp}/db.sqlite3'"
+	for (f in @(ls -1 "${dataDir}")) {
+		if (f in ["db.sqlite3", "db.sqlite3-wal", "db.sqlite3-shm", "icon_cache", "tmp"]) { continue }
+		cp -a "${dataDir}/${f}" "${tmp}/${f}"
+	}
+	tar -C "${tmp}" -czf "${out}.part" .
+	mv "${out}.part" "${out}"
+	chmod 600 "${out}"
+	rm -rf "${tmp}"
+	say("+ ${out} ($(du -h "${out}" | cut -f1))")
+	const all = @(ls -1 "${dest}") |> where(n => regex('^vaultwarden-[0-9]{8}-[0-9]{6}\.tar\.gz$').test(n)) |> sortBy(n => n)
+	var k = 0
+	while (len(all) - k > keep) {
+		say("- removing the old backup ${all[k]}")
+		rm -f "${dest}/${all[k]}"
+		k += 1
+	}
+	exit(0)
+}
+
+if (cmd == "status") {
+	say("settings:  ${envFile}  ${exists(envFile) ? "" : "(missing)"}")
+	if (exists(envFile)) {
+		for (l in text.split(file.read(envFile), "\n")) {
+			for (k in ["DOMAIN", "ROCKET_ADDRESS", "ROCKET_PORT", "SIGNUPS_ALLOWED", "INVITATIONS_ALLOWED", "ADMIN_TOKEN"]) {
+				if (text.startsWith(l, "${k}=")) { say("  ${k == "ADMIN_TOKEN" ? "ADMIN_TOKEN=(set: the admin page is ON)" : l}") }
+			}
+		}
+		if (!has(file.read(envFile), "\nADMIN_TOKEN=") && !text.startsWith(file.read(envFile), "ADMIN_TOKEN=")) { say("  admin page: off (no ADMIN_TOKEN)") }
+	}
+	for (s in ["vaultwarden", "caddy"]) {
+		say("service ${s}: ${status(dinitctl is-started ${s} > /dev/null 2>&1) == 0 ? "running" : "not running"}")
+	}
+	if (isDir(dest)) {
+		const all = @(ls -1 "${dest}") |> where(n => text.endsWith(n, ".tar.gz")) |> sortBy(n => n)
+		say(len(all) == 0 ? "backups:   none yet in ${dest}" : "backups:   ${len(all)} in ${dest}, newest ${all[len(all) - 1]}")
+	} else { say("backups:   none yet (${dest} does not exist)") }
+	exit(0)
+}
+
+# ---- init -------------------------------------------------------------------------------------------------------------
+
+if (domain == "") { die("init needs --domain NAME (the name the apps will use, for example vault.fenriros.dev)") }
+if (status(which vaultwarden > /dev/null 2>&1) != 0) { die("vaultwarden is not installed (apk add vaultwarden)") }
+
+say("== settings (${envFile})")
+if (!exists(envFile)) { die("${envFile} is missing: the vaultwarden package ships it") }
+setKey("ROCKET_ADDRESS", "127.0.0.1")
+setKey("ROCKET_PORT", "8000")
+setKey("DOMAIN", "https://${domain}")
+setKey("SIGNUPS_ALLOWED", "false")
+setKey("INVITATIONS_ALLOWED", "false")
+setKey("PASSWORD_HINTS_ALLOWED", "false")
+setKey("SHOW_PASSWORD_HINT", "false")
+dropKey("ADMIN_TOKEN")
+
+if (caddy) {
+	say("== Caddy in front")
+	const site = "${marker}\n${domain} {\n\ttls internal\n\tencode zstd gzip\n\theader {\n\t\tStrict-Transport-Security \"max-age=31536000\"\n\t\tX-Content-Type-Options nosniff\n\t}\n\treverse_proxy 127.0.0.1:8000\n}\n"
+	if (exists(caddyfile) && !text.startsWith(file.read(caddyfile), marker) && file.read(caddyfile) != site) {
+		die("${caddyfile} exists and this script did not write it: not touching it (use --caddyfile F, or --no-caddy and put your own proxy in front; the site block is: reverse_proxy 127.0.0.1:8000)")
+	}
+	if (exists(caddyfile) && file.read(caddyfile) == site) { say("ok: ${caddyfile}") }
+	else {
+		changes += 1
+		if (!apply) { say("would write ${caddyfile}: ${domain} with its own certificate, proxying to 127.0.0.1:8000") }
+		else { install -d -m 755 "${path.dir(caddyfile)}"; file.write(caddyfile, site); say("+ wrote ${caddyfile}") }
+	}
+}
+
+if (firewall) {
+	say("== firewall (HTTPS only from: ${allow})")
+	need("firewall-cmd", "install firewalld, or use --no-firewall")
+	if (status(firewall-cmd --state > /dev/null 2>&1) != 0) { die("firewalld is not running") }
+	var z = zone
+	if (z == "") { z = $(firewall-cmd --get-default-zone) }
+	if (!(z in text.split($(firewall-cmd --get-zones), " "))) { die("no zone named ${z}") }
+	const have = $(firewall-cmd --permanent --zone=${z} --list-rich-rules)
+	for (n in text.split(allow, ",")) {
+		const rule = "rule family=\"ipv4\" source address=\"${n}\" port port=\"443\" protocol=\"tcp\" accept"
+		if (has(have, "source address=\"${n}\" port port=\"443\"")) { say("ok: 443/tcp from ${n}") }
+		else { run(["firewall-cmd", "--permanent", "--zone=${z}", "--add-rich-rule=${rule}"]) }
+	}
+	if (changes > 0 && apply) { run(["firewall-cmd", "--reload"]) }
+	say("note: nothing else is opened; do NOT forward 443 on the router to this machine")
+}
+
+if (enableSvc) {
+	say("== services at boot")
+	run(["dinitctl", "enable", "vaultwarden"])
+	if (caddy) { run(["dinitctl", "enable", "caddy"]) }
+}
+
+say("")
+say(changes == 0 ? "nothing to change" : (apply ? "done" : "that was a plan; add --apply to do it"))
+if (apply) {
+	say("next: dinitctl start vaultwarden${caddy ? " caddy" : ""}; then ${scriptFile} --apply signups on, create your account, and signups off.")
+	say("each device trusts Caddy's root certificate once: docs/vaultwarden.md")
+}
