@@ -344,6 +344,14 @@ fn repoItems(arena: Allocator, io: std.Io, t: tree.Tree, set: Set, root: []const
         const name = try arena.dupe(u8, e.name);
         try addFile(arena, io, items, try std.fmt.allocPrint(arena, "apks/{s}/{s}", .{ set.arch, name }), try std.fmt.allocPrint(arena, "{s}/{s}", .{ repo_rel, name }), null);
     }
+    // The installer's package sets (server stacks): images/package-sets.txt, next to the packages where the installer looks for them.
+    // Not an error when the file is absent: a disc without it just offers no sets.
+    {
+        const sets_src = try std.fmt.allocPrint(arena, "{s}/images/package-sets.txt", .{root});
+        if (Dir.cwd().access(io, sets_src, .{})) |_| {
+            try addFile(arena, io, items, try std.fmt.allocPrint(arena, "apks/{s}/packages-sets.txt", .{set.arch}), sets_src, null);
+        } else |_| {}
+    }
     // the present version is missing when no package of it is here (a recipe with only subpackages has no main file)
     for (old_only.items) |n| if (!contains(has_current.items, n)) try missing.append(arena, n);
     // Nothing on the disc may need what was left out.
