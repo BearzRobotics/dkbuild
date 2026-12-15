@@ -1,0 +1,79 @@
+#!/usr/bin/dksh
+# fail2ban for the development PC (Ubuntu), watching Caddy's access logs in work/ and sshd. Run as root: it shows a plan; --apply does it.
+#     sudo contrib/caddy/fail2ban-dev-pc.dksh [--apply] [--install] [--trusted "ADDR ..."]
+#   --install   apt-get install fail2ban when it is missing (default: say so)
+#   --trusted   more addresses that are never banned. The private ranges and the addresses repo.fenriros.dev and fenriros.dev resolve to (this PC's own public
+#               address: requests that go out and come back in arrive from it) are always trusted.
+# Jails: sshd (the port 22 forward leads here once openssh-server is installed), caddy-probe and caddy-scan (the filters of contrib/build-server/fail2ban/:
+# tested with fail2ban-regex on the real logs). Bans are firewalld rich rules (this PC runs firewalld). Written to /etc/fail2ban/{filter.d,jail.d}/; a second
+# run changes nothing. Undo a ban: fail2ban-client set JAIL unbanip ADDR; see them: fail2ban-client status caddy-scan.
+const treeDir = $(realpath "${sys.scriptDir()}/../..")
+var apply = false
+var install = false
+var extra = ""
+var i = 0
+while (i < len(args)) {
+	const a = args[i]
+	if (a == "--apply") { apply = true }
+	else if (a == "--install") { install = true }
+	else if (a == "--trusted") {
+		if (i + 1 >= len(args)) { printErr("error: --trusted needs a value\n"); exit(2) }
+		i += 1
+		extra = text.trim(args[i])
+	} else if (a == "-h" || a == "--help") {
+		for (l in text.split(file.read("${sys.scriptDir()}/fail2ban-dev-pc.dksh"), "\n")[1..]) {
+			if (!text.startsWith(l, "#")) { break }
+			print("${text.slice(l, 2)}\n")
+		}
+		exit(0)
+	} else { printErr("error: unknown option ${a}\n"); exit(2) }
+	i += 1
+}
+if (extra != "" && !regex('^[0-9a-fA-F.:/ ]+$').test(extra)) { printErr("error: --trusted takes addresses or networks separated by spaces\n"); exit(2) }
+if ($(id -u) != "0") { printErr("error: run as root (sudo ${sys.scriptDir()}/fail2ban-dev-pc.dksh ...)\n"); exit(1) }
+
+var changes = 0
+fn putFile(dest, content) {
+	if (exists(dest) && file.read(dest) == content) { print("ok: ${dest}\n"); return }
+	changes += 1
+	if (!apply) { print("would write ${dest}\n"); return }
+	mkdir -p "${path.dir(dest)}"
+	file.write(dest, content)
+	print("+ wrote ${dest}\n")
+}
+
+if (status(which fail2ban-client > /dev/null 2>&1) != 0) {
+	changes += 1
+	if (install && apply) { print("+ apt-get install fail2ban\n"); apt-get install -y fail2ban }
+	else { print("${install ? "would run: apt-get install -y fail2ban" : "fail2ban is not installed: run apt-get install -y fail2ban, or use --install"}\n") }
+	if (!apply || !install) { if (status(which fail2ban-client > /dev/null 2>&1) != 0 && !apply) { print("(the plan below assumes it is installed)\n") } }
+}
+
+# the addresses of this machine as the outside sees it
+var own = []
+for (h in ["repo.fenriros.dev", "fenriros.dev"]) {
+	for (l in @(getent ahosts ${h} || true)) {
+		const w = text.split(l, " ") |> where(x => x != "")
+		if (len(w) > 0 && !(w[0] in own)) { own = own + [w[0]] }
+	}
+}
+const trusted = "127.0.0.1/8 ::1 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fe80::/10 fc00::/7 ${text.join(own, " ")} ${extra}"
+
+const f = "/etc/fail2ban"
+for (n in ["caddy-probe", "caddy-scan"]) {
+	putFile("${f}/filter.d/${n}.conf", file.read("${treeDir}/contrib/build-server/fail2ban/filter.d/${n}.conf"))
+}
+putFile("${f}/jail.d/00-fenriros-dev.local", "# written by contrib/caddy/fail2ban-dev-pc.dksh\n[DEFAULT]\nbanaction          = firewallcmd-rich-rules\nbanaction_allports = firewallcmd-allports\nbantime            = 1h\nfindtime           = 10m\nmaxretry           = 5\nignoreip           = ${text.trim(trusted)}\n\n[sshd]\nenabled  = true\nport     = ssh\nlogpath  = /var/log/auth.log\nmode     = aggressive\nmaxretry = 3\nbantime  = 4h\n\n[recidive]\nenabled   = true\nlogpath   = /var/log/fail2ban.log\nbanaction = %(banaction_allports)s\nbantime   = 1w\nfindtime  = 1d\nmaxretry  = 3\n")
+putFile("${f}/jail.d/10-caddy.local", "# written by contrib/caddy/fail2ban-dev-pc.dksh: Caddy's JSON access logs of this PC (contrib/caddy/Caddyfile)\n[caddy-probe]\nenabled  = true\nfilter   = caddy-probe\nport     = http,https\nlogpath  = ${treeDir}/work/caddy-access*.log\nmaxretry = 1\nfindtime = 1h\nbantime  = 1d\n\n[caddy-scan]\nenabled  = true\nfilter   = caddy-scan\nport     = http,https\nlogpath  = ${treeDir}/work/caddy-access*.log\nmaxretry = 10\nfindtime = 10m\nbantime  = 1h\n")
+
+if (apply && status(which fail2ban-client > /dev/null 2>&1) == 0) {
+	const t = capture(fail2ban-client -t)
+	if (t.status != 0) { printErr("error: fail2ban-client -t refuses the configuration:\n${t.err}${t.out}\n"); exit(1) }
+	print("ok: configuration accepted\n")
+	systemctl enable fail2ban
+	systemctl restart fail2ban
+	print("+ fail2ban enabled and restarted\n")
+	fail2ban-client status
+} else if (!apply) {
+	print("\n${changes} change(s) planned; add --apply to make them. Trusted: ${text.trim(trusted)}\n")
+}
