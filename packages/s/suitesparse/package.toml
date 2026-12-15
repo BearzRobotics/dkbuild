@@ -1,0 +1,59 @@
+# SuiteSparse: sparse matrix libraries (SuiteSparse_config, AMD, CAMD, COLAMD, CCOLAMD,
+# BTF, KLU, LDL, CHOLMOD with the bundled METIS, CXSparse, UMFPACK, SPQR, ParU, RBio,
+# SPEX, Mongoose). 2026-12-15.
+# Not built yet: expect first-build fixes.
+# Needed by GNU Octave (sparse matrices: \, chol, lu, qr, ...) and SUNDIALS (KLU).
+# Top-level cmake build of the projects named below; BLAS and LAPACK from OpenBLAS
+# (32-bit integers), OpenMP from LLVM's libomp, GMP and MPFR for SPEX. Shared and static
+# libraries both (upstream's defaults). No Fortran compiler is needed: the C-to-Fortran
+# calling convention falls back to upstream's default for LAPACK's names.
+# NOT built: GraphBLAS and LAGraph. Stated reason: GraphBLAS generates and compiles
+# thousands of kernels (hours, many GB) and compiles more at run time (JIT) with a C
+# compiler; nothing in the tree needs it. It can be its own package later (it is separate in
+# the SuiteSparse tree: SUITESPARSE_ENABLE_PROJECTS="graphblas;lagraph").
+# CUDA is not used (no CUDA in the tree; the option is left on auto and finds nothing).
+# Uncertain: cmake's FindLAPACK on OpenBLAS (BLA_VENDOR and the library paths are given),
+# and OpenMP detection with clang here.
+name = "suitesparse"
+version = "7.14.1"
+release = 1
+summary = "Sparse matrix libraries (AMD, CHOLMOD, KLU, UMFPACK, SPQR, ...)"
+license = "BSD-3-Clause AND LGPL-2.1-or-later AND GPL-2.0-or-later AND Apache-2.0"
+homepage = "https://people.engr.tamu.edu/davis/suitesparse.html"
+hostdeps = ["cmake", "ninja", "pkgconf"]
+builddeps = ["gmp-devel", "mpfr-devel", "openblas-devel", "openmp-devel"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/DrTimothyAldenDavis/SuiteSparse/archive/refs/tags/v7.14.1.tar.gz", sha256 = "81e560e1f74546df139edb765b3f5bc865866da23062312ffe8fd821063c8397" },
+]
+
+# check is off: upstream's tests are the demo programs (SUITESPARSE_DEMOS) and need
+# test matrices that are not in the tarball; they are not built.
+setup = '''
+%cmake \
+    -DSUITESPARSE_ENABLE_PROJECTS="suitesparse_config;mongoose;amd;btf;camd;ccolamd;colamd;cholmod;cxsparse;ldl;klu;umfpack;paru;rbio;spqr;spex" \
+    -DBUILD_SHARED_LIBS=ON \
+    -DBUILD_STATIC_LIBS=ON \
+    -DBUILD_TESTING=OFF \
+    -DSUITESPARSE_DEMOS=OFF \
+    -DSUITESPARSE_USE_CUDA=OFF \
+    -DBLA_VENDOR=OpenBLAS \
+    -DBLAS_LIBRARIES=/usr/lib/libopenblas.so \
+    -DLAPACK_LIBRARIES=/usr/lib/libopenblas.so
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+%cmake_install
+install -Dm644 LICENSE.txt "$pkgdir/usr/share/licenses/suitesparse/LICENSE.txt"
+# each project's own licence text (BSD, LGPL, GPL and Apache differ by project)
+for d in AMD BTF CAMD CCOLAMD CHOLMOD COLAMD CXSparse KLU LDL Mongoose ParU RBio SPEX SPQR UMFPACK SuiteSparse_config; do
+    for f in "$d"/Doc/License.txt "$d"/Doc/LICENSE.txt "$d"/LICENSE.txt "$d"/Doc/License "$d"/Doc/*LICENSE*; do
+        if [ -f "$f" ]; then
+            install -Dm644 "$f" "$pkgdir/usr/share/licenses/suitesparse/$d-$(basename "$f")"
+        fi
+    done
+done
+'''

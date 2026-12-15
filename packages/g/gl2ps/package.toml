@@ -1,0 +1,39 @@
+# gl2ps: OpenGL to PostScript/PDF/SVG/TeX printing library (used by GNU Octave to
+# print and save figures as vector graphics). 2026-12-15.
+# Not built yet: expect first-build fixes.
+# Uncertain: the shipped CMakeLists asks for cmake 2.8 (given a policy minimum below).
+# The test programs (gl2psTest*, which need GLUT) are only built when freeglut is in the
+# build root; freeglut is not a build dependency (nothing but the test programs uses it).
+# PNG (embedded bitmaps) and zlib (compressed PDF/PS) support are both on.
+name = "gl2ps"
+version = "1.4.2"
+release = 1
+summary = "OpenGL to PostScript printing library"
+license = "LGPL-2.0-or-later OR GL2PS"
+homepage = "https://www.geuz.org/gl2ps"
+hostdeps = ["cmake", "ninja", "pkgconf"]
+builddeps = ["libpng-devel", "mesa-devel", "zlib-ng-compat-devel"]
+options = ["!check"]
+
+source = [
+    { url = "http://geuz.org/gl2ps/src/gl2ps-1.4.2.tgz", sha256 = "8d1c00c1018f96b4b97655482e57dcb0ce42ae2f1d349cd6d4191e7848d9ffe9" },
+]
+
+# cmake 4 refuses the 2.8 minimum in the upstream CMakeLists, hence
+# CMAKE_POLICY_VERSION_MINIMUM. OPENGL_opengl_LIBRARY as the wxwidgets recipe has it.
+# The build has no test suite (check is off).
+setup = '''
+%cmake \
+    -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+    -DENABLE_PNG=ON \
+    -DENABLE_ZLIB=ON \
+    -DOPENGL_opengl_LIBRARY=/usr/lib/libGL.so
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+%cmake_install
+install -Dm644 COPYING.LGPL "$pkgdir/usr/share/licenses/gl2ps/COPYING.LGPL"
+install -Dm644 COPYING.GL2PS "$pkgdir/usr/share/licenses/gl2ps/COPYING.GL2PS"
+'''

@@ -1,0 +1,100 @@
+# GNU Octave: numerical computation language, mostly compatible with MATLAB. 2026-12-15.
+# Not built yet: expect first-build fixes.
+#
+# One build, two packages: octave (the command line: octave-cli, the interpreter
+# libraries, the .m files, the documentation; no toolkit) and octave-gui (the Qt 6 interface:
+# octave-gui, liboctgui, its icons, translations, .desktop file). The `octave` command is a
+# launcher that runs octave-gui when it is installed and `--gui`/the default asks for it, and
+# octave-cli otherwise; so installing octave alone gives a terminal Octave.
+#
+# Numeric libraries (all packaged, all linked): OpenBLAS for BLAS and LAPACK (the tree's
+# only provider; scipy and numpy use it too; 32-bit integers), FFTW (double and single,
+# threaded), HDF5, ARPACK (arpack-ng), SuiteSparse (AMD CAMD COLAMD CCOLAMD CHOLMOD SPQR
+# CXSparse UMFPACK KLU), qrupdate, GLPK, SUNDIALS (IDA with KLU: ode15s/ode15i), GL2PS, Qhull
+# (reentrant), PCRE2, cURL, zlib, bzip2, OpenSSL (hash functions), libsndfile and PortAudio
+# (audio), GraphicsMagick (imread/imwrite), FreeType and fontconfig (OpenGL text), RapidJSON
+# (jsonencode/jsondecode), readline, OpenGL (Mesa/GLU) for the Qt graphics toolkit, QScintilla
+# (the GUI editor), OpenMP.
+# Fortran: Octave's own Fortran sources (liboctave/external) need a Fortran compiler. LLVM
+# flang, as python-scipy does: flang's default target is the glibc triple, not this system's
+# musl one, and its runtime (libflang_rt.runtime.a) sits under that triple's directory, so
+# F77 carries --target, FLIBS names the runtime by hand (configure's own scan of `flang -v` is
+# skipped when FLIBS is set) and the directory is on LDFLAGS.
+#
+# Configure choices with a stated reason:
+#  --disable-64: OpenBLAS, ARPACK and SuiteSparse here use 32-bit integers, and Octave's
+#    64-bit array indexing needs all of them (and SUNDIALS' index, FFTW's guru API...) 64-bit.
+#    Arrays are limited to 2^31-1 elements, as in most distributions' builds.
+#  --disable-java: the Java interface would put a JVM into the base package and is only
+#    needed by a few add-on packages (io's ODS support, javaaddpath); openjdk is in the tree
+#    and a later `octave-java` build can turn it on.
+#  FLTK (the old graphics toolkit) is not packaged: configure reports it missing; the Qt
+#    toolkit is the one Octave 11 uses. No -static package for Octave's own libraries
+#    (liboctave, liboctinterp): they are private (/usr/lib/octave/<ver>/), loaded by the
+#    .oct modules, which must share one copy of the interpreter's state; configure builds
+#    only shared ones.
+# The test suite (make check, about 20000 tests, needs OpenGL and gnuplot, some tests fail on
+# any build) is not run: options !check; run it by hand after the first build.
+# rpath stays on (the default): the program libraries are in /usr/lib/octave/<ver>.
+# Uncertain: flang with Octave's Fortran checks (F77 wrappers, dummy main), SUNDIALS 7 and
+# QScintilla 2.14's library name (qscintilla2_qt6) in configure, and C++ sources under libc++.
+name = "octave"
+version = "11.3.0"
+release = 1
+summary = "GNU Octave numerical computation language (command line)"
+license = "GPL-3.0-or-later"
+homepage = "https://octave.org"
+hostdeps = ["make", "perl", "pkgconf", "flang", "texinfo", "gawk", "qt6-qtbase-devel", "qt6-qttools"]
+builddeps = [
+    "arpack-ng-devel", "bzip2-devel", "curl-devel", "fftw-devel", "flang-rt-devel", "fontconfig-devel",
+    "freetype-devel", "gl2ps-devel", "glpk-devel", "glu-devel", "graphicsmagick-devel", "hdf5-devel",
+    "libsndfile-devel", "mesa-devel", "ncurses-devel", "openblas-devel", "openmp-devel", "openssl-devel",
+    "pcre2-devel", "portaudio-devel", "qhull-devel", "qrupdate-devel", "qscintilla-devel",
+    "qt6-qt5compat-devel", "qt6-qtbase-devel", "qt6-qttools-devel", "rapidjson", "readline-devel",
+    "suitesparse-devel", "sundials-devel", "wayland-devel", "zlib-ng-compat-devel",
+]
+rundeps = ["gnuplot", "ghostscript", "texinfo"]
+options = ["!check", "!lto"]
+
+source = [
+    { url = "https://ftp.gnu.org/gnu/octave/octave-11.3.0.tar.xz", sha256 = "2b80f3149b2de6d1f4f2fcb4fe6515a17eb363b52111bf57b90f37bf6f5e12e1" },
+]
+
+environment = '''
+export F77="flang --target=x86_64-fenriros-linux-musl"
+export FFLAGS="-O2"
+export FLIBS="-L/usr/lib/clang/23/lib/x86_64-unknown-linux-gnu -lflang_rt.runtime"
+export LDFLAGS="$LDFLAGS -L/usr/lib/clang/23/lib/x86_64-unknown-linux-gnu"
+'''
+setup = '''
+%configure \
+    --with-blas="-lopenblas" \
+    --with-lapack="-lopenblas" \
+    --with-qt=6 \
+    --with-magick=GraphicsMagick \
+    --disable-64 \
+    --disable-java
+'''
+build = '''
+make -j$jobs
+'''
+install = '''
+%make_install
+# the info directory file is shared by all packages: info's own package owns it
+rm -f "$pkgdir/usr/share/info/dir"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/octave/COPYING"
+'''
+
+# The Qt 6 interface: the GUI program and library, the desktop integration and the
+# Qt translations of the interface.
+[subpackages.gui]
+summary = "GNU Octave graphical interface (Qt 6)"
+paths = [
+    "/usr/libexec/octave/*/exec/*/octave-gui",
+    "/usr/lib/octave/*/liboctgui*",
+    "/usr/share/applications/org.octave.Octave.desktop",
+    "/usr/share/metainfo/org.octave.Octave.metainfo.xml",
+    "/usr/share/icons/hicolor/*/apps/octave.*",
+    "/usr/share/octave/*/locale",
+]
+depends = ["octave"]

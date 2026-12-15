@@ -1,0 +1,81 @@
+# Maxima: computer algebra system (Macsyma descendant), written in Common Lisp. 2026-12-15.
+# Not built yet: expect first-build fixes.
+#
+# Lisp: SBCL (the tree also has ECL). Reasons: Maxima's reference implementation for
+# speed and the one its test suite and most distributions use; SBCL compiles to native
+# code, so the saved executable image needs no C compiler at run time (ECL's Maxima
+# would call clang for every compile()); `--enable-sbcl-exec` makes lib/maxima/<ver>/
+# binary-sbcl/maxima a self-contained executable image, so `maxima` starts in well under a
+# second. Cost: SBCL exists for x86_64 and aarch64 only (see archs; ECL would be the
+# fallback for riscv64 - not done). Needs 'tls-limit' support: configure checks it itself.
+#
+# GUIs, one package per toolkit, the base package has none: xmaxima (the Tk front end, a
+# subpackage of this source: its Tcl files are installed by Maxima's own build) and wxmaxima
+# (a different source, its own recipe). The base package works on the command line
+# (maxima, rmaxima); rmaxima wants rlwrap, which is not packaged (not a dependency).
+# Plots go through gnuplot (run dependency).
+# Translations (de, es, ja, pt, pt_BR, ru) and gettext locale support are on; the HTML
+# manual is built from the Texinfo sources (--enable-build-docs; needs texinfo and perl).
+# Not built: the other Lisps (clisp/gcl/ccl/cmucl/abcl/acl: not packaged or not wanted),
+# the Windows CHM/installer targets. Uncertain: the documentation build (it runs the
+# freshly built maxima to make the HTML index) and `make check` (the test suite, about 10
+# minutes; Maxima's own tests fail on some SBCL versions: if so, list the failures and
+# turn check off with a comment).
+name = "maxima"
+version = "5.50.0"
+release = 1
+summary = "Computer algebra system"
+license = "GPL-2.0-or-later"
+homepage = "https://maxima.sourceforge.io"
+archs = ["x86_64", "aarch64"]
+hostdeps = ["make", "sbcl", "texinfo", "perl", "gettext", "gawk", "pkgconf"]
+builddeps = []
+rundeps = ["gnuplot"]
+options = ["!lto"]
+
+source = [
+    { url = "https://downloads.sourceforge.net/project/maxima/Maxima-source/5.50.0-source/maxima-5.50.0.tar.gz", sha256 = "0bc4b5e11fe153ef20b24a3a816b668ece5378cc738fa24ca426b62fd6d8fc37" },
+]
+
+environment = '''
+export HOME=/tmp LANG=C.UTF-8 LC_ALL=C.UTF-8
+'''
+setup = '''
+%configure \
+    --enable-sbcl \
+    --enable-sbcl-exec \
+    --with-sbcl=/usr/bin/sbcl \
+    --with-wish=wish \
+    --enable-gettext \
+    --enable-build-docs \
+    --enable-lang-de \
+    --enable-lang-es \
+    --enable-lang-ja \
+    --enable-lang-pt \
+    --enable-lang-pt_BR \
+    --enable-lang-ru
+'''
+build = '''
+make
+'''
+check = '''
+make check
+'''
+install = '''
+%make_install
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/maxima/COPYING"
+'''
+
+# xmaxima: the Tk front end (Tcl scripts run by wish; the executable is a Tcl script too).
+[subpackages.xmaxima]
+summary = "Tk graphical interface for Maxima"
+paths = [
+    "/usr/bin/xmaxima",
+    "/usr/share/maxima/*/xmaxima",
+    "/usr/share/applications/Xmaxima.desktop",
+    "/usr/share/metainfo/net.sourceforge.maxima.xmaxima.appdata.xml",
+    "/usr/share/icons/xmaxima.png",
+    "/usr/share/icons/xmaxima.svg",
+    "/usr/share/bash-completion/completions/xmaxima",
+]
+depends = ["maxima", "tk"]

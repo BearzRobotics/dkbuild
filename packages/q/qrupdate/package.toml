@@ -1,0 +1,42 @@
+# qrupdate: fast updates of QR and Cholesky decompositions (Fortran 77 library). 2026-12-15.
+# Not built yet: expect first-build fixes.
+# Needed by GNU Octave (qrupdate, cholupdate, qrinsert, ...). Fortran with LLVM flang, as
+# python-scipy does (see its recipe for the target triple and the runtime path); BLAS and
+# LAPACK from OpenBLAS. Upstream's Makeconf is plain make: the settings it has are
+# overridden on the make command line instead of being edited in the source.
+# Uncertain: that flang links its static runtime (libflang_rt.runtime.a, installed under
+# the x86_64-unknown-linux-gnu directory) into the shared library; if the build shows
+# undefined _Fortran* symbols, add -lflang_rt.runtime to BLAS.
+name = "qrupdate"
+version = "1.1.2"
+release = 1
+summary = "QR and Cholesky factorization updates"
+license = "GPL-3.0-or-later"
+homepage = "https://sourceforge.net/projects/qrupdate"
+hostdeps = ["make", "flang"]
+builddeps = ["openblas-devel", "flang-rt-devel"]
+rundeps = ["flang-rt"]
+options = ["!lto"]
+
+source = [
+    { url = "https://downloads.sourceforge.net/project/qrupdate/qrupdate/1.2/qrupdate-1.1.2.tar.gz", sha256 = "e2a1c711dc8ebc418e21195833814cb2f84b878b90a2774365f0166402308e08" },
+]
+
+# flang's default target is the glibc triple, not this system's musl one, and its runtime
+# sits under that triple's directory (see python-scipy): both are put into FC, which
+# upstream's rules use for compiling and for the shared link. -fPIC for the static
+# objects too (the shared and static libraries are built from the same objects).
+environment = '''
+export FC="flang --target=x86_64-fenriros-linux-musl -L/usr/lib/clang/23/lib/x86_64-unknown-linux-gnu"
+'''
+build = '''
+make FC="$FC" FFLAGS="-O2 -fPIC" BLAS=-lopenblas LAPACK=-lopenblas lib solib
+'''
+# The test programs are linked against the static library and OpenBLAS.
+check = '''
+make FC="$FC" FFLAGS="-O2 -fPIC" BLAS=-lopenblas LAPACK=-lopenblas test
+'''
+install = '''
+make FC="$FC" PREFIX=/usr DESTDIR="$pkgdir" install
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/qrupdate/COPYING"
+'''
