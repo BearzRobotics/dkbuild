@@ -1,0 +1,91 @@
+# PySide2 and shiboken2: the Qt 5 Python bindings (Qt for Python 5.15 LTS) that Natron's Python API is generated with (Natron 2.5's CMake
+# does find_package(Shiboken2 5.15) and find_package(PySide2 5.15), and runs the shiboken2 generator on its own headers while it builds).
+# Written 2026-12-15. Not built yet: expect first-build fixes.
+# Why Python 3.12 and not the system's Python 3.14: PySide2 5.15 is the last Qt 5 series and upstream stops at Python 3.11 (setup.py:
+# python_requires "<3.12"). Debian's pyside2 5.15.16 carries the backports of PySide6's 3.12 and 3.13 support; they apply in sequence to
+# 5.15.19 (checked with patch -p1 on a fresh tree). Python 3.14 has no port at all (removed C API), so this package is built against the
+# `python3.12` package (altinstall, /usr/bin/python3.12, headers in /usr/include/python3.12) and its modules go to
+# /usr/lib/python3.12/site-packages. Everything that uses these bindings (Natron) has to be built against the same Python 3.12.
+# Why the clang patches: shiboken2 reads C++ headers through libclang, and 5.15.19 was written for clang up to about 15. This tree has
+# LLVM 23. The five "shiboken2-clang-*" patches are PySide's fixes for clang 16 (every written type became an ElaboratedType, typedefs are
+# no longer expanded, parameter scopes are recorded); they are taken from Debian's pyside2 5.15.16-3.1 (debian/patches, upstream commits,
+# LGPL-3.0). Whether they are enough for libclang 23 is NOT known: clang 17 to 23 changed more (template argument handling). If the
+# generator breaks on Natron's or Qt's headers this is where it will show; Arch keeps clang 17 for its pyside2 for this reason.
+# Patches (patches/, applied in this order, all from Debian): 01 to 06 Python 3.11/3.12 (PyEnum duplicates, class property, tp_dict,
+# the removed imp module); 07 to 13 clang 16; 14 and 15 Python 3.13 (harmless on 3.12, they keep the tree usable when Python 3.13 comes).
+# Not taken: Debian's Do-not-change-RPATH (not needed, no rpath is set), and the wheel-only 3.13 condition patch.
+# Source edits besides the patches:
+#  - sources/pyside2-tools is not built: its CMake runs `from distutils import sysconfig`, and distutils is gone in Python 3.12; the tools
+#    are only pylupdate/uic/rcc wrappers, and Qt 5 ships uic and rcc itself. The add_subdirectory line is removed from the super project.
+#  - PYTHON_SITE_PACKAGES is given on the command line: shiboken2's CMake finds it with distutils too (a cached value skips that).
+# Optional Qt modules: PySide2 builds the bindings of every Qt 5 module it finds; the Qt 5 modules in this tree are all in builddeps
+# (X11Extras, Charts, DataVisualization, 3D, Scxml, RemoteObjects, WebEngine, Speech, Quick Controls 2 bindings need Qt modules this tree
+# does not have for Qt 5, so those bindings are not made).
+name = "pyside2"
+version = "5.15.19"
+release = 1
+summary = "Qt 5 Python bindings (PySide2 and the shiboken2 generator) for Python 3.12"
+license = "LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only"
+homepage = "https://www.qt.io/qt-for-python"
+patches = [
+    "01-Shiboken-Fix-the-oldest-shiboken-bug-ever.patch",
+    "02-PyEnum-make-forgiving-duplicates-work-with-Python-3.11.patch",
+    "03-Python-3.12-Fix-the-structure-of-class-property.patch",
+    "04-Support-running-PySide-on-Python-3.12.patch",
+    "05-Final-details-to-enable-3.12-wheel-compatibility.patch",
+    "06-Stop-using-imp-module.patch",
+    "07-shiboken2-clang-Fix-clashes-between-type-name-and-enumera.patch",
+    "08-shiboken2-clang-Fix-and-simplify-resolveType-helper.patch",
+    "09-shiboken2-clang-Remove-typedef-expansion.patch",
+    "10-shiboken2-clang-Fix-build-with-clang-16.patch",
+    "11-shiboken2-clang-Record-scope-resolution-of-arguments-func.patch",
+    "12-shiboken2-clang-Suppress-class-scope-look-up-for-paramete.patch",
+    "13-shiboken2-clang-Write-scope-resolution-for-all-parameters.patch",
+    "14-Do-the-transition-to-Python-3.13.patch",
+    "15-Use-public-version-of-PyLong_AsInt-for-Python-3.13.patch",
+]
+hostdeps = ["cmake", "ninja", "pkgconf", "python3.12", "llvm", "llvm-clang", "qt5-qtbase"]
+rundeps = ["python3.12"]
+builddeps = ["qt5-qtbase-devel", "qt5-qtdeclarative-devel", "qt5-qtsvg-devel", "qt5-qtscript-devel", "qt5-qtmultimedia-devel", "qt5-qtsensors-devel", "qt5-qtserialport-devel", "qt5-qtxmlpatterns-devel", "qt5-qttools-devel", "qt5-qtlocation-devel", "llvm-devel", "python3.12-devel", "libxml2-devel", "libxslt-devel"]
+options = ["!check", "jobs:12"]
+
+source = [
+    { url = "https://download.qt.io/official_releases/QtForPython/pyside2/PySide2-5.15.19-src/pyside-setup-opensource-src-5.15.19.tar.xz", sha256 = "c5640f5fc754522d4ac4b21af89d9922f7146fd32ab62d3494f58c7c7055d4c5" },
+]
+
+environment = '''
+# shiboken2 finds libclang and clang's builtin headers (/usr/lib/clang/<version>/include) from these, also when it runs later
+export LLVM_INSTALL_DIR=/usr
+export CLANG_INSTALL_DIR=/usr
+'''
+setup = '''
+# pyside2-tools needs distutils (removed in Python 3.12) and only installs wrappers for Qt's own uic, rcc and lupdate
+sed -i '/^add_subdirectory(sources\/pyside2-tools)/d' CMakeLists.txt
+! grep -q 'pyside2-tools' CMakeLists.txt
+# CMake 4 refuses cmake_minimum_required below 3.5; these files say 3.1
+cmake -B build -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+    -DBUILD_TESTS=OFF \
+    -DPYTHON_EXECUTABLE=/usr/bin/python3.12 \
+    -DPYTHON_INCLUDE_DIR=/usr/include/python3.12 \
+    -DPYTHON_LIBRARY=/usr/lib/libpython3.12.so \
+    -DPYTHON_SITE_PACKAGES=/usr/lib/python3.12/site-packages
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+%cmake_install
+# shiboken_tool.py and pyside_tool.py are launchers for Qt's tools from the Python wheel layout; not useful here
+rm -f "$pkgdir/usr/bin/shiboken_tool.py" "$pkgdir/usr/bin/pyside_tool.py"
+install -dm755 "$pkgdir/usr/share/licenses/pyside2"
+cp LICENSE.LGPLv3 LICENSE.GPL2 LICENSE.GPLv3 LICENSE.GPLv3-EXCEPT "$pkgdir/usr/share/licenses/pyside2/"
+# the generator and the module must exist, whatever the layout of this version is
+test -x "$pkgdir/usr/bin/shiboken2"
+ls "$pkgdir"/usr/lib/python3.12/site-packages/PySide2/QtCore*.so
+'''
+
+[subpackages.shiboken2]
+summary = "Shiboken2: the binding generator and its module"
+paths   = ["/usr/bin/shiboken2*", "/usr/lib/libshiboken2*", "/usr/lib/python*/site-packages/shiboken2*"]
+depends = ["llvm-clang"]
