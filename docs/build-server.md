@@ -72,6 +72,32 @@ enabled**: its first start asks Let's Encrypt for certificates, which needs DNS 
   `openssh` r9 (written 2026-12-09) are required for this machine**. Without them a shell over ssh stays in `sshd_t` and has no job control (found by dksh).
 - **Updates.** `apk upgrade` from its own repository; `dksysconf configs` and `dksysconf restarts` after an upgrade (docs/os/updating.md).
 
+## Attacks and logs (fail2ban, audit)
+
+A public server is scanned within minutes. In the first two hours of the development PC's public Caddy (2026-12-14) the access log held **517 failed requests from 102
+addresses**: requests for `/.env`, `/.git/config`, `/config.json`, WordPress and PHP admin pages, many of them 20 to 40 requests in under a minute. The router's own filter
+had stopped others before they reached the machine; this is what got through. The server answers in two layers, both in the package **`server-config`** (and the web part from the setup script):
+
+- **fail2ban** (inert in its own package; the server image enables it) bans an address with a firewalld rich rule.
+  - `sshd` (aggressive mode, from `/var/log/auth.log`): three failures or probes in ten minutes, four hours.
+  - `recidive` (reads fail2ban's own log): three bans in a day, a week's ban from every port.
+  - `caddy-probe` (Caddy's JSON access logs): one request for a file only a scanner asks for (`/.env`, `/.git`, `wp-login`, `phpmyadmin` ...), a day's ban.
+  - `caddy-scan`: ten failed requests (400, 401, 403, 404, 405, 408, 414, 421) in ten minutes, an hour's ban. Both filters were run with `fail2ban-regex` over the real logs above and matched the scanners.
+  - Never banned: the private ranges, and what you give to `contrib/build-server-setup.dksh --trusted "ADDR ..."` (your own public address, the office). Without it your own testing from outside can get you banned; `fail2ban-client set JAIL unbanip ADDR` undoes a ban, `fail2ban-client status JAIL` lists them.
+- **Logs worth reading:** sshd logs at `VERBOSE` (the fingerprint of the key that logged in, each failed try with its address) to `/var/log/auth.log`; Caddy writes one JSON line per request to
+  `/var/log/caddy/repo-access.log` and `site-access.log` (rolled at 50 MiB, twenty kept, ninety days); syslog files keep 10 MiB and twenty old ones (the system default is 1 MiB and five);
+  fail2ban's own log and the build services' logs are rotated by logrotate; **auditd** (`/var/log/audit/audit.log`, read with `ausearch` and `aureport`) records changes to accounts, sudoers, ssh and its keys, the firewall,
+  fail2ban, the services, the clock, kernel modules, the package database and the SELinux policy, plus the SELinux denials. Time comes from chrony, so the lines can be put in order.
+  Quick looks: `tail -f /var/log/auth.log`, `fail2ban-client status`, `ausearch -m avc -ts recent`, `jq -r '.request.remote_ip' /var/log/caddy/site-access.log | sort | uniq -c | sort -rn | head`.
+- Not done yet: sending the logs off the machine (a second copy that an intruder cannot edit), and alerts (mail or a message when a ban or an audit rule fires). Written and tested here only as far as the filters and the file contents; the jails, auditd and its rules have not run on a FenrirOS machine.
+
+## The server image
+
+`images/server.toml` (image name `server`; `dkbuild image --date images/server.toml` keeps it as `out/archive/FenrirOS-v0-server-<stamp>.iso`) is the general server: the base system with ssh,
+firewalld, SELinux, fail2ban, auditd, chrony, logrotate, ZFS and the disk and hardware tools, and **no desktop, no compilers and no open port but ssh**. It enables firewalld, fail2ban, auditd and audit-rules.
+A web server (Caddy) is a package you add. `images/buildserver.toml` is the maintainers' machine: the same guard (`server-config`) plus the build tools, Caddy and `buildserver-config`.
+Neither image has been built or booted.
+
 ## The package repository and the site (Caddy)
 
 Caddy serves, read only, from `/srv/dkbuild`:

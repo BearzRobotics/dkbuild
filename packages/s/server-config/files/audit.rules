@@ -1,0 +1,24 @@
+## FenrirOS server: audit rules, loaded by the audit-rules service (auditctl -R). Read the log with ausearch(8) and aureport(8).
+-D
+-b 8192
+-f 1
+# accounts and who may do what
+-w /etc/passwd -p wa -k identity
+-w /etc/shadow -p wa -k identity
+-w /etc/group -p wa -k identity
+-w /etc/sudoers -p wa -k sudoers
+-w /etc/sudoers.d/ -p wa -k sudoers
+# ssh: its configuration and every key that may log in
+-w /etc/ssh/sshd_config -p wa -k sshd
+-w /etc/ssh/sshd_config.d/ -p wa -k sshd
+-w /root/.ssh/ -p wa -k ssh-keys
+# the firewall and the services that guard the machine
+-w /etc/firewalld/ -p wa -k firewall
+-w /etc/fail2ban/ -p wa -k fail2ban
+-w /etc/dinit.d/ -p wa -k services
+# the clock, kernel modules, and the package database
+-a always,exit -F arch=b64 -S adjtimex,settimeofday,clock_settime -k time
+-a always,exit -F arch=b64 -S init_module,finit_module,delete_module -k modules
+-w /lib/apk/db/ -p wa -k packages
+# the SELinux policy and its mode
+-w /etc/selinux/ -p wa -k selinux

@@ -10,8 +10,9 @@
 #     --repo-host H     the repository's name (default repo.fenriros.dev)
 #     --mem SIZE        memory limit of the build group (default 26G: leave some of the RAM to the system)
 #     --install         also `apk add` what is missing (default: list it)
-#     --enable          also enable caddy, firewalld, chronyd and crond (default: nothing is enabled: the packages stay
+#     --enable          also enable caddy, firewalld, fail2ban, auditd, audit-rules, chronyd and crond (default: nothing is enabled: the packages stay
 #                       inert until you choose). dkbuild-world is never enabled by this script.
+#     --trusted "A B"   addresses fail2ban never bans (yours, the office: the private ranges are always trusted); written to jail.d/20-trusted.local
 #     --no-firewall     leave firewalld alone
 #     --root DIR        write the files under DIR instead of / (to look at the result; commands that change the system
 #                       - users, apk, dinitctl, firewalld, SELinux - are skipped)
@@ -48,6 +49,7 @@ var mem = "26G"
 var install = false
 var enable = false
 var firewall = true
+var trusted = ""
 var prefix = ""
 
 var i = 0
@@ -58,7 +60,7 @@ while (i < len(args)) {
 	else if (a == "--enable") { enable = true }
 	else if (a == "--no-firewall") { firewall = false }
 	else if (a == "-h" || a == "--help") { usage(); exit(0) }
-	else if (a in ["--base", "--user", "--domain", "--repo-host", "--mem", "--root"]) {
+	else if (a in ["--base", "--user", "--domain", "--repo-host", "--mem", "--root", "--trusted"]) {
 		if (i + 1 >= len(args)) { die("${a} needs a value") }
 		i += 1
 		const v = args[i]
@@ -68,6 +70,7 @@ while (i < len(args)) {
 		if (a == "--repo-host") { repohost = v }
 		if (a == "--mem") { mem = v }
 		if (a == "--root") { prefix = text.trim(v) }
+		if (a == "--trusted") { trusted = text.trim(v) }
 	} else {
 		usage()
 		die("unknown option ${a}")
@@ -79,6 +82,7 @@ for (pair in [["--base", base], ["--user", user], ["--domain", domain], ["--repo
 	if (!regex('^[A-Za-z0-9._/-]+$').test(pair[1])) { die("${pair[0]} takes letters, digits and . _ / - only") }
 }
 if (!text.startsWith(base, "/")) { die("--base must be an absolute path") }
+if (trusted != "" && !regex('^[0-9a-fA-F.:/ ]+$').test(trusted)) { die("--trusted takes addresses or networks, separated by spaces") }
 if (prefix != "" && !isDir(prefix)) { die("--root ${prefix} is not a directory") }
 
 const live = prefix == ""                       # changing the running system, not a folder
@@ -141,7 +145,7 @@ else if (live && int(file.read("/proc/sys/user/max_user_namespaces")) == 0) { wa
 
 # ---- 1. packages -------------------------------------------------------------------------------------------------------
 say("== packages")
-const wanted = ["caddy", "firewalld", "dksh", "git", "rsync", "zine", "dkpkgs", "chrony", "cronie", "policycoreutils", "selinux-python"]
+const wanted = ["caddy", "firewalld", "fail2ban", "audit", "server-config", "dksh", "git", "rsync", "zine", "dkpkgs", "chrony", "cronie", "policycoreutils", "selinux-python"]
 if (live) {
 	var missing = []
 	for (p in wanted) { if (status(apk info -e ${p} > /dev/null) != 0) { missing = missing + [p] } }
@@ -209,6 +213,23 @@ if (live && status(id caddy > /dev/null) == 0) {
 	warn("no caddy account yet (the caddy package makes it): make /var/log/caddy owned by caddy after installing it")
 }
 
+# ---- 4b. fail2ban: the web jails and the logs ------------------------------------------------------------------------
+say("== fail2ban")
+for (f in ["caddy-probe", "caddy-scan"]) {
+	putFile("/etc/fail2ban/filter.d/${f}.conf", file.read("${treeDir}/contrib/build-server/fail2ban/filter.d/${f}.conf"), "644")
+}
+putFile("/etc/fail2ban/jail.d/10-caddy.local", file.read("${treeDir}/contrib/build-server/fail2ban/jail.d/10-caddy.local"), "644")
+if (trusted != "") {
+	putFile("/etc/fail2ban/jail.d/20-trusted.local", "# addresses that are never banned (contrib/build-server-setup.dksh --trusted)\n[DEFAULT]\nignoreip = 127.0.0.1/8 ::1 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fe80::/10 fc00::/7 ${trusted}\n", "644")
+} else if (live && !exists("/etc/fail2ban/jail.d/20-trusted.local")) {
+	warn("no --trusted address: your own public address is not exempt, and testing from outside the network can get it banned (fail2ban-client set JAIL unbanip ADDR undoes it)")
+}
+if (live && isRoot && status(which fail2ban-client > /dev/null) == 0) {
+	const t = capture(fail2ban-client -t)
+	if (t.status == 0) { say("ok: fail2ban-client -t accepts the configuration") }
+	else { warn("fail2ban-client -t refuses the configuration: ${t.err != "" ? t.err : t.out}") }
+}
+
 # ---- 5. the dinit services ---------------------------------------------------------------------------------------
 say("== dinit services")
 for (f in ["dkbuild-cgroup", "dkbuild-world"]) {
@@ -252,10 +273,10 @@ else {
 
 # ---- 8. services -------------------------------------------------------------------------------------------------------
 say("== enabling")
-if (!enable) { say("nothing enabled (--enable enables caddy, firewalld, chronyd and crond; dkbuild-world is started by hand)") }
+if (!enable) { say("nothing enabled (--enable enables caddy, firewalld, fail2ban, auditd, audit-rules, chronyd and crond; dkbuild-world is started by hand)") }
 else if (!live) { say("skipped (--root)") }
 else {
-	for (s in ["caddy", "firewalld", "chronyd", "crond"]) {
+	for (s in ["caddy", "firewalld", "fail2ban", "auditd", "audit-rules", "chronyd", "crond"]) {
 		if (exists("/etc/dinit.d/${s}")) { act("dinitctl enable ${s}", ["dinitctl", "enable", s]) }
 		else { warn("no /etc/dinit.d/${s} (its package is not installed)") }
 	}
