@@ -118,14 +118,18 @@ XMPP: set `VirtualHost`, certificates, `mod_http_file_share` or similar, and `co
 - `ssh -J` through the VPN works from the laptop and the phone's mobile data.
 - Time: all servers run `chrony`; mail and signatures care.
 
-## Open decisions for you
+## Decisions (answered 2026-12-15)
 
-1. Is the test machine at 192.168.1.157 the web server?
-2. Mail domain, and `mox` or the postfix stack?
-3. Reverse DNS and port 25: ask the ISP now, it can take days.
-4. Does the web server run only Caddy, or also `dkpkgs` (the package browser)?
-5. Is "chat root" a chat *server* (XMPP)? I read it that way; tell me if you meant a room or something else.
-6. Backup target: a second disk, another house, or a paid place?
+1. **Web server:** the test machine at 192.168.1.157 ("yes, eventually": after the build server is running).
+2. **Mail domain:** `fenriros.dev`.
+3. **Mail software:** not decided. Tony (the friend and future boss) runs mailcow with a third-party spam filter. mailcow is Docker only, which this project does not force on anyone, so the native choices
+   stay: `mox` (one program) or postfix+dovecot+rspamd. A third-party filter works with either: the MX record points at the filter service, which cleans the mail and passes it on to the server (the server then
+   accepts port 25 only from the filter's addresses). Decide after the first tests; the DNS and router plan above does not change.
+4. **ISP:** they said (by email, when the internet was bought) that a self-hosted mail server is possible. Still to confirm in writing: inbound and outbound port 25 open, and that they set the reverse DNS (PTR) of 162.246.113.4 to `mail.fenriros.dev`.
+5. **XMPP:** a chat server for you and Matt, as a replacement for Discord that no service can lock you out of. `prosody` is the recipe in the tree (not built yet); `coturn` (built) is for voice and video calls.
+6. **Backups:** no solution yet and no money for one; long-term planning. What costs almost nothing, in this order: the repository and `keys/` copy on a spare USB disk that is unplugged between runs (`restic` or `borgbackup` to it);
+   an encrypted copy of the mail and chat data on Matt's machine and yours on his (the same idea both ways, over the VPN or ssh); the signing key's offline encrypted copy, tested once. **Mail and chat data need
+   a copy before anyone relies on them.** Until then, treat them as unbacked.
 
 ## Not checked
 
