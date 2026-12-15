@@ -1,0 +1,219 @@
+# Signal Desktop 8.38.0: the Signal messenger (Electron, TypeScript, React) on the system Electron.
+# 2026-12-15. Not built yet: expect first-build fixes. Written for a user who runs it as the
+# messaging application of employees, so the points below are stated plainly.
+#
+# What is built, and how
+# - The application (rolldown bundles of ts/, SCSS and Tailwind styles, protobuf, emoji data, locales) with
+#   `pnpm run generate`, from the project's own pnpm-lock.yaml (npm store, `npmdeps`). electron-builder is not
+#   used (it would download an Electron and builds .deb/AppImage): the app directory is laid out by hand, as
+#   element-desktop does, from the file list of package.json's "build.files", in /usr/lib/signal-desktop,
+#   run by /usr/bin/electron.
+# - @signalapp/libsignal-client (Rust): recipe libsignal-node, from the libsignal sources of the pinned version.
+# - @signalapp/sqlcipher (C amalgamation plus Rust crypto/tokenizer, node-gyp): recipe signal-sqlcipher-node.
+# - fs-xattr (C, node-gyp, optional dependency): built here against Electron's Node headers.
+#   The npm packages of the first two carry prebuilt glibc modules (and the macOS/Windows packages of the @indutny
+#   native modules theirs): those are replaced by links to the packages above (files/link-natives.sh) or deleted.
+# - the workspace packages (packages/types is built with tsdown; clonefile, mute-state-change, windows-ucv are
+#   macOS/Windows modules and are carried as JavaScript only; lame is a committed emscripten build, used as it is).
+#
+# What is missing: CALLING (voice, video, group calls, call links, screen sharing)
+# @signalapp/ringrtc downloads at install time a PREBUILT libringrtc (glibc, links Signal's WebRTC fork); building it
+# means building that WebRTC fork (a gclient/GN checkout of the size of Chromium) and is out of reach here; the
+# prebuilt binary is not accepted. The JavaScript of the package is kept (it is what the application imports at
+# startup) and its native loader, dist/ringrtc/Native.js, is replaced by files/ringrtc-native-stub.js: the call
+# manager's bookkeeping functions do nothing, functions that place or accept a call throw an error, audio devices
+# are reported empty, incoming offers are dropped (the caller gets no answer), callIdFromEra is the real function
+# (a hash), and the CallLinkRootKey_* functions (call links) throw. Everything else is the application as
+# upstream builds it. NOT verified: that the application starts with this stub (the calling service's
+# initialisation calls into it) and that nothing outside calling depends on a function the stub does nothing for.
+# That is the most likely first-build or first-run failure.
+#
+# Electron version: package.json pins Electron 45.4.1; the tree has 42. Signal's native modules are Node-API (ABI
+# stable across Electron versions), so that is no problem for them; whether the application runs on Chromium 148
+# instead of the pinned Chromium is NOT verified (upstream tests only its pinned version). Older Signal tags do not
+# help: a build expires 90 days after the commit date (see below), so only the newest releases work.
+#
+# Expiry: Signal builds stop working at config.buildExpiration (scripts/get-expire-time.mjs: the commit date of the
+# release plus 90 days) and the servers refuse old clients. get-expire-time takes the date from `git show`, which a
+# tarball has not, or from SOURCE_DATE_EPOCH, which dkbuild fixes at 2026-01-01 (that would give a build that
+# expired in April): SOURCE_DATE_EPOCH is set here to the commit time of the v8.38.0 tag (1796940474, 2026-12-10),
+# so the build runs until 2027-03-10. Each Signal release needs a new package version.
+#
+# Source/behaviour changes, each explained where it is made:
+# - pnpm-lock.yaml: the `tarball: URL` of every entry is removed (lockfileIncludeTarballUrl): dkbuild's offline registry
+#   serves entries without it, and pnpm would otherwise go to registry.npmjs.org; a second registry instance is started
+#   for the edited lock.
+# - package.json: packageManager/devEngines/volta removed (pnpm would download Node.js 24.22.3 and a pnpm version).
+# - pnpm-workspace.yaml: nodeLinker hoisted (a plain node_modules tree to copy the runtime dependencies from).
+# - installed package.json: the same "extraMetadata" electron-builder adds (environment production), and "main" is
+#   files/fenriros-main.js, which only sets app.isPackaged (Electron says "not packaged" when run as /usr/bin/electron,
+#   and Signal then uses development configuration and paths); see that file.
+# - config/local-production.json: updatesEnabled false (the package manager updates; upstream's Linux updater is for
+#   its own .deb/AppImage).
+# Not included: the language packs of Chromium's own UI (copy-language-packs, an electron-builder step); the Sticker
+# Creator window's web application (sticker-creator/, upstream's release does not build it into the Linux package
+# either: its dist/ is only included if present); the preload cache; the Electron fuses.
+# Telemetry: none added or removed; Signal Desktop contacts Signal's servers (chat.signal.org etc.), as it must.
+# Licence: AGPL-3.0-only.
+name = "signal-desktop"
+version = "8.38.0"
+release = 1
+summary = "Signal private messenger, desktop application"
+license = "AGPL-3.0-only"
+homepage = "https://signal.org"
+archs = ["x86_64", "aarch64"]
+hostdeps = ["nodejs", "pnpm", "python", "make"]
+builddeps = ["electron-devel", "libsignal-node", "signal-sqlcipher-node"]
+rundeps = ["electron", "libsignal-node", "signal-sqlcipher-node", "libsecret", "hicolor-icon-theme"]
+options = ["!check", "!strip", "npmdeps"]
+
+source = [
+    { url = "https://github.com/signalapp/Signal-Desktop/archive/refs/tags/v8.38.0.tar.gz", sha256 = "29390109faae1f8b4c7a20220e0f1879b79d7559f12d70701285965d751deffc" },
+]
+
+environment = '''
+export HOME=/tmp/home npm_config_audit=false npm_config_fund=false npm_config_update_notifier=false
+export ELECTRON_SKIP_BINARY_DOWNLOAD=1 CI=true
+export npm_config_manage_package_manager_versions=false npm_config_package_manager_strict=false \
+    npm_config_pm_on_fail=ignore pnpm_config_verify_deps_before_run=false
+export NODE_OPTIONS=--max-old-space-size=8192
+# the commit time of the v8.38.0 tag: the build-expiry clock (see the header)
+export SOURCE_DATE_EPOCH=1796940474
+# native modules (fs-xattr): node-gyp against Electron's Node headers
+export npm_config_nodedir=/usr/include/electron/node_headers
+export CC=clang CXX=clang++
+export CXXFLAGS="$CXXFLAGS -std=c++20"
+'''
+setup = '''
+# pnpm would fetch the Node.js runtime and the pnpm version these fields name (see the header)
+node -e '
+const fs = require("fs");
+const p = JSON.parse(fs.readFileSync("package.json", "utf8"));
+delete p.packageManager; delete p.devEngines; delete p.volta;
+fs.writeFileSync("package.json", JSON.stringify(p, null, 2) + "\n");
+'
+if grep -q -e '"devEngines"' -e '"packageManager"' -e '"volta"' package.json; then exit 1; fi
+# plain node_modules (see the header)
+printf '\nnodeLinker: hoisted\n' >> pnpm-workspace.yaml
+grep -q '^nodeLinker: hoisted' pnpm-workspace.yaml
+# the lock's tarball URLs (lockfileIncludeTarballUrl) bypass dkbuild's offline registry: remove them so pnpm derives
+# the URLs from the configured registry, and serve the edited lock from a second registry instance (the one
+# started before setup read the lock with its URLs and serves none of these entries)
+sed -i 's/, tarball: [^,}]*}/}/' pnpm-lock.yaml
+if grep -q 'tarball: ' pnpm-lock.yaml; then exit 1; fi
+node /dkbuild/pnpm-registry.js 4874 /tmp/pnpm-registry-signal.ready pnpm-lock.yaml > /tmp/pnpm-registry-signal.log 2>&1 &
+for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do [ -f /tmp/pnpm-registry-signal.ready ] && break; sleep 0.5; done
+[ -f /tmp/pnpm-registry-signal.ready ] || { cat /tmp/pnpm-registry-signal.log; exit 1; }
+export npm_config_registry=http://127.0.0.1:4874/ pnpm_config_registry=http://127.0.0.1:4874/
+# --ignore-scripts: postinstalls (electron's binary download, ringrtc's prebuilt download, libsignal's and sqlcipher's
+# prebuild lookups, electron-builder install-app-deps) are not wanted; the native modules come from their own packages.
+# --config.trustLockfile=true: pnpm 11 re-checks each entry against the registry's metadata (minimumReleaseAge,
+# trustPolicy), which the offline registry does not serve (see element-desktop).
+pnpm install --frozen-lockfile --ignore-scripts --config.trustLockfile=true --config.strictDepBuilds=false
+# this system's native modules in place of the prebuilt ones, before anything runs the code (see the header)
+sh $pkgfiles/link-natives.sh node_modules $pkgfiles/ringrtc-native-stub.js
+'''
+build = '''
+# the workspace package @signalapp/types is imported by the bundles and by libsignal's JavaScript: its dist/ comes
+# from `prepare` (tsdown), which --ignore-scripts skipped
+pnpm --filter @signalapp/types run build
+test -f packages/types/dist/index.std.cjs
+pnpm run build:policy-files
+# protobuf, emoji data and the rolldown bundles (phase 0), then ICU types, compact locales, styles, the expiry
+# config and the db schema (phase 1)
+pnpm run generate
+test -f bundles/main.js
+test -f build/emoji-data.json
+test -d build/compact-locales
+test -f stylesheets/manifest.css
+test -f config/local-production.json
+ls build/org.signalapp.*.policy
+# updates come from the package manager (see the header)
+node -e '
+const fs = require("fs");
+const f = "config/local-production.json";
+const c = JSON.parse(fs.readFileSync(f, "utf8"));
+c.updatesEnabled = false;
+fs.writeFileSync(f, JSON.stringify(c) + "\n");
+'
+grep -q '"updatesEnabled":false' config/local-production.json
+grep -q '"buildExpiration":1804716474000' config/local-production.json
+'''
+install = '''
+app="$pkgdir/usr/lib/signal-desktop"
+mkdir -p "$app"
+# runtime dependencies only: pnpm re-checks the lockfile like install does (see element-desktop)
+pnpm prune --prod --ignore-scripts --config.trustLockfile=true --config.strictDepBuilds=false
+cp -a node_modules "$app/node_modules"
+# workspace packages are links into packages/: real copies
+for w in clonefile mute-state-change types windows-ucv; do
+    if [ -e "$app/node_modules/@signalapp/$w" ]; then
+        rm -rf "$app/node_modules/@signalapp/$w"
+        cp -a "packages/$w" "$app/node_modules/@signalapp/$w"
+        rm -rf "$app/node_modules/@signalapp/$w/node_modules"
+    fi
+done
+rm -rf "$app/node_modules/.bin" "$app/node_modules/.modules.yaml" "$app/node_modules/.pnpm" "$app/node_modules/.cache"
+sh $pkgfiles/link-natives.sh "$app/node_modules" $pkgfiles/ringrtc-native-stub.js
+# fs-xattr (extended attributes of downloaded files): the native module
+node_gyp=/usr/lib/node_modules/npm/node_modules/node-gyp/bin/node-gyp.js
+test -f "$node_gyp"
+(
+    cd "$app/node_modules/fs-xattr"
+    node "$node_gyp" rebuild --nodedir=/usr/include/electron/node_headers
+    test -f build/Release/xattr.node
+    mv build/Release/xattr.node /tmp/xattr.node
+    rm -rf build
+    mkdir -p build/Release
+    mv /tmp/xattr.node build/Release/xattr.node
+)
+# no link may point outside (the two native links are the exceptions) or dangle
+for l in $(find "$app/node_modules" -type l); do
+    case "$(readlink "$l")" in
+        /usr/lib/libsignal-node/prebuilds|/usr/lib/signal-sqlcipher-node/prebuilds) ;;
+        *) echo "unexpected link: $l -> $(readlink "$l")"; exit 1 ;;
+    esac
+done
+
+# what package.json's build.files lists, minus electron-builder's filters
+cp -a bundles "$app/bundles"
+find "$app/bundles" -name '*.map' -delete
+for f in background about screenShare pdf permissions_popup debug_log loading call_diagnostic; do
+    install -m644 "$f.html" "$app/$f.html"
+done
+mkdir -p "$app/config" "$app/stylesheets" "$app/build/icons/png"
+cp config/default.json config/production.json config/local-production.json "$app/config/"
+cp stylesheets/*.css "$app/stylesheets/"
+cp -a images fonts sounds "$app/"
+cp -a build/compact-locales "$app/_locales"
+for f in available-locales locale-display-names country-display-names dns-fallback optional-resources jumbomoji emoji-data; do
+    install -m644 "build/$f.json" "$app/build/$f.json"
+done
+install -m644 build/icons/png/512x512.png "$app/build/icons/png/512x512.png"
+# package.json as electron-builder writes it into the app: no scripts or dev dependencies, "environment" from
+# extraMetadata (production); "main" is this package's entry (see the header)
+node -e '
+const fs = require("fs");
+const p = JSON.parse(fs.readFileSync("package.json", "utf8"));
+for (const k of ["scripts", "devDependencies", "build", "pnpm", "browserslist"]) delete p[k];
+p.environment = "production";
+p.main = "fenriros-main.js";
+fs.writeFileSync(process.argv[1], JSON.stringify(p, null, 2) + "\n");
+' "$app/package.json"
+grep -q '"main": "fenriros-main.js"' "$app/package.json"
+install -m644 $pkgfiles/fenriros-main.js "$app/fenriros-main.js"
+
+install -Dm755 $pkgfiles/signal-desktop "$pkgdir/usr/bin/signal-desktop"
+install -Dm644 $pkgfiles/signal-desktop.desktop "$pkgdir/usr/share/applications/signal-desktop.desktop"
+for s in 16 24 32 48 64 128 256 512; do
+    install -Dm644 build/icons/png/${s}x${s}.png "$pkgdir/usr/share/icons/hicolor/${s}x${s}/apps/signal-desktop.png"
+done
+# polkit actions Signal asks for before it enables backups, shows the recovery key and so on (upstream's .deb
+# installs the same files)
+for p in build/org.signalapp.*.policy; do
+    install -Dm644 "$p" "$pkgdir/usr/share/polkit-1/actions/$(basename "$p")"
+done
+install -Dm644 $pkgfiles/README.FenrirOS "$pkgdir/usr/share/doc/signal-desktop/README.FenrirOS"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/signal-desktop/LICENSE"
+install -Dm644 ACKNOWLEDGMENTS.md "$pkgdir/usr/share/licenses/signal-desktop/ACKNOWLEDGMENTS.md"
+'''

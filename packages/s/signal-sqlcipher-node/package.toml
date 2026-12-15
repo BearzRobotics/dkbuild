@@ -1,0 +1,84 @@
+# signal-sqlcipher-node: Signal Desktop's database module (@signalapp/sqlcipher), built from the sources of
+# github.com/signalapp/node-sqlcipher: a Node-API addon (C++, node-gyp) around an SQLCipher amalgamation the
+# project vendors (deps/sqlcipher/sqlite3.c, with its own compile-time options), whose crypto provider
+# (SQLCIPHER_CRYPTO_CUSTOM) and FTS5 tokenizer are a Rust static library (deps/extension, cargo).
+# 2026-12-15. Not built yet: expect first-build fixes.
+# So it is NOT the system sqlcipher (and not OpenSSL): the project's own build, as upstream ships it. The npm
+# package @signalapp/sqlcipher carries only PREBUILT glibc modules (prebuilds/); signal-desktop replaces that
+# directory with a link to what this package installs.
+# Rust crates and the git dependency Cargo.lock pins (Signal-FTS5-Extension, the tokenizer) are vendored at fetch
+# time (`cargodeps`, cargolock=deps/extension: files/Cargo.lock is the project's own deps/extension/Cargo.lock,
+# unchanged). node-addon-api (the C++ headers the addon includes) is the npm package of the version Signal Desktop's
+# lock pins, as the second source; Electron's Node headers (electron-devel) are the node-gyp --nodedir, as for
+# the other Electron native modules in the tree. The module is Node-API, so it does not depend on Electron's
+# Node ABI: the system Electron (42) can differ from the 45 Signal Desktop is built against.
+# Source edits (each followed by a check that it took effect):
+# - GCC-only LTO flags (`-flto=4 -fuse-linker-plugin -ffat-lto-objects`, upstream: "GCC only for now") in
+#   deps/common.gypi and deps/sqlcipher/sqlcipher.gyp: clang rejects them; the lines are deleted (no LTO).
+# - deps/extension/extension.gyp names the Rust target `*-unknown-linux-gnu`; this system's is `-musl`.
+# The Rust library is built once here by hand (the environment cargo-wrap.js, run by gyp, sets: no RUSTFLAGS
+# except `--cfg aes_armv8` on aarch64, CFLAGS -Wa,--noexecstack) so a cargo failure shows in the log
+# instead of being swallowed by cargo-wrap (it ignores cargo's exit status); gyp's own run then finds it built.
+# Not sure: whether the Rust staticlib (it bundles Rust's musl libc/unwind pieces) links into a shared module
+# next to libc++ without symbol clashes; libc++ headers for addon.cc and sqlite3.c under clang.
+name = "signal-sqlcipher-node"
+version = "4.1.0"
+release = 1
+summary = "SQLCipher database module for Signal Desktop (Node-API)"
+license = "AGPL-3.0-only"
+homepage = "https://github.com/signalapp/node-sqlcipher"
+archs = ["x86_64", "aarch64"]
+hostdeps = ["nodejs", "python", "make", "rust"]
+builddeps = ["electron-devel"]
+options = ["!check", "cargodeps", "cargolock=deps/extension", "jobs:4"]
+
+source = [
+    { url = "https://github.com/signalapp/node-sqlcipher/archive/refs/tags/v4.1.0.tar.gz", sha256 = "e0507cb915147ff07cd784f43726343ad23af7e5f5f36db23926c7d79cb6494c" },
+    { url = "https://registry.npmjs.org/node-addon-api/-/node-addon-api-8.9.2.tgz", sha256 = "4cd65698541b19a33f798f1dc25c02c6ed1c9d7749b8824b1a1ccecdd197c8ea", unpack = false, name = "node-addon-api-8.9.2.tgz" },
+]
+
+environment = '''
+export HOME=/tmp/home
+export CARGO_HOME=/tmp/cargo-home CARGO_NET_OFFLINE=true
+export CC=clang CXX=clang++
+export CXXFLAGS="$CXXFLAGS -std=c++20"
+'''
+setup = '''
+mkdir -p node_modules/node-addon-api
+tar -xzf /build/sources/node-addon-api-8.9.2.tgz --strip-components=1 -C node_modules/node-addon-api
+test -f node_modules/node-addon-api/napi.h
+# GCC-only LTO flags: see the header
+sed -i '/flto=4/d' deps/common.gypi deps/sqlcipher/sqlcipher.gyp
+if grep -rq 'flto=4' deps/common.gypi deps/sqlcipher/sqlcipher.gyp; then exit 1; fi
+# the Rust target of this system: see the header
+sed -i 's/-unknown-linux-gnu/-unknown-linux-musl/' deps/extension/extension.gyp
+grep -q 'x86_64-unknown-linux-musl' deps/extension/extension.gyp
+if grep -q 'linux-gnu' deps/extension/extension.gyp; then exit 1; fi
+'''
+build = '''
+case "$(uname -m)" in
+    x86_64) rust_arch=x86_64-unknown-linux-musl; node_arch=x64; rf="" ;;
+    aarch64) rust_arch=aarch64-unknown-linux-musl; node_arch=arm64; rf="--cfg aes_armv8" ;;
+    *) exit 1 ;;
+esac
+# the Rust library, with the environment cargo-wrap.js gives it
+(
+    cd deps/extension
+    export RUSTFLAGS="$rf" CFLAGS=-Wa,--noexecstack
+    cargo build --release --frozen --offline --target "$rust_arch" -j $jobs
+    test -f "target/$rust_arch/release/libsignal_sqlcipher_extension.a"
+)
+node_gyp=/usr/lib/node_modules/npm/node_modules/node-gyp/bin/node-gyp.js
+test -f "$node_gyp"
+node "$node_gyp" rebuild --nodedir=/usr/include/electron/node_headers --jobs=$jobs
+test -f build/Release/node_sqlcipher.node
+'''
+install = '''
+case "$(uname -m)" in
+    x86_64) node_arch=x64 ;;
+    aarch64) node_arch=arm64 ;;
+esac
+install -Dm755 build/Release/node_sqlcipher.node \
+    "$pkgdir/usr/lib/signal-sqlcipher-node/prebuilds/linux-$node_arch/@signalapp+sqlcipher.node"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/signal-sqlcipher-node/LICENSE"
+'''
