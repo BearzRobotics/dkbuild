@@ -2,6 +2,24 @@
 
 Decided by the user 2026-12-05. Not built yet (roadmap, "Repositories").
 
+## Channels as built (2026-12-15, the user): unstable is the repository, stable is a snapshot of it
+
+Simpler than the two-build-trees idea below, and what is in place now (the architecture; there is no stable snapshot yet, the user: "no point in a stable yet"):
+
+- **unstable** is `repo/` exactly as dkbuild writes it. Served at `https://repo.fenriros.dev/unstable/x86_64/Packages.adb`. The old address `https://repo.fenriros.dev/x86_64/Packages.adb` is the
+  same thing, so machines set up before the channels (the laptop, the desktop) keep working with no change.
+- **stable** is a **snapshot**: `contrib/promote-stable.dksh` makes `stable/<stamp>/x86_64/` holding the index (`Packages.adb`, already signed by the project key) and exactly the `.apk` files it lists (hard links,
+  so almost no disk), and switches the link `stable/current` to it. Served at `https://repo.fenriros.dev/stable/x86_64/Packages.adb`. No new signature is needed and a snapshot cannot lack a dependency, because the unstable repository is
+  consistent when it is taken. `--rollback` points `current` back at the previous snapshot; `--list` shows them; the last five are kept.
+- **When to promote:** by hand, when a world pass finished without failures and an ISO built from that repository booted and installed (the maintainer's decision; dkbuild never does it). The script refuses while a
+  build holds `work/dkbuild.lock`, and checks that every file the index lists exists before it copies anything.
+- **The images** list stable as the active repository and unstable as a **commented line with a warning** (what it is, that it can break the system, how to go back) in `/etc/apk/repositories`, on the live disc and on the
+  installed system. A system follows one channel; turning unstable on is removing the `#`. **Order of work: promote a first stable snapshot before building an image from these files**, or `apk update` on it has nothing to read.
+- On disk: `stable/` sits beside `repo/` on the same disk (hard links cannot cross disks). Caddy serves `stable/current` and `repo/` (`contrib/caddy/Caddyfile`, and the build-server template).
+- Not done: `dkpkgs` data per channel (the browser shows unstable), and the per-package promotion of the older design below, which stays available as `contrib/repo-promote.dksh`.
+
+The rest of this page (2026-12-05) is the earlier design, with two build trees on different branches; the snapshot way above replaces its channel part for now.
+
 ## Channels: stable and unstable
 
 - **stable** and **unstable** are two build trees of the SAME recipes. Unstable is built from a different branch (newer versions); stable is what normal
