@@ -3,7 +3,8 @@
 # on the right, the messages below. Start builds as their own user units with a log file of your choice, watch
 # logs with less, find packages in repo/ and copy them out, find a package's sources and copy them out under
 # the file names package.toml gives them, run the other commands.
-#     contrib/dkbuild-tui.dksh [--tree DIR]
+#     contrib/dkbuild-tui.dksh [--tree DIR] [--no-color]
+# The log on the right keeps the colours of the build's output. They are left out only when NO_COLOR is set or --no-color is given.
 # Keys: Up/Down and Enter, or the letter in front of an action; q or Esc leaves. The mouse works where the terminal
 # reports it (a click on an action). On a terminal that cannot draw (TERM=dumb, a pipe) it is a numbered menu.
 # Settings (log file, memory cap, architecture) are kept in work/dkbuild-tui.json.
@@ -15,13 +16,14 @@
 
 var root = cwd()
 var rest = args
-if (len(rest) >= 2 && rest[0] == "--tree") {
-	root = rest[1]
-	rest = rest[2..]
-}
-if (len(rest) > 0) {
-	printErr("usage: dkbuild-tui.dksh [--tree DIR]\n")
-	exit(2)
+var noColor = env.NO_COLOR != null && env.NO_COLOR != ""
+while (len(rest) > 0) {
+	if (rest[0] == "--no-color") { noColor = true; rest = rest[1..] }
+	else if (rest[0] == "--tree" && len(rest) >= 2) { root = rest[1]; rest = rest[2..] }
+	else {
+		printErr("usage: dkbuild-tui.dksh [--tree DIR] [--no-color]\n")
+		exit(2)
+	}
 }
 if (!isDir("${root}/packages")) {
 	printErr("error: ${root} is not a dkbuild tree (no packages/); use --tree DIR or run it from the top\n")
@@ -32,7 +34,7 @@ mkdir -p work
 
 const dkbin = exists("${root}/zig-out/bin/dkbuild") ? "${root}/zig-out/bin/dkbuild" : "dkbuild"
 const confFile = "${root}/work/dkbuild-tui.json"
-var st = {logfile: "", mem: "26G", arch: "x86_64"}
+var st = {logfile: "", mem: "26G", arch: "x86_64", queue: [], dest: ""}
 if (exists(confFile)) {
 	try {
 		const saved = json.parse(file.read(confFile))
@@ -381,21 +383,70 @@ fn recipesFor(name) {
 
 fn pkgOfRecipe(recipe) { return path.base(path.dir(recipe)) }
 
-fn copySources(pkg, srcs) {
-	const have = srcs |> where(s => s.cached)
-	if (len(have) == 0) { note("none of ${pkg}'s sources is in the cache; run: dkbuild fetch ${pkg}"); return }
-	const dest = ask("Copy ${len(have)} source file(s) of ${pkg} to which directory", "${root}/out/sources/${pkg}")
-	if (dest == null || dest == "") { return }
+# What waits to be copied together: [{pkg, file, sha}], kept in work/dkbuild-tui.json.
+fn queueAdd(pkg, have) {
+	var added = 0
+	for (x in have) {
+		const dup = st.queue |> where(q => q.sha == x.sha && q.file == x.file)
+		if (len(dup) == 0) { st.queue = st.queue + [{pkg: pkg, file: x.file, sha: x.sha}]; added += 1 }
+	}
+	save()
+	return added
+}
+
+# copy [{file, sha}] to dest under their file names; returns the number copied
+fn copyOut(items, dest) {
 	mkdir -p "${dest}"
 	var copied = 0
-	for (s in have) {
-		if (!exists("${dest}/${s.file}")) {
-			cp -p "${root}/cache/sources/${s.sha}" "${dest}/${s.file}"
+	for (x in items) {
+		if (!exists("${dest}/${x.file}")) {
+			cp -p "${root}/cache/sources/${x.sha}" "${dest}/${x.file}"
 			copied += 1
 		}
 	}
+	return copied
+}
+
+# One question, no sub menu: a directory copies now; an emptied field puts the files in the queue for a later copy.
+fn copySources(pkg, srcs) {
+	const have = srcs |> where(s => s.cached)
+	if (len(have) == 0) { note("none of ${pkg}'s sources is in the cache; run: dkbuild fetch ${pkg}"); return }
 	const gone = len(srcs) - len(have)
+	const dest = ask("Copy ${len(have)} source(s) of ${pkg} to (empty: add to the queue instead, copy it later with u)", st.dest != "" ? st.dest : "${root}/out/sources")
+	if (dest == null) { return }
+	if (dest == "") {
+		const n = queueAdd(pkg, have)
+		note("queued ${n} source(s) of ${pkg}; ${len(st.queue)} in the queue (u copies them)")
+		return
+	}
+	st.dest = dest
+	save()
+	const copied = copyOut(have, dest)
 	note("copied ${copied} of ${len(have)} source(s) of ${pkg} to ${dest}${gone > 0 ? "; ${gone} not in the cache: dkbuild fetch ${pkg}" : ""}")
+}
+
+fn queueMenu() {
+	while (true) {
+		if (len(st.queue) == 0) { note("the queue is empty: Package sources (o) fills it"); return }
+		const i = ui.menu(["Copy all ${len(st.queue)} to a directory", "Show what is queued", "Take one out", "Empty the queue", "Back"], {title: "Queue: ${len(st.queue)} file(s)"})
+		if (i == null || i == 4) { return }
+		if (i == 0) {
+			const dest = ask("Copy ${len(st.queue)} queued file(s) to", st.dest != "" ? st.dest : "${root}/out/sources")
+			if (dest == null || dest == "") { continue }
+			st.dest = dest
+			const copied = copyOut(st.queue, dest)
+			note("copied ${copied} of ${len(st.queue)} queued file(s) to ${dest}${copied < len(st.queue) ? " (the rest were there already)" : ""}")
+			st.queue = []
+			save()
+			return
+		}
+		if (i == 1) { ui.view(text.join(st.queue |> map(q => "${q.file}    (${q.pkg})"), "\n"), {title: "Queued: ${len(st.queue)} file(s)"}) }
+		if (i == 2) {
+			const j = ui.menu(st.queue |> map(q => "${q.file}  (${q.pkg})"), {title: "Take out which"})
+			if (j != null) { st.queue = st.queue[0..j] + st.queue[j + 1..]; save() }
+		}
+		if (i == 3 && ui.confirm("Empty the queue (${len(st.queue)} file(s))?")) { st.queue = []; save() }
+	}
 }
 
 fn sourceMenu() {
@@ -420,8 +471,7 @@ fn sourceMenu() {
 		else { lines = lines + ["    not in the cache: dkbuild fetch ${pkg}"] }
 	}
 	ui.view(text.join(lines, "\n"), {title: "Sources of ${pkg}"})
-	const j = ui.menu(["Copy them to a directory with their file names from package.toml", "Back"], {title: "${pkg}: ${len(srcs)} source(s)"})
-	if (j == 0) { copySources(pkg, srcs) }
+	copySources(pkg, srcs)
 }
 
 # ---- the other commands -----------------------------------------------------------------------------------------
@@ -495,6 +545,7 @@ const actions = [
 	{key: "r", label: "Search the repository", run: searchRepo},
 	{key: "c", label: "Copy packages out", run: copyPackages},
 	{key: "o", label: "Package sources", run: sourceMenu},
+	{key: "u", label: "Queue", run: queueMenu},
 	{key: "d", label: "Other commands", run: runOther},
 	{key: "t", label: "Settings", run: settings},
 	{key: "q", label: "Quit", run: null},
@@ -511,6 +562,78 @@ var H = 30
 var menuW = 28
 var buildsH = 8
 var c = null
+
+# ---- colours of the log tail ---------------------------------------------------------------------------------------
+# A line of build output with colour codes becomes [{t: text, st: style}]. The canvas lowers the colours to what the
+# terminal has (and to none under NO_COLOR); with --no-color or NO_COLOR here only bold and dim are kept.
+
+const ESC = "\x1b["
+const sgrRe = regex('^([0-9;]*)m(.*)$')
+const colorNames = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"]
+const cube = [0, 95, 135, 175, 215, 255]
+
+fn dist(a, b) { return a > b ? a - b : b - a }
+fn nearest(v) {
+	var best = 0
+	for (i in 0..6) { if (dist(cube[i], v) < dist(cube[best], v)) { best = i } }
+	return best
+}
+
+fn sgrSegments(line) {
+	if (!(ESC in line) && text.split(line, ESC) == [line]) { return [{t: line, st: {}}] }
+	var fg = null
+	var bg = null
+	var bold = false
+	var dimmed = false
+	var ul = false
+	var rev = false
+	var out = []
+	const parts = text.split(line, ESC)
+	if (parts[0] != "") { out = out + [{t: parts[0], st: {}}] }
+	for (k in 1..len(parts)) {
+		const m = sgrRe.match(parts[k])
+		if (m == null) { continue }
+		const codes = text.split(m[1], ";") |> map(x => x == "" ? 0 : int(x))
+		var j = 0
+		while (j < len(codes)) {
+			const n = codes[j]
+			if (n == 0) { fg = null; bg = null; bold = false; dimmed = false; ul = false; rev = false }
+			else if (n == 1) { bold = true }
+			else if (n == 2) { dimmed = true }
+			else if (n == 22) { bold = false; dimmed = false }
+			else if (n == 4) { ul = true }
+			else if (n == 24) { ul = false }
+			else if (n == 7) { rev = true }
+			else if (n == 27) { rev = false }
+			else if (n >= 30 && n <= 37) { fg = colorNames[n - 30] }
+			else if (n == 39) { fg = null }
+			else if (n >= 40 && n <= 47) { bg = colorNames[n - 40] }
+			else if (n == 49) { bg = null }
+			else if (n >= 90 && n <= 97) { fg = "bright-" + colorNames[n - 90] }
+			else if (n >= 100 && n <= 107) { bg = "bright-" + colorNames[n - 100] }
+			else if ((n == 38 || n == 48) && j + 2 < len(codes) && codes[j + 1] == 5) {
+				if (n == 38) { fg = codes[j + 2] } else { bg = codes[j + 2] }
+				j += 2
+			}
+			else if ((n == 38 || n == 48) && j + 4 < len(codes) && codes[j + 1] == 2) {
+				const idx = 16 + 36 * nearest(codes[j + 2]) + 6 * nearest(codes[j + 3]) + nearest(codes[j + 4])
+				if (n == 38) { fg = idx } else { bg = idx }
+				j += 4
+			}
+			j += 1
+		}
+		if (m[2] == "") { continue }
+		var style = {}
+		if (!noColor && fg != null) { style.fg = fg }
+		if (!noColor && bg != null) { style.bg = bg }
+		if (bold) { style.bold = true }
+		if (dimmed) { style.dim = true }
+		if (ul) { style.underline = true }
+		if (rev) { style.reverse = true }
+		out = out + [{t: m[2], st: style}]
+	}
+	return out
+}
 
 fn plain(s) { return text.replace(text.replace(s, "\t", "  "), "\r", "") }
 fn cut(s, n) { return n <= 0 ? "" : (len(s) > n ? text.slice(s, 0, n) : s) }
@@ -529,7 +652,8 @@ fn refresh() {
 	if (t == null || rows < 1) { tailLines = []; tailTitle = "no log"; return }
 	tailTitle = "${t.live ? "following" : "newest log, not running"}: ${t.file}"
 	# colours of the build's output are cut out; the screen draws characters only
-	tailLines = @(tail -n ${rows} "${t.file}" | sed -e 's/\x1b\[[0-9;]*[A-Za-z]//g' -e 's/\r/\n/g' | tail -n ${rows}) |> map(l => plain(l))
+	# only the colour codes (SGR, ending in m) stay: every other escape sequence is cut out
+	tailLines = @(tail -n ${rows} "${t.file}" | sed -e 's/\x1b\[[0-9;?]*[A-Za-ln-z]//g' -e 's/\r/\n/g' | tail -n ${rows}) |> map(l => sgrSegments(plain(l)))
 }
 
 fn applyLayout() {
@@ -554,7 +678,7 @@ fn draw(full) {
 	ui.frame(c, "menu", {x: 0, y: 0, width: menuW, height: H - 6}, "Actions", {})
 	for (i in 0..len(actions)) {
 		const a = actions[i]
-		const line = cut(" ${a.key}  ${a.label}", menuW - 2)
+		const line = cut(" ${a.key}  ${a.key == "u" && len(st.queue) > 0 ? "Queue (${len(st.queue)})" : a.label}", menuW - 2)
 		ui.put(c, "menu", 1, 1 + i, line + text.repeat(" ", menuW - 2 - len(line)), i == sel ? {reverse: true} : {})
 	}
 	# the builds
@@ -573,7 +697,15 @@ fn draw(full) {
 	# the log tail
 	ui.frame(c, "log", {x: 0, y: 0, width: W - menuW, height: H - 6 - buildsH}, cut(tailTitle, W - menuW - 4), {})
 	const lw = W - menuW - 4
-	for (i in 0..len(tailLines)) { ui.put(c, "log", 2, 1 + i, cut(tailLines[i], lw), {}) }
+	for (i in 0..len(tailLines)) {
+		var x = 0
+		for (seg in tailLines[i]) {
+			if (x >= lw) { break }
+			const piece = cut(seg.t, lw - x)
+			ui.put(c, "log", 2 + x, 1 + i, piece, seg.st)
+			x += len(piece)
+		}
+	}
 	# the messages and the keys
 	ui.frame(c, "foot", {x: 0, y: 0, width: W, height: 5}, "Messages", {})
 	const shown = len(notes) >= 2 ? notes[len(notes) - 2..] : notes
