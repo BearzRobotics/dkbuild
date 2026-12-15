@@ -11,7 +11,7 @@
 # wv-devel: configure requires wv-1.0 (the Word importer).
 name = "abiword"
 version = "3.0.8"
-release = 6
+release = 7
 summary = "Word processor"
 license = "GPL-2.0-or-later"
 homepage = "https://gitlab.gnome.org/World/AbiWord"
@@ -50,6 +50,13 @@ sed -i 's/std::ptr_fun(s_update)/std::function<gboolean(int)>(s_update)/' src/wp
 # unique_ptr is the replacement; every use returns or initialises from a temporary, so the move semantics are enough (source edit: sed).
 grep -rl 'std::auto_ptr' src | xargs sed -i 's/std::auto_ptr</std::unique_ptr</g'
 ! grep -rq 'auto_ptr<' src
+# r7 (2026-12-15): the spelling code was written for Enchant 1; Enchant 2 renamed three calls ("use of undeclared identifier 'enchant_dict_free_suggestions'" and two more in
+# enchant_checker.cpp): free_suggestions -> free_string_list, add_to_personal -> add, is_in_session -> is_added (same arguments and results; source edit: sed).
+sed -i 's/enchant_dict_free_suggestions/enchant_dict_free_string_list/; s/enchant_dict_add_to_personal/enchant_dict_add/; s/enchant_dict_is_in_session/enchant_dict_is_added/' src/af/xap/xp/enchant_checker.cpp
+! grep -q 'free_suggestions\|add_to_personal\|is_in_session' src/af/xap/xp/enchant_checker.cpp
+# xap_Dialog.cpp:270 `*pWindowName = (char) NULL;` is "cast from pointer to smaller type 'char'" (NULL is a pointer here): the string's end is '\0' (source edit: sed).
+sed -i "s/\\*pWindowName = (char) NULL;/*pWindowName = '\\\\0';/" src/af/xap/xp/xap_Dialog.cpp
+grep -q "\\*pWindowName = '.0';" src/af/xap/xp/xap_Dialog.cpp
 sed -i -e 's/^\tUT_StringImpl(const std::basic_string<char_type> &s);$/\ttemplate <typename Traits, typename Alloc> UT_StringImpl(const std::basic_string<char_type, Traits, Alloc> \&s);/' \
     -e 's/^UT_StringImpl<char_type>::UT_StringImpl(const std::basic_string<char_type> &s)$/template <typename Traits, typename Alloc>\nUT_StringImpl<char_type>::UT_StringImpl(const std::basic_string<char_type, Traits, Alloc> \&s)/' \
     src/af/util/xp/ut_stringbuf.h

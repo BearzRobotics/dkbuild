@@ -64,7 +64,7 @@
 # dkbuild fetch chromium (the crates for crubit and gnrt are vendored then).
 name = "chromium"
 version = "159.0.8154.58"
-release = 1
+release = 2
 summary = "Chromium web browser"
 license = "BSD-3-Clause"
 homepage = "https://www.chromium.org"
@@ -153,6 +153,10 @@ done
 '''
 
 setup = '''
+# r2 (2026-12-15): third_party/libxml/chromium/xml_reader.cc calls free() without including <stdlib.h> ("use of undeclared identifier 'free'", line 22): this libc++
+# no longer brings it in through another header (source edit: sed).
+sed -i '0,/^#include /s//#include <stdlib.h>\n#include /' third_party/libxml/chromium/xml_reader.cc
+grep -q '^#include <stdlib.h>' third_party/libxml/chromium/xml_reader.cc
 # System tools where the build expects its downloaded ones (Alpine's _prepare).
 # Chromium's npm packages (third_party/node/node_modules) are already patched in
 # this tarball; only TypeScript's patch (3pp/patches) is applied below.

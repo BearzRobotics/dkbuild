@@ -1,7 +1,7 @@
 # After Chimera user/ardour (9.2.0); 9.10.0 from community.ardour.org.
 name = "ardour"
 version = "9.10.0"
-release = 9
+release = 10
 # r8 (2026-12-06): rebuilt against boost r6, whose patch removes the ambiguous boost::math::swap (libs/vamp-pyin). Not built.
 summary = "Digital audio workstation (recording, editing, mixing)"
 license = "GPL-2.0-or-later AND CC0-1.0 AND MIT"
@@ -31,7 +31,8 @@ chmod 755 /tmp/shim/gas
 printf '#!/bin/sh\nexec /usr/bin/clang "$@"\n' > /tmp/shim/gcc
 printf '#!/bin/sh\nexec /usr/bin/clang++ "$@"\n' > /tmp/shim/g++
 # r9 (2026-12-14): gtk2_ardour/wscript:916 runs a program called `cpp` (the C preprocessor, to expand the menus file): "FileNotFoundError: No such file or directory: 'cpp'"
-printf '#!/bin/sh\nexec /usr/bin/clang -E "$@"\n' > /tmp/shim/cpp
+# r10: the menus are made by running `cpp -E -P` with the file on stdin: GNU cpp reads stdin without a file name, clang -E says "no input files" and needs `-x c -`.
+printf '#!/bin/sh\nexec /usr/bin/clang -E -x c "$@" -\n' > /tmp/shim/cpp
 chmod 755 /tmp/shim/gcc /tmp/shim/g++ /tmp/shim/cpp
 export PATH=/tmp/shim:$PATH
 '''
