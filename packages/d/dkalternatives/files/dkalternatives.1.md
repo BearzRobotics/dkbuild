@@ -20,7 +20,7 @@ dkalternatives [--root DIR] [--json] [--fix] check [NAME]...
 
 dkalternatives [--root DIR] [--quiet] update [NAME]...
 
-dkalternatives [--root DIR] tui
+dkalternatives [--root DIR] [tui]
 
 DESCRIPTION
 Some programs have more than one source on FenrirOS. **go** and **gofmt** come from Go itself and also from GCC's Go front end (**gccgo**); **cc** and **c++** may one day be clang's or GCC's. Only one package can own a path such as */usr/bin/go*, so each package that offers a program says so in a small file, and **dkalternatives** makes the links and remembers your choice.
@@ -33,6 +33,8 @@ An *alternative* is a name (**go**) that groups the *providers* of one choice (*
 Without a choice of yours the installed provider with the highest priority is used (**auto** mode); among equal priorities the higher **VERSION** wins, so two versions of a compiler need no hand-set priorities, and then the provider name decides. **dkalternatives set** fixes a provider (**manual** mode) until **dkalternatives auto**. A provider whose files are not installed is never used, whatever the choice: remove gccgo and **go** falls back to the best installed provider.
 
 Package triggers call **dkalternatives update** when a provider is installed, upgraded or removed, so the links follow the packages without anyone running a command. A manual choice is kept.
+
+Changing a choice needs root, because it changes links in /usr/bin and files in /etc: **sudo dkalternatives set go gccgo**. **list**, **show**, **check** and **priority** without a number only read. **--dry-run** shows a change without root, and **--root** works on a folder you own. Without a command, on a terminal, **tui** opens.
 
 COMMANDS
 list [NAME]
