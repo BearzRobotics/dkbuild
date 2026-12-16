@@ -2,8 +2,8 @@
 
 *Draft wording, 2026-12-15. Contributors are welcome.*
 
-FenrirOS has one maintainer. AI tools (Claude, mainly) write a large part of the code, the package recipes and the documentation, under the maintainer's direction; the maintainer decides, runs
-the builds, makes the releases and answers people. That is a lot of code for one person to keep up with, so **help is genuinely wanted**: testing, bug reports, recipes, documentation, translations,
+I am the only maintainer of FenrirOS. AI tools (Claude, mainly) write a large part of the code, the package recipes and the documentation, under my direction; I decide, run
+the builds, make the releases and answer people. That is a lot of code for one person to keep up with, so **help is genuinely wanted**: testing, bug reports, recipes, documentation, translations,
 packages you use every day.
 
 ## How the project will work once the public beta is out
