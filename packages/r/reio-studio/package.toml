@@ -1,14 +1,13 @@
 # reio-studio: a Zig + GTK 4 desktop program to explore, compare and transcribe the sounds of the RE_iO script, with a character map for the RE_iO Script font, and the
-# command-line tool reio-cli. Offline. 2026-12-15, the user: yes, package it (his project's reio-studio session announced 0.0.2).
-# PRE-RELEASE on purpose: 0.0.2 is upstream's own pre-release (pre-alpha) and the user opted it in (AGENTS.md rule 6; same as dksh 0.16.0-alpha.1).
+# command-line tool reio-cli. Offline. 2026-12-15, the user: yes, package it (the reio-studio session announced 0.0.2, then 0.0.3).
+# PRE-RELEASE on purpose: 0.0.3 (was 0.0.2) is upstream's own pre-release (pre-alpha) and the user opted it in (AGENTS.md rule 6; same as dksh 0.16.0-alpha.1).
 # Built from the tag's source archive, not the release's Linux tarball (that one is built against glibc). Zig dependencies (toml-zig, pdf-zig, gobject) are fetched on the host
 # (option zigdeps) from the hashes in build.zig.zon; miniaudio is vendored in the source (third_party/, unmodified); the font and glyph table are embedded in the binary, and the
-# fonts are also installed (MIT) so other programs, the dkde character map for one, can use them. Upstream installs no desktop entry, icon, man pages or completions
-# yet: the desktop entry is ours (files/reio-studio.desktop, no icon), the manual pages are upstream's Markdown (docs/manpages, the dkman layout). Licences: the programs
+# fonts are also installed (MIT) so other programs, the dkde character map for one, can use them. 0.0.3 installs the desktop entry, metainfo, icons (a placeholder glyph) and help itself, and with -Dman-markdown=true the Markdown manuals into share/man/manN for dkman; only the fonts are installed by hand (zig build does not). Licences: the programs
 # GPL-2.0-or-later, src/core LGPL-2.1-or-later with the Simple Library Usage exception, font and data MIT (NOTICE lists the dependencies).
 # At run time it loads PulseAudio/ALSA/JACK if present and otherwise runs without sound. Not built yet: expect first-build fixes.
 name = "reio-studio"
-version = "0.0.2"
+version = "0.0.3"
 release = 1
 summary = "Explore, compare and transcribe the sounds of the RE_iO script (pre-release)"
 license = "GPL-2.0-or-later AND LGPL-2.1-or-later AND MIT"
@@ -20,7 +19,7 @@ rundeps = ["fontconfig"]
 options = ["zigdeps", "!check"]
 
 source = [
-    { url = "https://github.com/BearzRobotics/reio-studio/archive/refs/tags/v0.0.2.tar.gz", sha256 = "f26cce5cd169b8b272c1384fb3304760bfc9873229863d4d262a0cd77583cdac" },
+    { url = "https://github.com/BearzRobotics/reio-studio/archive/refs/tags/v0.0.3.tar.gz", sha256 = "7a8d1444bbe64cb67e3ba95ce9d471feb632010d55f6c9da937d638704525568" },
 ]
 
 install = '''
@@ -29,14 +28,10 @@ for p in zig-pkg/*; do
     [ -L "$p" ] || continue
     t=$(readlink -f "$p"); rm "$p"; cp -a "$t" "$p"
 done
-%zig_build
+%zig_build -Dman-markdown=true
 test -x "$pkgdir/usr/bin/reio-studio"
 test -x "$pkgdir/usr/bin/reio-cli"
-install -Dm644 $pkgfiles/reio-studio.desktop "$pkgdir/usr/share/applications/reio-studio.desktop"
-install -Dm644 docs/manpages/reio-studio.1.md "$pkgdir/usr/share/man/man1/reio-studio.1.md"
-install -Dm644 docs/manpages/reio-cli.1.md "$pkgdir/usr/share/man/man1/reio-cli.1.md"
-install -Dm644 docs/manpages/reio-clips.5.md "$pkgdir/usr/share/man/man5/reio-clips.5.md"
-install -Dm644 docs/manpages/reio-dictionary.5.md "$pkgdir/usr/share/man/man5/reio-dictionary.5.md"
+test -f "$pkgdir/usr/share/man/man1/reio-studio.1.md"
 install -Dm644 data/reio-script/REiO-Script.ttf "$pkgdir/usr/share/fonts/reio-script/REiO-Script.ttf"
 install -Dm644 data/reio-script/REiO-Script-Attested.ttf "$pkgdir/usr/share/fonts/reio-script/REiO-Script-Attested.ttf"
 install -Dm644 data/reio-script/LICENSE "$pkgdir/usr/share/licenses/reio-studio/LICENSE.font"
