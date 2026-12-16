@@ -1,0 +1,36 @@
+# posh 0.14.6: Debian's Policy-compliant Ordinary SHell, a minimal POSIX shell derived from pdksh (no arrays, no [[ ]], no history; it implements
+# what Debian policy requires of /bin/sh scripts, so it is a checker for portable scripts). Requested 2026-12-15 by the user (more shells).
+# Source: Debian's orig tarball (posh is a Debian-native project; there is no other upstream). It ships configure.ac/Makefile.am but no configure.
+# Not built yet: expect first-build fixes (pdksh-era C: implicit declarations and K&R leftovers may fail on modern clang).
+# Source edit: acinclude.m4 defines POSH_VERSION (Debian's debian/rules writes it from the changelog); the tarball's copy says 0.14.5, so it is set to
+# 0.14.6 here (only the version string `posh` reports).
+name = "posh"
+version = "0.14.6"
+release = 1
+summary = "Policy-compliant Ordinary SHell (minimal POSIX shell from pdksh)"
+license = "GPL-3.0-or-later AND LicenseRef-Public-Domain AND MirOS"
+homepage = "https://salsa.debian.org/clint/posh"
+hostdeps = ["autoconf", "automake"]
+rundeps = ["base-files"]
+options = ["!check"]
+
+source = [
+    { url = "https://deb.debian.org/debian/pool/main/p/posh/posh_0.14.6.tar.xz", sha256 = "0edee3b8f4fdad8dff2c868e9ca6adc20144683cfe1ea230b143c1d902fd500a" },
+]
+
+setup = '''
+# the version string (see the top of the recipe)
+sed -i 's/POSH_VERSION, 0\.14\.5/POSH_VERSION, 0.14.6/' acinclude.m4
+grep -q 'POSH_VERSION, 0\.14\.6' acinclude.m4
+autoreconf -fi
+%configure
+'''
+build = '''
+%make
+'''
+# The suite (tests/th) is a perl script; not tried in the sandbox, so not run here.
+install = '''
+%make_install
+install -Dm644 debian/copyright "$pkgdir/usr/share/licenses/posh/copyright"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/posh/COPYING"
+'''

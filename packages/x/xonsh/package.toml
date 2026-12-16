@@ -1,0 +1,28 @@
+# xonsh: Python-powered shell (Python 3 plus shell syntax). Written 2026-12-15, requested by the user (more shells).
+# Not built yet: expect first-build fixes.
+# Pure Python from the PyPI sdist (setuptools). Its optional dependencies are runtime dependencies here (project rule):
+# prompt_toolkit (line editor), pygments (highlighting), pyperclip, distro, setproctitle, click (the "full" extra).
+# Not packaged: ujson (also in the "full" extra; no recipe exists; xonsh falls back to the json module).
+# Tests (pytest plus many plugins, a pty and git) are not run here.
+name = "xonsh"
+version = "0.25.0"
+release = 1
+summary = "Python-powered shell"
+license = "BSD-2-Clause"
+homepage = "https://xon.sh"
+hostdeps = ["python", "python-setuptools", "python-wheel"]
+builddeps = ["python-devel"]
+rundeps = ["base-files", "python", "python-prompt-toolkit", "python-pygments", "python-pyperclip", "python-distro", "python-setproctitle", "python-click"]
+options = ["!check"]
+
+source = [
+    { url = "https://files.pythonhosted.org/packages/35/e3/b0632485c281227e04f6d0fd215df09cf37d7eee247928f1dd7e14a4dc4b/xonsh-0.25.0.tar.gz", sha256 = "87949263855c7b5338092c57b573ee8b959f001352a5631f98cef413995d5c7b" },
+]
+
+install = '''
+python3 -m pip install --no-deps --no-build-isolation --no-index --no-compile \
+    --root "$pkgdir" --prefix /usr .
+# /bin is a link to /usr/bin here, so the shell is reachable as /bin/xonsh too (the /etc/shells hooks list both).
+test -x "$pkgdir/usr/bin/xonsh"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/xonsh/LICENSE"
+'''

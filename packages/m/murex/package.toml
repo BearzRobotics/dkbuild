@@ -1,0 +1,32 @@
+# murex: Go shell with typed pipelines. Written 2026-12-15, requested by the user (more shells).
+# Not built yet: expect first-build fixes.
+# Go modules are vendored at fetch time (godeps). Build tags are upstream's builtins/optional/standard-opts.txt
+# (the hcl type and the barcode command). The upstream Makefile also builds wasm and runs generators; we only run go build.
+# Tests need a terminal and write to $HOME, so they are not run here.
+name = "murex"
+version = "7.4.2002"
+release = 1
+summary = "Shell with typed pipelines and structured data"
+license = "GPL-2.0-only"
+homepage = "https://murex.rocks"
+hostdeps = ["go"]
+rundeps = ["base-files"]
+options = ["!check", "godeps"]
+
+source = [
+    { url = "https://github.com/lmorg/murex/archive/refs/tags/v7.4.2002.tar.gz", sha256 = "b3b1b79d89e2ab74bd15f3632a1878a4c958e2a0db272852834095e57f8644e4" },
+]
+
+environment = '''
+export GOFLAGS="-mod=mod -trimpath -buildvcs=false" GOTOOLCHAIN=local GOPROXY=off
+export GOCACHE=/tmp/go-cache GOPATH=/tmp/go CGO_ENABLED=0
+'''
+build = '''
+mkdir -p build
+tags="$(cat builtins/optional/standard-opts.txt)"
+go build -tags "$tags" -o build/murex .
+'''
+install = '''
+install -Dm755 build/murex "$pkgdir/usr/bin/murex"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/murex/LICENSE"
+'''

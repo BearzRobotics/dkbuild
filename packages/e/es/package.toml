@@ -1,0 +1,33 @@
+# es: the extensible shell (Rc-like, functional). Written 2026-12-15, requested by the user (more shells).
+# Not built yet: expect first-build fixes.
+# Line editing through GNU readline (the library bash and gawk use), required rather than auto-detected so a missing
+# readline fails the build instead of dropping line editing. The release tarball ships configure and the generated
+# parser (y.tab.c), so no bison is needed. `make test` runs es's own suite and needs no network.
+name = "es"
+version = "0.10.0"
+release = 1
+summary = "Extensible shell"
+license = "LicenseRef-Public-Domain"
+homepage = "https://wryun.github.io/es-shell/"
+hostdeps = ["pkgconf"]
+builddeps = ["readline-devel", "ncurses-devel"]
+rundeps = ["base-files"]
+
+source = [
+    { url = "https://github.com/wryun/es-shell/releases/download/v0.10.0/es-0.10.0.tar.gz", sha256 = "551ec0974822ec081e7b9f8ee79374c62766ca6dcdb1c685a98efdc3e6dbc4b9" },
+]
+
+setup = '''
+%configure \
+    --with-readline=yes
+'''
+build = '''
+%make
+'''
+check = '''
+%make test
+'''
+install = '''
+%make_install
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/es/COPYING"
+'''
