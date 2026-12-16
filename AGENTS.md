@@ -3,7 +3,7 @@
 FenrirOS is built by one maintainer with AI help (see CONTRIBUTING.md and https://fenriros.dev/contribute/). These rules are the project's, not a particular tool's. Any agent working in this
 repository follows them; the maintainer's decision always wins.
 
-**Also read `ai/AGENTS.md`**: the general engineering standards (Zig, correctness, ownership, testing, documentation) shared by the maintainer's projects. This file adds what is specific to dkbuild and the distribution; where they differ, this file wins here.
+**Also read `ai/AGENTS.md`**: the general engineering standards (Zig, correctness, ownership, testing, documentation) shared by the maintainer's projects. This file adds what is specific to dkbuild and the distribution; where they differ, this file wins here. Documentation follows `ai/DOCUMENTATION.md`.
 
 ## What this repository is
 
