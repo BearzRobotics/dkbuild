@@ -3,7 +3,7 @@
 # Not built (queued, wip/queue): expect first-build fixes.
 name = "biometryd"
 version = "0.4.1"
-release = 4
+release = 5
 summary = "biometryd: biometric authentication service of Lomiri (Qt 5 build)"
 license = "GPL-3.0-only"
 homepage = "https://gitlab.com/ubports"
@@ -19,7 +19,12 @@ source = [
 # r4 (2026-12-15): r3's -Wno-mismatched-tags came BEFORE the project's own -Wall on the command line and so was switched back on, and the sed for -Werror found nothing:
 # the project adds -Werror through `add_compile_options("-Werror")` guarded by the option ENABLE_WERROR (CMakeLists.txt:11, default ON; the ChangeLog says upstream made it an option on
 # purpose). The option is switched off below: no source edit. It also ends the second error (runtime.cpp:68, ~Runtime() noexcept mismatch, -Wimplicit-exception-spec-mismatch).
+# r5 (2026-12-15): the r4 build got past the warnings and stopped on one real error, src/biometry/dbus/skeleton/daemon_credentials_resolver.cpp:125: `credentials = result.value()` copy-assigns a
+# boost::optional<std::map<std::string, core::dbus::types::Variant>>, and dbus-cpp's Variant (types/variant.h) has a copy constructor and a move assignment but no copy assignment, so libc++'s
+# std::map copy assignment is deleted. The map is copy-constructed into a temporary instead, which the optional then move-assigns. (Source edit: sed, same behaviour.)
 setup = '''
+sed -i 's/? credentials = result.value() : credentials/? credentials = ConnectionCredentials{result.value()} : credentials/' src/biometry/dbus/skeleton/daemon_credentials_resolver.cpp
+grep -q 'credentials = ConnectionCredentials{result.value()}' src/biometry/dbus/skeleton/daemon_credentials_resolver.cpp
 %cmake \
     -DENABLE_WERROR=OFF \
     -DUSE_SYSTEMD=OFF \
