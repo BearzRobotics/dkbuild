@@ -1,0 +1,17 @@
+#!/usr/bin/dksh
+# The most common words in a text file.
+
+const file_ = len(args) > 0 ? args[0] : "/etc/os-release"
+var counts = {}
+for (m in regex('[a-z]+', "i").matchAll(file.read(file_))) {
+    const w = text.lower(m[0])
+    counts[w] = (w in counts ? counts[w] : 0) + 1
+}
+
+var rows = []
+for (w in list.keys(counts)) { rows = rows + [{word: w, n: counts[w]}] }
+const top = list.sort(rows, "n")
+print("${len(rows)} different words in ${file_}\n")
+for (r in list.reverse(top)[0..5]) {
+    print("${text.padLeft(r.word, 12)}  ${r.n}\n")
+}
