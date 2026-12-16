@@ -1,0 +1,46 @@
+# scsh 0.7: the Scheme Shell (Olin Shivers's shell embedded in Scheme 48; github.com/scheme/scsh). Requested 2026-12-15 by the user (more shells).
+# NOT A RELEASE: scsh 0.7 was never tagged or released as a tarball (the last tarball is 0.6.7 of 2006, which bundles an ancient Scheme 48 and
+# does not build on 64-bit musl without many patches). The tree's own version is "0.7", so this is the master commit 6770db2 (merged 2024-03) as a
+# GitHub archive, a git snapshot that needs the maintainer's opt-in (AGENTS.md rule 6). The rx submodule (github.com/scheme/rx) is the second source,
+# pinned at the commit the scsh tree names (d3231ad), laid into rx/ by setup. Nothing is downloaded by the build. Scheme 48 is the separate package
+# `scheme48` (1.9.3; scsh's README names 1.9.2, 1.9.3 is untested with it). scsh needs the scheme48 VM and its headers at build time and the VM at runtime.
+# Registered in /etc/shells like the other shells (post-install scripts), though it is mostly a scripting shell.
+# Not built yet: expect first-build fixes. The C part is small (c/*.c, 12 shared objects and the launcher scsh-tramp.c); the image is built by running scheme48.
+# Source edits: (1) Makefile.in hardcodes the VM path .../lib/scheme48-1.9.2/scheme48vm; our scheme48 is 1.9.3. (2) no configure ships: autoheader and
+# autoconf make it (not autoreconf: aclocal would regenerate aclocal.m4, which holds the S48_* macros configure.ac needs).
+name = "scsh"
+version = "0.7"
+release = 1
+summary = "Scheme Shell: a Unix shell embedded in Scheme 48"
+license = "BSD-3-Clause"
+homepage = "https://github.com/scheme/scsh"
+hostdeps = ["autoconf", "scheme48"]
+builddeps = ["scheme48-devel"]
+rundeps = ["base-files", "scheme48"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/scheme/scsh/archive/6770db21b08edd907d1c9bd962297ff55664e3fe.tar.gz", sha256 = "f14a187d99b0be7402d8f19ad4420e6c6ed495ee9ff79212a9b1d57f7d2dfeda" },
+    { url = "https://github.com/scheme/rx/archive/d3231ad13de2b44e3ee173b1c9d09ff165e8b6d5.tar.gz", sha256 = "a5930765f1b769e02ab50ad118a6689fad046d29359b1ec0ea9d8061dd6f598a" },
+]
+
+setup = '''
+# the git archive has no submodule: lay rx (the second source, unpacked next to this tree) into rx/
+mkdir -p rx
+cp -R ../rx-d3231ad13de2b44e3ee173b1c9d09ff165e8b6d5/. rx/
+test -f rx/packages.scm
+# the VM lives in lib/scheme48-<version>/ and our Scheme 48 is 1.9.3, not the 1.9.2 the Makefile names
+sed -i 's/^SCHEME48VERSION = .*/SCHEME48VERSION = 1.9.3/' Makefile.in
+grep -q '^SCHEME48VERSION = 1.9.3$' Makefile.in
+autoheader
+autoconf
+%configure --with-scheme48=/usr
+'''
+build = '''
+make enough
+'''
+# Tests (`make test` runs build/test.sh) are not tried: not verified to work in the build sandbox.
+install = '''
+make DESTDIR="$pkgdir" install
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/scsh/COPYING"
+'''
