@@ -1,0 +1,41 @@
+# ne, the nice editor: a terminal text editor with menus, macros and syntax highlighting.
+# 2026-12-15, requested by the user (terminal text editors).
+# Not built yet: expect first-build fixes.
+# Written from upstream's makefiles (github.com/vigna/ne, tag 3.3.4); the GitHub tag
+# archive carries no prebuilt docs, so the build makes them with makeinfo (texinfo) and
+# perl (version.pl and src/info2src.pl generate version.h and the command tables).
+# ne uses the terminfo curses interface: -lcurses is the wide ncurses (ncurses-devel).
+# Upstream's top-level `make build` also strips the binary; we skip that target and run
+# the doc and src makefiles ourselves, so dkbuild's own stripping applies.
+# Files: /usr/bin/ne, /usr/share/ne (syntax, macros, extensions), ne.1, ne.info.gz.
+name = "ne"
+version = "3.3.4"
+release = 1
+summary = "The nice editor: a terminal text editor with menus, macros and syntax highlighting"
+license = "GPL-3.0-or-later"
+homepage = "http://ne.di.unimi.it"
+hostdeps = ["texinfo", "perl"]
+builddeps = ["ncurses-devel"]
+# Upstream has no test suite (the NE_TEST switch only adds coverage flags).
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/vigna/ne/archive/refs/tags/3.3.4.tar.gz", sha256 = "6958b5cd051d85dcdebbf45aeed2af077346a58d1d18ad14e1db477ce5519d29" },
+]
+
+build = '''
+# version.h and doc/version.texinfo come from version.pl (the tag archive has no version.h).
+make version VERSION=3.3.4
+test -f src/version.h
+# info, plain text and HTML manuals (makeinfo).
+(cd doc && make)
+# Upstream's makefile sets CFLAGS itself; our flags go in through OPTS, which comes last.
+# NE_GLOBAL_DIR is where ne looks for syntax files, macros and extensions at run time.
+(cd src && make CC="$CC" OPTS="$CFLAGS" NE_GLOBAL_DIR=/usr/share/ne)
+'''
+install = '''
+make install PREFIX=/usr DESTDIR="$pkgdir"
+# install-info writes a shared directory file that other packages also own.
+rm -f "$pkgdir/usr/share/info/dir"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/ne/COPYING"
+'''

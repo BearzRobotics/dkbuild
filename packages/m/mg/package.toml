@@ -1,0 +1,31 @@
+# mg, the Micro GNU Emacs-like editor from OpenBSD (portable version by Han Boetes).
+# 2026-12-15, requested by the user (terminal text editors).
+# Not built yet: expect first-build fixes.
+# Upstream's GNUmakefile asks pkg-config for libbsd-overlay and ncurses: libbsd supplies
+# strlcpy/strlcat/strtonum/fparseln/recallocarray (the overlay makes the plain headers
+# declare them), so no compat code is bundled here. openpty/forkpty are in musl's libc.
+# Known limit: musl has no REG_STARTEND; upstream's compat.h defines it as 0, so regex
+# searches ignore the start offset (a forward regex search can match before the cursor).
+# Files: /usr/bin/mg and mg.1 only (no clash with other packages found in the tree).
+name = "mg"
+version = "20260719"
+release = 1
+summary = "Micro GNU Emacs-like text editor from OpenBSD"
+license = "ISC AND BSD-3-Clause AND LicenseRef-Public-Domain"
+homepage = "https://github.com/hboetes/mg"
+hostdeps = ["pkgconf"]
+builddeps = ["ncurses-devel", "libbsd-devel", "musl-bsd-headers"]
+# Upstream has no test suite.
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/hboetes/mg/archive/refs/tags/20260719.tar.gz", sha256 = "8ca736b1e57d9681e7921d37b9cf0282e3098e2929ed37384400c78dae54762d" },
+]
+
+build = '''
+%make prefix=/usr
+'''
+install = '''
+make DESTDIR="$pkgdir" prefix=/usr install
+install -Dm644 README.md "$pkgdir/usr/share/doc/mg/README.md"
+'''

@@ -1,0 +1,36 @@
+# Kakoune, a modal editor in the style of Vim with multiple selections (C++).
+# 2026-12-15, requested by the user (terminal text editors).
+# Not built yet: expect first-build fixes.
+# Upstream builds with plain make and -std=c++2b; the Makefile adds -fsized-deallocation
+# for clang. Kakoune finds its runtime (rc/ scripts, colors, docs) next to the binary at
+# ../share/kak, so a /usr prefix needs no extra configuration. The C++ build uses libc++
+# (the system compiler here); if a libstdc++-only feature turns up, fix it in the first
+# build. Files: /usr/bin/kak, /usr/libexec/kak/kak (upstream's symlink), /usr/share/kak,
+# kak.1.gz, /usr/share/doc/kak (no clash with other packages found in the tree).
+name = "kakoune"
+version = "2026.05.21"
+release = 1
+summary = "Modal code editor with multiple selections, inspired by Vim"
+license = "Unlicense"
+homepage = "https://kakoune.org"
+hostdeps = []
+builddeps = ["ncurses-devel"]
+
+source = [
+    { url = "https://github.com/mawww/kakoune/releases/download/v2026.05.21/kakoune-2026.05.21.tar.bz2", sha256 = "be1deb3fe9808a0733ab1057309da380bb757307e8fdbb22dc478b674b6bad34" },
+]
+
+build = '''
+# The Makefile takes the version from .version or `git describe`; the release tarball
+# has neither (no .git), so the binary would report "unknown".
+echo 2026.05.21 > .version
+test "$(cat .version)" = 2026.05.21
+%make PREFIX=/usr
+'''
+check = '''
+%make PREFIX=/usr check
+'''
+install = '''
+make PREFIX=/usr DESTDIR="$pkgdir" install
+install -Dm644 UNLICENSE "$pkgdir/usr/share/licenses/kakoune/UNLICENSE"
+'''

@@ -1,0 +1,35 @@
+# GNU Zile (Zile Is Lossy Emacs): small Emacs-like terminal editor.
+# Written 2026-12-15, requested by the user (terminal text editors).
+# Not built yet: expect first-build fixes.
+# 2.6.x is written in Vala (the tarball ships the generated C): it needs glib,
+# gobject, gio and libgee, plus the wide-character ncurses (ncurses-devel here),
+# perl at build time. help2man regenerates doc/zile.1 only if make thinks it is
+# stale; it is in hostdeps for that case.
+# Name clashes checked: /usr/bin/zile, zile.1 and zile.info are not shipped by
+# another package; usr/share/info/dir is removed (it conflicts between packages).
+name = "zile"
+version = "2.6.4"
+release = 1
+summary = "Lightweight Emacs-like text editor"
+license = "GPL-3.0-or-later"
+homepage = "https://www.gnu.org/software/zile/"
+hostdeps = ["help2man", "perl", "pkgconf", "vala"]
+builddeps = ["glib-devel", "libgee-devel", "ncurses-devel"]
+
+source = [
+    { url = "https://ftp.gnu.org/gnu/zile/zile-2.6.4.tar.gz", sha256 = "d5d44b85cb490643d0707e1a2186f3a32998c2f6eabaa9481479b65caeee57c0" },
+]
+
+setup = '''
+%configure
+'''
+build = '''
+%make
+'''
+check = '''
+%make check
+'''
+install = '''
+%make_install
+rm -f "$pkgdir/usr/share/info/dir"
+'''

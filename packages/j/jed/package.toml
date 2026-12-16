@@ -1,0 +1,46 @@
+# JED: John E. Davis's programmable terminal text editor, scripted in S-Lang.
+# Written 2026-12-15, requested by the user (terminal text editors).
+# Not built yet: expect first-build fixes (old autoconf/C code against modern clang:
+# implicit declarations in configure probes or sources are the likely trouble).
+# Only the terminal editor (jed, jed-script, rgrep) is built. xjed (X11) and gtkjed
+# are separate GUIs and are not packaged here (no X builddeps); configure skips them.
+# Mouse on the Linux console through gpm.
+# Layout: JED_ROOT is /usr/share/jed (lib, doc, colors); configure takes it from the
+# environment, its default would be /usr/jed. jed-script is a symlink made by make
+# install. rgrep is built by its own make target and the install rule only installs
+# the man page, so the binary is installed by hand below.
+# Name clashes checked: no other package ships /usr/bin/jed, jed-script, rgrep or
+# /usr/share/jed.
+name = "jed"
+version = "0.99.19"
+release = 1
+summary = "Programmable terminal text editor scripted in S-Lang"
+license = "GPL-2.0-or-later"
+homepage = "https://www.jedsoft.org/jed/"
+hostdeps = ["pkgconf"]
+builddeps = ["slang-devel", "ncurses-devel", "gpm-devel", "linux-headers"]
+
+source = [
+    { url = "https://www.jedsoft.org/releases/jed/jed-0.99-19.tar.bz2", sha256 = "97a339ce2fb0a446767ee550786e6914fa2e8cdbad39a402e48368cd0d6b5763" },
+]
+
+setup = '''
+export JED_ROOT=/usr/share/jed
+%configure \
+    --with-slang=/usr
+grep -q '^JED_ROOT = /usr/share/jed' src/Makefile
+'''
+build = '''
+# No parallel make: the old makefiles share an object directory.
+make
+make rgrep
+'''
+# runtests runs the .sl suite with jed -script, no terminal needed.
+check = '''
+make runtests
+'''
+install = '''
+%make_install
+install -Dm755 src/objs/rgrep "$pkgdir/usr/bin/rgrep"
+test -x "$pkgdir/usr/bin/jed"
+'''

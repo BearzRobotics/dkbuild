@@ -1,0 +1,91 @@
+# nvi2: the BSD vi/ex clone with wide-character and iconv support (lichray/nvi2). Requested by the user
+# (terminal text editors), 2026-12-15. Also gives the `ex` command line editor (as nex).
+# Not built yet: expect first-build fixes.
+#
+# Name clashes: vim owns /usr/bin/vi, ex, view and their man pages, so nvi installs as nvi, nex and nview
+# (nvi's main() accepts "nex" and "nview" as program names) and man pages nvi.1, nex.1, nview.1.
+#
+# Berkeley DB 1.85: nvi2 stores its edit buffers with the 4.4BSD db(3) API (dbopen), which BSD libcs have and
+# musl does not, and the tree has no libdb1. So the recipe builds DB 1.85 (Oracle's db.1.85.tar.gz, the BSD
+# licensed original) as a static library inside the build and links it into nvi; it is not installed, only
+# btree and recno are used. Not packaged on its own because it is old code (its upstream bug-fix patches
+# 1.1-1.4 are no longer downloadable). Hash support is left out of that library: nvi never opens a hash
+# database, and hash.h names a struct field "errno", which does not compile with a libc where errno is a macro.
+#
+# Message catalogs (catalog/*.base) are not built: they need gencat(1), which musl does not have (and musl's
+# catopen is a stub), so nvi uses its built-in English messages.
+name = "nvi"
+version = "2.2.2"
+release = 1
+summary = "nvi2, the BSD vi/ex editor (installed as nvi, nex, nview)"
+license = "BSD-3-Clause"
+homepage = "https://github.com/lichray/nvi2"
+hostdeps = ["cmake", "ninja", "pkgconf", "gawk"]
+builddeps = ["ncurses-devel", "libbsd-devel", "musl-bsd-headers"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/lichray/nvi2/archive/refs/tags/v2.2.2.tar.gz", sha256 = "a1ad5d7c880913992a116cba56e28ee8e7d1f59a7f10e5a9b2ce6d105decb59c" },
+    { url = "https://download.oracle.com/berkeley-db/db.1.85.tar.gz", sha256 = "4220d4ddeb77fb57ba2f37c1aa105d561d3ef85a6fb89c79c3edd735d0e193c6", unpack = false, name = "db.1.85.tar.gz" },
+]
+
+setup = '''
+# --- DB 1.85, static, private to this build ---
+mkdir -p db1src db1prefix/lib db1prefix/include/db1
+tar xzf /build/sources/db.1.85.tar.gz -C db1src
+cd db1src/db.1.85
+# Upstream's __bt_first returns NULL (that is, RET_SUCCESS) when __bt_search fails, in a function that returns
+# int; clang rejects the pointer-to-int conversion, and success was wrong anyway. RET_ERROR is what is meant.
+sed -i '361s/return (NULL);/return (RET_ERROR);/' btree/bt_seq.c
+sed -n '361p' btree/bt_seq.c | grep -q 'return (RET_ERROR);'
+# dbopen() in db/db.c calls __hash_open for DB_HASH; the hash code is not built (see header), so a stub answers
+# EINVAL, which is what dbopen returns for an unsupported type.
+cat > hash_stub.c <<'STUB'
+#include <sys/types.h>
+#include <errno.h>
+#include <stddef.h>
+#include <db.h>
+DB *__hash_open(const char *f, int fl, int m, const HASHINFO *i, int d)
+{
+	errno = EINVAL;
+	return NULL;
+}
+STUB
+for f in btree/bt_*.c db/db.c mpool/mpool.c recno/rec_*.c hash_stub.c; do
+    # -w, gnu89: 1993 K&R-era code (implicit declarations); it is not ours to polish.
+    "${CC:-cc}" -c -w -std=gnu89 -O2 -D_GNU_SOURCE -D__DBINTERFACE_PRIVATE -DBYTE_ORDER=1234 \
+        -IPORT/linux/include -I"$(dirname "$f")" "$f" -o "$(basename "$f" .c).o"
+done
+ar rcs ../../db1prefix/lib/libdb1.a *.o
+cp PORT/linux/include/db.h PORT/linux/include/compat.h PORT/linux/include/mpool.h ../../db1prefix/include/db1/
+cd ../..
+test -f db1prefix/lib/libdb1.a
+DB1="$PWD/db1prefix"
+
+# --- base64 helpers ---
+# musl has no b64_ntop/b64_pton, which common/recover.c calls; our own implementation is added to the sources
+# and the prototypes are force-included.
+cp "$pkgfiles/b64_compat.c" "$pkgfiles/b64_compat.h" common/
+sed -i 's|common/msg.c|common/b64_compat.c common/msg.c|' CMakeLists.txt
+grep -q 'common/b64_compat.c' CMakeLists.txt
+
+%cmake \
+    -DCMAKE_PREFIX_PATH="$DB1" \
+    -DCMAKE_EXE_LINKER_FLAGS="-L$DB1/lib" \
+    -DCMAKE_C_FLAGS="$CFLAGS -D_GNU_SOURCE -include $PWD/common/b64_compat.h"
+'''
+build = '''
+%cmake_build
+'''
+# nvi2's CMakeLists has no install rules, so the files are installed by hand.
+install = '''
+install -Dm755 build/nvi "$pkgdir/usr/bin/nvi"
+ln -s nvi "$pkgdir/usr/bin/nex"
+ln -s nvi "$pkgdir/usr/bin/nview"
+install -Dm644 man/vi.1 "$pkgdir/usr/share/man/man1/nvi.1"
+ln -s nvi.1 "$pkgdir/usr/share/man/man1/nex.1"
+ln -s nvi.1 "$pkgdir/usr/share/man/man1/nview.1"
+# the compiled-in recovery directory (NVI_PATH_PRESERVE), sticky and world-writable like /tmp
+install -d -m1777 "$pkgdir/var/tmp/vi.recover"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/nvi/LICENSE"
+'''
