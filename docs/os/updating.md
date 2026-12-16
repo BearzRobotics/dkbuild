@@ -11,6 +11,16 @@ FenrirOS is a rolling-release Linux distribution. Version numbers identify insta
 
 New installation media is published as needed to incorporate updated software, improve installation reliability, reduce post-installation updates, and support newer hardware.
 
+## Stable and unstable
+
+The repository (`https://repo.fenriros.dev`) has two channels, and `/etc/apk/repositories` says which you follow:
+
+- **stable** is a dated snapshot of the packages that I decided to promote. A fresh install follows it. (None has been made yet; until then add the unstable line.)
+- **unstable** is every package as soon as the build server has made it. Nobody has tested the set as a whole, so an update can break the system, the desktop or the boot, and you may have to repair it by hand. It is for people who test FenrirOS.
+
+To follow unstable, remove the `#` in front of the `.../unstable/x86_64/Packages.adb` line and run `apk update && apk upgrade`. To go back, put the `#` back and run `apk update && apk upgrade --available`.
+`apk upgrade` only updates what is installed; it never adds a package. A package that a newer `base` depends on, such as `dksysconf`, is added when `base` itself is upgraded.
+
 ## Everyday commands
 
 ```sh

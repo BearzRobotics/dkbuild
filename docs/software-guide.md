@@ -26,7 +26,7 @@ Stalwart is the all-in-one choice (SMTP, IMAP, JMAP, calendars, contacts). The c
 | [opensmtpd](https://www.opensmtpd.org) | 7.9.0_p0 | Secure, simple SMTP server from OpenBSD | a small alternative SMTP server |
 | [exim](https://www.exim.org) | 4.100.2 | Message transfer agent | another SMTP server, very configurable |
 | [mox](https://www.xmox.nl) | 0.0.17 | Modern full-featured mail server (SMTP, IMAP, webmail) | a complete mail server in one Go program |
-| [clamav](https://www.clamav.net) | 1.5.4 | Antivirus engine and scanner | virus scanning for mail and files |
+| [clamav](https://www.clamav.net) | 1.5.5 | Antivirus engine and scanner | virus scanning for mail and files |
 | [listmonk](https://listmonk.app) | 6.2.0 | Self-hosted newsletter and mailing list manager | newsletters and mailing lists |
 
 
@@ -35,10 +35,10 @@ Stalwart is the all-in-one choice (SMTP, IMAP, JMAP, calendars, contacts). The c
 
 | Package | Version | What it is | Used for |
 |---|---|---|---|
-| [roundcube](https://roundcube.net) | 1.7.6 | Browser-based IMAP webmail client | the standard webmail |
+| [roundcube](https://roundcube.net) | 1.7.7 | Browser-based IMAP webmail client | the standard webmail |
 | [snappymail](https://snappymail.eu) | 3.0.1 | Simple, modern and fast webmail client | a fast, light webmail (fork of RainLoop) |
-| [sogo](https://www.sogo.nu) | 5.12.13 | Groupware server: webmail, calendars, contacts, CalDAV/CardDAV, ActiveSync | webmail, calendars and contacts for Outlook-style groupware |
-| [radicale](https://radicale.org) | 3.9.1 | Simple CalDAV and CardDAV server | small CalDAV/CardDAV server (calendars and contacts) |
+| [sogo](https://www.sogo.nu) | 5.12.14 | Groupware server: webmail, calendars, contacts, CalDAV/CardDAV, ActiveSync | webmail, calendars and contacts for Outlook-style groupware |
+| [radicale](https://radicale.org) | 3.9.2 | Simple CalDAV and CardDAV server | small CalDAV/CardDAV server (calendars and contacts) |
 
 
 ## Mail: desktop clients
@@ -48,7 +48,7 @@ Stalwart is the all-in-one choice (SMTP, IMAP, JMAP, calendars, contacts). The c
 |---|---|---|---|
 | [thunderbird](https://www.thunderbird.net) | 161.0 | Thunderbird mail client | the mail client of Mozilla |
 | [betterbird](https://www.betterbird.eu) | 153.7.0 | Fine-tuned version of Mozilla Thunderbird | Thunderbird with extra features |
-| [evolution](https://gitlab.gnome.org/GNOME/evolution) | 3.62.1 | Mail, calendar and address book suite | GNOME mail, calendar and contacts |
+| [evolution](https://gitlab.gnome.org/GNOME/evolution) | 3.62.2 | Mail, calendar and address book suite | GNOME mail, calendar and contacts |
 | [aerc](https://aerc-mail.org) | 0.22.0 | Terminal email client | mail in the terminal |
 | [neomutt](https://neomutt.org) | 20260616 | Command-line mail reader | mail in the terminal (mutt, extended) |
 
@@ -60,9 +60,9 @@ Run an app behind nginx or Caddy; PHP apps use php-fpm.
 | Package | Version | What it is | Used for |
 |---|---|---|---|
 | [nginx](https://nginx.org) | 1.30.8 | Advanced load balancer, web server, and reverse proxy | web server and reverse proxy |
-| [caddy](https://caddyserver.com) | 2.11.7 | Extensible HTTP server with automatic HTTPS | web server with automatic HTTPS |
+| [caddy](https://caddyserver.com) | 2.11.9 | Extensible HTTP server with automatic HTTPS | web server with automatic HTTPS |
 | [httpd](https://httpd.apache.org) | 2.4.71 | Apache HTTP Server | the Apache web server |
-| [haproxy](https://www.haproxy.org) | 3.4.8 | TCP/HTTP reverse proxy for high availability environments | load balancer and TCP/HTTP proxy |
+| [haproxy](https://www.haproxy.org) | 3.4.9 | TCP/HTTP reverse proxy for high availability environments | load balancer and TCP/HTTP proxy |
 | [php](https://www.php.net) | 8.4.27 | HTML-embedded scripting language | PHP (the version most PHP apps here run on) |
 | [php8.5](https://www.php.net) | 8.5.12 | HTML-embedded scripting language (PHP 8.5, beside php) | PHP 8.5, beside the main PHP (Firefly III) |
 
@@ -75,7 +75,7 @@ Run an app behind nginx or Caddy; PHP apps use php-fpm.
 | [mariadb](https://mariadb.org) | 13.0.2 | MariaDB database server and client | MySQL-compatible database |
 | [postgresql](https://www.postgresql.org) | 16.15 | Sophisticated object-relational database system | the PostgreSQL database |
 | [sqlite](https://sqlite.org) | 3.54.1 | SQL database engine | the embedded database |
-| [valkey](https://valkey.io) | 9.1.3 | Key-value data store, a Redis fork (also provides redis-*) | Redis-compatible key-value store and cache |
+| [valkey](https://valkey.io) | 9.1.4 | Key-value data store, a Redis fork (also provides redis-*) | Redis-compatible key-value store and cache |
 | [memcached](https://memcached.org) | 1.6.45 | Distributed in-memory key-value cache | simple memory cache |
 | [openldap](https://www.openldap.org) | 2.6.13 | FOSS implementation of the Lightweight Directory Access Protocol | directory server (LDAP): users, groups, logins |
 
@@ -87,11 +87,11 @@ Run an app behind nginx or Caddy; PHP apps use php-fpm.
 |---|---|---|---|
 | [nextcloud](https://nextcloud.com) | 35.0.3 | Self-hosted file sync and share server | files, calendars, contacts and office in the browser |
 | [syncthing](https://syncthing.net) | 2.1.7 | Continuous file synchronization program | peer-to-peer file sync, no server |
-| [samba](https://www.samba.org) | 4.23.3 | SMB/CIFS file, print, and login server for Unix | Windows file and print sharing, and Active Directory-style domains |
+| [samba](https://www.samba.org) | 4.23.13 | SMB/CIFS file, print, and login server for Unix | Windows file and print sharing, and Active Directory-style domains |
 | [nfs-utils](https://linux-nfs.org) | 2.8.2 | Utilities for managing NFS | NFS file sharing for Unix hosts |
 | [euro-office-documentserver](https://github.com/Euro-Office/DocumentServer) | 9.3.7.1 | Euro-Office Document Server: online office editors | office documents in the browser (editing server for Nextcloud and others) |
 | [collabora-online](https://www.collaboraonline.com) | 25.04.9.4 | Collabora Online: LibreOffice in the browser (coolwsd) | LibreOffice in the browser |
-| [libreoffice](https://www.libreoffice.org) | 26.8.0.3 | Free office suite | the office suite |
+| [libreoffice](https://www.libreoffice.org) | 26.8.3.1 | Free office suite | the office suite |
 | [bookstack](https://www.bookstackapp.com) | 26.09.3 | Wiki for organising and storing documentation | a wiki for documentation |
 | [cups](https://openprinting.github.io/cups) | 2.4.20 | Common Unix Printing System | printing |
 
@@ -102,14 +102,14 @@ Run an app behind nginx or Caddy; PHP apps use php-fpm.
 | Package | Version | What it is | Used for |
 |---|---|---|---|
 | [osticket](https://osticket.com) | 1.18.4 | Web-based help desk ticketing system | support tickets |
-| [glpi](https://glpi-project.org) | 12.0.1 | IT asset management and service desk | IT asset management and help desk |
-| [freescout](https://freescout.net) | 1.8.250 | Lightweight help desk and shared mailbox | shared mailbox help desk |
+| [glpi](https://glpi-project.org) | 12.0.2 | IT asset management and service desk | IT asset management and help desk |
+| [freescout](https://freescout.net) | 1.8.252 | Lightweight help desk and shared mailbox | shared mailbox help desk |
 | [znuny](https://www.znuny.org) | 7.3.8 | Service management and ticketing system (OTRS community edition) | ticket system (OTRS fork) |
 | [zammad](https://zammad.org) | 7.2.3 | Web-based help desk and customer support system | support and ticket system |
 | [suitecrm](https://suitecrm.com) | 8.10.2 | Customer relationship management | customer relationship management |
-| [invoiceshelf](https://invoiceshelf.com) | 2.4.7 | Self-hosted invoicing and expense tracking | invoicing |
+| [invoiceshelf](https://invoiceshelf.com) | 2.4.8 | Self-hosted invoicing and expense tracking | invoicing |
 | [solidinvoice](https://solidinvoice.co) | 3.1.3 | Simple invoicing for small businesses and freelancers | invoicing |
-| [firefly-iii](https://www.firefly-iii.org) | 6.7.9 | Personal finance manager | personal finance |
+| [firefly-iii](https://www.firefly-iii.org) | 6.7.12 | Personal finance manager | personal finance |
 | [gnucash](https://gnucash.org) | 5.17 | Double-entry accounting program | desktop bookkeeping |
 
 
@@ -131,7 +131,7 @@ Run an app behind nginx or Caddy; PHP apps use php-fpm.
 | Package | Version | What it is | Used for |
 |---|---|---|---|
 | [gitea](https://about.gitea.com) | 28.3.0 | Self-hosted Git service | self-hosted Git service |
-| [forgejo](https://forgejo.org) | 17.0.1 | Self-hosted Git forge (Gitea fork) | self-hosted Git service (Gitea's community fork) |
+| [forgejo](https://forgejo.org) | 17.0.2 | Self-hosted Git forge (Gitea fork) | self-hosted Git service (Gitea's community fork) |
 | [woodpecker](https://woodpecker-ci.org) | 3.20.1 | Container-based CI engine (server, agent and cli) | continuous integration |
 | [git](https://git-scm.com) | 2.56.1 | Fast, distributed version control system | version control |
 
@@ -142,7 +142,7 @@ Incus is the container and VM manager here, with Proxmox VE as the full web-mana
 
 | Package | Version | What it is | Used for |
 |---|---|---|---|
-| [incus](https://linuxcontainers.org/incus) | 6.17.0 | System container and virtual machine manager | system containers and virtual machines |
+| [incus](https://linuxcontainers.org/incus) | 7.7.0 | System container and virtual machine manager | system containers and virtual machines |
 | [lxc](https://linuxcontainers.org) | 6.0.4 | Linux containers | Linux containers |
 | [lxcfs](https://linuxcontainers.org/lxcfs) | 6.0.6 | FUSE filesystem for container resource views | container-aware /proc files for LXC and Incus |
 | [podman](https://podman.io) | 6.1.4 | Container and image management tool | containers without a daemon |
@@ -161,7 +161,7 @@ Incus is the container and VM manager here, with Proxmox VE as the full web-mana
 | [borgbackup](https://www.borgbackup.org) | 1.4.5 | Deduplicating backup program with compression and encryption | deduplicating backups |
 | [kopia](https://kopia.io) | 0.23.1 | Fast, secure, encrypted backups with a web UI | backups with a web UI |
 | [rclone](https://rclone.org) | 1.76.0 | Rsync for cloud storage | sync with cloud storage |
-| [rsync](https://rsync.samba.org) | 3.5.1 | Fast incremental file transfer tool | file copy and mirroring |
+| [rsync](https://rsync.samba.org) | 3.5.2 | Fast incremental file transfer tool | file copy and mirroring |
 | [filezilla](https://filezilla-project.org) | 3.71.1 | FTP, FTPS and SFTP client | FTP/SFTP client |
 
 
@@ -178,7 +178,7 @@ Incus is the container and VM manager here, with Proxmox VE as the full web-mana
 | [pi-hole](https://pi-hole.net) | 6.6 | Network-wide DNS ad blocker (FTL, web interface, scripts) | DNS ad blocking |
 | [wireguard-tools](https://www.wireguard.com) | 1.0.20260223 | Next generation secure network tunnel - tools for configuration | WireGuard VPN |
 | [openvpn](https://openvpn.net) | 2.7.9 | Open source VPN daemon | OpenVPN |
-| [headscale](https://headscale.net) | 0.29.7 | Open source, self-hosted Tailscale control server | self-hosted control server for a WireGuard mesh |
+| [headscale](https://headscale.net) | 0.29.8 | Open source, self-hosted Tailscale control server | self-hosted control server for a WireGuard mesh |
 | [chrony](https://chrony-project.org) | 4.9 | NTP client and server | time synchronization |
 | [openssh](https://www.openssh.com) | 10.6_p2 | OpenSSH client and server | remote login (client and server) |
 
@@ -214,7 +214,7 @@ Incus is the container and VM manager here, with Proxmox VE as the full web-mana
 | Package | Version | What it is | Used for |
 |---|---|---|---|
 | [ansible](https://ansible.com) | 14.6.0 | Configuration management and multinode orchestration framework (community collections) | configuration management |
-| [opentofu](https://opentofu.org) | 1.13.9 | Tool for building, changing and versioning infrastructure | infrastructure as code (Terraform fork) |
+| [opentofu](https://opentofu.org) | 1.13.10 | Tool for building, changing and versioning infrastructure | infrastructure as code (Terraform fork) |
 | [helm](https://helm.sh) | 4.3.2 | Kubernetes package manager | Kubernetes package manager |
 
 
@@ -223,7 +223,7 @@ Incus is the container and VM manager here, with Proxmox VE as the full web-mana
 
 | Package | Version | What it is | Used for |
 |---|---|---|---|
-| [mosquitto](https://mosquitto.org) | 2.1.2 | Eclipse Mosquitto MQTT broker and client libraries | MQTT message broker (IoT, smart home) |
+| [mosquitto](https://mosquitto.org) | 2.1.4 | Eclipse Mosquitto MQTT broker and client libraries | MQTT message broker (IoT, smart home) |
 | [ntfy](https://ntfy.sh) | 2.37.2 | Send push notifications to your phone or desktop with HTTP PUT/POST | push notifications to phones |
 | [transmission](https://transmissionbt.com) | 4.1.4 | BitTorrent client | BitTorrent client and daemon |
 
@@ -248,7 +248,7 @@ Incus is the container and VM manager here, with Proxmox VE as the full web-mana
 | [brave](https://brave.com) | 1.99.57 | Brave web browser | web browser |
 | [electron](https://www.electronjs.org) | 42.11.18 | Electron cross-platform desktop toolkit | runtime for desktop web apps |
 | [geogebra](https://www.geogebra.org) | 5.4_git20261111 | GeoGebra Classic 5: dynamic mathematics for graphing, geometry, algebra and 3D | mathematics |
-| [remmina](https://remmina.org) | 1.4.43 | Remote desktop client (RDP, VNC, SPICE, SSH, ...) | remote desktop client |
+| [remmina](https://remmina.org) | 1.4.44 | Remote desktop client (RDP, VNC, SPICE, SSH, ...) | remote desktop client |
 | [dosemu2](https://github.com/dosemu2/dosemu2) | 2.0_git20261025 | DOS emulator for Linux (with FreeDOS kernel and DJGPP-64 support) | run DOS programs |
 
 
@@ -257,12 +257,12 @@ Incus is the container and VM manager here, with Proxmox VE as the full web-mana
 
 | Package | Version | What it is | Used for |
 |---|---|---|---|
-| [vim](https://www.vim.org) | 9.2.1302 | Vi-style text editor | the vim editor |
+| [vim](https://www.vim.org) | 9.2.1434 | Vi-style text editor | the vim editor |
 | [neovim](https://neovim.io) | 0.12.6 | Fork of Vim aiming to improve user experience, plugins and GUIs | the Neovim editor |
 | [helix](https://helix-editor.com) | 25.07.1 | Modal terminal text editor with tree-sitter and LSP support | modal editor |
 | [micro](https://micro-editor.github.io) | 2.0.15 | Modern and intuitive terminal-based text editor | easy terminal editor |
 | [ttt](https://github.com/eugenioenko/ttt) | 1.11.0 | Terminal text editor that feels like a GUI | terminal text editor |
-| [kate](https://apps.kde.org/kate) | 26.08.2 | KDE Advanced Text Editor | KDE's editor |
+| [kate](https://apps.kde.org/kate) | 26.08.3 | KDE Advanced Text Editor | KDE's editor |
 | [zed](https://zed.dev) | 1.29.3 | High-performance, multiplayer code editor (GPUI, Rust) | the Zed editor |
 | [code-oss](https://github.com/microsoft/vscode) | 1.138.0 | Code - OSS, the open-source build of Visual Studio Code | the open build of VS Code |
 | [zig-ide](https://github.com/kritarkri/Zig-IDE) | 1.4.0 | Independent desktop IDE for the Zig language (Monaco editor, ZLS integration) | IDE for Zig |

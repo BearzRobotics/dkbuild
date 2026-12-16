@@ -27,6 +27,7 @@ These pages are about the system you run. On an installed system they are in `/u
 | [kernels.md](kernels.md) | new kernels, and building your own |
 | [tools.md](tools.md) | the GNU tools or the Zig tools |
 | [alternatives.md](alternatives.md) | choosing between tools with the same name: `go`, the plain `gcc` names |
+| [reporting.md](reporting.md) | reporting a problem with `dkreport`, which keeps your names and addresses out |
 
 ## Repair, security and internals
 

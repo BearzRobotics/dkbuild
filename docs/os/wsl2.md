@@ -60,8 +60,9 @@ You need WSL 2: in a PowerShell window, `wsl --version` should answer (`wsl --up
    sudo apk add htop      # a package from the repository, if the repository is reachable
    ```
 
-   Packages: `/etc/apk/repositories` points at the FenrirOS repository. There is no public host yet, so `apk update` can fail until
-   there is one; point the file at a repository you have (or a copy on the PC's disk) to add packages.
+   Packages: `/etc/apk/repositories` holds the FenrirOS repository (`https://repo.fenriros.dev`; stable on, unstable as a comment, see `updating.md`), so `sudo apk update && sudo apk upgrade` work. The
+   stable channel has no snapshot yet: until it does, remove the `#` in front of the unstable line. An older import has no such line; add it by hand. `apk upgrade` does not add packages: a system imported
+   before `base` depended on `dksysconf` needs `sudo apk add dksysconf` once.
 
 5. Graphics test (the dkde one): `wsl -d FenrirOS-dkde`, then start a program, e.g. `firefox`.
 

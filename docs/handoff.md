@@ -1,5 +1,18 @@
 # Handoff (2026-12-12): dkde-devel ISO run, then daily drivers (brave first), then a monitored world run
 
+## 2026-12-15 (evening): the day's changes; the site goes live
+
+Everything below is committed locally on `new-build-machine`, nothing pushed, and unbuilt unless it says so. `dkworld` is on pass 19 (chromium building when this was written); queued after it: dksh 0.16.0_alpha1 (pre-release on purpose), abiword r8, cockpit r3, biometryd r5, cef r4, dj64dev r3, vaultwarden, rbw, wsl-setup r2, base r12, dkalternatives r2, dkreport, arpack-ng r2 (enqueue arpack-ng and blender r5 if they are not).
+- **Repository channels** (`docs/repositories.md`, `docs/os/updating.md`): unstable is `repo/` (`https://repo.fenriros.dev/unstable/x86_64/`; the old `/x86_64/` is unstable too), stable is a dated snapshot made by `contrib/promote-stable.dksh` (none made yet: promote one before building ISOs, they list stable). DNS for repo/www/fenriros.dev points at this PC on the home network.
+- **New packages** from the video lists (OpenToonz and the rest already existed; maxima, wxmaxima, octave, hugin, meshlab, natron, gnuradio, qgis and their libraries are new), remote desktop (wayvnc, neatvnc, xrdp, xorgxrdp, x11vnc, remmina r2; all inert), Signal Desktop and the native clients gurk, flare, signal-cli.
+- **WSL** (`docs/os/wsl2.md`): the FenrirOS WSL distros failed with `E_UNEXPECTED` because WSL read FenrirOS's fstab; `wsl-setup` r2 sets `[automount] mountFsTab=false` (tested on a real Windows 11 PC; the PC's two distros were fixed by hand). The WSL images now carry the repository lines; `wsl.toml` is the default, the dkde WSL image is optional. dkde-session does not start on WSLg (the compositor gets no `wl_compositor`); the old tarball was used, retest with a fresh one.
+- **base r12** depends on dksysconf. **dkalternatives r2**: help says changes need root and stops early; bare command opens the menus. **dkreport 0.1.0** (`docs/diagnostic-report.md`, `docs/os/reporting.md`): in the dkde-devel ISO and its WSL image; tested on Ubuntu only.
+- **Servers**: `contrib/vaultwarden-setup.dksh` + `docs/vaultwarden.md` (the vault goes on the test machine once it is reinstalled; router name vault.fenriros.dev to be set to 192.168.1.157 then).
+- **Community and AI**: root `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, issue template, README; the shared `ai/AGENTS.md` (canonical v2026-12-15) is in 22 repos; diverged copies not touched: dkconsole, dksearch, util-terminal, aimgr.
+- **Website** (`/stuff/git/fenriros-web`): software, contribute and about pages, mobile menu, `tools/publish.dksh`. Published to `public/` (served by Caddy) on 2026-12-15 evening. Screenshot shot list: `docs/screenshots/README.md`.
+- **Failures this pass**: abiword, cockpit, cef, biometryd, dj64dev, arpack-ng (fixed or given diagnostics), chromium running. Skipped dependents: euro-office-desktopeditors, dosemu2, comcom64, kmymoney, octave, blender (blender r5 drops the nonexistent python-numpy-devel).
+- **To do**: first stable snapshot; new ISOs and a fresh WSL tarball (then retest WSLg); rebuild `zig-out/bin/dkbuild` when the world run stops; put the test machine on a new ISO; vault; screenshots; the shared AGENTS merge for the four diverged repos.
+
 ## 2026-12-14 (early morning): internet going away for a while; how to pick up
 
 The user said the internet will drop for a bit. Builds are offline, so `dkworld` keeps running; only `dkbuild fetch` and cross-session messages that need a download wait.

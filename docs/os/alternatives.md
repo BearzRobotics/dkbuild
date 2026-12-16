@@ -11,6 +11,8 @@ Some names can be served by more than one package. Which one answers is a choice
     dkalternatives tui               # the same in a menu
     dkalternatives --help
 
+Changing a choice needs root (`sudo dkalternatives set go gccgo`): it changes links in `/usr/bin` and files in `/etc`, and without root the tool says so before it asks anything. `list`, `show` and `check` only read. `--dry-run` shows a change without root. A bare `dkalternatives` on a terminal opens the menus (`tui`); with nothing to choose between it says so.
+
 Options: `--root DIR` (work on a system tree, for example a mounted installation), `-q`, `-n` (show what would change), `--json` (for scripts). `man dkalternatives` has everything.
 
 ## What there is today

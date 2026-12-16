@@ -114,7 +114,7 @@ aarch64 and riscv64 are profiles only (paused). Current state: `docs/handoff.md`
 ## Scripts in `contrib/`
 
 `worldloop.dksh` (the world run), `dkbuild-tui.dksh` (a terminal view of it), `promote-stable.dksh` (make the stable snapshot), `web-data.dksh` (data for the package browser),
-`build-server-setup.dksh`, `wireguard-setup.dksh`, `vaultwarden-setup.dksh` (a server, a VPN and a password vault; dry runs by default). Most are written in [dksh](https://github.com/BearzRobotics/dksh).
+`build-server-setup.dksh`, `wireguard-setup.dksh`, `vaultwarden-setup.dksh` (a server, a VPN and a password vault; dry runs by default), `diagnostic-report.dksh` (the source of the `dkreport` package: a report for a bug report with names and addresses taken out; `docs/os/reporting.md`). Most are written in [dksh](https://github.com/BearzRobotics/dksh).
 
 ## Contributing, and AI
 
