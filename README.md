@@ -65,7 +65,7 @@ sources in their recipes instead.
 
 The repository is published at **<https://repo.fenriros.dev>** (served from the build machine by Caddy; `contrib/caddy/`, `docs/build-server.md`), in two channels
 (`docs/repositories.md`): **unstable** is `repo/` exactly as dkbuild writes it (`https://repo.fenriros.dev/unstable/x86_64/Packages.adb`; the older `/x86_64/` address is the same thing),
-and **stable** is a dated snapshot of it that `contrib/promote-stable.dksh` makes when a maintainer decides (`https://repo.fenriros.dev/stable/x86_64/Packages.adb`; none made yet). Packages can
+and **stable** is a dated snapshot of it that `contrib/promote-stable.dksh` makes when I decide (`https://repo.fenriros.dev/stable/x86_64/Packages.adb`; none made yet). Packages can
 also travel on discs: `dkbuild discs` makes a **repository ISO** set of every package, signed (`images/repo.toml`), that any FenrirOS machine mounts as an apk repository to install and upgrade from,
 and a **source ISO** set of `cache/`, the git tree and the build image (`images/source.toml`), enough to rebuild the whole distribution offline. The private signing key goes on neither: keep it
 encrypted on a drive of its own (docs/setup-ubuntu.md, 8).
@@ -118,5 +118,5 @@ aarch64 and riscv64 are profiles only (paused). Current state: `docs/handoff.md`
 
 ## Contributing, and AI
 
-FenrirOS has one maintainer, and AI tools write a large part of the code and the recipes under their direction. Contributors are welcome: see `CONTRIBUTING.md`. Agents working here follow
+I am the only maintainer of FenrirOS, and AI tools write a large part of the code and the recipes under my direction. Contributors are welcome: see `CONTRIBUTING.md`. Agents working here follow
 `AGENTS.md` (and the engineering standards in `ai/AGENTS.md`).
