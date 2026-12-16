@@ -1,7 +1,8 @@
 # FenrirOS for WSL2, with the DKDE desktop and the development tools: the package set of images/dkde-devel.toml (the small public development ISO) without what WSL
 # provides (kernel and its tools, boot loaders, initramfs, firmware, installer, live system, greetd, dkconsole, services) and without ZFS (WSL has its own kernel,
 # so there are no modules for it). WSL runs no init: it starts the user's shell, and WSLg shows graphical programs. `dkbuild image images/wsl-dkde-devel.toml` makes
-# out/wsl-dkde-devel/wsl-dkde-devel.tar.zst; tests/wsl-tarball.sh turns it into a .tar.gz with /etc/wsl.conf for `wsl --import` (docs/os/wsl2.md). UNTESTED on real WSL2.
+# out/wsl-dkde-devel/wsl-dkde-devel.tar.zst; tests/wsl-tarball.sh turns it into a .tar.gz with /etc/wsl.conf for `wsl --import` (docs/os/wsl2.md). Optional, not the default WSL image (2026-12-15, the user: WSL images do not ship the graphical userland by default; images/wsl.toml is the one).
+# Started and ran Firefox on a real Windows 11 PC; the dkde session itself did not start on WSLg (see docs/os/wsl2.md).
 # Rebased 2026-12-13 (the user) on the new dkde-devel list: the library workaround lists, claude-code, mail and the rescue tools' manuals are gone.
 name     = "wsl-dkde-devel"
 arch     = "x86_64"
@@ -14,10 +15,14 @@ packages = ["wsl-setup", "base", "dksysconf", "openssh", "openssh-server", "curl
 "base-devel", "gcc", "dos2unix", "qemu", "qemu-system-x86", "edk2-ovmf", "xdotool"]
 unwanted = ["dhcpcd"]
 services = []
-# TESTING ONLY: the build machine's local repository (served by `python3 -m http.server 8080` in /mnt/dkbuild/repo),
-# so `apk update`, `apk search` and `apk upgrade` work without --repository. Before 1.0 this must point at a real
-# repository: `tests/release-check.sh` fails while it does.
-repositories = ["http://<dev PC address>:8080/x86_64/Packages.adb"]
+# Same repository lines as images/wsl.toml (2026-12-15: the LAN testing line is gone; `apk upgrade` must work on any PC).
+repositories = [
+    "https://repo.fenriros.dev/stable/x86_64/Packages.adb",
+    "# UNSTABLE is every package as soon as the build server has made it. Nobody has tested the set as a whole: an update can break the system, the desktop or the",
+    "# boot, and you may have to repair it by hand. It is for people who test FenrirOS, and for the maintainers. If you remove the # below, apk takes the newest",
+    "# version of every package from either repository, so you follow unstable. To go back, put the # back and run: apk update && apk upgrade --available",
+    "#https://repo.fenriros.dev/unstable/x86_64/Packages.adb",
+]
 output   = ["tar"]
 
 # No user here: wsl-setup asks for one at the first login (a fresh `wsl --import` starts as root) and makes it the default.
