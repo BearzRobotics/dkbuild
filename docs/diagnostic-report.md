@@ -1,4 +1,4 @@
-# Diagnostic report tool (spec, 2026-12-15; not written)
+# Diagnostic report tool (spec, 2026-12-15; prototype: contrib/diagnostic-report.dksh)
 
 Purpose: help a person write a good issue. **Privacy comes before usefulness**: where the two disagree, privacy wins.
 
@@ -15,3 +15,12 @@ Purpose: help a person write a good issue. **Privacy comes before usefulness**: 
 ## Where it lives
 
 A `dksh` script shipped as a `dksysconf` subcommand (`dksysconf report`), so it is on every install and uses the same privilege and redaction code as the rest of dksysconf. Written after a prototype of the redaction works on a real machine.
+
+## Prototype (2026-12-15)
+
+`contrib/diagnostic-report.dksh` is the prototype, a dksh script of its own until the redaction has been tried on real machines; then it moves into dksysconf as `dksysconf report`.
+It has the sections `system`, `hardware`, `packages`, `logs`, `boot`, `network` and `selinux` (audit denials). Each section is shown, already redacted, and asked about; `--yes` is opt-in; `--raw SECTION` turns
+redaction off for one section after a warning and a second question; `--out FILE` writes a 0600 file; the report ends with what was included, how many of each kind were removed, and what is never collected.
+dksh's regular expressions have no lookaround, so the matching is done with a boundary character and a function (a clock time and `::1` are kept, a kernel release such as 6.18.58.1-microsoft is not an address).
+Known gaps: `--since` applies to the boot section only; `logs` reads /var/log (a dinit service's own log location is not known to it yet); user and host names are taken from /etc/passwd (uid 1000 and up),
+/etc/hostname and `id -un`; a name that is also an ordinary word (a user called `test`) is replaced everywhere it stands alone. Tested on Ubuntu with dksh 0.16.0-alpha.1 only; not yet on FenrirOS, WSL or as root.

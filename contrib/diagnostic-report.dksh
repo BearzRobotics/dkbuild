@@ -1,0 +1,390 @@
+#!/usr/bin/dksh
+# A report for a bug report: what is on this machine that helps someone fix a problem, with what identifies you taken out. PROTOTYPE of `dksysconf report`
+# (docs/diagnostic-report.md is the specification). Privacy comes before usefulness.
+#   contrib/diagnostic-report.dksh [OPTIONS]
+# It runs here and prints; it has no network code and sends nothing. Nothing goes into the report until you have seen it: for each section it shows what it
+# found (already redacted) and asks. The report goes to standard output (or --out FILE); what you are shown and asked goes to the terminal.
+# Options:
+#   --list              say what each section collects, collect nothing, and stop
+#   --sections LIST     only offer these sections (comma separated; default: all). system hardware packages logs boot network selinux
+#   --package NAME      a package whose version goes in the packages section (repeat it; with none, the section is empty)
+#   --service NAME      a service whose status and log lines go in the logs section (repeat it)
+#   --lines N           how many lines of a log or of the boot messages (default 100)
+#   --since TIME        only boot messages after TIME (what dmesg --since takes, for example "2026-12-15 20:00:00")
+#   --raw SECTION       leave that section unredacted (repeat it; asks again, since a report with your names and addresses in it is yours to guard)
+#   --yes               include every offered section without asking (they are still printed in the report, and listed at its end)
+#   --out FILE          write the report to FILE (mode 0600) instead of standard output
+#   -h, --help          this text
+# Redacted everywhere unless --raw: your host name, the user names of this machine, IPv4 and IPv6 addresses (loopback stays), MAC addresses, UUIDs, e-mail addresses,
+# Wi-Fi names (ESSID/SSID), serial numbers, and home folders (/home/NAME). The last lines of the report say what was included and how many of each kind were taken out.
+# No telemetry, no identifiers, no files kept. Some sections need root to read the logs (sudo contrib/diagnostic-report.dksh).
+
+const scriptFile = "${sys.scriptDir()}/diagnostic-report.dksh"
+
+fn die(msg) {
+	printErr("error: ${msg}\n")
+	exit(1)
+}
+
+fn usage() {
+	for (l in text.split(file.read(scriptFile), "\n")[1..]) {
+		if (!text.startsWith(l, "#")) { break }
+		print("${text.slice(l, 2)}\n")
+	}
+}
+
+# The sections: name, and what it collects (shown by --list)
+const allSections = ["system", "hardware", "packages", "logs", "boot", "network", "selinux"]
+const about = {
+	system: "FenrirOS name and version, the kernel release and architecture, the package repositories (their addresses redacted), the init system",
+	hardware: "CPU model and count, memory and swap sizes, the machine's vendor and model, disks (name, size, type: no serial numbers), graphics and other PCI devices (names only)",
+	packages: "the installed version of each package you named with --package",
+	logs: "the status and the last lines of each service you named with --service (/var/log/NAME*.log, and lines naming it in /var/log/messages)",
+	boot: "the last lines of the kernel messages (dmesg), and of /var/log/boot.log when there is one",
+	network: "interfaces with their state, routes, DNS server count (addresses and MACs redacted, Wi-Fi names never collected)",
+	selinux: "SELinux mode and policy, and the last access denials (AVC) from the audit log",
+}
+
+var chosen = []
+var packages = []
+var services = []
+var lines = 100
+var since = ""
+var raw = []
+var yes = false
+var outFile = ""
+var listOnly = false
+
+var i = 0
+while (i < len(args)) {
+	const a = args[i]
+	if (a == "-h" || a == "--help") { usage(); exit(0) }
+	else if (a == "--list") { listOnly = true }
+	else if (a == "--yes") { yes = true }
+	else if (a == "--sections" || a == "--package" || a == "--service" || a == "--lines" || a == "--since" || a == "--raw" || a == "--out") {
+		i += 1
+		if (i >= len(args)) { die("${a} needs a value") }
+		const v = args[i]
+		if (a == "--sections") {
+			for (s in text.split(v, ",")) {
+				if (!(s in allSections)) { die("no section named '${s}' (${text.join(allSections, ", ")})") }
+				chosen = chosen + [s]
+			}
+		}
+		else if (a == "--package") { packages = packages + [v] }
+		else if (a == "--service") { services = services + [v] }
+		else if (a == "--lines") { lines = int(v) }
+		else if (a == "--since") { since = v }
+		else if (a == "--raw") {
+			if (!(v in allSections)) { die("no section named '${v}'") }
+			raw = raw + [v]
+		}
+		else { outFile = v }
+	}
+	else { printErr("unknown option '${a}'. Try --help.\n"); exit(2) }
+	i += 1
+}
+if (len(chosen) == 0) { chosen = allSections }
+if (lines < 1 || lines > 5000) { die("--lines: 1 to 5000") }
+for (n in packages + services) {
+	if (!(n =~ '^[A-Za-z0-9_.+@-]+$')) { die("not a package or service name: ${n}") }
+}
+
+if (listOnly) {
+	for (s in allSections) { print("${s}${text.repeat(" ", 10 - len(s))} ${about[s]}\n") }
+	print("\nNothing was collected.\n")
+	exit(0)
+}
+
+# ---- running things ----
+
+# Run a program; its output, or "" (and the reason in `why`) when it is missing or fails
+var why = ""
+fn run(argv) {
+	why = ""
+	if (status(which ${argv[0]} > /dev/null 2>&1) != 0) { why = "${argv[0]} is not installed"; return "" }
+	const prog = argv[0]
+	const rest = argv[1..]
+	const r = capture($prog @rest)
+	if (r.status != 0) {
+		why = "${argv[0]} failed (status ${r.status})${text.contains(r.err, "ermission") || text.contains(r.err, "not permitted") || text.contains(r.err, "denied") ? ": needs root" : ""}"
+		return ""
+	}
+	return text.trimEnd(r.out, "\n")
+}
+
+fn readFile(p) {
+	why = ""
+	if (!exists(p)) { why = "${p} does not exist"; return "" }
+	try { return text.trimEnd(file.read(p), "\n") }
+	catch (e) { why = "${p} cannot be read (needs root?)"; return "" }
+}
+
+fn lastLines(s, n) {
+	const all = text.split(s, "\n")
+	return len(all) <= n ? s : text.join(all[len(all) - n..], "\n")
+}
+
+# the lines of s for which keep(line) is true
+fn onlyLines(s, keep) {
+	var out = []
+	for (l in text.split(s, "\n")) { if (keep(l)) { out = out + [l] } }
+	return text.join(out, "\n")
+}
+
+fn block(title, body, note = "") {
+	if (body == "") { return "${title}: (nothing${note != "" ? "; " + note : ""})\n" }
+	return "${title}:\n${body}\n"
+}
+
+# ---- redaction ----
+
+# What this machine calls itself and its people, taken from the machine
+var hostNames = []
+for (h in [readFile("/etc/hostname"), run(["hostname"])]) {
+	if (h != "" && !(h in hostNames) && h != "localhost") { hostNames = hostNames + [h] }
+}
+var userNames = []
+for (l in text.split(readFile("/etc/passwd"), "\n")) {
+	const f = text.split(l, ":")
+	if (len(f) >= 3 && f[0] != "" && int(f[2]) >= 1000 && int(f[2]) < 65534) { userNames = userNames + [f[0]] }
+}
+const me = run(["id", "-un"])
+if (me != "" && me != "root" && !(me in userNames)) { userNames = userNames + [me] }
+
+fn escape(s) { return regex('[.^$*+?()\[\]{}|\\\\-]').replace(s, '\\$0') }
+
+fn describe(c) {
+	var parts = []
+	for (k in list.keys(c)) { parts = parts + ["${c[k]} ${k}"] }
+	return text.join(parts, ", ")
+}
+
+var counts = {}
+fn bump(kind, n) {
+	if (n > 0) { counts[kind] = (kind in counts ? counts[kind] : 0) + n }
+}
+
+# Replace every match of the pattern, counting them under the kind
+fn sub(s, pattern, replacement, kind, flags = "") {
+	const re = regex(pattern, flags)
+	if (type(replacement) != "fn") { bump(kind, len(re.matchAll(s))) }   # a function counts what it really replaces
+	return re.replace(s, replacement)
+}
+
+# The name as a whole word (not inside a longer name); done twice so that neighbours sharing a separator are both found
+fn subWord(s, pat, replacement, kind, dotOk = false) {
+	const edge = dotOk ? '[^A-Za-z0-9_-]' : '[^A-Za-z0-9._-]'
+	const re = regex('(^|' + edge + ')' + pat + '($|' + edge + ')', "mi")
+	bump(kind, len(re.matchAll(s)))
+	return re.replace(re.replace(s, '$1' + replacement + '$2'), '$1' + replacement + '$2')
+}
+
+fn redact(s) {
+	var t = s
+	t = sub(t, '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}', "<email>", "e-mail addresses")
+	t = sub(t, '(?i)\b(e?ssid)([=:" ]+)[^"\n]*', '$1$2<wifi-name>', "Wi-Fi names")
+	t = sub(t, '(?i)\b(serial(?: number)?|serial_short|ID_SERIAL)([=: ]+)[^\s"]+', '$1$2<serial>', "serial numbers")
+	t = sub(t, '(?i)\b[0-9a-f]{2}(?::[0-9a-f]{2}){5}\b', "<mac>", "MAC addresses")
+	t = sub(t, '(?i)\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b', "<uuid>", "UUIDs")
+	# IPv6: a run of hex digits and colons with at least two colons, that is not a clock time (12:30:45) and not ::1 (no lookaround in dksh's regex, so a function decides)
+	t = sub(t, '[0-9A-Fa-f:]*:[0-9A-Fa-f:]*:[0-9A-Fa-f:.]*(/\d{1,3})?', fn(m) {
+		const tok = regex('/\d+$').replace(m[0], "")
+		if (tok == "::" || tok == "::1" || regex('^\d{1,2}:\d{2}(:\d{2})?$').test(tok) || regex('^:+$').test(tok)) { return tok }
+		bump("IPv6 addresses", 1)
+		return "<ipv6>"
+	}, "IPv6 addresses")
+	# IPv4 except loopback and 0.0.0.0, keeping a /prefix visible. Not inside a longer dotted number or name (a kernel release such as 6.18.58.1-microsoft stays);
+	# done twice so that two addresses sharing one separator are both found.
+	const octet = '(?:25[0-5]|2[0-4]\d|1?\d?\d)'
+	for (pass in [1, 2]) {
+		t = sub(t, '(^|[^0-9A-Za-z._-])(' + octet + '(?:\.' + octet + '){3})(/\d{1,2})?($|[^0-9A-Za-z._-]|\.$|\.[^0-9A-Za-z])', fn(m) {
+			const ip = m[2]
+			if (text.startsWith(ip, "127.") || ip == "0.0.0.0") { return m[0] }
+			bump("IPv4 addresses", 1)
+			return "${m[1]}<ipv4>${m[3] != null ? m[3] : ""}${m[4]}"
+		}, "IPv4 addresses", "m")
+	}
+	var k = 0
+	for (h in hostNames) {
+		t = subWord(t, escape(h), "<hostname>", "host names", true)
+	}
+	k = 0
+	for (u in userNames) {
+		k += 1
+		t = sub(t, '/home/' + escape(u) + '($|[^A-Za-z0-9._-])', "/home/<user${k}>$1", "home folders", "m")
+		t = subWord(t, escape(u), "<user${k}>", "user names")
+	}
+	t = sub(t, '/home/[A-Za-z0-9._-]+', "/home/<user>", "home folders")
+	return t
+}
+
+# ---- the sections ----
+
+fn secSystem() {
+	var o = ""
+	const osr = readFile("/etc/os-release")
+	var keep = []
+	for (l in text.split(osr, "\n")) {
+		for (k in ["NAME=", "PRETTY_NAME=", "VERSION=", "VERSION_ID=", "BUILD_ID=", "ID="]) {
+			if (text.startsWith(l, k)) { keep = keep + [l] }
+		}
+	}
+	o += block("os-release", text.join(keep, "\n"), why)
+	o += block("kernel", run(["uname", "-srm"]), why)
+	o += block("apk", run(["apk", "--version"]), why)
+	o += block("repositories", onlyLines(readFile("/etc/apk/repositories"), fn(l) { return l != "" && !text.startsWith(l, "#") }), why)
+	o += block("init", exists("/run/dinitctl") || exists("/run/dinit") ? "dinit" : (isDir("/run/systemd/system") ? "systemd" : "unknown"))
+	o += block("libc", run(["sh", "-c", "ls /lib/ld-musl-* /lib/ld-linux-* 2>/dev/null | head -2"]), why)
+	return o
+}
+
+fn secHardware() {
+	var o = ""
+	const cpu = readFile("/proc/cpuinfo")
+	var model = ""
+	var n = 0
+	for (l in text.split(cpu, "\n")) {
+		if (text.startsWith(l, "model name")) { n += 1; if (model == "") { model = text.trim(text.split(l, ":")[1]) } }
+	}
+	o += block("cpu", model == "" ? "" : "${model} (${n} threads)")
+	var mem = []
+	for (l in text.split(readFile("/proc/meminfo"), "\n")) {
+		if (text.startsWith(l, "MemTotal") || text.startsWith(l, "SwapTotal")) { mem = mem + [l] }
+	}
+	o += block("memory", text.join(mem, "\n"))
+	var dmi = []
+	for (f in ["sys_vendor", "product_name", "product_version", "board_name", "bios_vendor", "bios_version", "bios_date"]) {
+		const v = readFile("/sys/class/dmi/id/${f}")
+		if (v != "") { dmi = dmi + ["${f}: ${v}"] }
+	}
+	o += block("machine", text.join(dmi, "\n"), "no DMI data (a virtual machine, WSL, or a board that gives none)")
+	o += block("disks", run(["lsblk", "-d", "-e7", "-o", "NAME,SIZE,TYPE,ROTA,TRAN,MODEL"]), why)
+	o += block("pci", run(["lspci", "-nn"]), why)
+	return o
+}
+
+fn secPackages() {
+	if (len(packages) == 0) { return "packages: (none named; use --package NAME)\n" }
+	var o = ""
+	for (p in packages) {
+		const r = run(["apk", "list", "-I", p])
+		o += block(p, r == "" ? "" : r, why == "" ? "not installed" : why)
+	}
+	return o
+}
+
+fn secLogs() {
+	if (len(services) == 0) { return "logs: (none named; use --service NAME)\n" }
+	var o = ""
+	for (s in services) {
+		o += block("status of ${s}", run(["dinitctl", "status", s]), why)
+		var found = false
+		for (f in glob("/var/log/${s}*.log") + glob("/var/log/${s}/*.log")) {
+			found = true
+			o += block(f, lastLines(readFile(f), lines), why)
+		}
+		const msg = readFile("/var/log/messages")
+		if (msg != "") {
+			o += block("lines in /var/log/messages naming ${s}", lastLines(onlyLines(msg, fn(l) { return text.contains(l, s) }), lines))
+		}
+		else if (!found) { o += "no log files for ${s}${why != "" ? " (" + why + ")" : ""}\n" }
+	}
+	return o
+}
+
+fn secBoot() {
+	var argv = ["dmesg"]
+	if (since != "") { argv = argv + ["--since", since] }
+	var o = block("kernel messages", lastLines(run(argv), lines), why)
+	o += block("boot.log", lastLines(readFile("/var/log/boot.log"), lines), why)
+	return o
+}
+
+fn secNetwork() {
+	var o = ""
+	o += block("interfaces", run(["ip", "-brief", "address"]), why)
+	o += block("links", run(["ip", "-brief", "link"]), why)
+	o += block("routes", run(["ip", "route"]), why)
+	var ns = 0
+	for (l in text.split(readFile("/etc/resolv.conf"), "\n")) { if (text.startsWith(l, "nameserver")) { ns += 1 } }
+	o += "DNS servers: ${ns}\n"
+	return o
+}
+
+fn secSelinux() {
+	var o = ""
+	o += block("mode", run(["getenforce"]), why)
+	var st = []
+	for (l in text.split(run(["sestatus"]), "\n")) {
+		if (text.startsWith(l, "Loaded policy name") || text.startsWith(l, "Policy MLS") || text.startsWith(l, "Current mode") || text.startsWith(l, "Mode from config")) { st = st + [l] }
+	}
+	o += block("policy", text.join(st, "\n"))
+	const audit = readFile("/var/log/audit/audit.log")
+	o += block("recent denials", lastLines(onlyLines(audit, fn(l) { return text.contains(l, "avc:") && text.contains(l, "denied") }), lines), audit == "" ? why : "none")
+	return o
+}
+
+fn collect(name) {
+	if (name == "system") { return secSystem() }
+	if (name == "hardware") { return secHardware() }
+	if (name == "packages") { return secPackages() }
+	if (name == "logs") { return secLogs() }
+	if (name == "boot") { return secBoot() }
+	if (name == "network") { return secNetwork() }
+	return secSelinux()
+}
+
+# ---- ask, show, assemble ----
+
+fn confirm(question) {
+	printErr("${question} [y/N] ")
+	const a = input()
+	return a != null && (text.lower(text.trim(a)) == "y" || text.lower(text.trim(a)) == "yes")
+}
+
+printErr("Diagnostic report (prototype). Runs here, sends nothing. Each section is shown before it goes in; the redaction is applied first.\n")
+printErr("Removed from every section unless you name it with --raw: host name, user names, IP and MAC addresses, UUIDs, e-mail addresses, Wi-Fi names, serial numbers, home folders.\n\n")
+
+var report = ""
+var included = []
+var skipped = []
+for (s in chosen) {
+	counts = {}
+	const body = collect(s)
+	const isRaw = s in raw
+	var shown = body
+	if (isRaw) {
+		printErr("WARNING: --raw ${s}: the ${s} section will NOT be redacted; it may name you, your machine and your network.\n")
+		if (!yes && !confirm("Really leave ${s} unredacted?")) { skipped = skipped + ["${s} (raw not confirmed)"]; continue }
+	}
+	else { shown = redact(body) }
+	const sectionCounts = counts
+	printErr("---- ${s}: ${len(text.split(shown, "\n"))} lines ----\n")
+	if (!yes) {
+		printErr("${shown}\n")
+		if (!confirm("Put the ${s} section in the report?")) { skipped = skipped + [s]; printErr("\n"); continue }
+		printErr("\n")
+	}
+	report += "==== ${s} ====\n${shown}\n\n"
+	var note = isRaw ? "raw, nothing removed" : "removed: " + (len(sectionCounts) == 0 ? "nothing found to remove" : describe(sectionCounts))
+	included = included + ["${s} (${note})"]
+}
+
+if (len(included) == 0) {
+	printErr("Nothing was included: no report.\n")
+	exit(0)
+}
+report += "==== what this report contains ====\n"
+report += "included: ${text.join(included, "; ")}\n"
+report += "left out by you: ${len(skipped) == 0 ? "nothing" : text.join(skipped, ", ")}\n"
+report += "taken out of included sections unless marked raw: host name, user names, IP and MAC addresses, UUIDs, e-mail addresses, Wi-Fi names, serial numbers, home folders\n"
+report += "not collected at all: passwords, keys, the contents of your files and home folder, browser data, Wi-Fi passwords, serial numbers of disks, environment variables, command history\n"
+report += "Look through it before you paste it anywhere: a redaction can miss a name that is part of a longer word or a log message.\n"
+
+if (outFile != "") {
+	file.write(outFile, report)
+	chmod 600 $outFile
+	printErr("Written to ${outFile} (only you can read it). Look through it before you share it.\n")
+}
+else { print(report) }
