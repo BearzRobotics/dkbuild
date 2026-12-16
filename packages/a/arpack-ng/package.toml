@@ -12,7 +12,10 @@
 # FindBLAS/FindLAPACK accept OpenBLAS with a Fortran-enabled project (BLA_VENDOR given).
 name = "arpack-ng"
 version = "3.9.1"
-release = 1
+# r2 (2026-12-15): r1 stopped in cmake's own check ("CMakeLists.txt:157: Fortran compiler does not support iso_c_binding"): upstream try_compiles a six-line Fortran program,
+# and the failing step is probably its link (flang and musl, see python-scipy), not the compile, so cmake is told to try_compile libraries only (a real, visible link comes later in
+# the build); the configure output is also followed by CMakeError.log when cmake fails, because the r1 log did not say which step failed. UNTESTED.
+release = 2
 summary = "Fortran library for large-scale eigenvalue problems"
 license = "BSD-3-Clause"
 homepage = "https://github.com/opencollab/arpack-ng"
@@ -40,12 +43,13 @@ setup = '''
     -DMPI=OFF \
     -DTESTS=OFF \
     -DEXAMPLES=OFF \
-    -DBLA_VENDOR=OpenBLAS
+    -DBLA_VENDOR=OpenBLAS \
+    -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY || { tail -60 $(find . -name CMakeError.log | head -1); exit 1; }
 # upstream builds either the shared or the static library (BUILD_SHARED_LIBS), not both:
 # the static one is a second build in its own directory, and only its libarpack.a is installed
 cmake -B build-static -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib \
     -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DICB=ON -DEIGEN=ON -DMPI=OFF \
-    -DTESTS=OFF -DEXAMPLES=OFF -DBLA_VENDOR=OpenBLAS
+    -DTESTS=OFF -DEXAMPLES=OFF -DBLA_VENDOR=OpenBLAS -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY
 '''
 build = '''
 %cmake_build
