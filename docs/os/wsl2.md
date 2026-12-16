@@ -4,10 +4,10 @@ Two root filesystem tarballs for the Windows Subsystem for Linux 2:
 
 | File | What it is |
 |---|---|
-| `fenriros-wsl.tar.gz` | the normal one: the base system, command line only, with `apk`, `sudo`, `vim`, networking tools and the manuals |
-| `fenriros-wsl-dkde-devel.tar.gz` | the package set of the dkde-devel ISO (DKDE desktop, compilers, Firefox, Flatpak, qemu, the development tools), without what WSL provides itself and without ZFS |
+| `fenriros-wsl.tar.gz` | **the** WSL image (the default; no graphical userland): the base system, command line only, with `apk`, `sudo`, `vim`, networking tools and the manuals |
+| `fenriros-wsl-dkde-devel.tar.gz` | optional, for people who want it: the package set of the dkde-devel ISO (DKDE desktop, compilers, Firefox, Flatpak, qemu, the development tools), without what WSL provides itself and without ZFS |
 
-These are new: report what fails. Tested on a real Windows 11 PC (WSL 3.0.5, 2026-12-15): after the `mountFsTab` fix below both start, the default user and `apk` work, and WSLg is wired up (Firefox 161 runs from the dkde one).
+Both have the project's repository in `/etc/apk/repositories` (stable on, unstable as a comment), so `apk update && apk upgrade` works after an import. These are new: report what fails. Tested on a real Windows 11 PC (WSL 3.0.5, 2026-12-15): after the `mountFsTab` fix below both start, the default user and `apk` work, and WSLg is wired up (Firefox 161 runs from the dkde one).
 
 ## What is different on WSL
 
