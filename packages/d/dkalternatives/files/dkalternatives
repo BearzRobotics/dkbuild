@@ -33,6 +33,9 @@ Commands:
   update [NAME...]                apply the current choices again; what the package triggers run (a manual choice is kept)
   tui                             pick an alternative and a provider from menus (a full-screen list on a terminal, a numbered list otherwise)
 
+Changing a choice needs root, because it changes links in /usr/bin and files in /etc: sudo dkalternatives set go gccgo. list, show, check and
+'priority NAME PROVIDER' (without a number) only read, and --dry-run shows a change without root. Without a command on a terminal, tui opens.
+
 Files: /usr/lib/dkalternatives/NAME/PROVIDER (from packages), /etc/dkalternatives/NAME (your choice), /etc/dkalternatives/priority.d/NAME/PROVIDER,
 /var/lib/dkalternatives/NAME (links made).
 Exit status: 0 done; 1 a name or provider is unknown or unusable, a link could not be made, or check found a problem; 2 wrong command line."""})
@@ -471,7 +474,7 @@ fn cmdUpdate(wanted) {
 
 fn cmdTui() {
 	const ns = names()
-	if (len(ns) == 0) { print("no alternatives are installed\n"); return }
+	if (len(ns) == 0) { print("no alternatives are installed: nothing to choose from. A package that offers a choice ships one (gcc-links offers GCC's go and gofmt next to Go's).\n"); return }
 	while (true) {
 		var rows = []
 		for (n in ns) {
@@ -496,9 +499,22 @@ fn cmdTui() {
 	}
 }
 
-if (len(opts.args) == 0) { printErr("dkalternatives: a command is needed: list, show, set, auto, priority, check, update or tui (--help)\n"); exit(2) }
-const cmd = opts.args[0]
-const rest = opts.args[1..]
+# No command, on a terminal: the menus (the user, 2026-12-15: it was expected to open)
+var argv = opts.args
+if (len(argv) == 0 && status(test -t 0) == 0 && status(test -t 1) == 0) { argv = ["tui"] }
+if (len(argv) == 0) { printErr("dkalternatives: a command is needed: list, show, set, auto, priority, check, update or tui (--help)\n"); exit(2) }
+const cmd = argv[0]
+const rest = argv[1..]
+
+# What changes links and files needs root (not with --root, which is an image's folder, nor with --dry-run, which changes nothing). Saying so first beats a menu
+# that fails after the choice. (The user, 2026-12-15: the help did not say it.)
+fn needRoot() {
+	if (R == "" && !opts.dryRun && $(id -u) != "0") {
+		printErr("dkalternatives: '${cmd}' changes links in /usr/bin and files in /etc, so it needs root: sudo dkalternatives ${text.join(argv, " ")}\n")
+		exit(1)
+	}
+}
+if (cmd == "set" || cmd == "auto" || cmd == "update" || cmd == "tui" || (cmd == "priority" && len(rest) == 3) || (cmd == "check" && opts.fix)) { needRoot() }
 switch (cmd) {
 	"list" => { cmdList(rest) }
 	"show" => {
