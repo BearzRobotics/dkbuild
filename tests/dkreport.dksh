@@ -1,0 +1,45 @@
+#!/usr/bin/dksh
+# dkreport's check that this is FenrirOS: os-release (read from a scratch file with --os-release) and the base-files package (a stub apk on PATH).
+# Changes nothing outside /tmp.
+# Usage: tests/dkreport.dksh [path/to/dkreport]   (default: packages/d/dkreport/files/dkreport)
+
+cd "${sys.scriptDir()}/.."
+var tool = "packages/d/dkreport/files/dkreport"
+if (len(args) > 0) { tool = args[0] }
+const T = "/tmp/dkreport-test-${sys.pid()}"
+var failed = 0
+
+fn check(label, ok) {
+	if (!ok) { printErr("FAIL: ${label}\n"); failed += 1 }
+}
+
+mkdir -p ${T}/withapk ${T}/noapk
+file.write("${T}/os-fenrir", "ID=fenriros\nPRETTY_NAME=\"FenrirOS\"\n")
+file.write("${T}/os-other", "ID=ubuntu\nPRETTY_NAME=\"Ubuntu 24.04\"\n")
+file.write("${T}/withapk/apk", "#!/bin/sh\n[ \"$1\" = info ] && echo base-files\nexit 0\n")
+chmod 755 ${T}/withapk/apk
+# a PATH with the programs the tool needs but no apk, and one with the stub apk added
+const base = "/usr/bin:/bin"
+fn report(osfile, withApk, ...more) {
+	const p = withApk ? "${T}/withapk:${base}" : base
+	return capture(env PATH=$p dksh $tool --sections system --yes --os-release $osfile @more)
+}
+
+var r = report("${T}/os-fenrir", true)
+check("FenrirOS with base-files: no warning", !text.contains(r.err, "WARNING"))
+check("FenrirOS with base-files: the report says so", text.contains(r.out, "system check: FenrirOS"))
+
+r = report("${T}/os-other", true)
+check("another distribution: warning", text.contains(r.err, "does not look like FenrirOS") && text.contains(r.err, "Ubuntu 24.04"))
+check("another distribution: the report says NOT FenrirOS", text.contains(r.out, "system check: NOT FenrirOS"))
+
+r = report("${T}/os-fenrir", false)
+check("FenrirOS os-release without base-files: warning", text.contains(r.err, "base-files package is not installed"))
+
+# without --yes the warning asks, and N ends it with no report
+r = capture(sh -c "echo n | env PATH=${T}/withapk:${base} dksh ${tool} --sections system --os-release ${T}/os-other")
+check("N at the question: no report", text.contains(r.err, "No report") && !text.contains(r.out, "==== system ===="))
+
+rm -rf ${T}
+if (failed > 0) { exit(1) }
+print("dkreport: ok\n")

@@ -52,6 +52,9 @@ OPTIONS
 --yes
 : Include every offered section without asking. They are still listed at the end of the report. This is never the default.
 
+--os-release FILE
+: Read FILE instead of /etc/os-release for the check below. For tests.
+
 --out FILE
 : Write the report to FILE (readable by you only) instead of standard output.
 
@@ -60,6 +63,9 @@ OPTIONS
 
 -h, --help
 : Show the options.
+
+SYSTEM CHECK
+Before anything is collected, dkreport checks that this is FenrirOS: ID=fenriros in /etc/os-release and the base-files package installed. When it is not, it says what is different and asks whether to make the report anyway (--yes goes on without asking). The report always ends with a "system check" line saying which it was.
 
 EXAMPLES
 **dkreport --sections system,packages --package base --package dksysconf**

@@ -10,6 +10,7 @@ sudo dkreport --sections boot,selinux,desktop --out report.txt
 ```
 
 - It runs on your machine and prints. It has no network code: it sends nothing and phones nothing home.
+- **It checks that this is FenrirOS.** `ID=fenriros` in `/etc/os-release` and the `base-files` package installed. On another system it warns and asks before it goes on, and the report says so on its last lines.
 - **Nothing goes in until you have seen it.** Each section is shown, already redacted, and you answer yes or no. `--yes` (include everything) is never the default.
 - Taken out of every section: the host name, user names, IP and MAC addresses, UUIDs, e-mail addresses, Wi-Fi names, serial numbers and home folders. `--raw SECTION` turns that off for one section, after a warning.
 - Never collected: passwords, keys, your files, browser data, command history, environment variables.

@@ -13,6 +13,7 @@
 #   --since TIME        only boot messages after TIME (what dmesg --since takes, for example "2026-12-15 20:00:00")
 #   --raw SECTION       leave that section unredacted (repeat it; asks again, since a report with your names and addresses in it is yours to guard)
 #   --yes               include every offered section without asking (they are still printed in the report, and listed at its end)
+#   --os-release FILE   read this file instead of /etc/os-release for the distribution check (for tests)
 #   --out FILE          write the report to FILE (mode 0600) instead of standard output
 #   -V, --version       the version
 #   -h, --help          this text
@@ -20,7 +21,7 @@
 # Wi-Fi names (ESSID/SSID), serial numbers, and home folders (/home/NAME). The last lines of the report say what was included and how many of each kind were taken out.
 # No telemetry, no identifiers, no files kept. Some sections need root to read the logs (sudo dkreport).
 
-const version = "0.1.0"
+const version = "0.1.1"
 # installed as dkreport, kept in the tree as diagnostic-report.dksh: usage() reads whichever it is
 const scriptFile = exists("${sys.scriptDir()}/dkreport") ? "${sys.scriptDir()}/dkreport" : "${sys.scriptDir()}/diagnostic-report.dksh"
 
@@ -60,6 +61,7 @@ var since = ""
 var raw = []
 var yes = false
 var outFile = ""
+var osReleaseFile = "/etc/os-release"
 var listOnly = false
 
 var i = 0
@@ -69,7 +71,7 @@ while (i < len(args)) {
 	else if (a == "--list") { listOnly = true }
 	else if (a == "--yes") { yes = true }
 	else if (a == "-V" || a == "--version") { print("dkreport ${version}\n"); exit(0) }
-	else if (a == "--sections" || a == "--package" || a == "--service" || a == "--lines" || a == "--since" || a == "--raw" || a == "--out") {
+	else if (a == "--sections" || a == "--package" || a == "--service" || a == "--lines" || a == "--since" || a == "--raw" || a == "--out" || a == "--os-release") {
 		i += 1
 		if (i >= len(args)) { die("${a} needs a value") }
 		const v = args[i]
@@ -87,6 +89,7 @@ while (i < len(args)) {
 			if (!(v in allSections)) { die("no section named '${v}'") }
 			raw = raw + [v]
 		}
+		else if (a == "--os-release") { osReleaseFile = v }
 		else { outFile = v }
 	}
 	else { printErr("unknown option '${a}'. Try --help.\n"); exit(2) }
@@ -231,7 +234,7 @@ fn redact(s) {
 
 fn secSystem() {
 	var o = ""
-	const osr = readFile("/etc/os-release")
+	const osr = readFile(osReleaseFile)
 	var keep = []
 	for (l in text.split(osr, "\n")) {
 		for (k in ["NAME=", "PRETTY_NAME=", "VERSION=", "VERSION_ID=", "BUILD_ID=", "ID="]) {
@@ -402,6 +405,23 @@ fn collect(name) {
 	return secSelinux()
 }
 
+# ---- is this FenrirOS? ----
+
+# A report from another distribution (or from a machine where the script was only copied) is not what this tool is for. The check: ID=fenriros in os-release, and
+# the base-files package installed (a hand-edited os-release alone does not pass for a FenrirOS system). Returns "" when both hold, else what is different.
+fn notFenrirOS() {
+	var id = ""
+	var pretty = ""
+	for (l in text.split(readFile(osReleaseFile), "\n")) {
+		if (text.startsWith(l, "ID=")) { id = text.trim(text.replace(text.replace(l[3..], "\"", ""), "'", "")) }
+		if (text.startsWith(l, "PRETTY_NAME=")) { pretty = text.replace(text.replace(l[12..], "\"", ""), "'", "") }
+	}
+	var diff = []
+	if (id != "fenriros") { diff = diff + ["/etc/os-release says ${pretty == "" ? "nothing usable" : pretty} (ID=${id}), not FenrirOS"] }
+	if (run(["apk", "info", "-e", "base-files"]) == "") { diff = diff + ["the base-files package is not installed (${why})"] }
+	return text.join(diff, "; ")
+}
+
 # ---- ask, show, assemble ----
 
 fn confirm(question) {
@@ -412,6 +432,13 @@ fn confirm(question) {
 
 printErr("Diagnostic report (prototype). Runs here, sends nothing. Each section is shown before it goes in; the redaction is applied first.\n")
 printErr("Removed from every section unless you name it with --raw: host name, user names, IP and MAC addresses, UUIDs, e-mail addresses, Wi-Fi names, serial numbers, home folders.\n\n")
+
+const otherSystem = notFenrirOS()
+if (otherSystem != "") {
+	printErr("WARNING: this does not look like FenrirOS: ${otherSystem}.\nThis report is meant for FenrirOS; one from another system will only confuse the people reading it.\n")
+	if (!yes && !confirm("Make the report anyway?")) { printErr("No report.\n"); exit(0) }
+	printErr("\n")
+}
 
 var report = "dkreport ${version}: ${text.join(chosen, ", ")} (prototype report; redacted unless a section says raw)\n\n"
 var included = []
@@ -443,6 +470,7 @@ if (len(included) == 0) {
 	exit(0)
 }
 report += "==== what this report contains ====\n"
+report += otherSystem == "" ? "system check: FenrirOS (os-release and base-files agree)\n" : "system check: NOT FenrirOS: ${otherSystem}\n"
 report += "included: ${text.join(included, "; ")}\n"
 report += "left out by you: ${len(skipped) == 0 ? "nothing" : text.join(skipped, ", ")}\n"
 report += "taken out of included sections unless marked raw: host name, user names, IP and MAC addresses, UUIDs, e-mail addresses, Wi-Fi names, serial numbers, home folders\n"
