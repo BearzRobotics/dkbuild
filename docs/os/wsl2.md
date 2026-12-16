@@ -7,7 +7,7 @@ Two root filesystem tarballs for the Windows Subsystem for Linux 2:
 | `fenriros-wsl.tar.gz` | the normal one: the base system, command line only, with `apk`, `sudo`, `vim`, networking tools and the manuals |
 | `fenriros-wsl-dkde-devel.tar.gz` | the package set of the dkde-devel ISO (DKDE desktop, compilers, Firefox, Flatpak, qemu, the development tools), without what WSL provides itself and without ZFS |
 
-These are new: report what fails.
+These are new: report what fails. Tested on a real Windows 11 PC (WSL 3.0.5, 2026-12-15): after the `mountFsTab` fix below both start, the default user and `apk` work, and WSLg is wired up (Firefox 161 runs from the dkde one).
 
 ## What is different on WSL
 
@@ -74,6 +74,10 @@ wsl --unregister FenrirOS
 This deletes the distribution and its disk.
 
 ## If it does not work
+
+- Every `wsl -d FenrirOS ...` stops at once with `Catastrophic failure`, `Wsl/Service/E_UNEXPECTED` (the kernel log, `dmesg` in another distribution, says "Distribution FenrirOS init process exited"):
+  WSL read `/etc/fstab`, which lists `/proc`, `/sys`, `/dev`, `/run` and cgroup2, and mounting them again breaks WSL's init. Found on a real Windows 11 PC on 2026-12-15 (WSL 3.0.5). `wsl-setup` r2
+  puts `[automount] mountFsTab=false` in `/etc/wsl.conf`; an older import needs that line added by hand (mount its `ext4.vhdx` with `wsl --mount --vhd ... --bare` after `wsl --shutdown`, or import again).
 
 - `wsl --import` says the file is not valid: the copy is damaged (compare the hashes) or the file has the wrong extension.
 - `wsl -d FenrirOS` logs in as root after the setup was done: `/etc/wsl.conf` was not read yet. Run `wsl --terminate FenrirOS` and start again, or `wsl -d FenrirOS -u YOURUSER`.
