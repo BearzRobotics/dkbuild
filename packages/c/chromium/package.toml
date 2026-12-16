@@ -64,7 +64,7 @@
 # dkbuild fetch chromium (the crates for crubit and gnrt are vendored then).
 name = "chromium"
 version = "159.0.8154.58"
-release = 2
+release = 3
 summary = "Chromium web browser"
 license = "BSD-3-Clause"
 homepage = "https://www.chromium.org"
@@ -153,6 +153,10 @@ done
 '''
 
 setup = '''
+# r3 (2026-12-16): the final link of chrome failed with "ld.lld: error: unable to find library -lstdc++" (r2's log, after 56834 of 56834 steps). The unbundled
+# system libraries' pkg-config files name it (openh264.pc Libs.private, libmodplug.pc, zimg.pc through ffmpeg), and with use_custom_libcxx=true the link is -nostdlib++ with
+# Chromium's own libc++, so every C++ symbol comes from there and libstdc++ is neither present nor wanted. An empty libstdc++.a in a directory of its own, added with
+# extra_ldflags, lets -lstdc++ resolve to nothing. Proved below: the archive exists, and the GN args carry the flag.
 # r2 (2026-12-15): third_party/libxml/chromium/xml_reader.cc calls free() without including <stdlib.h> ("use of undeclared identifier 'free'", line 22): this libc++
 # no longer brings it in through another header (source edit: sed).
 sed -i '0,/^#include /s//#include <stdlib.h>\n#include /' third_party/libxml/chromium/xml_reader.cc
@@ -252,7 +256,12 @@ sed -i -e 's/\<xmlMalloc\>/malloc/' -e 's/\<xmlFree\>/free/' \
     third_party/libxml/chromium/*.cc
 
 llvmver=$(clang -dumpversion | cut -d. -f1)
+mkdir -p /tmp/stdcpp-stub
+rm -f /tmp/stdcpp-stub/libstdc++.a
+llvm-ar rc /tmp/stdcpp-stub/libstdc++.a
+test -f /tmp/stdcpp-stub/libstdc++.a
 gn gen out/Release --args="
+    extra_ldflags=\"-L/tmp/stdcpp-stub\"
     blink_enable_generated_code_formatting=false chrome_pgo_phase=0
     clang_base_path=\"/usr\" clang_use_chrome_plugins=false clang_version=\"$llvmver\"
     custom_toolchain=\"//build/toolchain/linux/unbundle:default\"
@@ -268,6 +277,7 @@ gn gen out/Release --args="
     use_lld=true use_pulseaudio=true use_qt6=true use_safe_libstdcxx=false use_system_libffi=true
     use_sysroot=false use_thin_lto=false use_vaapi=true v8_use_metagen=false
 "
+grep -q stdcpp-stub out/Release/args.gn
 '''
 build = '''
 # final link needs lots of file descriptors
