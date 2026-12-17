@@ -1,0 +1,40 @@
+# fail2zig: a Fail2ban alternative written in Zig (log watcher that bans hosts after repeated
+# failures through nftables/iptables; one static executable that is both the daemon and the
+# client). Added 2026-12-17 (the user: package it). Upstream release v0.5.4 (2026-12-16), built
+# from the tag's source archive.
+# SQLite is not a system library here: upstream embeds the unmodified 3.54.1 amalgamation
+# (vendor/sqlite/sqlite3.c, see SQLITE-NOTICE.md) and compiles it into the executable; it is part
+# of the pinned source archive below, so there is nothing else to download. No Zig dependencies
+# (build.zig.zon has none), so `zigdeps` only creates an empty store for --system zig-pkg.
+# Installed inert: the dinit service is shipped, not enabled; no /etc/fail2zig/config.toml, so it
+# would not start even if enabled; the example config (whose sshd jail is enabled = true) lives only
+# in /usr/share/doc. The systemd unit is not installed (we use dinit); the journald source needs
+# systemd and is unavailable, jails use log files.
+name = "fail2zig"
+version = "0.5.4"
+release = 1
+summary = "Intrusion prevention daemon (Fail2ban alternative) written in Zig"
+license = "AGPL-3.0-only"
+homepage = "https://github.com/ul0gic/fail2zig"
+hostdeps = ["zig"]
+rundeps = ["nftables"]  # firewall = "auto" picks nftables or iptables; nftables is the tree's default firewall backend (firewalld). iptables is optional.
+options = ["zigdeps", "!check"]  # zig builds a static executable itself; the tests need a live firewall and logs
+
+source = [
+    { url = "https://github.com/ul0gic/fail2zig/archive/refs/tags/v0.5.4.tar.gz", sha256 = "5c5574ae1341d9d955533349f72284f72f7ce923f3453ec7187e7d8a80d29daf" },
+]
+
+install = '''
+test -f vendor/sqlite/sqlite3.c
+%zig_build -Dstrip=true
+test -x "$pkgdir/usr/bin/fail2zig"
+install -Dm644 docs/man/fail2zig.1 "$pkgdir/usr/share/man/man1/fail2zig.1"
+install -Dm644 docs/man/fail2zig.toml.5 "$pkgdir/usr/share/man/man5/fail2zig.toml.5"
+install -Dm644 deploy/fail2zig.toml.example "$pkgdir/usr/share/doc/fail2zig/fail2zig.toml.example"
+install -Dm644 "$pkgfiles/README.FenrirOS" "$pkgdir/usr/share/doc/fail2zig/README.FenrirOS"
+install -Dm644 README.md "$pkgdir/usr/share/doc/fail2zig/README.md"
+install -Dm644 SQLITE-NOTICE.md "$pkgdir/usr/share/doc/fail2zig/SQLITE-NOTICE.md"
+install -Dm644 "$pkgfiles/fail2zig" "$pkgdir/etc/dinit.d/fail2zig"
+install -Dm644 "$pkgfiles/tmpfiles.conf" "$pkgdir/usr/lib/tmpfiles.d/fail2zig.conf"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/fail2zig/LICENSE"
+'''
