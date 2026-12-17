@@ -10,7 +10,10 @@ version = "1.9.3"
 # r2 (2026-12-16): r1 stopped at `make: *** [Makefile:368: scheme48vm] Error 1` with no compiler error: the thousands of warnings were harmless. The failing command is the
 # Makefile's "Cygwin" step after the link: `if test -x /usr/bin/dlltool; then dlltool --dllname ... --def c/scheme48.def`. Here /usr/bin/dlltool exists (llvm-dlltool), rejects the
 # GNU-style arguments, prints its usage and exits 1. That step only makes an import library for Cygwin, so it is now run only when `uname -o` says Cygwin (sed on Makefile.in, proven below).
-release = 2
+# r3 (2026-12-17): r2 got through the build and failed in `make install` at `cd doc/src && pdflatex manual`: the tarball ships doc/manual.pdf and manual.ps, but unpacking gives the
+# generated files and their .tex sources the same or random timestamps, so make thinks the manual is stale and rebuilds it with LaTeX. The shipped copies are the ones installed (see header), so
+# they are touched (pdf, ps, then html which depends on the pdf) after configure, which makes them newer than their sources; nothing needs LaTeX.
+release = 3
 summary = "Scheme 48, a Scheme implementation with a byte-code VM"
 license = "BSD-3-Clause"
 homepage = "https://www.s48.org"
@@ -23,6 +26,10 @@ source = [
 setup = '''
 sed -i 's|if test -x /usr/bin/dlltool; then|if test "$$(uname -o 2>/dev/null)" = Cygwin -a -x /usr/bin/dlltool; then|' Makefile.in
 grep -q 'Cygwin -a -x /usr/bin/dlltool' Makefile.in
+# prebuilt manual (see r3 note): mark as up to date so make does not run pdflatex/latex/tex2page
+test -f doc/manual.pdf && test -f doc/manual.ps && test -f doc/html/manual.html
+touch doc/manual.pdf doc/manual.ps
+touch doc/html/manual.html
 %configure
 '''
 build = '''

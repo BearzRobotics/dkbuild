@@ -8,7 +8,10 @@
 # comes from upstream's own ENABLE_STATIC_LIBS.
 name = "volk"
 version = "3.3.0"
-release = 1
+# r2 (2026-12-17): r1 failed in configure: with ENABLE_STATIC_LIBS=ON CMakeLists.txt skips find_package(fmt) ("always use FetchContent to ensure we get a static library") and git-clones
+# fmt from GitHub, which an offline build cannot do. fmt is only linked into volk_profile and the QA binary, which need no static fmt, so the guard is turned into if(TRUE): the packaged
+# fmt-devel is found with find_package(fmt). FETCHCONTENT_FULLY_DISCONNECTED makes any other fetch fail at once instead of reaching for the network.
+release = 2
 summary = "Vector-Optimized Library of Kernels (SIMD signal-processing kernels)"
 license = "LGPL-3.0-or-later"
 homepage = "https://www.libvolk.org"
@@ -22,7 +25,10 @@ source = [
 ]
 
 setup = '''
+sed -i '/^# fmt - required/,/^if(NOT fmt_FOUND)/ s/^if(NOT ENABLE_STATIC_LIBS)$/if(TRUE)/' CMakeLists.txt
+grep -q '^if(TRUE)$' CMakeLists.txt
 %cmake \
+    -DFETCHCONTENT_FULLY_DISCONNECTED=ON \
     -DBUILD_SHARED_LIBS=ON \
     -DENABLE_STATIC_LIBS=ON \
     -DENABLE_TESTING=OFF \

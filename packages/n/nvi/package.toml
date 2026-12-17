@@ -16,7 +16,8 @@
 # catopen is a stub), so nvi uses its built-in English messages.
 name = "nvi"
 version = "2.2.2"
-release = 2
+# r3 (2026-12-17): r2 failed at the DB 1.85 compile loop: CC is "clang --target=..." (two words) and "${CC:-cc}" quoted runs it as one command name. Now expanded unsplit (word splitting is wanted).
+release = 3
 summary = "nvi2, the BSD vi/ex editor (installed as nvi, nex, nview)"
 license = "BSD-3-Clause"
 homepage = "https://github.com/lichray/nvi2"
@@ -54,9 +55,10 @@ DB *__hash_open(const char *f, int fl, int m, const HASHINFO *i, int d)
 	return NULL;
 }
 STUB
+cc_cmd=${CC:-cc}
 for f in btree/bt_*.c db/db.c mpool/mpool.c recno/rec_*.c hash_stub.c; do
     # -w, gnu89: 1993 K&R-era code (implicit declarations); it is not ours to polish.
-    "${CC:-cc}" -c -w -std=gnu89 -O2 -D_GNU_SOURCE -D__DBINTERFACE_PRIVATE -DBYTE_ORDER=1234 \
+    $cc_cmd -c -w -std=gnu89 -O2 -D_GNU_SOURCE -D__DBINTERFACE_PRIVATE -DBYTE_ORDER=1234 \
         -IPORT/linux/include -I"$(dirname "$f")" "$f" -o "$(basename "$f" .c).o"
 done
 ar rcs ../../db1prefix/lib/libdb1.a *.o

@@ -23,7 +23,10 @@
 # turn check off with a comment).
 name = "maxima"
 version = "5.50.0"
-release = 1
+# r2 (2026-12-17): r1 built everything (docs too) and `make check` failed: tests/sbcl-test.sh (the whole regression suite, run_testsuite) exited 1. The build log keeps only the one-line FAIL
+# (automake puts the output into tests/test-suite.log), so the reason is not known yet. Check now prints that log (the failing test files and the end) before failing, so the next run shows it.
+# The check stays on: no exception is made without knowing the cause.
+release = 2
 summary = "Computer algebra system"
 license = "GPL-2.0-or-later"
 homepage = "https://maxima.sourceforge.io"
@@ -59,7 +62,13 @@ build = '''
 make
 '''
 check = '''
-make check
+make check || {
+    echo "=== maxima test log (tests/test-suite.log): failures"
+    grep -n -i -E 'error summary|unexpected|failed|^error|Lisp error|debugger' tests/test-suite.log | head -100
+    echo "=== maxima test log: end"
+    tail -80 tests/test-suite.log
+    exit 1
+}
 '''
 install = '''
 %make_install

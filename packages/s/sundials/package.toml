@@ -14,7 +14,11 @@ version = "7.9.0"
 # r2 (2026-12-16): r1 failed at cmake/SundialsSetupFortran.cmake:28 "No CMAKE_Fortran_COMPILER could be found": SUNDIALS_ENABLE_FORTRAN is off by default, but the LAPACK
 # solvers make cmake detect the name mangling with a Fortran compiler (NEED_FORTRAN_NAME_MANGLING), and none was configured. flang is added (hostdep, FC, -DCMAKE_Fortran_COMPILER) and the
 # Fortran interface turned on; sundials' own F2003 probe copies only the compiler path into its sub-project, hence the wrapper script (one path, carries the flags). UNTESTED with flang.
-release = 2
+# r3 (2026-12-17): r2 got past the Fortran compiler and failed at cmake/tpl/SundialsOpenMP.cmake:41 find_package(OpenMP REQUIRED): "Could NOT find OpenMP_Fortran (missing: OpenMP_Fortran_FLAGS
+# OpenMP_Fortran_LIB_NAMES)" (C was found with -fopenmp=libomp). CMake's Fortran probe compiles a program with `use omp_lib` / `include 'omp_lib.h'`; our openmp package is built before flang
+# exists, so it ships no omp_lib.mod, and flang does not find a header either. Nothing in sundials uses omp_lib (its Fortran OpenMP vector module only uses iso_c_binding and the C library),
+# so the result of the probe is given to cmake directly: flag -fopenmp (flang's spelling) and library libomp. UNTESTED with flang.
+release = 3
 summary = "Suite of nonlinear and differential/algebraic equation solvers"
 license = "BSD-3-Clause"
 homepage = "https://computing.llnl.gov/projects/sundials"
@@ -42,6 +46,9 @@ export FC="$PWD/flang-musl"
     -DBUILD_SHARED_LIBS=ON \
     -DBUILD_STATIC_LIBS=ON \
     -DSUNDIALS_ENABLE_OPENMP=ON \
+    -DOpenMP_Fortran_FLAGS=-fopenmp \
+    -DOpenMP_Fortran_LIB_NAMES=omp \
+    -DOpenMP_omp_LIBRARY=/usr/lib/libomp.so \
     -DSUNDIALS_ENABLE_PTHREAD=ON \
     -DSUNDIALS_ENABLE_LAPACK=ON \
     -DLAPACK_LIBRARIES=/usr/lib/libopenblas.so \

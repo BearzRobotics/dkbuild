@@ -9,7 +9,10 @@
 # is not built (configure skips it when they are missing); the man pages are made by help2man from the built programs.
 name = "enblend-enfuse"
 version = "4.2"
-release = 1
+# r2 (2026-12-17): r1 stopped in configure with "Unable to find a LaTeX application": m4/ac_prog_latex.m4 (AC_PROG_LATEX, pulled in by AC_LATEX_CLASS) makes a missing latex a hard error, although
+# configure.ac itself only wants LaTeX for the documentation and sets can_build_doc=no without it. The documentation is not built (needs LaTeX, hevea, gnuplot, dot, rsvg-convert; texlive-bin
+# is not in the repo yet), so the error is turned into a warning, which gives the behaviour the header describes. The man pages still come from help2man.
+release = 2
 summary = "Tools to blend overlapping images and to fuse exposure brackets"
 license = "GPL-2.0-or-later"
 homepage = "https://enblend.sourceforge.net"
@@ -33,6 +36,9 @@ setup = '''
 # or ~ expansion in file names given on the command line; the shell does both before enblend sees them)
 sed -i '/^#include <glob.h>$/a #ifndef GLOB_BRACE\n#define GLOB_BRACE 0\n#endif\n#ifndef GLOB_TILDE\n#define GLOB_TILDE 0\n#endif' src/filespec.cc
 grep -q 'define GLOB_BRACE 0' src/filespec.cc
+# (see r2 note) a missing LaTeX is a warning, not an error: the documentation is skipped
+sed -i 's|AC_MSG_ERROR(\[Unable to find a LaTeX application\]);|AC_MSG_WARN([Unable to find a LaTeX application; no documentation])|' m4/ac_prog_latex.m4
+grep -q 'AC_MSG_WARN(\[Unable to find a LaTeX application' m4/ac_prog_latex.m4
 # the 2016 configure and config.guess do not know this target triple: regenerate them
 autoreconf -fi
 %configure \
