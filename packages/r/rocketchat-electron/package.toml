@@ -9,11 +9,16 @@
 # by hand below) and removes electron-builder, @electron/fuses, electron-notarize and the jest electron runner
 # (packaging and tests are not used). Versions therefore follow the ranges, not yarn.lock's pins.
 # Source edit: the @ewsjs/xhr patch of .yarn/patches (an upstream fix) applied to node_modules after npm ci.
+# 2026-12-17 (r2): r1's npm ci failed with ENOTCACHED for @rocket.chat/emitter (an unmet peer dependency). Two causes:
+# the lockfile was made with --legacy-peer-deps but npm ci ran without it, so npm resolved peers again and asked the
+# registry; and files/package-lock.json is copied into the tree only in setup, after the preamble indexed the store
+# for the lockfiles in /build (none: the source has yarn.lock), so the npm cache was empty ("0 tarball(s)").
+# setup now indexes the copied lockfile and every npm call uses --legacy-peer-deps (npm_config_legacy_peer_deps).
 # Unsure: the build's rollup/TypeScript against the Electron types of the npm `electron` devDependency
 # (43.8.1, only types; the tree has 42); servers.json (extraResources) is optional, the app falls back to userData.
 name = "rocketchat-electron"
 version = "4.19.3"
-release = 1
+release = 2
 summary = "Rocket.Chat desktop client"
 license = "MIT"
 homepage = "https://rocket.chat"
@@ -30,10 +35,12 @@ environment = '''
 export HOME=/tmp/home npm_config_audit=false npm_config_fund=false npm_config_update_notifier=false
 export ELECTRON_SKIP_BINARY_DOWNLOAD=1 CI=true
 export NODE_OPTIONS=--max-old-space-size=6144
+export npm_config_legacy_peer_deps=true
 '''
 setup = '''
 node $pkgfiles/transform-package.js
 cp $pkgfiles/package-lock.json package-lock.json
+node /dkbuild/npm-offline.js /tmp/npm-cache package-lock.json
 rm -f yarn.lock .yarnrc.yml
 npm ci --ignore-scripts
 patch -d node_modules/@ewsjs/xhr -p1 < .yarn/patches/@ewsjs-xhr-npm-2.0.2-77506b0a6c.patch

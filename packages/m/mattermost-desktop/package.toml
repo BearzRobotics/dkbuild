@@ -8,10 +8,15 @@
 # first four is used on Linux (upstream's electron-builder file list drops their build outputs there too).
 # patch-package is run by hand because the postinstall is skipped: the patches fix electron-context-menu
 # (used at runtime) and the platform modules.
+# 2026-12-17 (r2): r1's npm ci stopped on the git-hosted devDependency mmjstool (github:mattermost/mattermost-utilities,
+# fetched from codeload, which the offline store cannot hold). It is only the i18n-extract tool (`mmjstool i18n
+# extract-desktop`, a translation maintenance script) and nothing in build-prod or at run time uses it, so it is dropped:
+# setup deletes its line from package.json and files/package-lock.json is upstream's lock without its root entry and
+# node_modules/mmjstool (its other dependencies stay in the lock; npm ci --dry-run accepted it).
 # Unsure: koffi's Linux prebuilt binary (@koromix/koffi-linux-x64, check for a musl variant); node >= 24.
 name = "mattermost-desktop"
 version = "6.4.0"
-release = 1
+release = 2
 summary = "Mattermost team chat desktop client"
 license = "Apache-2.0"
 homepage = "https://mattermost.com"
@@ -30,6 +35,11 @@ export ELECTRON_SKIP_BINARY_DOWNLOAD=1 CI=true
 export NODE_OPTIONS=--max-old-space-size=6144
 '''
 setup = '''
+# see the header: no mmjstool (git dependency)
+sed -i '/^    "mmjstool": "github:/d' package.json
+! grep -q '"mmjstool": "github:' package.json
+cp $pkgfiles/package-lock.json package-lock.json
+! grep -q 'git+ssh' package-lock.json
 npm ci --ignore-scripts
 node node_modules/patch-package/index.js
 '''

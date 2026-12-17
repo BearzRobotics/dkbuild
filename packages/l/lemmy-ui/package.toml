@@ -8,10 +8,14 @@
 # `git rev-parse` for COMMIT_HASH (no git repository in a release tarball): the version string is used.
 # The server bundle keeps its npm packages external (webpack-node-externals): node_modules ships with the
 # package, as in upstream's Dockerfile (which removes typescript and two others from it).
+# 2026-12-17 (r2): r1's install worked, but `pnpm exec webpack` (build phase) first checks that node_modules is up to date
+# (verify-deps-before-run) and ran `pnpm install` again without the setup's --config.strictDepBuilds=false, so pnpm 11
+# stopped with ERR_PNPM_IGNORED_BUILDS (same skipped scripts as in setup). The environment now sets
+# strict-dep-builds=false for every phase, and the install check off: the tree was just installed from the frozen lockfile.
 # Installed inert: the dinit service is shipped, not enabled. Setup: README.FenrirOS.
 name = "lemmy-ui"
 version = "0.19.21"
-release = 1
+release = 2
 summary = "Web front end of Lemmy"
 license = "AGPL-3.0-or-later"
 homepage = "https://join-lemmy.org"
@@ -33,6 +37,7 @@ export npm_config_manage_package_manager_versions=false npm_config_package_manag
 mkdir -p /tmp/gccshim
 ln -sf /usr/lib/libunwind.so.1 /tmp/gccshim/libgcc_s.so.1
 export LD_LIBRARY_PATH="/tmp/gccshim${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export pnpm_config_strict_dep_builds=false pnpm_config_verify_deps_before_run=false
 '''
 setup = '''
 # the translations submodule (see the header)

@@ -8,6 +8,13 @@
 #    everything; the build then replaces server/public by its directory (`go mod edit -replace`) instead of
 #    the Makefile's go.work (workspace mode refuses GOFLAGS=-mod=mod).
 #  - the npm lock lives in webapp/: setup copies files/package-lock.json there (identical to upstream's).
+# 2026-12-17 (r2): r1's npm ci asked the registry for jsdom (ENOTCACHED): upstream's lock has no resolved/integrity for
+# the workspace-nested copies of jsdom, https-proxy-agent, jest-environment-jsdom and @jest/environment-jsdom-abstract
+# (12 entries, all under channels/, platform/components/, platform/shared/), so the store could not hold them. files/
+# package-lock.json now carries the registry URL and integrity of those exact versions (read from the registry, same
+# versions as upstream's lock). The two git dependencies (mattermost/marked, mattermost/react-bootstrap, both ship their
+# built lib/) are two more sources: npm fetches a github dependency as codeload's tarball and the store only knows
+# registry tarballs, so setup puts the two tarballs into npm's cache under that URL (as npm-offline.js does for the others).
 # Not included: the "prepackaged plugins" the release tarball from Mattermost's CI bundles (they are
 # downloaded from plugins.mattermost.com by `make package`; none are built here); plugins are installed by
 # the admin from the Marketplace (needs the network at run time, not at build time). The enterprise
@@ -18,7 +25,7 @@
 # the first user to sign up becomes the system admin. Setup: README.FenrirOS.
 name = "mattermost"
 version = "12.1.0"
-release = 1
+release = 2
 summary = "Open-source team chat and collaboration platform (Team Edition)"
 license = "MIT AND AGPL-3.0-only AND Apache-2.0"
 homepage = "https://mattermost.com"
@@ -29,6 +36,8 @@ options = ["!check", "godeps", "npmdeps", "jobs:8"]
 
 source = [
     { url = "https://github.com/mattermost/mattermost/archive/refs/tags/v12.1.0.tar.gz", sha256 = "40f95492b8032937a473ca449a460ce76fca575bbb959229def21d8fb81d7337" },
+    { url = "https://codeload.github.com/mattermost/marked/tar.gz/467bc9e99fc75d69424188dfbea7fe0409a9fc15", sha256 = "d5c6d63ad29f3d32d780f5a75618c85db730d872f7837eac0e37050af6db1acd", unpack = false, name = "marked-git.tar.gz" },
+    { url = "https://codeload.github.com/mattermost/react-bootstrap/tar.gz/d693ec8082954f0e6d3e826ca6161979b29001cd", sha256 = "da1e48b9fce8d6bf73d87b5c82774b99302ef8d039423a58df9d5bdb7e3d7288", unpack = false, name = "react-bootstrap-git.tar.gz" },
 ]
 
 environment = '''
@@ -47,6 +56,22 @@ setup = '''
 cd webapp
 cp /dkbuild/files/package-lock.json package-lock.json
 node /dkbuild/npm-offline.js /tmp/npm-cache package-lock.json
+# the two git dependencies (see the header): their codeload tarballs into the cache, indexed by npm's request URL
+node -e '
+const fs = require("fs"), c = require("crypto"), path = require("path");
+const lock = { packages: {} };
+for (const [f, u] of [
+  ["marked-git.tar.gz", "https://codeload.github.com/mattermost/marked/tar.gz/467bc9e99fc75d69424188dfbea7fe0409a9fc15"],
+  ["react-bootstrap-git.tar.gz", "https://codeload.github.com/mattermost/react-bootstrap/tar.gz/d693ec8082954f0e6d3e826ca6161979b29001cd"]]) {
+  const b = fs.readFileSync("/build/sources/" + f), h = c.createHash("sha512").update(b).digest(), x = h.toString("hex");
+  const d = path.join("/tmp/gitstore/content-v2/sha512", x.slice(0, 2), x.slice(2, 4));
+  fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, x.slice(4)), b);
+  lock.packages[u] = { resolved: u, integrity: "sha512-" + h.toString("base64") };
+}
+fs.writeFileSync("/tmp/gitlock.json", JSON.stringify(lock));
+'
+DKBUILD_NPM_STORE=/tmp/gitstore node /dkbuild/npm-offline.js /tmp/npm-cache /tmp/gitlock.json
+grep -q 'git+ssh://git@github.com/mattermost/marked.git#467bc9e' package-lock.json
 # package.json asks for node 24.11.1 / npm 11.6.2 exactly (engines); the system node is newer
 npm ci --ignore-scripts --legacy-peer-deps --engine-strict=false
 '''
