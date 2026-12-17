@@ -16,11 +16,12 @@
 # reached); libmspack is vendored in the SDK tree. No upstream source is edited by the recipe.
 # The build (done by the user, with this tree's clang 23 and libc++; upstream wants Clang 20 and says 22 is untested) is
 # UNVERIFIED: the first log will name the first error.
-# Not packaged: the Windows .NET launcher, and upstream's disc extractor (tools/x360extract, .NET 8; the tree's dotnet is 10 and
-# not built yet, and it needs the net8.0 targeting pack). The README.FenrirOS says to extract the disc with another tool.
+# Not packaged: the Windows .NET launcher. The disc extractor, tools/x360extract of the same tree, is its own package,
+# x360extract (rundep): `x360extract <your.iso> -o <outdir>`.
+# 2026-12-17 release 2: rundeps gain x360extract; README.FenrirOS names it instead of "another tool".
 name = "fable-2-recomp"
 version = "1.7.0"
-release = 1
+release = 2
 summary = "Fable II, natively recompiled (ReXGlue SDK, Vulkan); build it from your own game disc"
 license = "MIT AND LGPL-2.1-or-later AND Zlib AND BSD-3-Clause"
 homepage = "https://github.com/himdo/fable-2-recomp"
@@ -28,7 +29,7 @@ archs = ["x86_64"]
 # Needed by fable-2-build on the user's machine: the toolchain, the SDL3 dependencies (SDL is built from source inside the
 # SDK; it needs the X11/Wayland/audio headers and the build is offline), and the Vulkan loader the game loads at run time.
 rundeps = [
-    "llvm", "llvm-clang", "llvm-lld", "cmake", "ninja", "python", "pkgconf", "make",
+    "x360extract", "llvm", "llvm-clang", "llvm-lld", "cmake", "ninja", "python", "pkgconf", "make",
     "vulkan-loader", "mesa", "libglvnd-devel",
     "libx11-devel", "libxcb-devel", "libxext-devel", "libxrandr-devel", "libxcursor-devel", "libxi-devel", "libxfixes-devel",
     "libxscrnsaver-devel", "libxkbcommon-devel", "wayland-devel", "wayland-protocols", "libdecor-devel", "libdrm-devel",
@@ -99,7 +100,7 @@ test -f "$dest/fable_2_manifest.toml"
 test -f "$dest/generated/rexglue.cmake"
 test -d "$dest/thirdparty/rexglue-sdk/thirdparty/libmspack/cabextract"
 # fable-2-build renews its private copy when this changes.
-echo "1.7.0-1" > "$dest/.fable2-package-id"
+echo "1.7.0-2" > "$dest/.fable2-package-id"
 
 install -Dm755 $pkgfiles/fable-2 "$pkgdir/usr/bin/fable-2"
 install -Dm755 $pkgfiles/fable-2-build "$pkgdir/usr/bin/fable-2-build"

@@ -1,0 +1,60 @@
+# x360extract: extracts default.xex and the other game files from a raw Xbox 360 disc image (GDFX, ISO 9660, STFS read
+# directly, no mounting). It is the tool the Fable II recomp project (packages/f/fable-2-recomp) needs to get default.xex from
+# the user's own disc. Written 2026-12-17.
+# Source: tools/x360extract in the Fable II recomp repository, the same pinned tarball as fable-2-recomp (version 1.7.0 of the
+# project, tag commit 5162170); the tool's own version is 1.0.0 (its csproj), which is the package version. Keep the commit in
+# step with fable-2-recomp. MIT.
+# Built with this tree's .NET 10, framework-dependent: run as `dotnet x360extract.dll` through a small sh wrapper, no apphost
+# (-p:UseAppHost=false, so the apphost pack is not needed). Offline like packages/p/powershell and technitium-dns (nugetdeps:
+# `restore` fills the shared store once with the network; there are no PackageReference entries, so it holds at most what the
+# SDK itself asks for). UNTESTED until dotnet builds; the structure follows those recipes.
+# The tool uses only System.* APIs (IO, Text, Globalization, Diagnostics, Buffers); none of them was removed between .NET 8
+# and 10, so only the target framework changes.
+name = "x360extract"
+version = "1.0.0"
+release = 1
+summary = "Extract default.xex and game files from Xbox 360 disc images (GDFX, ISO 9660, STFS)"
+license = "MIT"
+homepage = "https://github.com/himdo/fable-2-recomp"
+archs = ["x86_64"]
+hostdeps = ["dotnet"]
+rundeps = ["base-files", "dotnet"]
+options = ["!check", "!strip", "nugetdeps"]
+
+source = [
+    { url = "https://github.com/himdo/Fable-2-Recomp/archive/5162170370008b38fc88c6dd71af532548e1476e.tar.gz", sha256 = "6098681d5ee10fdbe9e8d18228996f6762e57cc9a92e4bf31b87c40adceb865f" },
+]
+
+restore = '''
+cd tools/x360extract
+# net8.0 needs the .NET 8 targeting pack and runtime, which the tree's .NET 10 SDK does not have: both projects target net10.0.
+sed -i 's|<TargetFramework>net8.0</TargetFramework>|<TargetFramework>net10.0</TargetFramework>|' X360Extract.csproj lib/X360Extract.Core.csproj
+grep -q '<TargetFramework>net10.0</TargetFramework>' X360Extract.csproj
+grep -q '<TargetFramework>net10.0</TargetFramework>' lib/X360Extract.Core.csproj
+dotnet restore X360Extract.csproj
+'''
+setup = '''
+cd tools/x360extract
+# net8.0 needs the .NET 8 targeting pack and runtime, which the tree's .NET 10 SDK does not have: both projects target net10.0.
+sed -i 's|<TargetFramework>net8.0</TargetFramework>|<TargetFramework>net10.0</TargetFramework>|' X360Extract.csproj lib/X360Extract.Core.csproj
+grep -q '<TargetFramework>net10.0</TargetFramework>' X360Extract.csproj
+grep -q '<TargetFramework>net10.0</TargetFramework>' lib/X360Extract.Core.csproj
+# offline, from the store
+dotnet restore --source "$DKBUILD_NUGET" X360Extract.csproj
+'''
+build = '''
+cd tools/x360extract
+dotnet publish --no-restore -c Release -p:UseAppHost=false -o "$PWD/out" X360Extract.csproj
+test -f out/x360extract.dll
+test -f out/X360ExtractCore.dll
+'''
+install = '''
+cd tools/x360extract
+install -d "$pkgdir/usr/lib/x360extract"
+cp -r out/. "$pkgdir/usr/lib/x360extract/"
+rm -f "$pkgdir"/usr/lib/x360extract/*.pdb
+install -Dm755 $pkgfiles/x360extract "$pkgdir/usr/bin/x360extract"
+install -Dm644 README.md "$pkgdir/usr/share/doc/x360extract/README.md"
+install -Dm644 lib/README.md "$pkgdir/usr/share/doc/x360extract/README.lib.md"
+install -Dm644 ../../LICENSE "$pkgdir/usr/share/licenses/x360extract/LICENSE"
+'''
