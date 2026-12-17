@@ -1,11 +1,13 @@
+# r4 (2026-12-17): scripts/airdrop-ng/setup.py imports distutils, which python 3.12 removed ("No module named 'distutils'" at the first `make`); it imports setuptools'
+# setup instead (same call, same keyword arguments). python and python-setuptools are build dependencies: the base image's python 3.14 is no longer the one on PATH.
 # Aircrack-ng: WiFi security auditing (capture, WEP/WPA cracking, injection).
 name = "aircrack-ng"
 version = "1.7"
-release = 3
+release = 4
 summary = "WiFi security auditing tools"
 license = "GPL-2.0-or-later"
 homepage = "https://www.aircrack-ng.org"
-hostdeps = ["autoconf", "automake", "libtool", "pkgconf"]
+hostdeps = ["autoconf", "automake", "libtool", "pkgconf", "python", "python-setuptools"]
 builddeps = ["hwloc-devel", "libnl-devel", "libpcap-devel", "linux-headers", "openssl-devel", "pcre2-devel", "sqlite-devel", "zlib-ng-compat-devel"]
 rundeps = ["iw", "ethtool"]
 options = ["!check"]
@@ -16,6 +18,8 @@ source = [
 
 setup = '''
 printf '%s\n' "$version" > AC_VERSION
+sed -i 's/^from distutils.core import setup$/from setuptools import setup/' scripts/airdrop-ng/setup.py
+grep -q '^from setuptools import setup$' scripts/airdrop-ng/setup.py
 autoreconf -fi
 %configure --with-experimental --with-ext-scripts --without-opt
 '''
