@@ -5,7 +5,7 @@
 # 2026-12-17: 3.0.11 -> 3.0.12 (patch release)
 name = "guile"
 version = "3.0.12"
-release = 4
+release = 5
 summary = "GNU Scheme implementation"
 license = "LGPL-3.0-or-later AND GPL-3.0-or-later"
 homepage = "https://www.gnu.org/software/guile"
@@ -27,6 +27,10 @@ source = [
 setup = '''
 # r2 (2026-12-17): 3.0.12's gnulib m4 (m4/threadlib.m4 serial 49) is newer than the one autopoint copies in from the tree's gettext-devel (the likely cause: not proven); autoreconf -i then
 # stopped with "undefined or overquoted macro: gl_PTHREADLIB / gl_WEAK_SYMBOLS / gl_TYPE_WINT_T_PREREQ". AUTOPOINT=true leaves the tarball's m4 files alone.
+# r5 (2026-12-17): libguile/jit.c includes <linux/prctl.h> and <sys/prctl.h>; with the tree's linux-headers both define `struct prctl_mm_map` ("redefinition of 'prctl_mm_map'").
+# musl's <sys/prctl.h> has the PR_* values jit.c uses (PR_SET_VMA and PR_SET_VMA_ANON_NAME have fallbacks right below), so the kernel header is dropped.
+sed -i '/^# include <linux\/prctl.h>$/d' libguile/jit.c
+! grep -q 'linux/prctl.h' libguile/jit.c
 AUTOPOINT=true autoreconf -if -W none
 # r3 (2026-12-17): 3.0.12's gnulib answers "checking for off64_t... no" (musl has it only as a macro, `#define off64_t off_t`, under _GNU_SOURCE), so lib/sys/types.h
 # declared `typedef long long off64_t` and filesys.c/fports.c stopped: "typedef redefinition with different types ('long long' vs 'long')". The configure cache variable gl_cv_off64_t (the one in m4/sys_types_h.m4 that sets HAVE_OFF64_T) is given: yes. (r3 passed ac_cv_type_off64_t, which that check does not read.)
