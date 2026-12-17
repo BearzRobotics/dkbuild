@@ -1,9 +1,12 @@
 # needed by: mitcad (through cycles). Intel's ray tracing kernels, 4.x, with the ray mask feature Cycles and MitCad ask for (vcpkg: embree[ray-mask]). Written 2026-12-03,
 # not built yet. CPU only; ISPC support off (the tutorials and the ISPC kernels are not needed); TBB for tasking. All instruction sets from SSE2 to AVX-512 are built
 # and chosen at run time.
+# r3 (2026-12-17): static libraries too (AGENTS.md rule 4). Embree builds either shared or static per configure (EMBREE_STATIC_LIB switches it), so a second configure in
+# build-static supplies only the .a files (libembree4.a and the libraries it is made of: sys, math, simd, lexers, tasking, embree_sse42/avx/avx2/avx512); the shared build is the
+# system's and its CMake package files are the ones installed. Not built.
 name = "embree"
 version = "4.4.1"
-release = 2
+release = 3
 summary = "High performance ray tracing kernels"
 license = "Apache-2.0"
 homepage = "https://www.embree.org"
@@ -22,19 +25,19 @@ setup = '''
 # #include line of the header.
 sed -i '0,/^#include/s//#include <type_traits>\n#include/' common/sys/vector.h
 grep -q '^#include <type_traits>' common/sys/vector.h
-%cmake \
-    -DEMBREE_ISPC_SUPPORT=OFF \
-    -DEMBREE_TASKING_SYSTEM=TBB \
-    -DEMBREE_RAY_MASK=ON \
-    -DEMBREE_TUTORIALS=OFF \
-    -DEMBREE_STATIC_LIB=OFF \
-    -DEMBREE_INSTALL_DEPENDENCIES=OFF \
-    -DEMBREE_ZIP_MODE=OFF
+common="-DEMBREE_ISPC_SUPPORT=OFF -DEMBREE_TASKING_SYSTEM=TBB -DEMBREE_RAY_MASK=ON -DEMBREE_TUTORIALS=OFF -DEMBREE_INSTALL_DEPENDENCIES=OFF -DEMBREE_ZIP_MODE=OFF"
+%cmake $common -DEMBREE_STATIC_LIB=OFF
+cmake -B build-static -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON $common -DEMBREE_STATIC_LIB=ON
 '''
 build = '''
 %cmake_build
+cmake --build build-static
 '''
 install = '''
 %cmake_install
+# the static libraries from the second build; its CMake package files and anything else are not installed
+DESTDIR="$PWD/staticroot" cmake --install build-static
+cp staticroot/usr/lib/*.a "$pkgdir/usr/lib/"
+test -f "$pkgdir/usr/lib/libembree4.a"
 install -Dm644 LICENSE.txt "$pkgdir/usr/share/licenses/embree/LICENSE.txt"
 '''
