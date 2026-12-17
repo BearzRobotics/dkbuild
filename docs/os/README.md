@@ -23,6 +23,7 @@ These pages are about the system you run. On an installed system they are in `/u
 | [updating.md](updating.md) | apk: installing, updating |
 | [milestones.md](milestones.md) | version numbers, and the archive of each milestone |
 | [flatpak.md](flatpak.md) | applications from Flathub |
+| [containers.md](containers.md) | Podman, Docker, Incus and Distrobox, for those who want containers |
 | [console.md](console.md) | text consoles |
 | [kernels.md](kernels.md) | new kernels, and building your own |
 | [tools.md](tools.md) | the GNU tools or the Zig tools |
