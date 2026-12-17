@@ -1,9 +1,9 @@
-# The V programming language 0.5.2: the compiler (v), its standard library
+# The V programming language 0.5.3: the compiler (v), its standard library
 # (vlib), the thirdparty C sources vlib builds on (Boehm GC, stb, ...) and the
 # tools V builds itself (v fmt, v doc, v vet, v up, ...).
 # Bootstrapping, as upstream's makefile: V is written in V. Upstream commits the
 # compiler translated to C in its vc repository (v.c, "[v:master] <v commit>"
-# per commit); the vc commit for V 0.5.2 (7eb8c54...) is a second source, so
+# per commit); the vc commit for V 0.5.3 (71200b9..., see 2026-12-17) is a second source, so
 # the build is offline and needs no prebuilt compiler. v.c builds v1, v1 builds
 # v2 from cmd/v, v2 builds the final v, which then builds the tools.
 # vc commit 7eb8c54... is "[v:master] 45ae01d... - V 0.5.2"; the release tag
@@ -18,9 +18,12 @@
 # r2: Boehm GC (gc, gc-devel): V links the programs it compiles, itself included, with -lgc ("ld.lld: error: unable to find library -lgc", "C library `gc` was not
 # found while linking the generated program"); build-time dependency for the compiler, and run-time for the programs V compiles.
 # r4: rescan: its test samples' .pc files are no longer provided or required (BC-08).
+# 2026-12-17: 0.5.2 -> 0.5.3 (patch release). vc commit 71200b9 (V commit 704ce5b, 140 commits after the 0.5.3 tag c53fad0) is the first vc commit whose v.c says 0.5.3: vc has no
+# commit for the release commit itself, only for commits that change the C output. Only v1 comes from it (v1 builds the compiler from the 0.5.3 source); not an exact match: the build is the test.
+# (The 0.5.2 notes above, 7eb8c54 and 7647ce1, are the previous release.)
 name = "vlang"
-version = "0.5.2"
-release = 4
+version = "0.5.3"
+release = 1
 summary = "The V programming language"
 license = "MIT"
 homepage = "https://vlang.io"
@@ -34,8 +37,8 @@ rundeps = ["llvm-clang", "llvm-lld", "gc", "gc-devel", "pkgconf", "sqlite-devel"
 options = ["!check", "!lto", "!strip"]
 
 source = [
-    { url = "https://github.com/vlang/v/archive/refs/tags/0.5.2.tar.gz", sha256 = "1a05f646fba9516ec6307979b282d0cc5327075bef268d40c0ca7d0b887e4f52" },
-    { url = "https://github.com/vlang/vc/archive/7eb8c54a3843e5107d5af06d7a8c3e928f322475.tar.gz", sha256 = "255d5e999edf71dd2786c06a0fdcda47ecfd79d9fde3c9cf7548e36996284f45" },
+    { url = "https://github.com/vlang/v/archive/refs/tags/0.5.3.tar.gz", sha256 = "16e8d42bc560657c90729b2cc88f403a5d0361ad8c217343261c8f900953c02a" },
+    { url = "https://github.com/vlang/vc/archive/71200b9f9c2cd400a6e6c7161642040bb81cabc8.tar.gz", sha256 = "d2e37ab25bd8639c110c1eb5d69dba1c83986d859d0f3e0a19a242026cef5871" },
     { url = "https://github.com/vlang/markdown/archive/55292d1aa5dc2ba79d53e3430306755a56d91b6b.tar.gz", sha256 = "47e429f3c66cc59898e0f3ae50045251fb52089e40b0a93c128c3775908cdfdd" },
 ]
 
@@ -45,7 +48,7 @@ export VFLAGS="-cc clang"
 '''
 build = '''
 # stage 1: V's C translation (the vc repository)
-clang -std=gnu11 -w -O2 -o v1 ../vc-7eb8c54a3843e5107d5af06d7a8c3e928f322475/v.c -lm -lpthread
+clang -std=gnu11 -w -O2 -o v1 ../vc-71200b9f9c2cd400a6e6c7161642040bb81cabc8/v.c -lm -lpthread
 # stage 2: the compiler from source, then once more with itself, optimized
 # (-gc none: the compiler itself runs without the garbage collector, as
 # upstream's makefile builds it)
