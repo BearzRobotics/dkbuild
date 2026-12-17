@@ -646,12 +646,26 @@ pub fn main(init: std.process.Init) !void {
     } else if (std.mem.eql(u8, cmd, "image")) {
         var verbose = false;
         var dated = false;
+        var tag: []const u8 = "";
         var file: ?[]const u8 = null;
-        for (rest) |a| {
+        var ai: usize = 0;
+        while (ai < rest.len) : (ai += 1) {
+            const a = rest[ai];
             if (std.mem.eql(u8, a, "-v") or std.mem.eql(u8, a, "--verbose")) {
                 verbose = true;
             } else if (std.mem.eql(u8, a, "--date")) {
                 dated = true;
+            } else if (std.mem.eql(u8, a, "--tag") or std.mem.startsWith(u8, a, "--tag=")) {
+                const v = if (a.len > 5) a[6..] else blk: {
+                    ai += 1;
+                    break :blk if (ai < rest.len) rest[ai] else "";
+                };
+                if (v.len == 0 or v.len > 40) return die("--tag needs a word of 1 to 40 characters: letters, digits and - _ . +");
+                for (v) |c| switch (c) {
+                    'a'...'z', 'A'...'Z', '0'...'9', '-', '_', '.', '+' => {},
+                    else => return die("--tag: only letters, digits and - _ . + (the tag is part of a file name)"),
+                };
+                tag = v;
             } else if (file == null and !std.mem.startsWith(u8, a, "-")) {
                 file = a;
             } else return die(usage);
@@ -669,7 +683,7 @@ pub fn main(init: std.process.Init) !void {
             },
             else => return err,
         };
-        imagefile.build(arena, init.io, img, .{ .root = root, .verbose = verbose, .dated = dated }) catch |err| switch (err) {
+        imagefile.build(arena, init.io, img, .{ .root = root, .verbose = verbose, .dated = dated or tag.len > 0, .tag = tag }) catch |err| switch (err) {
             error.OutOfMemory => return err,
             else => std.process.exit(1),
         };

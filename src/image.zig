@@ -511,6 +511,8 @@ pub const Options = struct {
     verbose: bool = false,
     /// Also keep the ISO under a dated name in out/archive/ (see `keepDated`).
     dated: bool = false,
+    /// `--tag TEXT` (implies `dated`): TEXT goes into the kept ISO's name, FenrirOS-v<release>-<name>-<tag>-<stamp>.iso. Only letters, digits and - _ . +.
+    tag: []const u8 = "",
 };
 
 /// The time an image is made, YYYYMMDD-HHMM in the build machine's time zone: in the ISO (/etc/fenriros-image,
@@ -539,14 +541,16 @@ fn releaseNumber(arena: Allocator, io: std.Io, root: []const u8) ![]const u8 {
 /// so that one exact ISO can still be named after later builds have replaced out/<name>/. A hard link, so it costs
 /// no space while out/<name>/ holds the same ISO (a copy where links do not work). Nothing is ever written over: a
 /// second ISO of the same minute gets "-2". Returns the kept ISO's path.
-fn keepDated(arena: Allocator, io: std.Io, root: []const u8, name: []const u8, stamp: []const u8) ![]const u8 {
+fn keepDated(arena: Allocator, io: std.Io, root: []const u8, name: []const u8, tag: []const u8, stamp: []const u8) ![]const u8 {
+    if (tag.len > 0 and !safeWord(tag)) return error.ArchiveFailed;
+    const tagpart = if (tag.len > 0) try std.fmt.allocPrint(arena, "-{s}", .{tag}) else "";
     const dir = try std.fs.path.join(arena, &.{ root, "out", "archive" });
     Dir.cwd().createDirPath(io, dir) catch return error.ArchiveFailed;
     const made = try std.fmt.allocPrint(arena, "{s}/out/{s}/{s}.iso", .{ root, name, name });
     const release = try releaseNumber(arena, io, root);
     var n: u8 = 1;
     const base, const iso = while (n < 100) : (n += 1) {
-        const base = if (n == 1) try std.fmt.allocPrint(arena, "FenrirOS-v{s}-{s}-{s}", .{ release, name, stamp }) else try std.fmt.allocPrint(arena, "FenrirOS-v{s}-{s}-{s}-{d}", .{ release, name, stamp, n });
+        const base = if (n == 1) try std.fmt.allocPrint(arena, "FenrirOS-v{s}-{s}{s}-{s}", .{ release, name, tagpart, stamp }) else try std.fmt.allocPrint(arena, "FenrirOS-v{s}-{s}{s}-{s}-{d}", .{ release, name, tagpart, stamp, n });
         const iso = try std.fmt.allocPrint(arena, "{s}/{s}.iso", .{ dir, base });
         _ = Dir.cwd().statFile(io, iso, .{ .follow_symlinks = false }) catch |err| switch (err) {
             error.FileNotFound => break .{ base, iso },
@@ -733,8 +737,8 @@ pub fn build(arena: Allocator, io: std.Io, img: Image, opts: Options) !void {
         if (std.mem.eql(u8, o, "iso")) std.debug.print(" {s}/{s}.iso", .{ final_rel, img.name });
     }
     std.debug.print("; log: {s}/image.log\n", .{final_rel});
-    if (opts.dated) {
-        const kept = keepDated(arena, io, opts.root, img.name, stamp) catch |err| switch (err) {
+    if (opts.dated or opts.tag.len > 0) {
+        const kept = keepDated(arena, io, opts.root, img.name, opts.tag, stamp) catch |err| switch (err) {
             error.OutOfMemory => return err,
             else => {
                 std.debug.print("error: the image was made, but its dated copy could not be kept in {s}/out/archive/\n", .{opts.root});
@@ -854,14 +858,14 @@ test "a dated ISO is kept in out/archive/, is never written over and outlives it
     try tmp.dir.createDirPath(io, "out/x");
     try tmp.dir.writeFile(io, .{ .sub_path = "out/x/x.iso", .data = "first" });
     try tmp.dir.writeFile(io, .{ .sub_path = "out/x/image.log", .data = "log" });
-    const first = try keepDated(a, io, root, "x", "20261127-1530");
+    const first = try keepDated(a, io, root, "x", "", "20261127-1530");
     try std.testing.expect(std.mem.endsWith(u8, first, "/out/archive/FenrirOS-v0-x-20261127-1530.iso"));
     // what a later image run does: the old directory goes, a new ISO takes its place, here in the same minute
     try tmp.dir.deleteTree(io, "out/x");
     try tmp.dir.createDirPath(io, "out/x");
     try tmp.dir.writeFile(io, .{ .sub_path = "out/x/x.iso", .data = "second" });
     try tmp.dir.writeFile(io, .{ .sub_path = "out/x/image.log", .data = "log" });
-    const second = try keepDated(a, io, root, "x", "20261127-1530");
+    const second = try keepDated(a, io, root, "x", "", "20261127-1530");
     try std.testing.expect(std.mem.endsWith(u8, second, "/out/archive/FenrirOS-v0-x-20261127-1530-2.iso"));
     try std.testing.expectEqualStrings("first", try Dir.cwd().readFileAlloc(io, first, a, .limited(64)));
     try std.testing.expectEqualStrings("second", try Dir.cwd().readFileAlloc(io, second, a, .limited(64)));
@@ -870,9 +874,12 @@ test "a dated ISO is kept in out/archive/, is never written over and outlives it
     try std.testing.expectEqualStrings("log", try tmp.dir.readFileAlloc(io, "out/archive/FenrirOS-v0-x-20261127-1530.log", a, .limited(64)));
     // a RELEASE file at the top of the tree sets the number; a bad one stops the copy
     try tmp.dir.writeFile(io, .{ .sub_path = "RELEASE", .data = "1.2\n" });
-    try std.testing.expect(std.mem.endsWith(u8, try keepDated(a, io, root, "x", "20261127-1530"), "/out/archive/FenrirOS-v1.2-x-20261127-1530.iso"));
+    try std.testing.expect(std.mem.endsWith(u8, try keepDated(a, io, root, "x", "", "20261127-1530"), "/out/archive/FenrirOS-v1.2-x-20261127-1530.iso"));
+    // --tag: the word goes between the name and the stamp; one with a slash (or any other odd character) is refused
+    try std.testing.expect(std.mem.endsWith(u8, try keepDated(a, io, root, "x", "beta1", "20261127-1530"), "/out/archive/FenrirOS-v1.2-x-beta1-20261127-1530.iso"));
+    try std.testing.expectError(error.ArchiveFailed, keepDated(a, io, root, "x", "../beta", "20261127-1530"));
     try tmp.dir.writeFile(io, .{ .sub_path = "RELEASE", .data = "../x\n" });
-    try std.testing.expectError(error.ArchiveFailed, keepDated(a, io, root, "x", "20261127-1530"));
+    try std.testing.expectError(error.ArchiveFailed, keepDated(a, io, root, "x", "", "20261127-1530"));
     var diag: Diagnostic = .{};
     try std.testing.expectError(error.InvalidImage, parse(a, "name = \"archive\"\npackages = [\"a\"]\noutput = [\"tar\"]\n", &diag));
 }

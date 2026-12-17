@@ -206,6 +206,7 @@ const texts = [_]struct { name: []const u8, text: []const u8 }{
     \\EXAMPLES:
     \\    dkbuild image images/base.toml
     \\    dkbuild image -v --date images/dkde-devel.toml
+    \\    dkbuild image --tag beta1 images/dkde.toml
     \\
     \\EXIT STATUS: 0 made; 1 the file is invalid, a package is missing, or the image could not be made or kept.
     \\
