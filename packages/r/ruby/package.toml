@@ -1,28 +1,46 @@
-# Imported from Chimera Linux cports: /tmp/claude-1000/-stuff-git-dkbuild/d8b7a1e7-c48c-4fe9-b3a3-e71798cac65d/scratchpad/cports-full/main/ruby/template.py
+# Imported from Chimera Linux cports: main/ruby/template.py
 # cports is BSD-2-Clause, Copyright (c) Chimera Linux contributors.
-# DRAFT, made by `dkbuild import-cbuild`: review every "TODO(cbuild)" and the
-# dependency names (they are Chimera's) before building.
+# 2026-12-17: Ruby 4.0 is the default `ruby` (the user's decision). This was
+# 3.4.13 until then; 3.4 is packages/r/ruby3.4 (versioned, program suffix 3.4,
+# libruby3.4) for what needs it (Zammad, the Metasploit Framework); the
+# separate ruby4.0 package is gone (this one takes its place, unsuffixed).
+# Unsuffixed: /usr/bin/ruby, gem, bundle, irb, erb, rake, ..., libruby.so.4.0
+# and libruby-static.a, the version directories are 4.0.0 (/usr/lib/ruby/4.0.0,
+# /usr/lib/ruby/gems/4.0.0, site_ruby/4.0.0, vendor_ruby/4.0.0,
+# /usr/include/ruby-4.0.0, ruby-4.0.pc), so ruby3.4's 3.4.0 trees do not meet.
+# Patches are 3.4's less align-builtin-binaries-ibf_header.patch (upstream since
+# 3.4.3). libruby-static.a is installed too (configure leaves it out when
+# shared; it goes to ruby-static).
+# YJIT and ZJIT on x86_64 and aarch64 (upstream's default when rustc is
+# there; in release mode they are built by rustc alone, no crates); Chimera
+# builds YJIT the same way.
 name = "ruby"
-version = "3.4.13"
+version = "4.0.10"
 release = 1
 summary = "Ruby scripting language"
 license = "Ruby OR BSD-2-Clause"
 homepage = "https://www.ruby-lang.org/en"
-patches = ["align-builtin-binaries-ibf_header.patch", "fix-riscv64-build.patch", "musl-fix-get_main_stack.patch", "ppc-no-setjmp.patch", "rubygems-avoid-platform-specific-gems.patch", "test_insns-lower-recursion-depth.patch"]
-hostdeps = ["automake", "bison", "flex", "mandoc", "pkgconf"]
+patches = ["fix-riscv64-build.patch", "musl-fix-get_main_stack.patch", "ppc-no-setjmp.patch", "rubygems-avoid-platform-specific-gems.patch", "test_insns-lower-recursion-depth.patch"]
+hostdeps = ["automake", "bison", "flex", "mandoc", "pkgconf", "rust"]
 builddeps = ["libedit-devel", "libffi-devel", "libyaml-devel", "openssl-devel", "zlib-ng-compat-devel"]
 options = ["!cross", "!check"]
 
 source = [
-    { url = "https://cache.ruby-lang.org/pub/ruby/3.4/ruby-3.4.13.tar.xz", sha256 = "6474dff9c02ea685fc44877a4807a27366bf109b176dad182108bb8c96d09589" },
+    { url = "https://cache.ruby-lang.org/pub/ruby/4.0/ruby-4.0.10.tar.xz", sha256 = "1537f7a6003c436546ecab6b48b6e7725a9af2328f45a8af7f42f41c5df90ab8" },
 ]
 
 setup = '''
+case "$arch" in
+    x86_64|aarch64) jit="--enable-yjit --enable-zjit" ;;
+    *) jit="--disable-yjit --disable-zjit" ;;  # no JIT backend for other CPUs
+esac
 autoreconf -if -W none
 %configure \
     --enable-shared \
+    --enable-install-static-library \
     --disable-rpath \
     --disable-install-doc \
+    $jit \
     ac_cv_func_isnan=yes \
     ac_cv_func_isinf=yes
 '''
@@ -33,5 +51,7 @@ build = '''
 '''
 install = '''
 %make_install
+# the library must be the unsuffixed one (ruby3.4's is libruby3.4.so)
+test -e "$pkgdir/usr/lib/libruby.so" && ! test -e "$pkgdir/usr/lib/libruby3.4.so"
 install -Dm644 COPYING "$pkgdir/usr/share/licenses/ruby/COPYING"
 '''

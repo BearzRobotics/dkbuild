@@ -5,7 +5,7 @@
 # GitHub is covered by it), the JavaScript packages (yarn 4, "berry") from the npm store (`npmdeps`):
 # files/yarn.package-lock.json is `dkbuild yarn-lock yarn.lock` (1378 packages; yarn 4 itself, one JS file,
 # is the second source), and the assets compiled with Vite (`rails assets:precompile`).
-# Ruby: the lockfile says ruby 4.0.10, the Gemfile allows >= 3.3, < 4.1; the tree's ruby4.0 is 4.0.9.
+# Ruby: the lockfile says ruby 4.0.10, the Gemfile allows >= 3.3, < 4.1; the tree's ruby is 4.0.10 (the default since 2026-12-17).
 # Native gems build against system libraries: nokogiri (libxml2/libxslt), idn-ruby (libidn), charlock_holmes
 # (ICU), pg (libpq), ffi, hiredis-client, ox, bcrypt, bootsnap...; ruby-vips loads libvips at run time
 # (rundeps: libvips, ffmpeg for video/GIF processing, imagemagick for some formats).
@@ -14,18 +14,19 @@
 # Home: /opt/mastodon. Setup: /usr/share/doc/mastodon/README.FenrirOS (`rails mastodon:setup` asks for
 # everything interactively and creates the first admin you name).
 # r1: nothing installed is group- or world-writable (PKG-01).
+# r2 (2026-12-17): the ruby package is Ruby 4.0 now (the ruby4.0 package is gone): ruby, ruby-devel, and no PATH detour to /usr/lib/ruby4.0/bin (nor in files/run).
 name = "mastodon"
 version = "4.7.6"
-release = 1
+release = 2
 summary = "Federated social network server (ActivityPub)"
 license = "AGPL-3.0-only"
 homepage = "https://joinmastodon.org"
 archs = ["x86_64", "aarch64"]
-hostdeps = ["ruby4.0", "nodejs", "pkgconf", "make", "git", "llvm-libunwind"]
-builddeps = ["ruby4.0-devel", "postgresql-devel", "libyaml-devel", "openssl-devel", "libffi-devel",
+hostdeps = ["ruby", "nodejs", "pkgconf", "make", "git", "llvm-libunwind"]
+builddeps = ["ruby-devel", "postgresql-devel", "libyaml-devel", "openssl-devel", "libffi-devel",
              "zlib-ng-compat-devel", "libxml2-devel", "libxslt-devel", "libidn-devel", "icu-devel",
              "linux-headers", "jemalloc-devel"]
-rundeps = ["ruby4.0", "nodejs", "nginx", "libvips", "ffmpeg", "imagemagick", "file", "icu-libs"]
+rundeps = ["ruby", "nodejs", "nginx", "libvips", "ffmpeg", "imagemagick", "file", "icu-libs"]
 options = ["!check", "!strip", "gemdeps", "npmdeps", "yarnberry", "jobs:8"]
 
 source = [
@@ -34,7 +35,6 @@ source = [
 ]
 
 environment = '''
-export PATH="/usr/lib/ruby4.0/bin:$PATH"
 export NOKOGIRI_USE_SYSTEM_LIBRARIES=1 BUNDLE_BUILD__NOKOGIRI=--use-system-libraries
 export TAR_OPTIONS=--no-same-owner
 export CFLAGS="$CFLAGS -Wno-default-const-init-field-unsafe"

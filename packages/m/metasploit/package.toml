@@ -9,16 +9,19 @@
 # `noscan` keeps them out of the dependency scan, which otherwise made the
 # package need glibc and foreign libraries and so not installable.
 # r6: nothing installed is group- or world-writable (PKG-01).
+# r7 (2026-12-17): on ruby3.4 (the versioned package; ruby is 4.0 since 2026-12-17). The framework is developed on Ruby 3.3 (.ruby-version
+# 3.3.13, required_ruby_version >= 3.2) and is not tested on 4.0, which moved more default gems out of the standard library; 3.4 is what it was
+# built and run on. Its unsuffixed names (ruby, bundle) come from /usr/lib/ruby3.4/bin, first in PATH in the build and in the command wrappers.
 name = "metasploit"
 version = "6.5.9"
-release = 6
+release = 7
 summary = "Penetration testing framework"
 license = "BSD-3-Clause"
 homepage = "https://www.metasploit.com"
-hostdeps = ["ruby", "pkgconf", "git"]
-builddeps = ["ruby-devel", "libpcap-devel", "postgresql-devel", "sqlite-devel", "libxml2-devel", "libxslt-devel", "openssl-devel",
+hostdeps = ["ruby3.4", "pkgconf", "git"]
+builddeps = ["ruby3.4-devel", "libpcap-devel", "postgresql-devel", "sqlite-devel", "libxml2-devel", "libxslt-devel", "openssl-devel",
              "zlib-ng-compat-devel", "libffi-devel", "ncurses-devel", "readline-devel", "libyaml-devel", "linux-headers"]
-rundeps = ["ruby", "nmap", "postgresql"]
+rundeps = ["ruby3.4", "nmap", "postgresql"]
 options = ["!check", "!strip", "gemdeps", "jobs:8"]
 noscan = ["/usr/lib/metasploit/data/**", "/usr/lib/metasploit/vendor/bundle/ruby/*/gems/metasploit_payloads-*/**"]
 
@@ -27,6 +30,7 @@ source = [
 ]
 
 environment = '''
+export PATH="/usr/lib/ruby3.4/bin:$PATH"
 # nokogiri against the system's libxml2 and libxslt, not its bundled copies
 export NOKOGIRI_USE_SYSTEM_LIBRARIES=1 BUNDLE_BUILD__NOKOGIRI=--use-system-libraries
 # sqlite3 against the system's SQLite, not one it unpacks and builds itself
@@ -53,6 +57,7 @@ for c in msfconsole msfvenom msfdb msfrpc msfrpcd msfd; do
     [ -e "$d/$c" ] || continue
     cat > "$pkgdir/usr/bin/$c" <<EOF2
 #!/bin/sh
+export PATH=/usr/lib/ruby3.4/bin:\$PATH
 export BUNDLE_GEMFILE=/usr/lib/metasploit/Gemfile
 exec bundle exec ruby /usr/lib/metasploit/$c "\$@"
 EOF2

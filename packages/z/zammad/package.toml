@@ -8,24 +8,26 @@
 # registry), the assets precompiled. Its stylesheets compile through the
 # system Dart Sass (dart-sass): the sass-embedded gem is rebuilt to use it
 # instead of downloading a prebuilt one (files/sass-embedded-system.sh).
-# Ruby: Zammad pins 3.4.12.
+# Ruby: Zammad pins 3.4.12; it runs on the versioned ruby3.4 package (ruby is 4.0 since 2026-12-17), whose
+# unsuffixed names (ruby, gem, bundle) are in /usr/lib/ruby3.4/bin, first in PATH for the build and in files/run.
 # Installed inert (docs/requests.md): services not enabled, no site, no
 # database, no accounts. Home: /opt/zammad. Setup:
 # /usr/share/doc/zammad/README.FenrirOS.
 # r2: files/sass-embedded-system.sh wrote the sass-embedded Rakefile with an interpolating heredoc, which turned the \\n and \\" of the wrapper script it
 # embeds into a real newline and a bare quote ("rake aborted! SyntaxError"): a %q literal now. Checked: the generated Rakefile passes `ruby -c`.
 # r4: nothing installed is group- or world-writable (PKG-01).
+# r5 (2026-12-17): ruby3.4 instead of ruby (4.0 now): PATH has /usr/lib/ruby3.4/bin in the build and in files/run.
 name = "zammad"
 version = "7.2.3"
-release = 4
+release = 5
 summary = "Web-based help desk and customer support system"
 license = "AGPL-3.0-only"
 homepage = "https://zammad.org"
 archs = ["x86_64", "aarch64"]
-hostdeps = ["ruby", "nodejs", "pnpm", "dart-sass", "pkgconf", "make", "git", "llvm-libunwind"]
-builddeps = ["ruby-devel", "postgresql-devel", "imlib2-devel", "libyaml-devel", "openssl-devel", "libffi-devel",
+hostdeps = ["ruby3.4", "nodejs", "pnpm", "dart-sass", "pkgconf", "make", "git", "llvm-libunwind"]
+builddeps = ["ruby3.4-devel", "postgresql-devel", "imlib2-devel", "libyaml-devel", "openssl-devel", "libffi-devel",
              "zlib-ng-compat-devel", "gmp-devel", "libxml2-devel", "libxslt-devel", "linux-headers", "jemalloc-devel"]
-rundeps = ["ruby", "dart-sass", "nginx", "shared-mime-info", "imlib2"]
+rundeps = ["ruby3.4", "dart-sass", "nginx", "shared-mime-info", "imlib2"]
 options = ["!check", "!strip", "gemdeps", "npmdeps", "jobs:8"]
 
 source = [
@@ -33,6 +35,7 @@ source = [
 ]
 
 environment = '''
+export PATH="/usr/lib/ruby3.4/bin:$PATH"
 export NOKOGIRI_USE_SYSTEM_LIBRARIES=1 BUNDLE_BUILD__NOKOGIRI=--use-system-libraries
 export TAR_OPTIONS=--no-same-owner
 export CFLAGS="$CFLAGS -Wno-default-const-init-field-unsafe"

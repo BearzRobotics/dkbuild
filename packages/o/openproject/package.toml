@@ -1,6 +1,6 @@
 # OpenProject: web-based project management (work packages, Gantt charts,
 # boards, backlogs, time and cost tracking, wikis, meetings, documents with
-# collaborative editing). Ruby on Rails on Ruby 4.0 (the ruby4.0 package:
+# collaborative editing). Ruby on Rails on Ruby 4.0 (the ruby package:
 # OpenProject 17.9 pins 4.0.9) with PostgreSQL; memcached optional. Served by
 # nginx in front of Puma, with a GoodJob worker and the optional Hocuspocus
 # server for collaborative editing (three dinit services).
@@ -27,17 +27,18 @@
 # database, no secret, no accounts. Home: /opt/openproject. Setup:
 # /usr/share/doc/openproject/README.FenrirOS.
 # r5: nothing installed is group- or world-writable (PKG-01).
+# r6 (2026-12-17): the ruby package is Ruby 4.0 now (the ruby4.0 package is gone): ruby, ruby-devel, no PATH detour to /usr/lib/ruby4.0/bin (nor in files/run).
 name = "openproject"
 version = "17.9.7"
-release = 5
+release = 6
 summary = "Web-based project management system"
 license = "GPL-3.0-only"
 homepage = "https://www.openproject.org"
 archs = ["x86_64", "aarch64"]
-hostdeps = ["ruby4.0", "nodejs", "rust", "llvm-clang", "pkgconf", "make", "git"]
-builddeps = ["ruby4.0-devel", "postgresql-devel", "libyaml-devel", "openssl-devel", "libffi-devel",
+hostdeps = ["ruby", "nodejs", "rust", "llvm-clang", "pkgconf", "make", "git"]
+builddeps = ["ruby-devel", "postgresql-devel", "libyaml-devel", "openssl-devel", "libffi-devel",
              "zlib-ng-compat-devel", "libxml2-devel", "libxslt-devel", "linux-headers"]
-rundeps = ["ruby4.0", "nodejs", "nginx", "imagemagick", "libvips"]
+rundeps = ["ruby", "nodejs", "nginx", "imagemagick", "libvips"]
 options = ["!check", "!strip", "gemdeps", "npmdeps", "cargodeps", "jobs:8"]
 
 source = [
@@ -48,8 +49,7 @@ source = [
 ]
 
 environment = '''
-# Ruby 4.0 as ruby, bundle, gem (rb_sys and the Rails binstubs run `ruby`)
-export PATH="/usr/lib/ruby4.0/bin:$PATH"
+# (Ruby 4.0 is the system ruby, bundle, gem since 2026-12-17: rb_sys and the Rails binstubs run `ruby`)
 export NOKOGIRI_USE_SYSTEM_LIBRARIES=1 BUNDLE_BUILD__NOKOGIRI=--use-system-libraries
 export TAR_OPTIONS=--no-same-owner
 export CFLAGS="$CFLAGS -Wno-default-const-init-field-unsafe"
