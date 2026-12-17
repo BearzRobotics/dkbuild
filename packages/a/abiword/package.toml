@@ -11,7 +11,7 @@
 # wv-devel: configure requires wv-1.0 (the Word importer).
 name = "abiword"
 version = "3.0.8"
-release = 8
+release = 9
 summary = "Word processor"
 license = "GPL-2.0-or-later"
 homepage = "https://gitlab.gnome.org/World/AbiWord"
@@ -42,6 +42,12 @@ setup = '''
 # AbiWord's spelling code builds against Enchant 2 (source edit: sed)
 sed -i "s/enchant_req='enchant >= 1.2.0'/enchant_req='enchant-2 >= 2.0'/" configure.ac
 grep -q "enchant_req='enchant-2" configure.ac
+# r9 (2026-12-16): ap_UnixApp.cpp:868 writes "."G_MODULE_SUFFIX (a string literal glued to a macro); C++11 reads that as a user-defined literal suffix and clang
+# rejects it ("invalid suffix on literal; C++11 requires a space"). A space between them is the same string. (Source edit: sed.)
+f=$(find src -name ap_UnixApp.cpp)
+test -n "$f"
+sed -i 's/"\."G_MODULE_SUFFIX/"." G_MODULE_SUFFIX/' $f
+grep -q '"\." G_MODULE_SUFFIX' $f
 sed -i 's/std::pointer_to_unary_function<int, gboolean>/std::function<gboolean(int)>/' \
     src/af/xap/gtk/xap_UnixDialogHelper.h src/af/xap/gtk/xap_UnixDialogHelper.cpp src/wp/ap/gtk/ap_UnixDialog_Lists.cpp
 sed -i 's/std::ptr_fun(s_update)/std::function<gboolean(int)>(s_update)/' src/wp/ap/gtk/ap_UnixDialog_Lists.cpp

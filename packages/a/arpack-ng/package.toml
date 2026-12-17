@@ -12,10 +12,14 @@
 # FindBLAS/FindLAPACK accept OpenBLAS with a Fortran-enabled project (BLA_VENDOR given).
 name = "arpack-ng"
 version = "3.9.1"
+# r3 (2026-12-16): r2 still stopped at the same check ("Fortran compiler does not support iso_c_binding") and printed no CMakeError.log, so the failing step is the compile, not the link. UNTESTED guess for
+# the cause: flang finds its module files (iso_c_binding.mod) in a directory named after the *default* target triple (x86_64-unknown-linux-gnu, where the same package keeps
+# its runtime, see above), and FC's --target=x86_64-fenriros-linux-musl points it to a directory that does not exist. The recipe now looks for iso_c_binding.mod, gives
+# its directory to flang with -fintrinsic-modules-path, and compiles the six-line probe by hand first, so the log shows flang's own error if that is not it.
 # r2 (2026-12-15): r1 stopped in cmake's own check ("CMakeLists.txt:157: Fortran compiler does not support iso_c_binding"): upstream try_compiles a six-line Fortran program,
 # and the failing step is probably its link (flang and musl, see python-scipy), not the compile, so cmake is told to try_compile libraries only (a real, visible link comes later in
 # the build); the configure output is also followed by CMakeError.log when cmake fails, because the r1 log did not say which step failed. UNTESTED.
-release = 2
+release = 3
 summary = "Fortran library for large-scale eigenvalue problems"
 license = "BSD-3-Clause"
 homepage = "https://github.com/opencollab/arpack-ng"
@@ -36,6 +40,11 @@ export FC="flang --target=x86_64-fenriros-linux-musl"
 export LDFLAGS="$LDFLAGS -L/usr/lib/clang/23/lib/x86_64-unknown-linux-gnu"
 '''
 setup = '''
+mod=$(find /usr/lib /usr/include -name iso_c_binding.mod 2>/dev/null | head -1)
+echo "arpack-ng: iso_c_binding.mod: ${mod:-NOT FOUND}"
+if [ -n "$mod" ]; then export FC="$FC -fintrinsic-modules-path $(dirname "$mod")"; fi
+printf '      PROGRAM PROG_ICB\n      USE iso_c_binding\n      IMPLICIT NONE\n      INTEGER(C_INT) :: a\n      a = 1\n      END PROGRAM PROG_ICB\n' > /tmp/icb.f90
+$FC -c /tmp/icb.f90 -o /tmp/icb.o || echo "arpack-ng: flang could not compile the iso_c_binding probe (message above)"
 %cmake \
     -DBUILD_SHARED_LIBS=ON \
     -DICB=ON \

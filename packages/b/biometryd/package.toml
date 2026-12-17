@@ -3,7 +3,7 @@
 # Not built (queued, wip/queue): expect first-build fixes.
 name = "biometryd"
 version = "0.4.1"
-release = 5
+release = 6
 summary = "biometryd: biometric authentication service of Lomiri (Qt 5 build)"
 license = "GPL-3.0-only"
 homepage = "https://gitlab.com/ubports"
@@ -25,6 +25,14 @@ source = [
 setup = '''
 sed -i 's/? credentials = result.value() : credentials/? credentials = ConnectionCredentials{result.value()} : credentials/' src/biometry/dbus/skeleton/daemon_credentials_resolver.cpp
 grep -q 'credentials = ConnectionCredentials{result.value()}' src/biometry/dbus/skeleton/daemon_credentials_resolver.cpp
+# r6 (2026-12-16), two more clang errors from the r5 log. (1) benchmark.cpp calls std::rethrow_exception and std::current_exception without including <exception>
+# (libc++ no longer pulls it in through <chrono>): the include is added after <chrono>. (2) not_reachable.h:42 puts the standard attribute [[noreturn]] after
+# BIOMETRY_DLL_PUBLIC (a GNU __attribute__): clang says "an attribute list cannot appear here"; the standard attribute goes first. (Source edits: sed.)
+sed -i '/^#include <chrono>$/a\
+#include <exception>' src/biometry/util/benchmark.cpp
+grep -q '^#include <exception>$' src/biometry/util/benchmark.cpp
+sed -i 's/^BIOMETRY_DLL_PUBLIC \[\[noreturn\]\] void not_reachable/[[noreturn]] BIOMETRY_DLL_PUBLIC void not_reachable/' src/biometry/util/not_reachable.h
+grep -q '^\[\[noreturn\]\] BIOMETRY_DLL_PUBLIC void not_reachable' src/biometry/util/not_reachable.h
 %cmake \
     -DENABLE_WERROR=OFF \
     -DUSE_SYSTEMD=OFF \

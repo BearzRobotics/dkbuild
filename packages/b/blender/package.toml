@@ -4,7 +4,7 @@ name = "blender"
 version = "5.1.2"
 # r5 (2026-12-15): builddeps without python-numpy-devel: python-numpy keeps its headers inside the Python package directory (numpy/_core/include), so no -devel package exists
 # and the world run skipped blender ("needs python-numpy-devel, which is not built"); python-numpy is already in the list (same as opencv r+1).
-release = 5
+release = 6
 summary = "3D creation suite"
 license = "GPL-2.0-or-later"
 homepage = "https://www.blender.org"
@@ -22,12 +22,15 @@ environment = '''
 export CFLAGS="${CFLAGS} -D_GNU_SOURCE"
 export LDFLAGS="${LDFLAGS} -Wl,-z,stack-size=0x200000"
 '''
+# r6 (2026-12-16): r5 stopped with "Not a file: /build/build_files/cmake/config/blender_full.cmake": cmake -C reads its file relative to the directory cmake is started in
+# (the source tree, /build/blender-5.1.2), not the build directory, so the "../" was one level too high. The file is given by its full path now.
 setup = '''
+test -f build_files/cmake/config/blender_full.cmake
 %cmake \
     -DPYTHON_VERSION=$(python3 -c 'import sys; print(f"{sys.version_info[0]}.{sys.version_info[1]}")') \
     -DCMAKE_BUILD_TYPE=Release \
     -C \
-    ../build_files/cmake/config/blender_full.cmake \
+    $PWD/build_files/cmake/config/blender_full.cmake \
     -DWITH_CLANG=ON \
     -DWITH_CYCLES_OSL=ON \
     -DWITH_INSTALL_PORTABLE=OFF \
