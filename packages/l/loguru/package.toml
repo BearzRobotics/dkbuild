@@ -1,0 +1,37 @@
+# loguru: lightweight C++ logging library (Emil Ernerfeldt). 2026-12-17, written for python-docling-parse.
+# This is a pinned snapshot, not a release (AGENTS.md rule 6): the last release, v2.1.0 (2020), has no full CMake support (no install rules,
+# no loguru::loguru config). docling-parse's cmake/extlib_loguru.cmake pins the same commit 4adaa185 ("current master", the same SHA as Fedora's
+# loguru package), so this is the revision it is written and tested against. loguru.hpp still says 2.1.0, hence the version below.
+# LOGURU_WITH_STREAMS=ON: docling-parse sets it before building its in-tree copy (LOG_S() stream logging); the option is a PUBLIC compile
+# definition, so consumers of the installed config get it too. Shared and static libraries are both built and installed.
+name = "loguru"
+version = "2.1.0_git20230406"
+release = 1
+summary = "Lightweight C++ logging library"
+license = "Unlicense"
+homepage = "https://github.com/emilk/loguru"
+hostdeps = ["cmake", "ninja", "pkgconf"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/emilk/loguru/archive/4adaa185883e3c04da25913579c451d3c32cfac1.tar.gz", sha256 = "1424f3ce814fa413e5fbdf2949994d455e3914560f958d2931ba869349a686a8" },
+]
+
+setup = '''
+%cmake \
+    -DBUILD_SHARED_LIBS=ON -DLOGURU_WITH_STREAMS=ON -DLOGURU_BUILD_EXAMPLES=OFF -DLOGURU_BUILD_TESTS=OFF -DLOGURU_CPACK=OFF
+cmake -B build-static -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib \
+    -DBUILD_SHARED_LIBS=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+    -DLOGURU_WITH_STREAMS=ON -DLOGURU_BUILD_EXAMPLES=OFF -DLOGURU_BUILD_TESTS=OFF -DLOGURU_CPACK=OFF
+'''
+build = '''
+%cmake_build
+cmake --build build-static
+'''
+install = '''
+%cmake_install
+# the static library: only the archive (the config and headers installed above are the shared build's, identical apart from the target type)
+install -Dm644 "$(find build-static -name 'libloguru.a' | head -1)" "$pkgdir/usr/lib/libloguru.a"
+test -f "$pkgdir/usr/lib/cmake/loguru/loguru-config.cmake"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/loguru/LICENSE"
+'''

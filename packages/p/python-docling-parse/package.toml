@@ -1,13 +1,19 @@
 # Docling parse: PDF parsing (C++ with Python bindings): PyPI sdist docling-parse 7.26.0 (build backend setuptools.build_meta); Part of the AI/search stack in the queue.
+# r2 (2026-12-17): r1 failed offline: local_build.py runs CMake with USE_SYSTEM_DEPS=OFF (its default), so CMake git-cloned loguru and fetched cxxopts,
+# blend2d (a patched fork pinned at 408cec02, with asmjit), asmjit, freetype, libjpeg-turbo, openjpeg, lcms2, qpdf, utfcpp and nlohmann_json (rule 2).
+# Now USE_SYSTEM_DEPS=ON (an environment variable local_build.py reads; CMAKE_ARGS and CMAKE_GENERATOR are its other inputs): every library comes
+# from a package, and the three that were missing are new recipes: loguru, cxxopts and blend2d (the pinned fork; asmjit is embedded in it).
+# The pdfium JBIG2 decoder is in the source tree (src/third_party) and is built in either mode.
 # Not built (queued, wip/queue): expect first-build fixes (build requirements: setuptools>=77.0.3, pybind11>=2.13.6, cibuildwheel>=2.19.2,<3.0.0; python_version < '3.11', cibuildwheel>=4.3.0,<5.0.0; python_version >= '3.11', wheel>=0.43.0,<1.0.0, delocate>=0.11.0,<1.0.0, cmake>=3.27.0,<5.0.0; sys_platform != 'win32', cmake>=4.2.0,<5.0.0; sys_platform == 'win32').
 name = "python-docling-parse"
 version = "7.26.0"
-release = 1
+release = 2
 summary = "Docling parse: PDF parsing (C++ with Python bindings)"
 license = "MIT"
 homepage = "https://pypi.org/project/docling-parse"
-hostdeps = ["python", "python-setuptools", "python-wheel"]
-builddeps = ["python-devel", "python-pybind11-devel", "zlib-ng-compat-devel", "qpdf-devel", "libjpeg-turbo-devel", "libpng-devel"]
+hostdeps = ["python", "python-setuptools", "python-wheel", "python-pybind11", "cmake", "ninja", "pkgconf"]
+builddeps = ["python-devel", "python-pybind11-devel", "zlib-ng-compat-devel", "qpdf-devel", "libjpeg-turbo-devel", "libpng-devel",
+    "freetype-devel", "lcms2-devel", "openjpeg-devel", "utfcpp-devel", "nlohmann-json-devel", "loguru-devel", "cxxopts-devel", "blend2d-devel"]
 rundeps = ["python", "python-docling-core", "python-pydantic", "python-pillow", "python-tabulate"]
 options = ["!check"]
 
@@ -15,7 +21,22 @@ source = [
     { url = "https://files.pythonhosted.org/packages/53/8f/7e702bd6282e679993d602fd4df6147bc7a42d735b73a50676aa2240ddde/docling_parse-7.26.0.tar.gz", sha256 = "0a6bfb0fc7bb4f1581f69513235dc6c569eba4892d12ee49fe2d2329c79ff431" },
 ]
 
+setup = '''
+# utfcpp (system mode): cmake/extlib_utf8.git.cmake creates the "utf8" target with add_dependencies() on a target name that does not exist and
+# no include directory, but the sources do #include <utf8.h>, which utfcpp installs in /usr/include/utf8cpp. Link the imported target
+# utf8cpp::utf8cpp (its include directory) instead.
+sed -i 's|add_dependencies(${ext_name} utf8cpp)|target_link_libraries(${ext_name} INTERFACE utf8cpp::utf8cpp)|' cmake/extlib_utf8.git.cmake
+grep -q 'target_link_libraries(${ext_name} INTERFACE utf8cpp::utf8cpp)' cmake/extlib_utf8.git.cmake
+# the in-tree JBIG2 decoder must be there (it is built from the sdist, not fetched)
+test -f src/third_party/pdfium_jbig2/jbig2_decode.cpp
+'''
 install = '''
+# setup.py runs local_build.py, which reads these: system libraries, no FetchContent downloads, Ninja, parallel jobs
+export USE_SYSTEM_DEPS=ON
+export CMAKE_ARGS="-DFETCHCONTENT_FULLY_DISCONNECTED=ON"
+export CMAKE_GENERATOR=Ninja
+export BUILD_THREADS="$(nproc)"
 python3 -m pip install --no-deps --no-build-isolation --no-index --no-compile \
     --root "$pkgdir" --prefix /usr .
+find "$pkgdir" -name 'pdf_parsers*.so' | grep -q .
 '''

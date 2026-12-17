@@ -1,0 +1,46 @@
+# Blend2D: 2D vector graphics engine with a JIT rasteriser. 2026-12-17, written for python-docling-parse (its PDF renderer).
+# This is a pinned fork snapshot, not a release (AGENTS.md rule 6): docling-parse's cmake/extlib_blend2d.cmake pins commit 408cec02 of
+# PeterStaar-IBM/blend2d (branch docling/0.21.2-patches): upstream 6dbc2cef (Blend2D 0.21.2) plus the stroker/rasteriser fixes #268, #270,
+# #271, #273 (proposed upstream as blend2d/blend2d#275; see DOCLING_BACKPORTS.md in the source) and docling's own fix. docling-parse's
+# renderer groundtruth depends on them, so stock Blend2D is not a substitute. When #275 is merged, move to a release of blend2d/blend2d.
+# AsmJit is a second source, the exact commit docling-parse pins next to Blend2D (0bd5787b: asmjit has no tags, and it generates the
+# rasteriser pipelines, so a different revision can shift pixels). It is EMBEDDED in Blend2D (ASMJIT_DIR, the default; Blend2D's own
+# documentation says an external asmjit is unsupported, and the embedded build uses ASMJIT_NO_FOREIGN / ASMJIT_NO_STDCXX): asmjit has no
+# stable API or ABI, so it gets no package of its own.
+# Shared and static libraries are both installed; the CMake config (blend2d::blend2d) comes from the shared build.
+name = "blend2d"
+version = "0.21.2_git20261103"
+release = 1
+summary = "2D vector graphics engine with a JIT rasteriser (docling fork of 0.21.2)"
+license = "Zlib"
+homepage = "https://blend2d.com"
+hostdeps = ["cmake", "ninja", "pkgconf"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/PeterStaar-IBM/blend2d/archive/408cec025e6fc36a7bbd7f641968cc7584600dc5.tar.gz", sha256 = "0731b0cabe892882dd8a934952cda6f6259086c9e478af712d2912863de68d6f" },
+    { url = "https://github.com/asmjit/asmjit/archive/0bd5787b54b575ed94bf32ac452153b34385c514.tar.gz", sha256 = "8d642612b05d0fd932beee8bdb8c9559c675cb4d2db2946b9636a1fef32b3fb9", unpack = false, name = "asmjit-0bd5787b.tar.gz" },
+]
+
+setup = '''
+# AsmJit into 3rdparty/asmjit, one of the places Blend2D looks (and ASMJIT_DIR names it anyway)
+mkdir -p 3rdparty/asmjit
+tar -xzf ../sources/asmjit-0bd5787b.tar.gz --strip-components=1 -C 3rdparty/asmjit
+test -f 3rdparty/asmjit/CMakeLists.txt
+%cmake \
+    -DBLEND2D_STATIC=OFF -DBLEND2D_TEST=OFF -DBLEND2D_DEMOS=OFF -DASMJIT_DIR="$PWD/3rdparty/asmjit"
+cmake -B build-static -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib \
+    -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+    -DBLEND2D_STATIC=ON -DBLEND2D_TEST=OFF -DBLEND2D_DEMOS=OFF -DBLEND2D_NO_INSTALL=ON -DASMJIT_DIR="$PWD/3rdparty/asmjit"
+'''
+build = '''
+%cmake_build
+cmake --build build-static
+'''
+install = '''
+%cmake_install
+# the static library: only the archive (config, targets and headers are the shared build's; the static build has asmjit embedded)
+install -Dm644 "$(find build-static -name 'libblend2d.a' | head -1)" "$pkgdir/usr/lib/libblend2d.a"
+test -f "$pkgdir/usr/lib/cmake/blend2d/blend2d-config.cmake"
+install -Dm644 LICENSE.md "$pkgdir/usr/share/licenses/blend2d/LICENSE.md"
+'''
