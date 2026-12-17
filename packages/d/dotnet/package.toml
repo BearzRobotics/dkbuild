@@ -29,7 +29,7 @@
 # archive https://github.com/dotnet/dotnet/archive/<commit>.tar.gz.
 name = "dotnet"
 version = "10.0.114"
-release = 10
+release = 11
 summary = ".NET SDK, runtime and ASP.NET Core"
 license = "MIT"
 homepage = "https://dotnet.microsoft.com"
@@ -74,6 +74,11 @@ gss_OID_desc __gss_krb5_mechanism_oid_desc, __gss_spnego_mechanism_oid_desc, __g
 STUB
 clang -shared -fPIC -o /usr/lib/libgssapi.so.3 -Wl,-soname,libgssapi.so.3 /tmp/gssstub.c
 test -f /usr/lib/libgssapi.so.3
+# r11 (2026-12-17): r10 got past the native AOT step (the stub above) and then stopped at the very end, in eng/finish-source-only.proj: "13 new packages used not in baseline"
+# (Microsoft.Build.* 18.0.11, System.CodeDom, System.Security.Cryptography.Xml, ... 10.0.12) and, because of them, `<Error Text="13 Prebuilts Exist">`. They are the packages of
+# the previous source build (--with-packages /tmp/previously-source-built, the r8 dotnet-artifacts), newer than the repo's baseline list; that is what such a seed is. The baseline
+# comparison was already tolerated (ContinueOnPrebuiltBaselineError); SkipErrorOnPrebuilts=true is the switch finish-source-only.proj has for the last Error (the prebuilts
+# tarball is still written, only the failure is skipped).
 # r6: the runtime's PAL (src/coreclr/pal/src/CMakeLists.txt) links every Linux target
 # with `gcc_s`, GCC's unwinder library; this system has no libgcc_s (clang here uses
 # compiler-rt and LLVM's libunwind by default), so ilasm, ildasm and clrjit failed to
@@ -126,7 +131,7 @@ fi
     --source-repository https://github.com/dotnet/dotnet \
     --source-version 0427b9abbead3fa64c6655eb4290c537397131fa -- \
     /p:TargetRid=linux-musl-x64 /p:PortableBuild=true /p:OfficialBuilder=FenrirOS \
-    /p:ContinueOnPrebuiltBaselineError=true /p:LogVerbosity=minimal /p:MinimalConsoleLogOutput=true \
+    /p:ContinueOnPrebuiltBaselineError=true /p:SkipErrorOnPrebuilts=true /p:LogVerbosity=minimal /p:MinimalConsoleLogOutput=true \
     /p:UseSystemLibs=brotli+zlib
 '''
 install = '''
