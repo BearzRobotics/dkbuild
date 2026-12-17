@@ -29,7 +29,9 @@ build = '''
 # already has a pip (one made from the tree does): it found it "already satisfied", and the package had no pip3.
 install = '''
 %make_install
-LD_LIBRARY_PATH="$PWD" ./python -m pip install --ignore-installed --no-deps --no-index --no-compile \
+# 3.15.3 (2026-12-17): the build root's own pip belongs to the OLD python (python3.14 site-packages), so the new ./python found no pip ("No module named pip", first
+# build). The bundled wheel is runnable itself: it is put on PYTHONPATH and pip installs itself from it.
+PYTHONPATH="$(echo Lib/ensurepip/_bundled/pip-*.whl)" LD_LIBRARY_PATH="$PWD" ./python -m pip install --ignore-installed --no-deps --no-index --no-compile \
     --root "$pkgdir" --prefix /usr Lib/ensurepip/_bundled/pip-*.whl
 [ -x "$pkgdir/usr/bin/pip3" ]
 '''
