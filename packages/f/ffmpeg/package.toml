@@ -2,6 +2,9 @@
 # cports is BSD-2-Clause, Copyright (c) Chimera Linux contributors.
 # DRAFT, made by `dkbuild import-cbuild`: review every "TODO(cbuild)" and the
 # dependency names (they are Chimera's) before building.
+# r20 (2026-12-17): vulkan-headers 1.4.371 no longer has VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME (the extension left vulkan_beta.h), and libavutil/hwcontext_vulkan.c
+# lists it unconditionally in optional_device_exts ("use of undeclared identifier", then five sizeof errors on the incomplete array). The macro is defined on
+# by a sed in setup, before the array, with the extension's string, "VK_KHR_portability_subset" (all the old header had), only when the header lacks it. Drop it when FFmpeg no longer needs it.
 # r15: patches/oapv-1.1-api.patch: FFmpeg commit c54710db21 (2026-09-24, "avcodec/liboapvenc: fix build with openapv >= 1.1"): the
 # tree's oapv is 1.1.3.0, whose oapvm_create() takes a descriptor ("too few arguments to function call, expected 2" in
 # libavcodec/liboapvenc.c); 8.1.3 predates the fix, which is guarded by OAPV_VER_APISET and so also builds with the older API.
@@ -19,7 +22,7 @@
 # !libs-main (2026-11-27, SPEC.md 5.7): what is left in the main package (presets, examples) is the ffmpeg program's.
 name = "ffmpeg"
 version = "8.1.3"
-release = 19
+release = 20
 summary = "Decoding, encoding and streaming software"
 license = "GPL-3.0-or-later"
 homepage = "https://ffmpeg.org"
@@ -37,6 +40,9 @@ export CFLAGS="${CFLAGS} -D_GNU_SOURCE"
 export LDFLAGS="${LDFLAGS} -Wl,-z,stack-size=0x200000"
 '''
 setup = '''
+# vulkan-headers 1.4.371 dropped VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME (see r20 in the header); define it ahead of the array that uses it.
+sed -i '/^static const VulkanOptExtension optional_device_exts\[\] = {/i #ifndef VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME\n#define VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME "VK_KHR_portability_subset"\n#endif\n' libavutil/hwcontext_vulkan.c
+grep -q '^#define VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME "VK_KHR_portability_subset"' libavutil/hwcontext_vulkan.c
 # Not enabled, with reasons: chromaprint and opencv are built on FFmpeg (a dependency
 # cycle); OSS (indev/outdev) needs <sys/soundcard.h>, which musl does not have and
 # nothing here uses; celt is superseded by Opus and has no package.
