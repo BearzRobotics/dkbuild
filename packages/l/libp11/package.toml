@@ -2,9 +2,10 @@
 # cports is BSD-2-Clause, Copyright (c) Chimera Linux contributors.
 # DRAFT, made by `dkbuild import-cbuild`: review every "TODO(cbuild)" and the
 # dependency names (they are Chimera's) before building.
+# r2 (2026-12-17): static library too (--enable-static; the shared stays the default). The dlopen modules (engine, provider) keep only their .so.
 name = "libp11"
 version = "0.4.21"
-release = 1
+release = 2
 summary = "Library implementing a layer between OpenSSL and PKCS#11"
 license = "LGPL-2.1-or-later"
 homepage = "https://github.com/OpenSC/libp11"
@@ -19,11 +20,15 @@ source = [
 setup = '''
 autoreconf -if -W none
 %configure \
-    --disable-static
+    --enable-static
 '''
 build = '''
 %make
 '''
 install = '''
 %make_install
+# the engine and the provider are dlopen modules (-module): libtool installs a useless .a for each, only libp11.a is a library
+find "$pkgdir/usr/lib" -mindepth 2 -name '*.a' -delete
+! find "$pkgdir/usr/lib" -mindepth 2 -name '*.a' | grep -q .
+test -f "$pkgdir/usr/lib/libp11.a"
 '''
