@@ -4,6 +4,10 @@ Decided by the user 2026-12-05. Not built yet (roadmap, "Repositories").
 
 ## Channels as built (2026-12-15, the user): unstable is the repository, stable is a snapshot of it
 
+**For now (2026-12-16, the user): `/stable/` serves the same files as `/unstable/`.** Until the first snapshot is promoted, `contrib/caddy/Caddyfile` points `/stable/` at `repo/`, so the images'
+stable line works from the first beta and a system on "stable" in fact follows the newest packages. The addresses do not change when snapshots start: put the `root` of the stable block back
+to `/mnt/dkbuild/stable/current` and run `contrib/promote-stable.dksh`. The announcement: the blog post "Stable is unstable, for now" on the website.
+
 Simpler than the two-build-trees idea below, and what is in place now (the architecture; there is no stable snapshot yet, the user: "no point in a stable yet"):
 
 - **unstable** is `repo/` exactly as dkbuild writes it. Served at `https://repo.fenriros.dev/unstable/x86_64/Packages.adb`. The old address `https://repo.fenriros.dev/x86_64/Packages.adb` is the
