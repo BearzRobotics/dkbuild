@@ -7,9 +7,12 @@
 # simply unavailable until installed).
 # Shared library only: like the tree's other KDE libraries, its CMake build
 # makes one kind, and its QML plugin and Plasma applet link the shared one.
+# r2 (2026-12-16): the build installed financequote.pl to /alkimia6/misc, outside /usr (policy check: "installs /alkimia6"). src/CMakeLists.txt sets
+# APPDATA_INSTALL_DIR to ${SHARE_INSTALL_DIR}, a KDE 4/5 variable that KDE's own KF6 install directories do not define, so it is empty. Giving it
+# the value "share" (relative, so it follows the prefix) puts the file in /usr/share/alkimia6/misc, as upstream intends; the test below proves it.
 name = "alkimia"
 version = "8.2.1"
-release = 1
+release = 2
 summary = "Library for common financial functionality"
 license = "LGPL-2.1-or-later"
 homepage = "https://invent.kde.org/office/alkimia"
@@ -29,6 +32,7 @@ source = [
 setup = '''
 %cmake \
     -DBUILD_WITH_QT6=ON \
+    -DSHARE_INSTALL_DIR=share \
     -DBUILD_TOOLS=ON \
     -DBUILD_APPLETS=ON \
     -DBUILD_WITH_WEBENGINE=ON \
@@ -40,4 +44,6 @@ build = '''
 '''
 install = '''
 %cmake_install
+test -f "$pkgdir/usr/share/alkimia6/misc/financequote.pl"
+test ! -e "$pkgdir/alkimia6"
 '''
