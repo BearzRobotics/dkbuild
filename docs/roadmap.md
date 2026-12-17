@@ -125,6 +125,23 @@ repository line is temporary: `tests/release-check.sh` fails before 1.0 while it
 | Packages on the install and rescue ISOs (`iso_repo`) | open: no image sets it yet |
 | Package ISOs and source ISOs | done, see "dkbuild features" |
 
+### The beta ISO set (2026-12-16, the user)
+
+Made when every package of the project is built and a first stable snapshot has been promoted (until then `/stable/` serves the same files as `/unstable/`, see docs/repositories.md).
+The first beta uses the GNU userland. Names: `dkbuild image --tag TEXT` keeps each ISO as `out/archive/FenrirOS-vN-NAME-TEXT-YYYYMMDD-HHMM.iso` (with `.sha256` and the log); `--date` does the same without the tag.
+
+| ISO (image file) | For | Public |
+|---|---|---|
+| `dkde` (`images/dkde.toml`) | the desktop, the main ISO of the beta | yes |
+| `dkde-devel` (`images/dkde-devel.toml`) | the desktop with development tools and `dkreport` | yes |
+| `rescue` (`images/rescue.toml`) | the rescue system: rescue-tools, base-devel, the static recovery tools | yes |
+| `server` (`images/server.toml`) | a server without a desktop; services ship inert (AGENTS.md rule 7) | yes |
+| `wsl` (`images/wsl.toml`) | Windows Subsystem for Linux, no graphical user land | yes |
+| `wsl-devel` (`images/wsl-dkde-devel.toml`) | WSL with the dkde desktop and development tools (WSLg: retest with a fresh tarball) | yes |
+| `uj` (`images/uj.toml`) | Uncle John's machine: far more than the others, the video drivers of his hardware | **private, never released** |
+
+After the GNU beta, when the build server is running (docs/build-server.md): try the same set with util-core and util-unix as the default userland, `sh` of util-unix included. If it fails, the bug reports say where.
+
 Image keys: `packages`, `exclude`, `unwanted` (apk `!name`), `services`, `users`,
 `issue`, `console` (agetty or dkconsole), `login` (console or greetd),
 `autologin`, `session`, `output`, `iso_repo`.
