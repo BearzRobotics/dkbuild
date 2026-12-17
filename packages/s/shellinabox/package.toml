@@ -1,12 +1,17 @@
 # Implements a web server that can export arbitrary command line tools to a web based... (BlackArch list, requested 2026-11-16; docs/requests.md). Generated from the sources' build files (autotools); the build dependencies are guessed from the #includes. Not built yet when written (wip/queue): expect first-build fixes.
+# 2026-12-17: r2. The link of shellinaboxd failed: undefined SSL_CTX_set_options, OPENSSL_sk_zero. Upstream loads OpenSSL (and PAM) with
+# dlopen() through a table of function pointers written for OpenSSL 1.x; with OpenSSL 3 those are real functions/macros the table does
+# not cover, and Makefile.am links shellinaboxd with -static, where dlopen cannot work on musl anyway. Fix: --disable-runtime-loading
+# (upstream's own switch: link -lssl -lcrypto -lpam directly) and drop the -static from shellinaboxd_LDFLAGS (sed, checked).
+# linux-pam-devel added to builddeps so that the PAM login support is built (it was silently left out: no security/pam_appl.h).
 name = "shellinabox"
 version = "2.21"
-release = 1
+release = 2
 summary = "Implements a web server that can export arbitrary command line tools to a web based..."
 license = "GPL-2.0-only"
 homepage = "https://github.com/shellinabox/shellinabox"
 hostdeps = ["make", "pkgconf", "autoconf", "automake", "libtool"]
-builddeps = ["openssl-devel", "zlib-ng-compat-devel", "linux-headers"]
+builddeps = ["openssl-devel", "zlib-ng-compat-devel", "linux-pam-devel", "linux-headers"]
 options = ["!check"]
 
 source = [
@@ -20,8 +25,10 @@ setup = '''
 # leaves utmp the parameter's name, as the code means it. (Source edit: sed.)
 sed -i '/^static void childProcess(/i #undef utmp' shellinabox/launcher.c
 test "$(grep -c '^#undef utmp$' shellinabox/launcher.c)" = 1
+sed -i 's/^shellinaboxd_LDFLAGS = -static$/shellinaboxd_LDFLAGS =/' Makefile.am
+grep -q '^shellinaboxd_LDFLAGS =$' Makefile.am
 autoreconf -fi
-%configure
+%configure --disable-runtime-loading
 '''
 build = '''
 %make

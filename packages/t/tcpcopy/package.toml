@@ -1,7 +1,10 @@
 # A TCP stream replay tool to support real testing of Internet server applications. (BlackArch list, requested 2026-11-16; docs/requests.md). Generated from the sources' build files (autotools); the build dependencies are guessed from the #includes. Not built yet when written (wip/queue): expect first-build fixes.
+# 2026-12-17: r2. tc_log.c (and tc_packets_module.c) use the Linux/glibc names of struct tcphdr (source, dest, seq, ack_seq); musl's
+# <netinet/tcp.h> only has them with _GNU_SOURCE. Upstream's auto/os/linux sets -D_GNU_SOURCE only for its configure feature
+# tests (CC_AUX_FLAGS), not for the compile, so it is passed with --with-cc-opt (no source edit).
 name = "tcpcopy"
 version = "1.2.0"
-release = 1
+release = 2
 summary = "A TCP stream replay tool to support real testing of Internet server applications."
 license = "BSD-3-Clause"
 homepage = "https://github.com/session-replay-tools/tcpcopy"
@@ -16,7 +19,7 @@ source = [
 setup = '''
 # its own nginx-style configure: no --sysconfdir/--libdir/--host (%configure's options are "invalid option"),
 # only --prefix (the binaries go to $prefix/sbin)
-./configure --prefix=/usr
+./configure --prefix=/usr --with-cc-opt=-D_GNU_SOURCE
 '''
 build = '''
 %make

@@ -1,12 +1,17 @@
 # oksh 7.9: the portable OpenBSD ksh (the pdksh lineage, kept current by the OpenBSD developers). Requested 2026-12-12 (the user: the missing major
 # shells). Static (options static); it has no dynamic loading. Installed as `oksh` (not `ksh`: that name is ksh93's). Its configure is a hand-written
 # script, not autoconf's, so it gets only the options it knows. Not built.
+# 2026-12-17: r2. emacs.c failed on undeclared cur_term/clear_screen/tputs/ERR: `configure --no-thanks` skips ALL checks (it only writes a
+# bare pconfig.h and a Makefile) so no HAVE_CURSES was defined, yet emacs.c's screen-clear code was still compiled; the
+# portable.h timeradd/timerclear redefinition warnings come from the same skipped checks. Fix: run the real configure (no --no-thanks)
+# and give it curses (ncurses-devel; ncurses-static for the static link) so ^L clears the screen (rule 3: build the feature).
 name = "oksh"
 version = "7.9"
-release = 1
+release = 2
 summary = "Portable OpenBSD ksh"
 license = "BSD-3-Clause AND ISC"
 homepage = "https://github.com/ibara/oksh"
+builddeps = ["ncurses-devel", "ncurses-static"]
 rundeps = ["base-files"]
 options = ["static", "!check"]
 
@@ -15,7 +20,8 @@ source = [
 ]
 
 setup = '''
-./configure --prefix=/usr --mandir=/usr/share/man --no-thanks
+./configure --prefix=/usr --mandir=/usr/share/man
+grep -q "^#define HAVE_NCURSES" pconfig.h
 '''
 build = '''
 make -j$jobs

@@ -1,9 +1,11 @@
 # presage: intelligent predictive text entry platform (word completion): for maliit-keyboard's word prediction; the documentation is not built (doxygen/graphviz not needed). Needed by the Lomiri stack, version 0.9.1. Recipe written after Alpine
 # Linux's testing/presage (MIT-licensed APKBUILD and patches; the software's licence is GPL-3.0-or-later).
 # Not built (queued, wip/queue): expect first-build fixes.
+# 2026-12-17: r2. src/lib/core/predictorRegistry.cpp uses std::inserter but includes only <set> and <algorithm>; libc++ does not
+# provide <iterator> transitively. <iterator> added (sed, checked). It was the only compile error in the log (two uses).
 name = "presage"
 version = "0.9.1"
-release = 1
+release = 2
 summary = "presage: intelligent predictive text entry platform (word completion)"
 license = "GPL-3.0-or-later"
 homepage = "https://presage.sourceforge.io"
@@ -17,6 +19,8 @@ source = [
 ]
 
 setup = '''
+sed -i 's|^#include <algorithm>$|#include <algorithm>\n#include <iterator>|' src/lib/core/predictorRegistry.cpp
+grep -q '^#include <iterator>$' src/lib/core/predictorRegistry.cpp
 autoreconf -fi
 %configure \
     --enable-documentation=no \

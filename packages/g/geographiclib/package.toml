@@ -5,9 +5,12 @@
 # and magnetic model data files are not part of the source (upstream's geographiclib-get-* scripts download them at run time,
 # from SourceForge); the tools work without them except Gravity, MagneticField and GeoidEval.
 # The Doxygen manual is off (BUILD_DOCUMENTATION=OFF is upstream's default); the man pages are installed from upstream's pre-made ones.
+# 2026-12-17: r2. Trigfun.hpp uses std::vector but includes only <functional> and <utility>; libc++ no longer provides <vector>
+# transitively (the build runs with -Werror). Every other public header was scanned and includes what it uses (directly or via
+# Constants.hpp/<vector>-including headers); Trigfun.hpp is the only one.
 name = "geographiclib"
 version = "2.7"
-release = 1
+release = 2
 summary = "Library for geodesic and geographic coordinate computations"
 license = "MIT"
 homepage = "https://geographiclib.sourceforge.io"
@@ -19,6 +22,8 @@ source = [
 ]
 
 setup = '''
+sed -i 's|^#include <functional>|#include <vector>\n#include <functional>|' include/GeographicLib/Trigfun.hpp
+grep -q '^#include <vector>' include/GeographicLib/Trigfun.hpp
 %cmake \
     -DBUILD_BOTH_LIBS=ON \
     -DBUILD_DOCUMENTATION=OFF \

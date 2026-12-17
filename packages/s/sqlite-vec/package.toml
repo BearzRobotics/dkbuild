@@ -8,9 +8,12 @@
 # the static library (libsqlite_vec0.a, for programs that link it in with SQLITE_VEC_STATIC).
 # SIMD: the Makefile only enables AVX and NEON for macOS; the plain build is used.
 # Not built (queued, wip/queue).
+# 2026-12-17: r2. sqlite-vec.c typedefs uint8_t/uint16_t/uint64_t from the BSD types u_int8_t/u_int16_t/u_int64_t (for glibc
+# systems); musl only declares those with _BSD_SOURCE/_DEFAULT_SOURCE, so the build failed with "unknown type name". The standard
+# types come from <stdint.h> already, so the three typedefs are deleted (sed, checked).
 name = "sqlite-vec"
 version = "0.1.9"
-release = 1
+release = 2
 summary = "Vector search extension for SQLite"
 license = "Apache-2.0 OR MIT"
 homepage = "https://github.com/asg017/sqlite-vec"
@@ -23,6 +26,8 @@ source = [
 ]
 
 build = '''
+sed -i '/^typedef u_int\(8\|16\|64\)_t uint\(8\|16\|64\)_t;$/d' sqlite-vec.c
+! grep -q 'u_int[0-9]*_t' sqlite-vec.c
 v=$(cat VERSION)
 major=${v%%.*}
 rest=${v#*.}

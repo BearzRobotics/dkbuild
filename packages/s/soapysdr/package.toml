@@ -5,9 +5,11 @@
 # bindings (Windows/.NET only; upstream's CMake has no switch, it needs a C# compiler).
 # libSoapySDR.a: upstream builds the library SHARED only (add_library(SoapySDR SHARED ...)), so the static one is a second,
 # library-only build of a copy of the tree with that word changed to STATIC (sed, then checked).
+# 2026-12-17: r2. include/SoapySDR/Types.hpp calls std::strtod but includes only <cstring>; libc++ no longer provides <cstdlib>
+# transitively. <cstdlib> is added after <cstring> (sed, checked) before the tree is copied for the static build.
 name = "soapysdr"
 version = "0.9.0"
-release = 1
+release = 2
 summary = "Vendor-neutral SDR hardware API and plugin loader"
 license = "BSL-1.0"
 homepage = "https://github.com/pothosware/SoapySDR"
@@ -21,6 +23,8 @@ source = [
 ]
 
 setup = '''
+sed -i 's|^#include <cstring>$|#include <cstring>\n#include <cstdlib>|' include/SoapySDR/Types.hpp
+grep -q '^#include <cstdlib>$' include/SoapySDR/Types.hpp
 cp -a . ../soapysdr-static
 sed -i 's/^add_library(SoapySDR SHARED$/add_library(SoapySDR STATIC/' ../soapysdr-static/lib/CMakeLists.txt
 grep -q '^add_library(SoapySDR STATIC$' ../soapysdr-static/lib/CMakeLists.txt
