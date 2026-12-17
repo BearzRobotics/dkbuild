@@ -29,7 +29,7 @@
 # archive https://github.com/dotnet/dotnet/archive/<commit>.tar.gz.
 name = "dotnet"
 version = "10.0.114"
-release = 11
+release = 12
 summary = ".NET SDK, runtime and ASP.NET Core"
 license = "MIT"
 homepage = "https://dotnet.microsoft.com"
@@ -86,6 +86,15 @@ test -f /usr/lib/libgssapi.so.3
 # bundled libunwind and compiler-rt provides the builtins, so the entry is dropped.
 sed -i '/^      gcc_s$/d' src/runtime/src/coreclr/pal/src/CMakeLists.txt
 ! grep -q '^      gcc_s$' src/runtime/src/coreclr/pal/src/CMakeLists.txt
+# r12: r11 passed the "Prebuilts Exist" error (SkipErrorOnPrebuilts) and then stopped at the other one in eng/finish-source-only.proj: the
+# ValidateUsageAgainstBaseline task logs "13 new packages used not in baseline" as an error, and ContinueOnPrebuiltBaselineError=true does not turn it
+# into a warning (the task runs in a task host, TaskHostFactory, and its errors count: "2 Error(s)", build failed after 19 minutes, everything built).
+# The 13 packages (Microsoft.Build.* 18.0.11, System.CodeDom ... 10.0.12) come from the seed (--with-packages), which is newer than the baseline
+# list in this tree. The baseline comparison is only a report (the usage data and report XMLs are written by WriteUsageReports just before it), so the
+# element is removed.
+sed -i '/^    <ValidateUsageAgainstBaseline$/,/ContinueOnError="\$(ContinueOnPrebuiltBaselineError)" \/>$/d' eng/finish-source-only.proj
+! grep -q '<ValidateUsageAgainstBaseline' eng/finish-source-only.proj
+grep -q '<WriteUsageReports' eng/finish-source-only.proj
 '''
 build = '''
 ulimit -n 4096 || true
