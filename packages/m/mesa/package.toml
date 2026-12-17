@@ -12,20 +12,26 @@
 #     i915, anv, hasvk), NVIDIA NVK, zink, Rusticl (OpenCL), lm-sensors. The Rust
 #     crates meson's wraps would download are sources, copied to its packagecache.
 # r9: libdisplay-info declared: it had been dropped silently.
+# 2026-12-17: 26.2.5 -> 26.3.2 (stable release; the user chose the newer line), release reset to 1. Checked against the new source: the
+#     LLVM 23 patch is dropped (26.3 has the LLVM >= 23 ObjectLinkingLayer code itself, lp_bld_init_orc.cpp); no option this recipe sets was
+#     removed (glx=dri stays; 'xlib' is gone from -Dglx, gallium-d3d10umd and d3d-drivers-path are gone); the Rust crate set is unchanged
+#     except mach2 (macOS-only, not needed); minimums are met by the tree (meson 1.12 >= 1.5, wayland-protocols 1.50 >= 1.49, libdrm,
+#     bindgen 0.73 >= 0.71.1, rustc, LLVMSPIRVLib 23.1 for LLVM 23.1). NEW in 26.3: the Vulkan virtio (Venus) driver requires
+#     venus-protocol == 1.1.3 (a wrap-git subproject); it is a source entry here, unpacked to subprojects/venus-protocol-1.1.3 in setup.
 name = "mesa"
-version = "26.2.5"
-release = 9
+version = "26.3.2"
+release = 1
 summary = "Mesa 3D Graphics Library"
 license = "MIT"
 homepage = "https://www.mesa3d.org"
-patches = ["mesa-26.2.5-llvm23-1.patch"]
 hostdeps = ["bindgen", "bison", "cbindgen", "flex", "glslang", "meson", "pkgconf", "python-mako", "python-ply", "python-pycparser", "python-pyyaml", "rust", "wayland", "wayland-protocols"]
 builddeps = ["libdisplay-info-devel", "llvm-devel", "elfutils-devel", "libarchive-devel", "libclc", "libclc-devel", "libdrm-devel", "libexpat-devel", "libffi-devel", "libglvnd-devel", "libva-devel", "libx11-devel", "libxcb-devel", "libxdamage-devel", "libxext-devel", "libxfixes-devel", "libxml2-devel", "libxrandr-devel", "libxshmfence-devel", "libxv-devel", "libxxf86vm-devel", "lm-sensors-devel", "lua-devel", "ncurses-devel", "spirv-llvm-translator-devel", "spirv-tools-devel", "vulkan-headers-devel", "wayland-devel", "wayland-protocols", "zlib-ng-compat-devel", "zstd-devel"]
 rundeps = []
 options = ["!cross", "!lto"]
 
 source = [
-    { url = "https://archive.mesa3d.org/mesa-26.2.5.tar.xz", sha256 = "794b3d1729075dae7ebd47c7283b7ca0cdb5dec668f7f11cc0a5d82f6138a0a5" },
+    { url = "https://archive.mesa3d.org/mesa-26.3.2.tar.xz", sha256 = "a517285df253e605b5f5cb3ed600c2b2d44540e32ce46aa118d244bec89b103d" },
+    { url = "https://gitlab.freedesktop.org/virgl/venus-protocol/-/archive/v1.1.3/venus-protocol-v1.1.3.tar.gz", sha256 = "c5a362ca28e0a35042db1baeadaf9183500b216841e49d72714b80bae50b4445", name = "venus-protocol-1.1.3.tar.gz" },
     { url = "https://static.crates.io/crates/bitflags/2.9.1/download", sha256 = "1b8e56985ec62d17e9c1001dc89c88ecd7dc08e47eba5ec7c29c7b5eeecde967", name = "bitflags-2.9.1.tar.gz" },
     { url = "https://static.crates.io/crates/cfg-if/1.0.0/download", sha256 = "baf1de4339761588bc0619e3cbc0120ee582ebb74b53b4efbf79117bd2da40fd", name = "cfg-if-1.0.0.tar.gz" },
     { url = "https://static.crates.io/crates/equivalent/1.0.1/download", sha256 = "5443807d6dff69373d433ab9ef5378ad8df50ca6298caf15de6e52e24aaf54d5", name = "equivalent-1.0.1.tar.gz" },
@@ -61,6 +67,10 @@ source = [
 setup = '''
 mkdir -p subprojects/packagecache
 cp /build/sources/*.tar.gz subprojects/packagecache/
+# venus-protocol 1.1.3: the Vulkan virtio driver's required subproject (meson uses the existing directory, no download)
+mkdir -p subprojects/venus-protocol-1.1.3
+tar -xf /build/sources/venus-protocol-1.1.3.tar.gz -C subprojects/venus-protocol-1.1.3 --strip-components=1
+test -f subprojects/venus-protocol-1.1.3/meson.build
 export CARGO_HOME=/tmp/cargo-home
 %meson \
     --wrap-mode=nodownload \
