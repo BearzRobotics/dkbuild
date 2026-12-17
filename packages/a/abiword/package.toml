@@ -11,7 +11,7 @@
 # wv-devel: configure requires wv-1.0 (the Word importer).
 name = "abiword"
 version = "3.0.8"
-release = 10
+release = 11
 summary = "Word processor"
 license = "GPL-2.0-or-later"
 homepage = "https://gitlab.gnome.org/World/AbiWord"
@@ -78,6 +78,11 @@ perl -0pi -e 's/class APFilterList\s*:\s*public std::binary_function<[^>]*>\s*\{
 # (mStringPool.insert, grepped), and AbiWord's own UT_UCS4String is built from a UT_UCS4Char* the same way, so it is the value type (source edit: sed).
 sed -i 's/std::map<UT_uint16, std::basic_string<UT_UCS4Char> > stringpool_map/std::map<UT_uint16, UT_UCS4String> stringpool_map/' plugins/sdw/xp/ie_imp_StarOffice.h
 grep -q 'std::map<UT_uint16, UT_UCS4String> stringpool_map' plugins/sdw/xp/ie_imp_StarOffice.h
+# r11 (2026-12-17): ODi_TextContent_ListenerState.cpp:1336 uses std::bind2nd(std::not_equal_to<...>(), UCS_SPACE) in a find_if; libc++ (C++17 and later) removed
+# bind2nd ("no member named 'bind2nd' in namespace 'std'"). The two lines are one lambda with the same meaning (first character that is not a space).
+sed -i '/std::bind2nd( std::not_equal_to<UT_UCS4Char>(),/{N;s/.*/        [](UT_UCS4Char c) { return c != UCS_SPACE; });/}' plugins/opendocument/imp/xp/ODi_TextContent_ListenerState.cpp
+grep -q 'return c != UCS_SPACE; });' plugins/opendocument/imp/xp/ODi_TextContent_ListenerState.cpp
+! grep -rq 'std::bind2nd' src plugins
 ./autogen-common.sh
 autoreconf --force --install
 %configure \
