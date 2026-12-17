@@ -2,9 +2,12 @@
 # cports is BSD-2-Clause, Copyright (c) Chimera Linux contributors.
 # r+1 (2026-11-17): builddep python-nanobind, not python-nanobind-devel: python-nanobind keeps its headers and CMake files inside the Python package, so no -devel
 # package exists and the build was skipped ("needs python-nanobind-devel, which is not built").
+# r7 (2026-12-17, the user: static libraries too, beside the shared ones): OPENVDB_CORE_STATIC off -> on (OPENVDB_CORE_SHARED stays on). One configure
+# builds both libopenvdb.so and libopenvdb.a; the CMake alias `openvdb` points at the shared one when both exist, so the tools, the Python module,
+# the tests and dependents keep linking the shared library. Not built yet: the core sources are compiled twice (a long build); look at the log.
 name = "openvdb"
 version = "13.0.0"
-release = 6
+release = 7
 summary = "Sparse volume data tools"
 license = "MPL-2.0"
 homepage = "https://www.openvdb.org"
@@ -21,7 +24,8 @@ source = [
 setup = '''
 %cmake \
     -Dnanobind_DIR="$(python3 -m nanobind --cmake_dir)" \
-    -DOPENVDB_CORE_STATIC=OFF \
+    -DOPENVDB_CORE_SHARED=ON \
+    -DOPENVDB_CORE_STATIC=ON \
     -DOPENVDB_BUILD_NANOVDB=ON \
     -DOPENVDB_BUILD_PYTHON_MODULE=ON \
     -DOPENVDB_BUILD_UNITTESTS=ON

@@ -1,8 +1,11 @@
 # Imported from Chimera Linux cports: /tmp/claude-1000/-stuff-git-dkbuild/d8b7a1e7-c48c-4fe9-b3a3-e71798cac65d/scratchpad/cports-full/main/ptex/template.py
 # cports is BSD-2-Clause, Copyright (c) Chimera Linux contributors.
+# r3 (2026-12-17, the user: static libraries too, beside the shared ones): PTEX_BUILD_STATIC_LIBS on (PTEX_BUILD_SHARED_LIBS stays on): one configure builds
+# libPtex.so and libPtex.a. The project links its tools and tests with Ptex_static when the static library is built; the sed makes that Ptex_dynamic,
+# so they link the shared library as before. ptex.pc gets Libs.private: -lz (libPtex.a needs zlib, and the file named no private library).
 name = "ptex"
 version = "2.4.3"
-release = 2
+release = 3
 summary = "Texture mapping library"
 license = "BSD-3-Clause"
 homepage = "https://ptex.us"
@@ -15,8 +18,14 @@ source = [
 ]
 
 setup = '''
+sed -i 's/set(PTEX_LIBRARY Ptex_static)/set(PTEX_LIBRARY Ptex_dynamic)/' CMakeLists.txt
+! grep -q 'set(PTEX_LIBRARY Ptex_static)' CMakeLists.txt
+# ptex.pc names no private libraries: a static link (pkg-config --static) needs zlib, which libPtex.a does not carry
+sed -i 's/^Libs: -L"${libdir}" -l@PTEX_OUTPUT_NAME@$/&\nLibs.private: -lz/' src/build/ptex.pc.in
+grep -q '^Libs.private: -lz$' src/build/ptex.pc.in
 %cmake \
-    -DPTEX_BUILD_STATIC_LIBS=OFF
+    -DPTEX_BUILD_SHARED_LIBS=ON \
+    -DPTEX_BUILD_STATIC_LIBS=ON
 '''
 build = '''
 %cmake_build

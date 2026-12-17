@@ -1,9 +1,14 @@
 # Imported from Chimera Linux cports: main/upower/template.py
 # cports is BSD-2-Clause, Copyright (c) Chimera Linux contributors.
 # 2026-12-17: 1.91.5 -> 1.91.6 (patch release)
+# r2 (2026-12-17, the user: static libraries too, beside the shared ones): -Ddefault_library=shared dropped (the tree default is both).
+# libupower-glib is declared with shared_library() upstream, so default_library does not reach it: sed makes it library(), which builds
+# both kinds. It also takes the internal static helper (libupower-dbus, the generated D-Bus code) in with link_whole, because a .a does
+# not carry its static dependencies and libupower-glib.a would otherwise miss those symbols. The shared library, the daemon and the
+# tests link as before. Checked on the host (dummy backend, no introspection): libupower-glib.a comes out with the generated D-Bus objects in it.
 name = "upower"
 version = "1.91.6"
-release = 1
+release = 2
 summary = "Abstraction for enumerating power devices"
 license = "GPL-2.0-or-later"
 homepage = "https://upower.freedesktop.org"
@@ -18,8 +23,11 @@ source = [
 ]
 
 setup = '''
+sed -i -e "s/shared_library('upower-glib'/library('upower-glib'/" \
+    -e "s/dependencies: \[ gobject_dep, gio_dep, upowerd_dbus_dep \],/&\n    link_whole: upowerd_dbus,/" libupower-glib/meson.build
+grep -q "^libupower_glib = library('upower-glib'" libupower-glib/meson.build
+grep -q 'link_whole: upowerd_dbus,' libupower-glib/meson.build
 %meson \
-    -Ddefault_library=shared \
     -Dos_backend=linux \
     -Dsystemdsystemunitdir=no \
     -Dintrospection=enabled \

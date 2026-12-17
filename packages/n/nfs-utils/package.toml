@@ -4,9 +4,13 @@
 # (krb5_principal_get_realm, krb5_string_to_enctype with a context, no error_message()...) and is dropped: gssd
 # is written for MIT krb5 (configure's HAVE_KRB5 path). heimdal-static is gone with it (--disable-static: the
 # programs link krb5 as shared libraries).
+# r6 (2026-12-17, the user: static libraries too, beside the shared ones): --disable-static dropped for libnfsidmap (the only installed library;
+# the programs still link its shared library, libtool's default). The id-mapping plugins in /usr/lib/libnfsidmap are -module libraries that
+# libnfsidmap dlopens: libtool would add a .a for each with static enabled, they are removed again (a plugin archive cannot be used).
+# The note above about heimdal-static (r5) is about the programs linking krb5 shared, which stays.
 name = "nfs-utils"
 version = "2.8.2"
-release = 5
+release = 6
 summary = "Utilities for managing NFS"
 license = "GPL-2.0-or-later"
 homepage = "https://linux-nfs.org"
@@ -27,7 +31,7 @@ setup = '''
 autoreconf -if -W none
 %configure \
     --disable-sbin-override \
-    --disable-static \
+    --enable-static \
     --enable-junction \
     --enable-libmount-mount \
     --enable-nfsdcltrack \
@@ -38,6 +42,10 @@ build = '''
 '''
 install = '''
 %make_install
+# plugin archives (see the r6 note); the static libnfsidmap.a stays
+rm -f "$pkgdir"/usr/lib/libnfsidmap/*.a
+test -f "$pkgdir/usr/lib/libnfsidmap.a"
+test -f "$pkgdir/usr/lib/libnfsidmap.so"
 # helpers the services run
 for n in nfs-server proc-fs-nfsd rpc_pipefs; do install -Dm755 $pkgfiles/dinit-$n "$pkgdir/usr/lib/dinit-$n"; done
 # services

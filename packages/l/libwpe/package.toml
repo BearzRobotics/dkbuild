@@ -1,8 +1,12 @@
 # Imported from Chimera Linux cports: /tmp/claude-1000/-stuff-git-dkbuild/d8b7a1e7-c48c-4fe9-b3a3-e71798cac65d/scratchpad/cports-full/main/libwpe/template.py
 # cports is BSD-2-Clause, Copyright (c) Chimera Linux contributors.
+# r2 (2026-12-17, the user: static libraries too, beside the shared ones): meson.build picks src/loader.c (dlopens the WPE backend)
+# only when default_library == 'shared' and src/loader-static.c otherwise, so default_library=both would give the shared library
+# the wrong loader. Two configures instead: build/ is shared (the system's libwpe), build-static/ supplies only libwpe-1.0.a.
+# Native only (no --cross-file for the second tree; cross builds are on standby).
 name = "libwpe"
 version = "1.16.3"
-release = 1
+release = 2
 summary = "General-purpose library for WPE WebKit"
 license = "BSD-2-Clause"
 homepage = "https://wpewebkit.org"
@@ -17,11 +21,18 @@ source = [
 setup = '''
 %meson \
     -Ddefault_library=shared
+meson setup build-static --prefix=/usr --buildtype=release --wrap-mode=nodownload -Dwerror=false -Ddefault_library=static
 '''
 build = '''
 %meson_build
+ninja -C build-static
 '''
 install = '''
 %meson_install
+# the static library from the second tree; nothing else of it is installed
+DESTDIR="$PWD/staticroot" ninja -C build-static install
+cp -a staticroot/usr/lib/libwpe-1.0.a "$pkgdir/usr/lib/"
+test -f "$pkgdir/usr/lib/libwpe-1.0.so"
+test -f "$pkgdir/usr/lib/libwpe-1.0.a"
 install -Dm644 COPYING "$pkgdir/usr/share/licenses/libwpe/COPYING"
 '''

@@ -13,13 +13,17 @@
 # ioctl(int, int, ...) prototype. cports' bogus-test.patch (drops a
 # check_POTFILES.sh test) is not used: it edits Makefile.am, which would make the
 # shipped Makefile.in regenerate with automake, and the tests are off here.
-# No static libraries: VLC is shared plugins loaded by libvlccore, and --enable-static also makes a
-# vlc-static program that fails to link (vlc_module_name defined twice).
+# r2 (2026-12-17, the user: static libraries too, beside the shared ones): --disable-static -> --enable-static, for libvlccore.a and libvlc.a.
+# Before, it was off because --enable-static also makes bin/vlc-static (a noinst debug program with every plugin linked in) that fails to link
+# (vlc_module_name defined twice). The sed in setup removes it from bin/Makefile.in's noinst_PROGRAMS: nothing of it is installed. The plugins
+# stay modules that libvlccore dlopens: libtool would also build and install a .a for each, they are removed after the install (a plugin
+# archive cannot be used). Not built yet: libtool compiles the plugin sources twice now (a longer build); look at the log for bin/ and at
+# /usr/lib/vlc for stray archives.
 # The shipped configure is used (no ./bootstrap, which regenerates it with the
 # autotools); cports regenerates for slibtool, this tree uses GNU libtool.
 name = "vlc"
 version = "3.0.24"
-release = 1
+release = 2
 summary = "Media player program"
 license = "GPL-2.0-or-later AND LGPL-2.1-or-later"
 homepage = "https://www.videolan.org/vlc"
@@ -47,8 +51,10 @@ export BUILDCC="$CC"
 export LIBS="-Wl,$($CC -print-libgcc-file-name)"
 '''
 setup = '''
+sed -i 's/^\(@BUILD_VLC_TRUE@@HAVE_OSX_FALSE@noinst_PROGRAMS =\) vlc-static\$(EXEEXT)$/\1/' bin/Makefile.in
+grep -q '^@BUILD_VLC_TRUE@@HAVE_OSX_FALSE@noinst_PROGRAMS =$' bin/Makefile.in
 %configure \
-    --enable-shared --disable-static \
+    --enable-shared --enable-static \
     --disable-a52 --disable-dca --disable-libmpeg2 --disable-live555 \
     --disable-freerdp --disable-libplacebo --disable-upnp \
     --enable-alsa --enable-aom --enable-archive --enable-bluray \
@@ -76,6 +82,10 @@ install = '''
 # libcompat.a is an internal helper archive; plugins.dat is made by the
 # package trigger (vlc-cache-gen) on the target
 rm -f "$pkgdir/usr/lib/vlc/libcompat.a" "$pkgdir/usr/lib/vlc/plugins/plugins.dat"
+# the plugins' static archives (see the r2 note); libvlccore.a and libvlc.a in /usr/lib stay
+find "$pkgdir/usr/lib/vlc" -name '*.a' -delete
+test -f "$pkgdir/usr/lib/libvlccore.a"
+test -f "$pkgdir/usr/lib/libvlc.a"
 install -Dm644 COPYING "$pkgdir/usr/share/licenses/vlc/COPYING"
 '''
 
