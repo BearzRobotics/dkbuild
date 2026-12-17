@@ -2,13 +2,13 @@
 # cports is BSD-2-Clause, Copyright (c) Chimera Linux contributors.
 name = "freerdp"
 version = "3.33.1"
-release = 2
+release = 3
 summary = "RDP clients and libraries"
 license = "Apache-2.0"
 homepage = "https://www.freerdp.com"
 patches = ["bsd-date.patch", "no-auto-lto.patch"]
 hostdeps = ["cmake", "docbook-xsl", "libxslt", "ninja", "pkgconf", "wayland"]
-builddeps = ["cairo-devel", "cups-devel", "ffmpeg-devel", "fuse-devel", "gsm-devel", "heimdal-devel", "json-c-devel", "libjpeg-turbo-devel", "libpulse-devel", "libusb-devel", "libwebp-devel", "libx11-devel", "libxcursor-devel", "libxdamage-devel", "libxfixes-devel", "libxi-devel", "libxinerama-devel", "libxkbcommon-devel", "libxkbfile-devel", "libxrandr-devel", "libxv-devel", "linux-headers", "openssl-devel", "pcsc-lite-devel", "pkcs11-helper-devel", "sdl2-compat-devel", "sdl2-ttf-devel", "uriparser-devel", "wayland-devel", "zlib-ng-compat-devel"]
+builddeps = ["cairo-devel", "cups-devel", "ffmpeg-devel", "fuse-devel", "gsm-devel", "krb5-devel", "json-c-devel", "libjpeg-turbo-devel", "libpulse-devel", "libusb-devel", "libwebp-devel", "libx11-devel", "libxcursor-devel", "libxdamage-devel", "libxfixes-devel", "libxi-devel", "libxinerama-devel", "libxkbcommon-devel", "libxkbfile-devel", "libxrandr-devel", "libxv-devel", "linux-headers", "openssl-devel", "pcsc-lite-devel", "pkcs11-helper-devel", "sdl2-compat-devel", "sdl2-ttf-devel", "uriparser-devel", "wayland-devel", "zlib-ng-compat-devel"]
 
 source = [
     { url = "https://pub.freerdp.com/releases/freerdp-3.33.1.tar.gz", sha256 = "4431bbf04d370545cfe2924b9d9f116b95c90c64ff156b2550bbaf82d34e7124" },
@@ -20,17 +20,8 @@ export CFLAGS="${CFLAGS} -DNDEBUG"
 export CXXFLAGS="$CXXFLAGS -include cstdlib -include cstdint -include cstring -include string -include memory"
 '''
 setup = '''
-# 2026-12-04: winpr/libwinpr/sspi/Kerberos/krb5glue_heimdal.c does not match krb5glue.h in 3.33.1 (the heimdal variant was not kept up): the settings type of
-# krb5glue_get_init_creds is the _V2 one in the header, and Data_Read_UINT32 is not usable there; krb5glue_mit.c has the working forms, used the same way (untested)
-f=winpr/libwinpr/sspi/Kerberos/krb5glue_heimdal.c
-sed -i 's/SEC_WINPR_KERBEROS_SETTINGS\* krb_settings/SEC_WINPR_KERBEROS_SETTINGS_V2* krb_settings/' $f
-sed -i 's/Data_Read_UINT32((data + 20), (\*flags));/*flags = winpr_Data_Get_UINT32(data + 20);/' $f
-grep -q 'SETTINGS_V2\* krb_settings' $f && grep -q 'winpr_Data_Get_UINT32(data + 20)' $f
-# kerberos.c with Heimdal: krb5_data.data is a void*, and the wrong-realm error is spelt KRB5_KDC_ERR_WRONG_REALM
-f=winpr/libwinpr/sspi/Kerberos/kerberos.c
-sed -i 's/reply->data\[len\] = '\''\\0'\'';/((char*)reply->data)[len] = '\''\\0'\'';/' $f
-sed -i 's/case KRB5KDC_ERR_WRONG_REALM:/case KRB5_KDC_ERR_WRONG_REALM:/' $f
-grep -q '((char\*)reply->data)\[len\]' $f && grep -q 'case KRB5_KDC_ERR_WRONG_REALM:' $f
+# 2026-12-16: Heimdal replaced by MIT krb5. FindKRB5.cmake prefers pkg-config mit-krb5 (krb5 ships mit-krb5.pc), so FreeRDP builds krb5glue_mit.c and the
+# r2 sed edits to krb5glue_heimdal.c / kerberos.c (Heimdal-only breakage) are gone.
 %cmake \
     -DCMAKE_BUILD_TYPE=Release \
     -DWITH_ALSA=OFF \

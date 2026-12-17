@@ -3,12 +3,12 @@
 # !libs-main (2026-11-27, SPEC.md 5.7): the client library does not need the server and its test suite.
 name = "mariadb"
 version = "13.0.2"
-release = 5
+release = 6
 summary = "MariaDB database server and client"
 license = "GPL-2.0-only"
 homepage = "https://mariadb.org"
 hostdeps = ["cmake", "ninja", "pkgconf", "bison", "perl"]
-builddeps = ["libatomic-chimera-devel", "ncurses-devel", "openssl-devel", "zlib-ng-compat-devel", "libxml2-devel", "pcre2-devel", "lz4-devel", "zstd-devel", "xz-devel", "bzip2-devel", "snappy-devel", "liburing-devel", "curl-devel", "linux-headers", "heimdal-devel", "libedit-devel", "jemalloc-devel", "cracklib-devel", "fmt-devel", "linux-pam-devel"]
+builddeps = ["libatomic-chimera-devel", "ncurses-devel", "openssl-devel", "zlib-ng-compat-devel", "libxml2-devel", "pcre2-devel", "lz4-devel", "zstd-devel", "xz-devel", "bzip2-devel", "snappy-devel", "liburing-devel", "curl-devel", "linux-headers", "krb5-devel", "libedit-devel", "jemalloc-devel", "cracklib-devel", "fmt-devel", "linux-pam-devel"]
 options = ["!libs-main", "!check", "jobs:12"]
 
 source = [
@@ -40,7 +40,9 @@ grep -qw 'ERA_,' $d/src/include/duckdb/common/enums/date_part_specifier.hpp
 # libraries go in /usr/lib here: the layout's lib64 becomes lib.
 sed -i 's|SET(INSTALL_LIBDIR_RPM                "lib64")|SET(INSTALL_LIBDIR_RPM                "lib")|' cmake/install_layout.cmake
 ! grep -q 'INSTALL_LIBDIR_RPM *"lib64"' cmake/install_layout.cmake
-# Heimdal's krb5-config gives only -lgssapi; the GSSAPI plugin calls krb5 too.
+# r6 (2026-12-16): MIT Kerberos replaces Heimdal. -DGSSAPI_FLAVOR=MIT makes MariaDB's cmake take the libraries from
+# `krb5-config --libs gssapi`, which with MIT lists libgssapi_krb5, libkrb5 and the rest: the GSSAPI_LIBS="gssapi;krb5"
+# override (Heimdal's krb5-config gave only -lgssapi, the plugin calls krb5 too) is gone.
 # Position-independent code throughout: the embedded server (libmariadbd.so)
 # links the static tpool and server libraries.
 %cmake \
@@ -55,7 +57,7 @@ sed -i 's|SET(INSTALL_LIBDIR_RPM                "lib64")|SET(INSTALL_LIBDIR_RPM 
     -DWITH_EMBEDDED_SERVER=ON \
     -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
     -DWITH_SSL=system \
-    -DGSSAPI_FLAVOR=HEIMDAL -DGSSAPI_LIBS="gssapi;krb5" \
+    -DGSSAPI_FLAVOR=MIT \
     -DWITH_ZLIB=system \
     -DWITH_PCRE=system \
     -DWITH_LIBFMT=system \
@@ -68,11 +70,9 @@ sed -i 's|SET(INSTALL_LIBDIR_RPM                "lib64")|SET(INSTALL_LIBDIR_RPM 
     -DPLUGIN_SPIDER=YES
 '''
 build = '''
-# Heimdal's krb5-config gives only -lgssapi; the GSSAPI plugin calls krb5 too
 %cmake_build
 '''
 install = '''
-# Heimdal's krb5-config gives only -lgssapi; the GSSAPI plugin calls krb5 too
 %cmake_install
 install -Dm644 $pkgfiles/mariadb "$pkgdir/etc/dinit.d/mariadb"
 install -Dm644 $pkgfiles/sysusers.conf "$pkgdir/usr/lib/sysusers.d/mariadb.conf"

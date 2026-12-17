@@ -4,7 +4,7 @@
 # Built with: TLS (OpenSSL), PAM, libcap, ICU, PCRE2, libsodium (argon2
 # password schemes), zlib/bzip2/lz4/zstd compression, and as plugins in their
 # own packages: LDAP (OpenLDAP), SQL with MySQL (MariaDB), PostgreSQL and
-# SQLite, GSSAPI (Heimdal), Lua (5.4), full-text search with Xapian
+# SQLite, GSSAPI (MIT Kerberos), Lua (5.4), full-text search with Xapian
 # (fts-flatcurve) and Solr, with Snowball stemming and textcat language
 # detection. Pigeonhole with ManageSieve and Sieve LDAP storage.
 # Left out: libunwind (crash backtraces; Dovecot wants the nongnu libunwind,
@@ -19,14 +19,14 @@
 # no certificate; /usr/share/doc/dovecot/README.FenrirOS says how to set it up.
 name = "dovecot"
 version = "2.4.5"
-release = 3
+release = 4
 summary = "IMAP and POP3 server"
 license = "LGPL-2.1-only AND MIT"
 homepage = "https://www.dovecot.org"
 hostdeps = ["pkgconf", "perl"]
 builddeps = ["openssl-devel", "linux-pam-devel", "libcap-devel", "icu-devel", "pcre2-devel", "libsodium-devel",
              "zlib-ng-compat-devel", "bzip2-devel", "lz4-devel", "zstd-devel",
-             "openldap-devel", "mariadb-devel", "postgresql-devel", "sqlite-devel", "heimdal", "heimdal-devel",
+             "openldap-devel", "mariadb-devel", "postgresql-devel", "sqlite-devel", "krb5", "krb5-devel",
              "lua-devel", "xapian-core-devel", "snowball-devel", "libexttextcat-devel", "libexpat-devel"]
 rundeps = ["linux-pam-base"]
 
@@ -71,19 +71,9 @@ done
     --without-cassandra \
     --without-cdb \
     --without-systemd
-# src/lib-sasl's test-sasl-authentication test program (built by `all`, not
-# installed) links gssapi-dummy.c, a stand-in for MIT Kerberos's GSSAPI: it
-# assigns to GSS_C_NT_HOSTBASED_SERVICE and uses KRB5_CALLCONV, which Heimdal's
-# headers define as macros / do not have (errors in gssapi-dummy.c). Take that
-# one program out of the generated Makefile; the GSSAPI plugin itself is built.
-sed -i '/^am__EXEEXT_1 = /{N;s/ \\\n\ttest-sasl-authentication\$(EXEEXT)//}' src/lib-sasl/Makefile
-grep -q '^am__EXEEXT_1 = test-sasl-oauth2$(EXEEXT) test-sasl-client$(EXEEXT)$' src/lib-sasl/Makefile
-# src/lib-sasl/sasl-server-mech-gssapi.c uses krb5_context, krb5_principal and
-# krb5_kuserok but includes only the GSSAPI headers: MIT's gssapi_krb5.h pulls in
-# <krb5.h>, Heimdal's does not ("use of undeclared identifier 'krb5_context'", r3).
-sed -i '/^#include "auth-gssapi.h"$/a\
-#include <krb5.h>' src/lib-sasl/sasl-server-mech-gssapi.c
-grep -Fxq '#include <krb5.h>' src/lib-sasl/sasl-server-mech-gssapi.c
+# r4 (2026-12-16): with MIT Kerberos the Heimdal workarounds are gone: gssapi-dummy.c (the stand-in for MIT's GSSAPI that
+# src/lib-sasl's test-sasl-authentication links) is written for MIT's headers, and MIT's gssapi_krb5.h pulls in <krb5.h>,
+# which sasl-server-mech-gssapi.c needs; nothing is edited there any more.
 '''
 build = '''
 # src/lib-json/test-json-generator.c (a test helper, built in `all`) sends

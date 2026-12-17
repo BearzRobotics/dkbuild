@@ -2,8 +2,13 @@
 # SMTPUTF8 (libidn, libidn2), SRS, content scanning (Rspamd/SpamAssassin and
 # malware scanners), Proxy Protocol and SOCKS, PAM, embedded Perl, maildir/
 # mailstore/MBX delivery and LMTP, and the authenticators plaintext,
-# CRAM-MD5, SPA, TLS, external, Dovecot, Cyrus SASL (libsasl) and Heimdal
-# GSSAPI. Lookups: lsearch family, dbm, cdb, dsearch, dnsdb, passwd built in;
+# CRAM-MD5, SPA, TLS, external, Dovecot, Cyrus SASL (libsasl) and
+# GSSAPI (MIT Kerberos).
+# r2 (2026-12-16): Kerberos is MIT krb5 now. Exim has one GSSAPI authenticator, named heimdal_gssapi after the library it
+# was written for (AUTH_HEIMDAL_GSSAPI), but it uses only the standard GSSAPI calls plus krb5 keytab functions and
+# gsskrb5_register_acceptor_identity(), which MIT's <gssapi/gssapi_krb5.h> defines as krb5_gss_register_acceptor_identity;
+# so the same switch builds it against MIT. The pkg-config modules are MIT's krb5-gssapi and krb5 (the source also calls
+# krb5_init_context and the keytab functions, so libkrb5 is linked too). Lookups: lsearch family, dbm, cdb, dsearch, dnsdb, passwd built in;
 # ldap (OpenLDAP), mysql (MariaDB), pgsql, sqlite, lmdb, redis (hiredis),
 # json (jansson) and psl (libpsl) as modules in /usr/lib/exim/modules, the
 # first four as subpackages. Hints databases in TDB (no Berkeley DB here).
@@ -18,13 +23,13 @@
 # /usr/sbin/sendmail, so only one of them can be installed.
 name = "exim"
 version = "4.100.2"
-release = 1
+release = 2
 summary = "Message transfer agent"
 license = "GPL-2.0-or-later"
 homepage = "https://www.exim.org"
 hostdeps = ["pkgconf", "perl"]
 builddeps = ["perl", "openssl-devel", "pcre2-devel", "linux-pam-devel", "libidn-devel", "libidn2-devel", "libsasl-devel",
-             "heimdal-devel", "tdb-devel", "openldap-devel", "mariadb-devel", "postgresql-devel", "sqlite-devel",
+             "krb5-devel", "tdb-devel", "openldap-devel", "mariadb-devel", "postgresql-devel", "sqlite-devel",
              "lmdb-devel", "hiredis-devel", "jansson-devel", "libpsl-devel"]
 # one mail server: each has sendmail, mailq and newaliases
 rundeps = ["linux-pam-base", "!opensmtpd", "!postfix"]
@@ -113,7 +118,7 @@ AUTH_CYRUS_SASL=yes
 AUTH_DOVECOT=yes
 AUTH_EXTERNAL=yes
 AUTH_HEIMDAL_GSSAPI=yes
-AUTH_HEIMDAL_GSSAPI_PC=heimdal-gssapi heimdal-krb5
+AUTH_HEIMDAL_GSSAPI_PC=krb5-gssapi krb5
 AUTH_PLAINTEXT=yes
 AUTH_SPA=yes
 AUTH_TLS=yes
