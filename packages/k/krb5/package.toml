@@ -26,7 +26,9 @@ source = [
 
 environment = '''
 # the tree's compiler is clang (C23 by default in recent versions): krb5's K&R-style declarations in some tests and the old autoconf probes would stop on it
-export CFLAGS="$CFLAGS -Wno-implicit-function-declaration -Wno-int-conversion -Wno-incompatible-pointer-types"
+export CFLAGS="$CFLAGS -Wno-implicit-function-declaration -Wno-int-conversion -Wno-incompatible-pointer-types -fcommon"
+# kdb5_util links two objects that both define master_keyblock without `extern` (a tentative definition); clang defaults to -fno-common and the link stops with
+# "duplicate symbol: master_keyblock" (first build, 2026-12-16): -fcommon is the old behaviour krb5 relies on
 '''
 # krb5's configure refuses --enable-static together with --enable-shared ("--enable-static must be specified with --disable-shared", seen in the first
 # build's log, 2026-12-16), and its static build also turns the programs static. So the tree is copied before configuring, the shared build is the system's,
