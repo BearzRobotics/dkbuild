@@ -29,7 +29,7 @@
 # archive https://github.com/dotnet/dotnet/archive/<commit>.tar.gz.
 name = "dotnet"
 version = "10.0.114"
-release = 9
+release = 10
 summary = ".NET SDK, runtime and ASP.NET Core"
 license = "MIT"
 homepage = "https://dotnet.microsoft.com"
@@ -64,6 +64,16 @@ find . -exec touch -h -d @946684800 {} +
 # System.Net.Security.Native uses MIT's headers and its shim opens libgssapi_krb5.so.2, MIT's
 # soname, as upstream has it; MIT's headers do not name the mechanisms as data symbols of the
 # library either, so the static singlefilehost needs no extra link of libgssapi.
+# r10 (2026-12-17): the first r9 build stopped in the runtime's native AOT step: the ilc of the bootstrap snapshot (the Microsoft.DotNet.ILCompiler package in
+# dotnet-artifacts, published by the r8 build against Heimdal) is linked to Heimdal's libgssapi.so.3 and the data symbols __gss_{krb5,spnego,ntlm}_mechanism_oid_desc
+# ("Error loading shared library libgssapi.so.3", "symbol not found"). Heimdal is gone from the tree, and ilc only compiles code: it never calls GSSAPI. A stub
+# libgssapi.so.3 that defines the three data symbols, in the build root only (never packaged), lets it load; the next dotnet (this one, built with MIT) has no such link.
+cat > /tmp/gssstub.c <<'STUB'
+typedef struct { unsigned int length; void *elements; } gss_OID_desc;
+gss_OID_desc __gss_krb5_mechanism_oid_desc, __gss_spnego_mechanism_oid_desc, __gss_ntlm_mechanism_oid_desc;
+STUB
+clang -shared -fPIC -o /usr/lib/libgssapi.so.3 -Wl,-soname,libgssapi.so.3 /tmp/gssstub.c
+test -f /usr/lib/libgssapi.so.3
 # r6: the runtime's PAL (src/coreclr/pal/src/CMakeLists.txt) links every Linux target
 # with `gcc_s`, GCC's unwinder library; this system has no libgcc_s (clang here uses
 # compiler-rt and LLVM's libunwind by default), so ilasm, ildasm and clrjit failed to
