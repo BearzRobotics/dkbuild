@@ -14,9 +14,14 @@
 # below); the bundled third_party may need patches for libc++ 23 and musl (SLEEF, FBGEMM, cpuinfo,
 # foxi); `-Wno-error` flags are added for newer clang. A first build will say.
 # Not built (queued, wip/queue).
+# 2026-12-17: first build failed in c10: torch/headeronly/macros/Macros.h (NDEBUG branch) redeclares
+# __assert_fail with `noexcept`, musl's assert.h declares it without ("exception specification in declaration
+# does not match previous declaration"). The header already has a branch for libcs that declare it plainly
+# (Emscripten); musl is added to that branch (setup below, proven by grep). Only this error was reached:
+# ninja stopped at the first failures, more may follow.
 name = "pytorch"
 version = "2.15.0"
-release = 1
+release = 2
 summary = "PyTorch (CPU): tensors and neural networks in Python"
 license = "BSD-3-Clause"
 homepage = "https://pytorch.org"
@@ -41,6 +46,11 @@ export BUILD_TEST=0 BUILD_BINARY=0 USE_SYSTEM_PYBIND11=1
 # musl has no <execinfo.h>; clang 23 is stricter than the project's CI compilers
 export CXXFLAGS="$CXXFLAGS -DSUPPORTS_BACKTRACE=0 -Wno-error -Wno-deprecated-declarations"
 export CFLAGS="$CFLAGS -Wno-error"
+'''
+setup = '''
+# musl (no __GLIBC__) takes the Emscripten branch: __assert_fail without noexcept, as in musl's assert.h
+sed -i 's/^#elif (defined(__EMSCRIPTEN__))$/#elif (defined(__EMSCRIPTEN__) || !defined(__GLIBC__))/' torch/headeronly/macros/Macros.h
+grep -q '^#elif (defined(__EMSCRIPTEN__) || !defined(__GLIBC__))$' torch/headeronly/macros/Macros.h
 '''
 build = '''
 python3 -m pip wheel --no-build-isolation --no-deps -v -w dist .

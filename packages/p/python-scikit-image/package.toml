@@ -1,8 +1,11 @@
 # Image processing in Python: a long compile (Cython and C++). PyPI sdist scikit-image 0.26.0 (build backend mesonpy); Part of the AI/search stack in the queue.
 # Not built (queued, wip/queue): expect first-build fixes (build requirements: meson-python>=0.16, Cython>=3.0.8,!=3.2.0b1, pythran>=0.16, lazy_loader>=0.4, numpy>=2.0).
+# 2026-12-17: the build's cythoner.py has the shebang "#!/usr/bin/env python" and only python3 exists
+# ("env: 'python': No such file or directory", every Cython step failed); a "python" link to python3 is put
+# first in PATH for the build (same fix as aubio, euro-office-v8).
 name = "python-scikit-image"
 version = "0.26.0"
-release = 1
+release = 2
 summary = "Image processing in Python"
 license = "BSD-3-Clause AND BSD-2-Clause AND MIT"
 homepage = "https://scikit-image.org"
@@ -16,6 +19,9 @@ source = [
 ]
 
 install = '''
+mkdir -p /tmp/pybin && ln -sf /usr/bin/python3 /tmp/pybin/python
+export PATH="/tmp/pybin:$PATH"
+test "$(command -v python)" = /tmp/pybin/python
 python3 -m pip install --no-deps --no-build-isolation --no-index --no-compile \
     --root "$pkgdir" --prefix /usr .
 '''

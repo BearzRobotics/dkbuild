@@ -1,7 +1,10 @@
 # Another Python SQLite wrapper (links the system SQLite) (apsw from PyPI), added as a calibre dependency.
+# 2026-12-17: the sdist's setup.apsw (read by setup.py for pypi builds) says "fetch = True": the build
+# downloaded the SQLite source from sqlite.org (offline builds forbid it; pip failed with urlopen error).
+# This package links the system SQLite (sqlite-devel), so fetch is switched off below, checked with grep.
 name = "python-apsw"
 version = "3.54.1.0"
-release = 1
+release = 2
 summary = "Another Python SQLite wrapper (links the system SQLite)"
 license = "Zlib"
 homepage = "https://github.com/rogerbinns/apsw"
@@ -18,6 +21,8 @@ environment = '''
 export SETUPTOOLS_SCM_PRETEND_VERSION=$version
 '''
 install = '''
+sed -i 's/^fetch = True$/fetch = False/' setup.apsw
+grep -q '^fetch = False$' setup.apsw
 python3 -m pip install --no-deps --no-build-isolation --no-index --no-compile \
     --root "$pkgdir" --prefix /usr .
 install -Dm644 LICENSE "$pkgdir/usr/share/licenses/python-apsw/LICENSE"

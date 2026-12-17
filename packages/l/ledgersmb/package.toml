@@ -21,9 +21,14 @@
 # user), shipped not enabled. Setup: /usr/share/doc/ledgersmb/README.FenrirOS.
 # Installed inert (docs/requests.md): its service is shipped, not enabled;
 # no site, no database roles, no credentials; the README says how to set it up.
+# 2026-12-17 (r5): Class-Accessor-Lite 0.08 failed with "Can't locate inc/Module/Install.pm in @INC": its
+# Makefile.PL says `use inc::Module::Install` and ships inc/, but Perl 5.26+ no longer has "." in @INC. The
+# "Warning: prerequisite ... not found" lines are only the test requirements of earlier distributions, not
+# errors. PERL_USE_UNSAFE_INC=1 (the standard switch for such old Makefile.PLs) is set for the dependency
+# build; it affects only the build of these distributions, not the installed program.
 name = "ledgersmb"
 version = "1.13.9"
-release = 4
+release = 5
 summary = "Double-entry accounting and ERP"
 license = "GPL-2.0-or-later"
 homepage = "https://ledgersmb.org"
@@ -302,6 +307,7 @@ export PERL5LIB=/tmp/lperl/lib/perl5 PATH="/tmp/lperl/bin:$PATH"
 '''
 build = '''
 mkdir -p /tmp/cpan /tmp/lperl
+export PERL_USE_UNSAFE_INC=1
 grep -v '^#' $pkgfiles/cpan-order.txt | while read -r t; do
     echo "==> $t"
     rm -rf /tmp/cpan/src && mkdir -p /tmp/cpan/src

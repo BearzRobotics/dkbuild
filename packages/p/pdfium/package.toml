@@ -6,9 +6,12 @@
 # done; this is the pragmatic first step and can be replaced by a source build later. A pdfium.pc is written
 # so that `pkg-config pdfium` works; the headers are in /usr/include/pdfium.
 # Not built (queued, wip/queue).
+# 2026-12-17: the source was unpacked by dkbuild (no `unpack = false`), so the .tgz named in install was never copied
+# to /build ("pdfium-linux-musl-x64.tgz: Cannot open"). It is now kept as a file (unpack = false) in
+# /build/sources and unpacked by install, as the install script already did.
 name = "pdfium"
 version = "8152"
-release = 1
+release = 2
 summary = "PDFium PDF rendering library (prebuilt, musl)"
 license = "Apache-2.0 AND BSD-3-Clause"
 homepage = "https://pdfium.googlesource.com/pdfium"
@@ -16,13 +19,13 @@ archs = ["x86_64"]
 options = ["!check", "!strip"]
 
 source = [
-    { url = "https://github.com/bblanchon/pdfium-binaries/releases/download/chromium/8152/pdfium-linux-musl-x64.tgz", sha256 = "2cbbf30c71b9946655ac515131956b0a2f088915c80b84ec82fe8a5dc3baeb02", name = "pdfium-linux-musl-x64.tgz" },
+    { url = "https://github.com/bblanchon/pdfium-binaries/releases/download/chromium/8152/pdfium-linux-musl-x64.tgz", sha256 = "2cbbf30c71b9946655ac515131956b0a2f088915c80b84ec82fe8a5dc3baeb02", unpack = false, name = "pdfium-linux-musl-x64.tgz" },
 ]
 
 install = '''
-# the archive has no top directory: its files are already in $srcdir (/build)
+# the archive has no top directory: unpack it into its own directory (--no-same-owner: the sandbox lacks its uid)
 cd "$srcdir"
-mkdir -p unpack && tar -xzf pdfium-linux-musl-x64.tgz -C unpack
+mkdir -p unpack && tar -xzf /build/sources/pdfium-linux-musl-x64.tgz --no-same-owner -C unpack
 cd unpack
 install -Dm755 lib/libpdfium.so "$pkgdir/usr/lib/libpdfium.so"
 mkdir -p "$pkgdir/usr/include/pdfium"

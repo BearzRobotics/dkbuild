@@ -1,7 +1,10 @@
 # platformdirs from PyPI.
+# 2026-12-17: the pyproject enables the hatch build hook python-sbom (it only writes an SBOM file
+# into the wheel); the tree has no python-sbom, so hatchling fails with "Unknown build hook". The hook
+# line is removed below, checked with grep.
 name = "python-platformdirs"
 version = "4.14.8"
-release = 1
+release = 2
 summary = "A small Python package for determining appropriate platform-specific dirs, e.g. a `user data dir`."
 license = "MIT"
 homepage = "https://github.com/tox-dev/platformdirs"
@@ -17,6 +20,8 @@ environment = '''
 export SETUPTOOLS_SCM_PRETEND_VERSION=$version
 '''
 install = '''
+sed -i '/^build\.hooks\.python-sbom = {}$/d' pyproject.toml
+if grep -q 'python-sbom = ' pyproject.toml; then exit 1; fi
 python3 -m pip install --no-deps --no-build-isolation --no-index --no-compile \
     --root "$pkgdir" --prefix /usr .
 install -Dm644 LICENSE "$pkgdir/usr/share/licenses/python-platformdirs/LICENSE"

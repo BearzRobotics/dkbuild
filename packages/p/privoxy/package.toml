@@ -6,9 +6,15 @@
 # `make install` wants to chown the files to the privoxy user and group; the build has neither,
 # so USER and GROUP are blanked and the ownership is the package's (root), with /var/log/privoxy
 # made by tmpfiles for the privoxy user.
+# 2026-12-17: configure stopped with "There is no user 'privoxy' on this system": --with-user and --with-group
+# make configure look the account up with id(1) at build time, and the sandbox has none (the package creates it
+# with sysusers at install). They are dropped: without them configure records no user ("none specified"), and
+# privoxy is told its runtime user on its command line (--user privoxy) by whoever starts it, as upstream
+# documents; ownership at install is blanked by USER= GROUP= below anyway. Checked in the log of the next
+# build: configure must reach "checking for user... none specified".
 name = "privoxy"
 version = "4.2.0"
-release = 1
+release = 2
 summary = "Non-caching web proxy with advanced filtering capabilities"
 license = "GPL-3.0-or-later"
 homepage = "https://www.privoxy.org/"
@@ -26,7 +32,6 @@ autoheader
 autoconf
 %configure \
     --sysconfdir=/etc/privoxy --localstatedir=/var \
-    --with-user=privoxy --with-group=privoxy \
     --enable-zlib --with-brotli --with-openssl
 '''
 build = '''
