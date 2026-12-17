@@ -1,10 +1,13 @@
 # Imported from Chimera Linux cports: main/vulkan-headers/template.py
 # cports is BSD-2-Clause, Copyright (c) Chimera Linux contributors.
 # needed by: vulkan-loader, mesa (Vulkan drivers), llama.cpp and ollama (GPU).
+# 2026-12-17 r2: -DVULKAN_HEADERS_ENABLE_MODULE=OFF. 1.4.371 builds the Vulkan-Hpp C++ named module by default when CMake 4.5 reports a std module
+# (CMAKE_CXX_STDLIB_MODULES_JSON); our libc++'s module list points at /share/libc++/v1/std.compat.cppm, which does not exist, so the generate step failed
+# ("Cannot find source file"). This package is the headers (the module is an optional extra no recipe here imports); revisit when libc++ ships its module sources.
 # 2026-12-17: 1.4.369 -> 1.4.371 (patch release)
 name = "vulkan-headers"
 version = "1.4.371"
-release = 1
+release = 2
 summary = "Vulkan header files"
 license = "Apache-2.0"
 homepage = "https://www.khronos.org/vulkan"
@@ -16,7 +19,7 @@ source = [
 ]
 
 setup = '''
-%cmake
+%cmake -DVULKAN_HEADERS_ENABLE_MODULE=OFF
 '''
 build = '''
 %cmake_build
