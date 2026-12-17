@@ -1,20 +1,24 @@
 # Imported from Chimera Linux cports: work/cports/main/scdoc/template.py
 # cports is BSD-2-Clause, Copyright (c) Chimera Linux contributors.
 # Reviewed: no TODOs; dependency names are Chimera's and resolve from the stage 0 image until they are recipes.
+# 2026-12-17: 1.11.3 -> 1.11.5 (patch release)
 name = "scdoc"
-version = "1.11.3"
-release = 4
+version = "1.11.5"
+release = 1
 summary = "Tool for generating roff manual pages"
 license = "MIT"
 homepage = "https://git.sr.ht/~sircmpwn/scdoc"
+# fuck-werror.patch: the Makefile builds with -Werror, which turns new compiler warnings into build failures; it is removed. 1.11.5: patch rebased
+# (upstream dropped the "LDFLAGS+=-static" line, the context moved).
 patches = ["fuck-werror.patch"]
 hostdeps = ["pkgconf"]
 
 source = [
-    { url = "https://git.sr.ht/~sircmpwn/scdoc/archive/1.11.3.tar.gz", sha256 = "4c5c6136540384e5455b250f768e7ca11b03fdba1a8efc2341ee0f1111e57612" },
+    { url = "https://git.sr.ht/~sircmpwn/scdoc/archive/1.11.5.tar.gz", sha256 = "98780bbdf16c1bce89ef3a8c0f537ac6e4ea77087b609e7698857614488a2a62" },
 ]
 
 build = '''
+if grep -q -- -Werror Makefile; then echo "patch did not take effect" >&2; exit 1; fi
 %make \
     PREFIX=/usr
 '''
