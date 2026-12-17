@@ -1,0 +1,32 @@
+#!/bin/sh
+# Starts Fable II (the ReXGlue recompilation) from the per-user data directory.
+# The game files and the executable built by fable-2-build live under
+#   ${XDG_DATA_HOME:-$HOME/.local/share}/fable-2-recomp/{game,build}
+# The saves, logs and shader cache are written next to the executable, in build/.
+data="${XDG_DATA_HOME:-$HOME/.local/share}/fable-2-recomp"
+game="${FABLE2_GAME_DIR:-$data/game}"
+exe="$data/build/fable_2"
+
+fail() {
+    echo "fable-2: $1" >&2
+    if [ ! -t 2 ]; then
+        if command -v zenity >/dev/null 2>&1; then
+            zenity --error --title="Fable II" --no-markup --width=420 --text="$1"
+        elif command -v notify-send >/dev/null 2>&1; then
+            notify-send "Fable II" "$1"
+        fi
+    fi
+    exit 1
+}
+
+[ -f "$game/default.xex" ] || fail "default.xex not found in $game. Copy your own game files there (see /usr/share/doc/fable-2-recomp/README.FenrirOS)."
+[ -x "$exe" ] || fail "The game is not built yet. Run fable-2-build once (see /usr/share/doc/fable-2-recomp/README.FenrirOS)."
+
+cd "$data/build" || exit 1
+"$exe" --game_data_root="$game" "$@"
+status=$?
+if [ "$status" -ne 0 ]; then
+    # shellcheck disable=SC2012  # the log names are ours: fable_2_001.log
+    log=$(ls -t "$data"/build/logs/*.log 2>/dev/null | head -n 1)
+    fail "The game exited with status $status.${log:+ Log: $log}"
+fi

@@ -1,0 +1,64 @@
+#!/bin/sh
+# Builds Fable II from the user's own default.xex: the ReXGlue recompiler turns the
+# game's code into C++ here, on this machine, and the result is linked into
+# ~/.local/share/fable-2-recomp/build/fable_2. Nothing of the game is in the package.
+# Needs default.xex (and the rest of the extracted disc) in
+#   ${XDG_DATA_HOME:-$HOME/.local/share}/fable-2-recomp/game
+# Takes a long time (about 290 generated C++ files, 60000 functions) and a lot of memory:
+# limit the jobs with CMAKE_BUILD_PARALLEL_LEVEL=8 if it runs out. Run it again after a
+# package update to rebuild.
+set -eu
+data="${XDG_DATA_HOME:-$HOME/.local/share}/fable-2-recomp"
+game="${FABLE2_GAME_DIR:-$data/game}"
+pkgsrc=/usr/share/fable-2-recomp/src
+src="$data/src"
+build="$data/build"
+
+[ -f "$game/default.xex" ] || {
+    echo "fable-2-build: default.xex not found in $game" >&2
+    echo "Put your own game files there first (see /usr/share/doc/fable-2-recomp/README.FenrirOS)." >&2
+    exit 1
+}
+
+# The recompiler writes generated/ into the source tree, so the build works on a
+# private copy, renewed when the installed package changes.
+installed=$(cat "$pkgsrc/.fable2-package-id")
+if [ ! -f "$src/.fable2-package-id" ] || [ "$(cat "$src/.fable2-package-id")" != "$installed" ]; then
+    echo "Copying the sources to $src"
+    rm -rf "$src"
+    mkdir -p "$data"
+    cp -a "$pkgsrc" "$src"
+fi
+ln -sf "$game/default.xex" "$src/default.xex"
+
+# The SDK's CMake checks for "<dependency>/.git" (they are git submodules upstream;
+# here they are source archives of the pinned commits).
+for d in cli11 FFmpeg tomlplusplus simde xxHash spdlog fmt utfcpp imgui sdl3 \
+         vulkan-headers vulkan-memory-allocator spirv-headers spirv-tools glslang \
+         inja o1heap libmspack; do
+    mkdir -p "$src/thirdparty/rexglue-sdk/thirdparty/$d/.git"
+done
+
+# SDL3 treats the X11 screensaver extension as required; it only inhibits the screensaver.
+sdl_args=
+[ -f /usr/include/X11/extensions/scrnsaver.h ] || sdl_args=-DSDL_X11_XSCRNSAVER=OFF
+
+configure() {
+    # shellcheck disable=SC2086
+    cmake -S "$src" -B "$build" -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+        -DCMAKE_C_FLAGS=-march=x86-64-v2 -DCMAKE_CXX_FLAGS=-march=x86-64-v2 \
+        -DREXSDK_DIR="$src/thirdparty/rexglue-sdk" \
+        -DREXGLUE_ENABLE_TRACY=OFF -DREXGLUE_BUILD_TESTS=OFF \
+        $sdl_args
+}
+
+configure
+# The recompiled sources are only known to CMake once codegen has run.
+if [ ! -f "$src/generated/default/sources.cmake" ]; then
+    cmake --build "$build" --target fable_2_codegen
+    configure
+fi
+cmake --build "$build" --target fable_2
+echo "Built $build/fable_2. Start the game with fable-2."
