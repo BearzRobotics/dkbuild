@@ -1,8 +1,9 @@
 # Imported from Chimera Linux cports: /tmp/claude-1000/-stuff-git-dkbuild/d8b7a1e7-c48c-4fe9-b3a3-e71798cac65d/scratchpad/cports-full/user/android-tools/template.py
 # cports is BSD-2-Clause, Copyright (c) Chimera Linux contributors.
+# 2026-12-17: 37.0.0_p1 -> 37.0.1 (patch release; the <vector> sed is gone: fdevent.h includes it upstream now; adbmdns gained the libloading crate, so files/Cargo.lock was extended (cargo metadata on the old lock, 2026-12-17: only libloading 0.8.9 and its crates added))
 name = "android-tools"
-version = "37.0.0_p1"
-release = 3
+version = "37.0.1"
+release = 1
 summary = "Android platform tools, such as adb and fastboot"
 license = "Apache-2.0 AND ISC AND GPL-2.0-only AND MIT"
 homepage = "https://github.com/nmeum/android-tools"
@@ -16,7 +17,7 @@ builddeps = ["brotli-devel", "fmt-devel", "gtest-devel", "libusb-devel", "linux-
 rundeps = ["android-udev-rules", "python"]
 
 source = [
-    { url = "https://github.com/nmeum/android-tools/releases/download/37.0.0p1/android-tools-37.0.0p1.tar.xz", sha256 = "2c6de1abe16b211c7d9f59276217e14fd9e0e18b20e331d3c84358f5dffd576e" },
+    { url = "https://github.com/nmeum/android-tools/releases/download/37.0.1/android-tools-37.0.1.tar.xz", sha256 = "bf9647dd9cdfebf9540765c075c002b4a562bae911d226ef47be4db38a37cc03" },
 ]
 
 environment = '''
@@ -24,8 +25,7 @@ export CXXFLAGS="${CXXFLAGS} -D_LARGEFILE64_SOURCE"
 export CARGO_HOME=/tmp/cargo-home CARGO_NET_OFFLINE=true
 '''
 setup = '''
-# libc++ 23: fdevent.h uses std::vector without <vector>
-sed -i 's|^#include <variant>$|#include <variant>\n#include <vector>|' vendor/adb/fdevent/fdevent.h
+# libc++ 23: fdevent.h uses std::vector without <vector>; 37.0.1 includes it itself, so the proof only
 grep -q '^#include <vector>$' vendor/adb/fdevent/fdevent.h
 # mDNS discovery (adb's wireless-debugging pairing), its crates vendored
 # from files/Cargo.lock
