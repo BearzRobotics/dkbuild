@@ -10,9 +10,11 @@ Description: Use version specific installation directories so that several major
 Bug-Debian: http://bugs.debian.org/462037
 Patch-Source: https://sources.debian.org/src/postgresql-14/14.0-1/debian/patches/50-per-version-dirs.patch
 
+2026-12-17: refreshed for PostgreSQL 19.0 (hunks moved or changed; the test-only Utils.pm hunk of per-version-dirs dropped).
+
 --- a/src/Makefile.global.in
 +++ b/src/Makefile.global.in
-@@ -119,7 +119,7 @@ libdir := @libdir@
+@@ -129,7 +129,7 @@
  pkglibdir = $(libdir)
  ifeq "$(findstring pgsql, $(pkglibdir))" ""
  ifeq "$(findstring postgres, $(pkglibdir))" ""
@@ -21,7 +23,7 @@ Patch-Source: https://sources.debian.org/src/postgresql-14/14.0-1/debian/patches
  endif
  endif
  
-@@ -167,7 +167,7 @@ endif # PGXS
+@@ -172,7 +172,7 @@
  
  # These derived path variables aren't separately configurable.
  
@@ -32,16 +34,16 @@ Patch-Source: https://sources.debian.org/src/postgresql-14/14.0-1/debian/patches
  bitcodedir = $(pkglibdir)/bitcode
 --- a/src/bin/pg_config/pg_config.c
 +++ b/src/bin/pg_config/pg_config.c
-@@ -27,6 +27,8 @@
+@@ -26,6 +26,8 @@
+ 
  #include "common/config_info.h"
- #include "port.h"
  
 +#include "../port/pg_config_paths.h"
 +
  static const char *progname;
  
  /*
-@@ -149,11 +151,7 @@ main(int argc, char **argv)
+@@ -148,11 +150,7 @@
  		}
  	}
  
@@ -54,16 +56,3 @@ Patch-Source: https://sources.debian.org/src/postgresql-14/14.0-1/debian/patches
  
  	configdata = get_configdata(my_exec_path, &configdata_len);
  	/* no arguments -> print everything */
---- a/src/test/perl/PostgreSQL/Test/Utils.pm
-+++ b/src/test/perl/PostgreSQL/Test/Utils.pm
-@@ -688,6 +688,10 @@
- 	chomp($stdout);
- 	$stdout =~ s/\r$//;
-+	# Alpine's pg_config is not relocatable, manually check for correct location
-+	if (-d "../../../build/tmp_install/usr/include/postgresql") {
-+		$stdout = "../../../build/tmp_install/usr/include/postgresql";
-+	}
-
- 	open my $pg_config_h, '<', "$stdout/pg_config.h" or die "$!";
- 	my $match = (grep { /^$regexp/ } <$pg_config_h>);
- 	close $pg_config_h;

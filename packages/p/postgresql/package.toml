@@ -6,9 +6,16 @@
 #   su -s /bin/sh _postgres -c 'initdb -D /var/lib/postgresql'
 # then enable the postgresql service.
 # !libs-main (2026-11-27, SPEC.md 5.7): libpq does not need the server and its extensions.
+# 2026-12-17: 16.15 -> 19.0 (the maintainer's decision: newer upstream release even across major versions). A new
+# major is a new on-disk format, but the package ships no cluster, so nothing migrates at install; an existing
+# cluster made by 16 needs pg_upgrade or dump/restore before the 19 server can start on it. The six patches were
+# refreshed (hunks moved; see each patch). The 19.0 tarball no longer carries the prebuilt man pages: they come from
+# the project's own docs tarball (postgresql-19.0-docs.tar.gz, same release). The server's own directories carry the
+# major version (/usr/lib/postgresql19, per-version-dirs.patch), so the subpackage paths below name it; the old
+# /usr/lib/postgresql/ paths matched nothing, which left pltcl.so/plperl.so/plpython3.so in the main package.
 name = "postgresql"
-version = "16.15"
-release = 4
+version = "19.0"
+release = 1
 summary = "Sophisticated object-relational database system"
 license = "PostgreSQL"
 homepage = "https://www.postgresql.org"
@@ -19,7 +26,8 @@ rundeps = ["tzdb"]
 options = ["!libs-main", "!check"]
 
 source = [
-    { url = "https://ftp.postgresql.org/pub/source/v16.15/postgresql-16.15.tar.bz2", sha256 = "c1575341fa7bd40f5274ea465b34390f4dc64cdd0770af327005caaeb9f6b7ed" },
+    { url = "https://ftp.postgresql.org/pub/source/v19.0/postgresql-19.0.tar.bz2", sha256 = "a89fd70efbad6a08c7dbed8d4872e3af30170d9e5ca9dc7906523be95b4e692d" },
+    { url = "https://ftp.postgresql.org/pub/source/v19.0/postgresql-19.0-docs.tar.gz", sha256 = "e0a4d43e73a3179bb69acd1d17f74cecf93703ad8796868a019ba8e0d400db0e", unpack = false },
 ]
 
 setup = '''
@@ -40,13 +48,16 @@ setup = '''
 '''
 
 build = '''
-# the programs, libraries and contrib modules (the man pages come prebuilt)
+# the programs, libraries and contrib modules (the man pages come from the docs tarball, see install)
 %make world-bin
 '''
 install = '''
 %make install-world-bin DESTDIR="$pkgdir"
 install -Dm644 $pkgfiles/pltcl_create_tables.sql "$pkgdir/usr/share/postgresql/pltcl_create_tables.sql"
+# the man pages (not in the main tarball since 19): unpack the docs tarball over the source tree, then install them
+tar --no-same-owner -xzf /build/sources/postgresql-19.0-docs.tar.gz --strip-components=1
 for c in 1 3 7; do
+    ls doc/src/sgml/man$c/*.$c >/dev/null
     install -dm755 "$pkgdir/usr/share/man/man$c"
     install -m644 doc/src/sgml/man$c/*.$c "$pkgdir/usr/share/man/man$c/"
 done
@@ -69,14 +80,14 @@ paths   = ["/usr/lib/libecpg.so.*", "/usr/lib/libecpg_compat.so.*", "/usr/lib/li
 [subpackages.pltcl]
 summary = "PL/Tcl"
 depends = ["postgresql"]
-paths   = ["/usr/lib/postgresql/pltcl.so", "/usr/share/postgresql/extension/pltcl*", "/usr/share/postgresql/pltcl_create_tables.sql"]
+paths   = ["/usr/lib/postgresql19/pltcl.so", "/usr/share/postgresql/extension/pltcl*", "/usr/share/postgresql/pltcl_create_tables.sql"]
 
 [subpackages.plperl]
 summary = "PL/Perl"
 depends = ["postgresql"]
-paths   = ["/usr/lib/postgresql/plperl.so", "/usr/share/postgresql/extension/plperl*"]
+paths   = ["/usr/lib/postgresql19/plperl.so", "/usr/share/postgresql/extension/plperl*"]
 
 [subpackages.plpython]
 summary = "PL/Python"
 depends = ["postgresql"]
-paths   = ["/usr/lib/postgresql/plpython3.so", "/usr/share/postgresql/extension/plpython3*"]
+paths   = ["/usr/lib/postgresql19/plpython3.so", "/usr/share/postgresql/extension/plpython3*"]

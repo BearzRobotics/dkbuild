@@ -6,11 +6,11 @@ This moves a socket directory from /var/lib/samba to /run/samba.
 
 https://lists.samba.org/archive/samba-technical/2022-April/137322.html
 
-diff --git a/source3/lib/messages.c b/source3/lib/messages.c
-index 8641a9dad56..bf866e65e44 100644
+2026-12-17: messages.c hunks refreshed for Samba 4.25 (the private_path helper moved; the file's other hunk is unchanged).
+
 --- a/source3/lib/messages.c
 +++ b/source3/lib/messages.c
-@@ -461,11 +461,6 @@ static int messaging_context_destructor(struct messaging_context *ctx)
+@@ -464,11 +464,6 @@
  	return 0;
  }
  
@@ -19,10 +19,10 @@ index 8641a9dad56..bf866e65e44 100644
 -	return talloc_asprintf(talloc_tos(), "%s/%s", lp_private_dir(), name);
 -}
 -
- static NTSTATUS messaging_init_internal(TALLOC_CTX *mem_ctx,
- 					struct tevent_context *ev,
- 					struct messaging_context **pmsg_ctx)
-@@ -500,7 +495,7 @@ static NTSTATUS messaging_init_internal(TALLOC_CTX *mem_ctx,
+ #ifdef CLUSTER_SUPPORT
+ static void messaging_cluster_level_upgraded(struct messaging_context *msg_ctx,
+ 					     void *private_data,
+@@ -573,7 +568,7 @@
  		return NT_STATUS_ACCESS_DENIED;
  	}
  
@@ -31,7 +31,7 @@ index 8641a9dad56..bf866e65e44 100644
  	if (priv_path == NULL) {
  		return NT_STATUS_NO_MEMORY;
  	}
-@@ -663,7 +658,7 @@ NTSTATUS messaging_reinit(struct messaging_context *msg_ctx)
+@@ -811,7 +806,7 @@
  		msg_ctx->per_process_talloc_ctx,
  		msg_ctx->event_ctx,
  		&msg_ctx->id.unique_id,
@@ -40,11 +40,9 @@ index 8641a9dad56..bf866e65e44 100644
  		lck_path,
  		messaging_recv_cb,
  		msg_ctx,
-diff --git a/source4/lib/messaging/messaging.c b/source4/lib/messaging/messaging.c
-index a00c35be0d5..da641bc06aa 100644
 --- a/source4/lib/messaging/messaging.c
 +++ b/source4/lib/messaging/messaging.c
-@@ -500,7 +500,7 @@ struct imessaging_context *imessaging_init(TALLOC_CTX *mem_ctx,
+@@ -537,7 +537,7 @@
  		goto fail;
  	}
  

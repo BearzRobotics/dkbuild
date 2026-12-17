@@ -26,9 +26,19 @@
 # does not compile. Source edit (sed, in `setup`): those four checks only compile (execute=False).
 # On Linux the first one passes either way, so the result is the one every distro gets (USE_SETREUID).
 # r5: rewritten (the import lost the waf configure), split client/libs/python.
+# 2026-12-17: 4.23.13 -> 4.25.3 (the maintainer's decision: the newer stable release, even across two series; 4.25.3
+# is the 10 December 2026 security release, listed on samba.org as available for download). Checked against the
+# tarball: the system tdb 1.4.15, talloc 2.5.0 and tevent 0.17.4 in the tree are exactly the versions 4.25.3 requires
+# (lib/*/wscript minversion), and ldb 2.11.0 is Samba's own, so no library moved; the bundled Heimdal approach and
+# --without-ad-dc are unchanged; the configure options used here all still exist. Changes that matter here: CTDB's
+# lock/pid/socket directories now follow --with-lockdir/--with-piddir/--with-sockets-dir (as ctdb/ subdirectories:
+# /run/lock/samba/ctdb, /run/samba/ctdb; --with-socketpath still names the socket explicitly); jansson (JSON) stays
+# on by default; the glib/tracker Spotlight backend is gone (glib-devel is no longer used by Samba, left in builddeps);
+# the new optional --with-varlink (systemd userdb) is off, as the whole build is --without-systemd.
+# 0005-msg-sock-run-samba.patch was refreshed (the private_path helper moved in messages.c); the others apply as they were.
 name = "samba"
-version = "4.23.13"
-release = 13
+version = "4.25.3"
+release = 1
 summary = "SMB/CIFS file, print, and login server for Unix"
 license = "GPL-3.0-or-later"
 homepage = "https://www.samba.org"
@@ -39,7 +49,7 @@ rundeps = ["tdb-progs"]
 options = ["!cross", "!check"]
 
 source = [
-    { url = "https://download.samba.org/pub/samba/stable/samba-4.23.13.tar.gz", sha256 = "eb8b3a1e621aa5d817b4e7e14a6a5153f38c6f648dcb3136725a0819bda2985f" },
+    { url = "https://download.samba.org/pub/samba/stable/samba-4.25.3.tar.gz", sha256 = "c16093f019b82c36b18e261d7719e6ccb3a9cbe4c86da3c94f2474f7629f0f34" },
 ]
 
 environment = '''

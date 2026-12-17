@@ -20,14 +20,16 @@ doesn't implement locales.
 
 Patch-Source: https://git.alpinelinux.org/aports/tree/main/postgresql16/dont-use-locale-a-on-musl.patch
 
+2026-12-17: refreshed for PostgreSQL 19.0 (hunks moved or changed; the test-only Utils.pm hunk of per-version-dirs dropped).
+
 --- a/src/backend/commands/collationcmds.c
 +++ b/src/backend/commands/collationcmds.c
-@@ -401,7 +401,7 @@
+@@ -580,7 +580,7 @@
  
  
  /* will we use "locale -a" in pg_import_system_collations? */
--#if defined(HAVE_LOCALE_T) && !defined(WIN32)
-+#if defined(HAVE_LOCALE_T) && !defined(WIN32) && defined(__GLIBC__)  // XXX-Patched
+-#if !defined(WIN32)
++#if !defined(WIN32) && defined(__GLIBC__)
  #define READ_LOCALE_A_OUTPUT
  #endif
  
