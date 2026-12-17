@@ -12,14 +12,13 @@
 # FindBLAS/FindLAPACK accept OpenBLAS with a Fortran-enabled project (BLA_VENDOR given).
 name = "arpack-ng"
 version = "3.9.1"
-# r3 (2026-12-16): r2 still stopped at the same check ("Fortran compiler does not support iso_c_binding") and printed no CMakeError.log, so the failing step is the compile, not the link. UNTESTED guess for
-# the cause: flang finds its module files (iso_c_binding.mod) in a directory named after the *default* target triple (x86_64-unknown-linux-gnu, where the same package keeps
-# its runtime, see above), and FC's --target=x86_64-fenriros-linux-musl points it to a directory that does not exist. The recipe now looks for iso_c_binding.mod, gives
-# its directory to flang with -fintrinsic-modules-path, and compiles the six-line probe by hand first, so the log shows flang's own error if that is not it.
-# r2 (2026-12-15): r1 stopped in cmake's own check ("CMakeLists.txt:157: Fortran compiler does not support iso_c_binding"): upstream try_compiles a six-line Fortran program,
-# and the failing step is probably its link (flang and musl, see python-scipy), not the compile, so cmake is told to try_compile libraries only (a real, visible link comes later in
-# the build); the configure output is also followed by CMakeError.log when cmake fails, because the r1 log did not say which step failed. UNTESTED.
-release = 3
+# r4 (2026-12-16): the cause of the r2 failure ("Fortran compiler does not support iso_c_binding") is the module directory: flang-rt installs the intrinsic modules
+# (iso_c_binding.mod and the others) under /usr/lib/clang/23/finclude/flang/x86_64-unknown-linux-gnu/ (flang-rt build log), named after flang's default glibc triple, and
+# with FC's --target=x86_64-fenriros-linux-musl the driver looks in .../finclude/flang/x86_64-fenriros-linux-musl/, which does not exist, so `use iso_c_binding` fails at compile time. The r3
+# `find` for iso_c_binding.mod could also have picked gfortran's incompatible file from /usr/lib/gcc*, so the directory is now given explicitly (-fintrinsic-modules-path) in a small
+# wrapper script, flang-musl, which also carries the triple and the runtime link directory. Not built yet (r3 was never run).
+# r2 (2026-12-15): r1 stopped in cmake's own check ("CMakeLists.txt:157: Fortran compiler does not support iso_c_binding"); cmake is told to try_compile libraries only.
+release = 4
 summary = "Fortran library for large-scale eigenvalue problems"
 license = "BSD-3-Clause"
 homepage = "https://github.com/opencollab/arpack-ng"
@@ -32,19 +31,18 @@ source = [
     { url = "https://github.com/opencollab/arpack-ng/archive/refs/tags/3.9.1.tar.gz", sha256 = "f6641deb07fa69165b7815de9008af3ea47eb39b2bb97521fbf74c97aba6e844" },
 ]
 
-# flang's default target is the glibc triple, not this system's musl one, and its runtime
-# sits under that triple's directory (see python-scipy): the triple is given in FC and the
-# directory is added to the link path.
-environment = '''
-export FC="flang --target=x86_64-fenriros-linux-musl"
-export LDFLAGS="$LDFLAGS -L/usr/lib/clang/23/lib/x86_64-unknown-linux-gnu"
-'''
+# flang's default target is the glibc triple, not this system's musl one, and its runtime and
+# module files sit under that triple's directories (see python-scipy): the wrapper below gives
+# the triple, the module directory and the runtime link directory.
 setup = '''
-mod=$(find /usr/lib /usr/include -name iso_c_binding.mod 2>/dev/null | head -1)
-echo "arpack-ng: iso_c_binding.mod: ${mod:-NOT FOUND}"
-if [ -n "$mod" ]; then export FC="$FC -fintrinsic-modules-path $(dirname "$mod")"; fi
-printf '      PROGRAM PROG_ICB\n      USE iso_c_binding\n      IMPLICIT NONE\n      INTEGER(C_INT) :: a\n      a = 1\n      END PROGRAM PROG_ICB\n' > /tmp/icb.f90
-$FC -c /tmp/icb.f90 -o /tmp/icb.o || echo "arpack-ng: flang could not compile the iso_c_binding probe (message above)"
+# the wrapper is one executable path, so that CMAKE_Fortran_COMPILER (also copied into sub-projects' try_compile) carries the flags
+cat > "$PWD/flang-musl" <<'EOF'
+#!/bin/sh
+exec flang --target=x86_64-fenriros-linux-musl -fintrinsic-modules-path /usr/lib/clang/23/finclude/flang/x86_64-unknown-linux-gnu -L/usr/lib/clang/23/lib/x86_64-unknown-linux-gnu "$@"
+EOF
+chmod +x "$PWD/flang-musl"
+test -f /usr/lib/clang/23/finclude/flang/x86_64-unknown-linux-gnu/iso_c_binding.mod
+export FC="$PWD/flang-musl"
 %cmake \
     -DBUILD_SHARED_LIBS=ON \
     -DICB=ON \
@@ -53,7 +51,7 @@ $FC -c /tmp/icb.f90 -o /tmp/icb.o || echo "arpack-ng: flang could not compile th
     -DTESTS=OFF \
     -DEXAMPLES=OFF \
     -DBLA_VENDOR=OpenBLAS \
-    -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY || { tail -60 $(find . -name CMakeError.log | head -1); exit 1; }
+    -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY
 # upstream builds either the shared or the static library (BUILD_SHARED_LIBS), not both:
 # the static one is a second build in its own directory, and only its libarpack.a is installed
 cmake -B build-static -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib \

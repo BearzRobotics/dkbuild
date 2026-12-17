@@ -16,7 +16,7 @@
 # catopen is a stub), so nvi uses its built-in English messages.
 name = "nvi"
 version = "2.2.2"
-release = 1
+release = 2
 summary = "nvi2, the BSD vi/ex editor (installed as nvi, nex, nview)"
 license = "BSD-3-Clause"
 homepage = "https://github.com/lichray/nvi2"
@@ -32,7 +32,10 @@ source = [
 setup = '''
 # --- DB 1.85, static, private to this build ---
 mkdir -p db1src db1prefix/lib db1prefix/include/db1
-tar xzf /build/sources/db.1.85.tar.gz -C db1src
+# r2 2026-12-16: the tarball records owner uid 3 / gid 9; the build sandbox cannot chown to it and tar exited with
+# "Cannot change ownership to uid 3, gid 9: Invalid argument". --no-same-owner extracts as the current user.
+tar xzf /build/sources/db.1.85.tar.gz --no-same-owner -C db1src
+test -f db1src/db.1.85/btree/bt_seq.c
 cd db1src/db.1.85
 # Upstream's __bt_first returns NULL (that is, RET_SUCCESS) when __bt_search fails, in a function that returns
 # int; clang rejects the pointer-to-int conversion, and success was wrong anyway. RET_ERROR is what is meant.

@@ -11,7 +11,7 @@
 # wv-devel: configure requires wv-1.0 (the Word importer).
 name = "abiword"
 version = "3.0.8"
-release = 9
+release = 10
 summary = "Word processor"
 license = "GPL-2.0-or-later"
 homepage = "https://gitlab.gnome.org/World/AbiWord"
@@ -73,6 +73,11 @@ test "$(grep -c 'typename Traits, typename Alloc' src/af/util/xp/ut_stringbuf.h)
 sed -i 's/struct PD_URIListCompare : public std::binary_function<PD_URI, PD_URI, bool> {/struct PD_URIListCompare {/' src/text/ptbl/xp/pd_DocumentRDF.h
 perl -0pi -e 's/class APFilterList\s*:\s*public std::binary_function<[^>]*>\s*\{/class APFilterList\n{/' src/wp/impexp/xp/ie_exp_RTF_AttrProp.h
 ! grep -rq 'binary_function' src
+# r10 (2026-12-16): plugins/sdw ie_imp_StarOffice.h keeps its string pool as std::map<UT_uint16, std::basic_string<UT_UCS4Char> >; libc++ has no
+# std::char_traits<unsigned int> ("implicit instantiation of undefined template", ie_imp_StarOffice.cpp:974). The pool is only ever filled
+# (mStringPool.insert, grepped), and AbiWord's own UT_UCS4String is built from a UT_UCS4Char* the same way, so it is the value type (source edit: sed).
+sed -i 's/std::map<UT_uint16, std::basic_string<UT_UCS4Char> > stringpool_map/std::map<UT_uint16, UT_UCS4String> stringpool_map/' plugins/sdw/xp/ie_imp_StarOffice.h
+grep -q 'std::map<UT_uint16, UT_UCS4String> stringpool_map' plugins/sdw/xp/ie_imp_StarOffice.h
 ./autogen-common.sh
 autoreconf --force --install
 %configure \

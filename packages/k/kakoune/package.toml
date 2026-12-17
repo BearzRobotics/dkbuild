@@ -9,7 +9,7 @@
 # kak.1.gz, /usr/share/doc/kak (no clash with other packages found in the tree).
 name = "kakoune"
 version = "2026.05.21"
-release = 1
+release = 2
 summary = "Modal code editor with multiple selections, inspired by Vim"
 license = "Unlicense"
 homepage = "https://kakoune.org"
@@ -25,6 +25,14 @@ build = '''
 # has neither (no .git), so the binary would report "unknown".
 echo 2026.05.21 > .version
 test "$(cat .version)" = 2026.05.21
+# r2 2026-12-16: src/completion.cc, main.cc and remote.cc call getenv/exit/abort without including <cstdlib>
+# (upstream gets it transitively from libstdc++ headers; libc++ does not, and the build stopped with
+# "completion.cc:101: use of undeclared identifier 'getenv'"). The other users of stdlib functions (backtrace.cc,
+# file.cc, shell_manager.cc) already include it. Add it as the first line of those three files.
+for f in completion main remote; do
+    sed -i '1i #include <cstdlib>' src/$f.cc
+    head -n 1 src/$f.cc | grep -q '^#include <cstdlib>$'
+done
 %make PREFIX=/usr
 '''
 check = '''

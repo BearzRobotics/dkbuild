@@ -4,19 +4,23 @@
 # Needed by GNU Octave (ode15s / ode15i use IDA with the KLU sparse linear solver).
 # Built with: KLU (suitesparse), LAPACK (OpenBLAS), OpenMP and Pthreads vectors, both
 # shared and static libraries, 64-bit index type (upstream's default; Octave handles either).
-# NOT built: the Fortran 2003 interface modules (compiler-specific .mod files, nothing in
-# the tree uses them), SuperLU_MT/SuperLU_DIST/PETSc/hypre/Trilinos/Ginkgo/Kokkos/RAJA/
+# Fortran: the 2003 interface modules are built (SUNDIALS_ENABLE_FORTRAN) with LLVM flang, as arpack-ng does (the wrapper script below gives flang the musl triple, the
+# intrinsic-module directory and the runtime directory, see arpack-ng). The module files are flang-specific. Not built: SuperLU_MT/SuperLU_DIST/PETSc/hypre/Trilinos/Ginkgo/Kokkos/RAJA/
 # MAGMA/oneMKL/CUDA/HIP/SYCL/MPI (no such packages in the tree, or no GPU/MPI stack);
 # SUNDIALS' examples are neither built nor installed.
 # Uncertain: the KLU check (it needs SuiteSparse's headers under /usr/include/suitesparse).
 name = "sundials"
 version = "7.9.0"
-release = 1
+# r2 (2026-12-16): r1 failed at cmake/SundialsSetupFortran.cmake:28 "No CMAKE_Fortran_COMPILER could be found": SUNDIALS_ENABLE_FORTRAN is off by default, but the LAPACK
+# solvers make cmake detect the name mangling with a Fortran compiler (NEED_FORTRAN_NAME_MANGLING), and none was configured. flang is added (hostdep, FC, -DCMAKE_Fortran_COMPILER) and the
+# Fortran interface turned on; sundials' own F2003 probe copies only the compiler path into its sub-project, hence the wrapper script (one path, carries the flags). UNTESTED with flang.
+release = 2
 summary = "Suite of nonlinear and differential/algebraic equation solvers"
 license = "BSD-3-Clause"
 homepage = "https://computing.llnl.gov/projects/sundials"
-hostdeps = ["cmake", "ninja", "pkgconf"]
-builddeps = ["openblas-devel", "openmp-devel", "suitesparse-devel"]
+hostdeps = ["cmake", "ninja", "pkgconf", "flang"]
+builddeps = ["openblas-devel", "openmp-devel", "suitesparse-devel", "flang-rt-devel"]
+rundeps = ["flang-rt"]
 options = ["!check"]
 
 source = [
@@ -25,7 +29,16 @@ source = [
 
 # The upstream unit tests are off by default (SUNDIALS_TEST_UNITTESTS); check is off.
 setup = '''
+cat > "$PWD/flang-musl" <<'EOF'
+#!/bin/sh
+exec flang --target=x86_64-fenriros-linux-musl -fintrinsic-modules-path /usr/lib/clang/23/finclude/flang/x86_64-unknown-linux-gnu -L/usr/lib/clang/23/lib/x86_64-unknown-linux-gnu "$@"
+EOF
+chmod +x "$PWD/flang-musl"
+test -f /usr/lib/clang/23/finclude/flang/x86_64-unknown-linux-gnu/iso_c_binding.mod
+export FC="$PWD/flang-musl"
 %cmake \
+    -DCMAKE_Fortran_COMPILER="$PWD/flang-musl" \
+    -DSUNDIALS_ENABLE_FORTRAN=ON \
     -DBUILD_SHARED_LIBS=ON \
     -DBUILD_STATIC_LIBS=ON \
     -DSUNDIALS_ENABLE_OPENMP=ON \

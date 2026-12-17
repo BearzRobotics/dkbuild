@@ -3,7 +3,7 @@
 # Not built (queued, wip/queue): expect first-build fixes.
 name = "dbus-cpp"
 version = "5.0.6"
-release = 2
+release = 3
 summary = "D-Bus C++ binding (Lomiri)"
 license = "LGPL-3.0-only"
 homepage = "https://gitlab.com/ubports"
@@ -32,6 +32,12 @@ sed -i '/^ *add_subdirectory(tests)/d' CMakeLists.txt
 # (r2, 2026-12-06). (Source edit: sed.)
 grep -q '^ *add_subdirectory(examples)' CMakeLists.txt
 sed -i '/^ *add_subdirectory(examples)/d' CMakeLists.txt
+# r3 (2026-12-16): the real cause of the undefined std::hash<ObjectPath> above (and of biometryd's link failure "undefined symbol
+# std::__1::hash<core::dbus::types::ObjectPath>"): symbols.map exports `std::hash*;`, but libc++ mangles the namespace as std::__1, so the pattern
+# matches nothing and the version script hides the hash from the library. The libc++ spelling is added. (Source edit: sed.)
+grep -q '^[[:space:]]*std::hash\*;' symbols.map
+sed -i 's/^\([[:space:]]*\)std::hash\*;/\1std::hash*;\n\1std::__1::hash*;/' symbols.map
+grep -q 'std::__1::hash\*;' symbols.map
 %cmake \
     -DBUILD_SHARED_LIBS=ON \
     -DCMAKE_POLICY_VERSION_MINIMUM=3.5

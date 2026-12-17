@@ -1,7 +1,10 @@
 # needed by: openscad (its editor).
 name = "qscintilla"
 version = "2.14.1"
-release = 1
+# r2 (2026-12-16): r1 failed with "scintilla/include/Platform.h:368: no template named 'vector' in namespace 'std'": Platform.h uses std::vector but includes no standard header
+# (libstdc++ pulled it in through Qt headers, libc++ does not). The include is added right after the include guard (sed, proven below). A scan of the other sources found no other
+# header used before its standard include in a translation unit: the .cpp files include <string>/<vector>/<map>/<memory>/<algorithm> themselves before the Scintilla headers (not compiled here).
+release = 2
 summary = "Qt source code editing component (Qt 6)"
 license = "GPL-3.0-only"
 homepage = "https://www.riverbankcomputing.com/software/qscintilla/"
@@ -14,6 +17,8 @@ source = [
 ]
 
 setup = '''
+sed -i 's|^#define PLATFORM_H$|&\n\n#include <vector>|' scintilla/include/Platform.h
+grep -q '^#include <vector>' scintilla/include/Platform.h
 cd src && qmake6 qscintilla.pro
 '''
 build = '''
