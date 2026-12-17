@@ -9,55 +9,13 @@ Signed-off-by: Robbie Harwood <rharwood@redhat.com>
  grub-core/net/net.c            |   2 +-
  grub-core/normal/main.c        | 127 +++++++++++++++++++++--------------------
  3 files changed, 81 insertions(+), 76 deletions(-)
+Rebased on 2.14 (2026-12-17): the ieee1275/init.c hunk is dropped (2.14 reworked that function upstream, PowerPC only); the main.c hunk is redone on the 2.14 grub_cmd_normal and passes the buffer length to grub_net_search_config_file, whose signature 2.14 changed.
 
-diff --git a/grub-core/kern/ieee1275/init.c b/grub-core/kern/ieee1275/init.c
-index fb7d1a3..dab8d97 100644
---- a/grub-core/kern/ieee1275/init.c
-+++ b/grub-core/kern/ieee1275/init.c
-@@ -170,23 +170,25 @@ grub_machine_get_bootlocation (char **device, char **path)
-       grub_free (canon);
-     }
-   else
--    *device = grub_ieee1275_encode_devname (bootpath);
--  grub_free (type);
--
--  filename = grub_ieee1275_get_filename (bootpath);
--  if (filename)
-     {
--      char *lastslash = grub_strrchr (filename, '\\');
--
--      /* Truncate at last directory.  */
--      if (lastslash)
-+      filename = grub_ieee1275_get_filename (bootpath);
-+      if (filename)
-         {
--	  *lastslash = '\0';
--	  grub_translate_ieee1275_path (filename);
-+          char *lastslash = grub_strrchr (filename, '\\');
- 
--	  *path = filename;
--	}
-+          /* Truncate at last directory.  */
-+          if (lastslash)
-+            {
-+              *lastslash = '\0';
-+              grub_translate_ieee1275_path (filename);
-+
-+              *path = filename;
-+            }
-+        }
-+      *device = grub_ieee1275_encode_devname (bootpath);
-     }
-+
-+  grub_free (type);
-   grub_free (bootpath);
- }
- 
 diff --git a/grub-core/net/net.c b/grub-core/net/net.c
-index 7571afa..556c21d 100644
+index e3e2a50..d92df09 100644
 --- a/grub-core/net/net.c
 +++ b/grub-core/net/net.c
-@@ -2080,7 +2080,7 @@ grub_net_search_config_file (char *config)
+@@ -2145,7 +2145,7 @@ grub_net_search_config_file (char *config, grub_size_t config_buf_len)
    /* Remove the remaining minus sign at the end. */
    config[config_len] = '\0';
  
@@ -67,10 +25,10 @@ index 7571afa..556c21d 100644
  
  static struct grub_preboot *fini_hnd;
 diff --git a/grub-core/normal/main.c b/grub-core/normal/main.c
-index dfdfd56..58d3dce 100644
+index 1eb0b8d..c85937d 100644
 --- a/grub-core/normal/main.c
 +++ b/grub-core/normal/main.c
-@@ -310,76 +310,79 @@ grub_enter_normal_mode (const char *config)
+@@ -316,76 +316,79 @@ grub_enter_normal_mode (const char *config)
    grub_boot_time ("Exiting normal mode");
  }
  
@@ -103,7 +61,7 @@ index dfdfd56..58d3dce 100644
 +         return GRUB_ERR_FILE_NOT_FOUND;
 +
 +       grub_snprintf (config, config_len, "%s/grub.cfg", prefix);
-+       err = grub_net_search_config_file (config);
++       err = grub_net_search_config_file (config, config_len);
 +      }
 +
 +    if (err != GRUB_ERR_NONE)
@@ -135,7 +93,10 @@ index dfdfd56..58d3dce 100644
  		 int argc, char *argv[])
  {
 -  if (argc == 0)
--    {
++  if (argc)
++    grub_enter_normal_mode (argv[0]);
++  else
+     {
 -      /* Guess the config filename. It is necessary to make CONFIG static,
 -	 so that it won't get broken by longjmp.  */
 -      char *config;
@@ -187,19 +148,13 @@ index dfdfd56..58d3dce 100644
 -
 -          if (grub_strncmp (prefix + 1, "tftp", sizeof ("tftp") - 1) == 0 &&
 -              !disable_net_search)
--            grub_net_search_config_file (config);
+-            grub_net_search_config_file (config, config_len);
 -
 -	  grub_enter_normal_mode (config);
 -	  grub_free (config);
 -	}
 -      else
 -	grub_enter_normal_mode (0);
--    }
--  else
-+  if (argc)
-     grub_enter_normal_mode (argv[0]);
-+  else
-+    {
 +      /* Guess the config filename. */
 +      grub_err_t err;
 +      err = grub_try_normal ("fw_path");
@@ -207,7 +162,9 @@ index dfdfd56..58d3dce 100644
 +        err = grub_try_normal ("prefix");
 +      if (err == GRUB_ERR_FILE_NOT_FOUND)
 +        grub_enter_normal_mode (0);
-+    }
+     }
+-  else
+-    grub_enter_normal_mode (argv[0]);
  
 -quit:
    return 0;

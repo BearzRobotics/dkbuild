@@ -36,12 +36,13 @@ Patch-Name: pc-verifiers-module.patch
  grub-core/kern/verifiers.c  | 17 +++++++++++++++++
  include/grub/verify.h       |  9 +++++++++
  5 files changed, 39 insertions(+), 1 deletion(-)
+Rebased on 2.14 (2026-12-17)
 
 diff --git a/grub-core/Makefile.am b/grub-core/Makefile.am
-index f18550c..f9d4aa2 100644
+index 8577462..7d9c022 100644
 --- a/grub-core/Makefile.am
 +++ b/grub-core/Makefile.am
-@@ -93,7 +93,9 @@ KERNEL_HEADER_FILES += $(top_srcdir)/include/grub/partition.h
+@@ -94,7 +94,9 @@ KERNEL_HEADER_FILES += $(top_srcdir)/include/grub/key_protector.h
  KERNEL_HEADER_FILES += $(top_srcdir)/include/grub/stack_protector.h
  KERNEL_HEADER_FILES += $(top_srcdir)/include/grub/term.h
  KERNEL_HEADER_FILES += $(top_srcdir)/include/grub/time.h
@@ -52,7 +53,7 @@ index f18550c..f9d4aa2 100644
  KERNEL_HEADER_FILES += $(top_srcdir)/include/grub/net.h
  KERNEL_HEADER_FILES += $(top_srcdir)/include/grub/memory.h
 diff --git a/grub-core/Makefile.core.def b/grub-core/Makefile.core.def
-index 4d8b7a6..74c02c7 100644
+index d4224b5..539e2c6 100644
 --- a/grub-core/Makefile.core.def
 +++ b/grub-core/Makefile.core.def
 @@ -152,7 +152,7 @@ kernel = {
@@ -64,8 +65,8 @@ index 4d8b7a6..74c02c7 100644
  
    noemu = kern/compiler-rt.c;
    noemu = kern/mm.c;
-@@ -975,6 +975,12 @@ module = {
-   cppflags = '-I$(srcdir)/lib/posix_wrap';
+@@ -1014,6 +1014,12 @@ module = {
+   depends = crypto, gcry_rsa, gcry_sha256, gcry_sha512, mpi, asn1;
  };
  
 +module = {
@@ -78,20 +79,20 @@ index 4d8b7a6..74c02c7 100644
    name = hdparm;
    common = commands/hdparm.c;
 diff --git a/grub-core/kern/main.c b/grub-core/kern/main.c
-index 353a62e..371fafc 100644
+index 3766caa..70b2546 100644
 --- a/grub-core/kern/main.c
 +++ b/grub-core/kern/main.c
-@@ -29,7 +29,9 @@
+@@ -30,7 +30,9 @@
  #include <grub/command.h>
  #include <grub/reader.h>
  #include <grub/parser.h>
 +#ifndef GRUB_MACHINE_PCBIOS
  #include <grub/verify.h>
 +#endif
+ #include <grub/types.h>
  
  #ifdef GRUB_MACHINE_PCBIOS
- #include <grub/machine/memory.h>
-@@ -286,8 +288,10 @@ grub_main (void)
+@@ -334,8 +336,10 @@ grub_main (void)
    grub_setcolorstate (GRUB_TERM_COLOR_STANDARD);
  #endif
  
