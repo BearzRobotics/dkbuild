@@ -1,0 +1,65 @@
+# MIT Kerberos 5 (krb5), the Kerberos of this system. 2026-12-16, the user: "switch the tree to MIT" (it was Heimdal, imported with Chimera's recipes and
+# never a decision: docs/requests.md question 1). MIT is what most software is written against (curl, cockpit, SSSD, dotnet, nfs-utils, Samba as a member
+# server ...), which is why. It installs libkrb5, libgssapi_krb5, libkadm5*, krb5-config, kinit/klist/kdestroy/kpasswd/ksu, and the server programs
+# (krb5kdc, kadmind, kdb5_util, kadmin.local, kprop).
+# Not built yet: expect first-build fixes. Heimdal's files collide with these (libkrb5, libgssapi, krb5-config, kinit ...): one or the other per system, so the
+# recipes that used Heimdal are moved to this package in the same change and packages/h/heimdal goes away.
+# Servers ship inert (AGENTS.md rule 7): the dinit services krb5kdc and kadmind are installed but not enabled, and no /etc/krb5.conf or realm database is
+# made; setup is the administrator's (kdb5_util create -s, then enable the services).
+# Choices: OpenSSL for crypto and TLS (the tree's), LDAP back end (openldap), keyutils for the kernel keyring ccache, readline for kadmin; the bundled libverto
+# (the tree has none; the library is built into the KDC and kadmind, not installed); libcom_err and libss: krb5's own copies are used (no --with-system-et or
+# --with-system-ss: e2fsprogs ships its own, and the two would collide in /usr/lib). Static libraries too (AGENTS.md rule 4).
+# 1.22.4 is the newest release at kerberos.org (the 1.22 series, 2026).
+name = "krb5"
+version = "1.22.4"
+release = 1
+summary = "MIT Kerberos 5: network authentication"
+license = "MIT"
+homepage = "https://web.mit.edu/kerberos/"
+hostdeps = ["bison", "flex", "perl", "pkgconf"]
+builddeps = ["keyutils-devel", "ncurses-devel", "openldap-devel", "openssl-devel", "readline-devel", "linux-headers"]
+options = ["!check"]
+
+source = [
+    { url = "https://kerberos.org/dist/krb5/1.22/krb5-1.22.4.tar.gz", sha256 = "f5e132ab96875c4baeadaa14073ee90c10af30da69c1be931a19410fd47cd06d" },
+]
+
+environment = '''
+# the tree's compiler is clang (C23 by default in recent versions): krb5's K&R-style declarations in some tests and the old autoconf probes would stop on it
+export CFLAGS="$CFLAGS -Wno-implicit-function-declaration -Wno-int-conversion -Wno-incompatible-pointer-types"
+'''
+setup = '''
+cd src
+%configure \
+    --localstatedir=/var/lib \
+    --runstatedir=/run \
+    --enable-shared \
+    --enable-static \
+    --disable-rpath \
+    --with-ldap \
+    --with-crypto-impl=openssl \
+    --with-tls-impl=openssl \
+    --with-readline \
+    --with-keyutils \
+    --without-tcl \
+    --without-system-verto
+'''
+build = '''
+cd src
+%make
+'''
+# the test suite needs Python, a realm and local ports and takes long: not run here (docs/requests.md would list it if it is wanted)
+install = '''
+cd src
+%make_install
+cd ..
+install -Dm644 NOTICE "$pkgdir/usr/share/licenses/krb5/NOTICE"
+# the KDC's data directory (inert: nothing is created in it until kdb5_util create)
+install -dm700 "$pkgdir/var/lib/krb5kdc"
+install -Dm644 $pkgfiles/krb5kdc "$pkgdir/etc/dinit.d/krb5kdc"
+install -Dm644 $pkgfiles/kadmind "$pkgdir/etc/dinit.d/kadmind"
+# the sample configuration files the build installs under /usr/share/examples are the administrator's reference; none goes to /etc
+test -x "$pkgdir/usr/bin/krb5-config"
+test -f "$pkgdir/usr/lib/libgssapi_krb5.so"
+test -f "$pkgdir/usr/lib/libkrb5.a"
+'''
