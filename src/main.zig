@@ -379,6 +379,7 @@ pub fn main(init: std.process.Init) !void {
         var names: std.ArrayList([]const u8) = .empty;
         var force = false;
         var keep_going = false;
+        var queue_child = false; // `pkg` started by an interrupted run for its queue (flat hand-over, see below)
         var reuse_root = false;
         var dry_run = false;
         var color_mode: ?[]const u8 = null;
@@ -410,6 +411,8 @@ pub fn main(init: std.process.Init) !void {
                 opts.stage2 = true;
             } else if (std.mem.eql(u8, rest[k], "--twice")) {
                 opts.twice = true;
+            } else if (std.mem.eql(u8, rest[k], "--queue-child")) {
+                queue_child = true;
             } else if (std.mem.eql(u8, rest[k], "--force")) {
                 force = true;
             } else if (std.mem.startsWith(u8, rest[k], "--arch=")) {
@@ -544,17 +547,25 @@ pub fn main(init: std.process.Init) !void {
         const skipped_names = res.skipped;
         writeRunSummary(arena, init.io, root, opts.arch, t, if (is_world) "world" else "pkg", jobs.items, failed_names, unbumped.items, skipped_names);
         if (res.interrupted) {
-            // Something was queued: build it first, then start this command again, which makes a new plan from the recipes as they are now
+            // Something was queued. A run that is itself a queue child does not start another level: it ends with 75 and leaves the
+            // queue files where they are, and the top run (below) builds old and new names together in ONE child. Before 2026-12-17 every
+            // enqueue during a queue build added a nested child, and each level re-planned on the way back up.
+            if (queue_child) {
+                if (failed_names.len > 0 and !keep_going) std.process.exit(1);
+                std.process.exit(75);
+            }
+            // Build the queued names first, then start this command again, which makes a new plan from the recipes as they are now
             // (what is built is seen as up to date). The children take the tree lock, so it is released first; this process only waits.
-            const queued = try queue.take(arena, init.io, try queue.dirPath(arena, root));
+            var queued: []const []const u8 = try queue.take(arena, init.io, try queue.dirPath(arena, root));
             tree_lock.close(init.io);
             var again: std.ArrayList([]const u8) = .empty;
             for (args) |a| try again.append(arena, a);
-            if (queued.len > 0) {
+            const had_queue = queued.len > 0;
+            while (queued.len > 0) {
                 var argv: std.ArrayList([]const u8) = .empty;
                 try argv.append(arena, args[0]);
                 if (!std.mem.eql(u8, root, ".")) try argv.appendSlice(arena, &.{ "--tree", root });
-                try argv.appendSlice(arena, &.{ "pkg", "-j", try std.fmt.allocPrint(arena, "{d}", .{opts.jobs}), "-P", try std.fmt.allocPrint(arena, "{d}", .{parallel}) });
+                try argv.appendSlice(arena, &.{ "pkg", "--queue-child", "-j", try std.fmt.allocPrint(arena, "{d}", .{opts.jobs}), "-P", try std.fmt.allocPrint(arena, "{d}", .{parallel}) });
                 if (opts.key.len > 0) try argv.appendSlice(arena, &.{ "--key", opts.key });
                 if (keep_going) try argv.append(arena, "--keep-going");
                 if (opts.no_check) try argv.append(arena, "--no-check");
@@ -565,8 +576,19 @@ pub fn main(init: std.process.Init) !void {
                 try argv.appendSlice(arena, queued);
                 term.print("==> queued: {s}\n", .{try std.mem.join(arena, " ", queued)});
                 const queued_rc = runChild(init.io, argv.items);
+                if (queued_rc == 75) {
+                    // More was queued while it built: the same child again with the old and the new names (what is built is up to date).
+                    const more = try queue.take(arena, init.io, try queue.dirPath(arena, root));
+                    var merged: std.ArrayList([]const u8) = .empty;
+                    for (queued) |n| try merged.append(arena, n);
+                    for (more) |n| if (!contains(merged.items, n)) try merged.append(arena, n);
+                    queued = merged.items;
+                    continue;
+                }
                 if (queued_rc != 0 and !keep_going) std.process.exit(queued_rc);
-            } else term.print("==> a new plan was asked for\n", .{});
+                break;
+            }
+            if (!had_queue) term.print("==> a new plan was asked for\n", .{});
             // A failure before the interruption still stops a run without --keep-going, as it would have without the queue.
             if (failed_names.len > 0 and !keep_going) std.process.exit(1);
             term.print("==> starting again with a new plan\n", .{});

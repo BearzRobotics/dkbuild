@@ -69,6 +69,11 @@ pandoc, hledger and git-annex stop with "--offline was specified, hence refusing
 snapshots, they need a pinned and vendored set of Hackage packages (`cache/hackage` and `cache/hackagedeps` exist; the recipes do not use
 them yet).
 
+Flattened 2026-12-17: the `pkg --queue-child` that builds the queued names does not hand over again when something more is queued while it runs: it ends with
+exit code 75 and leaves the queue files, and the top run builds the old and the new names together in one new child. Before, each enqueue during a
+queue build added a nested child (ten levels in one day) and every level re-planned on the way back up. Written and compiled (to a separate prefix);
+the running world still uses the old binary, `zig-out/bin/dkbuild` is rebuilt after the world run.
+
 ### How to use the queue (`dkbuild enqueue`)
 
 While a `pkg` or `world` runs (it holds the tree lock, so nothing else can build), from another terminal:
