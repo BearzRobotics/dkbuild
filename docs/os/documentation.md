@@ -20,8 +20,8 @@ leaves.
 
 ## What is installed
 
-- `man-pages` and `man-pages-posix`: system calls, library functions and the POSIX commands.
-- `base-doc`: the manuals of the base system's programs (shells, disk and network tools, apk, the boot loader) and this handbook.
+- [`man-pages`](https://fenriros.dev/packages/package/?name=man-pages&arch=x86_64) and [`man-pages-posix`](https://fenriros.dev/packages/package/?name=man-pages-posix&arch=x86_64): system calls, library functions and the POSIX commands.
+- [`base-doc`](https://fenriros.dev/packages/package/?name=base-doc&arch=x86_64): the manuals of the base system's programs (shells, disk and network tools, apk, the boot loader) and this handbook.
 - Every other package puts its manuals in a separate `-doc` package, so they take space only if you want them:
 
 ```sh
