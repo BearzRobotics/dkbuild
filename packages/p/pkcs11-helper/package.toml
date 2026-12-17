@@ -16,6 +16,11 @@ source = [
 ]
 
 setup = '''
+# 2026-12-17: the link stopped with "'/usr/lib/libidn2.la' is not a valid libtool archive": a libtool archive of a dependency (gnutls, found through -lgnutls) names
+# /usr/lib/libidn2.la in its dependency_libs, and no package ships .la files (they are removed from every package), so libtool cannot follow it. The leftover .la files
+# in the build root are removed, so libtool takes the plain -l names from the .so files.
+find /usr/lib -name '*.la' -delete
+! find /usr/lib -name '*.la' | grep -q .
 autoreconf -if -W none
 %configure \
     --enable-slotevent \
