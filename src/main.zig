@@ -592,6 +592,10 @@ pub fn main(init: std.process.Init) !void {
             // A failure before the interruption still stops a run without --keep-going, as it would have without the queue.
             if (failed_names.len > 0 and !keep_going) std.process.exit(1);
             term.print("==> starting again with a new plan\n", .{});
+            // The process image is replaced, not waited for: a child that waited made one more `world` level per queue hand-over (six
+            // nested worlds by 2026-12-17 16:20). If the exec fails, run it as a child as before.
+            const exec_err = std.process.replace(init.io, .{ .argv = again.items });
+            std.debug.print("error: cannot replace this process with {s}: {s}; running it as a child\n", .{ again.items[0], @errorName(exec_err) });
             std.process.exit(runChild(init.io, again.items));
         }
         // What the builds took from the base image (dependencies no recipe
