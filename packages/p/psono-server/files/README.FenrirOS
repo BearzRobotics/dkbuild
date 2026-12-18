@@ -1,0 +1,61 @@
+Psono server on FenrirOS
+========================
+
+Installed inert: the service is not enabled, there is NO default account, no
+database and no web server site. The server is the API only; the web client
+(package psono-client, and psono-admin-client for the portal) are static
+files that a web server puts in front of it.
+
+Files
+-----
+    /usr/share/psono-server/psono        the application
+    /usr/lib/psono-server/site-packages  its Python packages (private)
+    /etc/psono-server/.psono_server/     settings.yaml goes here (root:psono, 0640)
+    /usr/share/doc/psono-server/settings.yaml.example   upstream's example
+    psono-server                         runs the server (daphne) on 127.0.0.1:10100
+    psono-server-manage                  manage.py (migrate, createuser, promoteuser, ...)
+
+Setup (once)
+------------
+1. A PostgreSQL database for it (package postgresql, with its own README):
+
+       su -s /bin/sh postgres -c "createuser psono"
+       su -s /bin/sh postgres -c "createdb -O psono psono"
+       (give the role a password: psql -c "ALTER ROLE psono PASSWORD '...'")
+
+2. The settings: copy the example, then fill it in.
+
+       cp /usr/share/doc/psono-server/settings.yaml.example /etc/psono-server/.psono_server/settings.yaml
+       chown root:psono /etc/psono-server/.psono_server/settings.yaml
+       chmod 0640 /etc/psono-server/.psono_server/settings.yaml
+       su -s /bin/sh psono -c "psono-server-manage generateserverkeys"
+
+   The last command prints SECRET_KEY, ACTIVATION_LINK_SECRET, DB_SECRET,
+   EMAIL_SECRET_SALT, PRIVATE_KEY and PUBLIC_KEY: paste them into the
+   settings file (the example's values are placeholders and MUST be
+   replaced). Also set ALLOWED_HOSTS, ALLOWED_DOMAINS, HOST_URL (the address
+   users reach it at, https), EMAIL_* (registration needs mail), and the
+   DATABASES section.
+
+3. The database tables, then the service:
+
+       su -s /bin/sh psono -c "psono-server-manage migrate"
+       dinitctl enable psono-server
+
+4. A first account, made administrator:
+
+       su -s /bin/sh psono -c "psono-server-manage createuser alice@example.org 'a-long-password' alice@example.org"
+       su -s /bin/sh psono -c "psono-server-manage promoteuser alice@example.org superuser"
+
+   (or register through the web client and promote that user.)
+
+5. A reverse proxy: the web client's files from /usr/share/psono-client, the
+   portal from /usr/share/psono-admin-client under /portal/, and /server/
+   forwarded to 127.0.0.1:10100 with the prefix removed. A Caddy example:
+   /usr/share/doc/psono-client/Caddyfile.example. Use TLS: the vault's
+   contents are encrypted in the browser, but logins and tokens still cross
+   the network.
+
+Not included: the OpenTelemetry exporters of upstream's amd64-only
+requirements (requirements-amd64.in; they need grpcio). Everything else the
+server's requirements list is installed.

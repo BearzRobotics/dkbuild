@@ -1,0 +1,23 @@
+# Psono behind Caddy (an example: nothing here is active; copy it into your Caddyfile and change the name).
+# The web client at /, the admin portal at /portal/, the API at /server/ (the prefix is removed: the server
+# answers at its root on 127.0.0.1:10100). Caddy gets the certificate by itself for a public name.
+psono.example.org {
+	encode zstd gzip
+
+	handle_path /server/* {
+		reverse_proxy 127.0.0.1:10100
+	}
+
+	handle /portal/* {
+		root * /usr/share/psono-admin-client
+		uri strip_prefix /portal
+		try_files {path} /index.html
+		file_server
+	}
+
+	handle {
+		root * /usr/share/psono-client
+		try_files {path} /index.html
+		file_server
+	}
+}

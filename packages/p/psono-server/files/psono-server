@@ -1,0 +1,9 @@
+#!/bin/sh
+# The Psono server (daphne, ASGI) on 127.0.0.1:10100. Its Python packages are in a private directory.
+export PYTHONPATH=/usr/lib/psono-server/site-packages${PYTHONPATH:+:$PYTHONPATH}
+# the settings file is $PSONO_HOME/.psono_server/settings.yaml
+export PSONO_HOME=/etc/psono-server
+# autobahn's optional native vector extension (NVX) is left off, as the project's own images do
+export AUTOBAHN_USE_NVX=0 PYTHONUNBUFFERED=1
+cd /usr/share/psono-server/psono || exit 1
+exec python3 -m daphne -b "${PSONO_BIND:-127.0.0.1}" -p "${PSONO_PORT:-10100}" asgi:application

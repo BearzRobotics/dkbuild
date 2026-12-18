@@ -1,0 +1,67 @@
+# Psono: the server (API) of the Psono password manager, Django REST
+# framework behind daphne (ASGI), PostgreSQL. The web client
+# (psono-client) and the admin portal (psono-admin-client) are separate
+# packages; the browser extensions are not built here.
+#
+# Python dependencies: the pinned closure of requirements.txt (Python 3.14,
+# from the project's pip-compile), files/python.lock (pydeps), installed into
+# the private directory /usr/lib/psono-server/site-packages. Left out of the
+# lock because the tree packages them (runtime dependencies): cryptography,
+# bcrypt, cffi (and pycparser), PyNaCl, Pillow, PyYAML, charset-normalizer,
+# msgpack, rpds-py, zope.interface, and cbor2 (python-cbor2: its accelerator
+# is Rust, built with the crates vendored). Compiled here from their sdists:
+# psycopg-c, psycopg's C accelerator linked to the system libpq, instead of
+# the `psycopg-binary` wheel upstream pins (a manylinux binary, not for
+# musl; the same choice as pgadmin4); scrypt (OpenSSL), ujson,
+# pycryptodomex, google-crc32c (its C part, linked to the tree's crc32c).
+# Not installed: upstream's requirements-amd64.in (the OpenTelemetry
+# exporters, which need grpcio; an optional telemetry feature that is off
+# unless configured).
+#
+# Source edits: none. Installed inert (docs/requests.md): the dinit service is
+# shipped, not enabled; NO account, NO database, the settings file does not
+# exist until the administrator makes it (README.FenrirOS, and the example
+# upstream ships in /usr/share/doc/psono-server/settings.yaml.example, with
+# its placeholder secrets: the server will not be started with them unless
+# the administrator ignores the README).
+name = "psono-server"
+version = "7.5.16"
+release = 1
+summary = "Psono password manager server"
+license = "Apache-2.0"
+homepage = "https://psono.com"
+hostdeps = ["python", "python-setuptools", "python-wheel", "python-setuptools-scm", "python-hatchling", "python-cffi", "python-pkgconfig", "pkgconf", "postgresql"]
+builddeps = ["python-devel", "postgresql-devel", "openssl-devel", "crc32c-devel", "libffi-devel", "linux-headers"]
+rundeps = ["python", "python-cryptography", "python-bcrypt", "python-cffi", "python-pycparser", "python-pynacl", "python-pillow",
+           "python-pyyaml", "python-charset-normalizer", "python-msgpack", "python-rpds-py", "python-zope-interface", "python-cbor2",
+           "postgresql-libs", "openssl", "crc32c"]
+options = ["!check", "pydeps", "!strip"]
+
+source = [
+    { url = "https://gitlab.com/esaqa/psono/psono-server/-/archive/v7.5.16/psono-server-v7.5.16.tar.gz", sha256 = "d94ce0b9f9fb3f69b55de84b488ee7ce8d6661c4663aede7477edc9ed4111a80" },
+]
+
+install = '''
+site="$pkgdir/usr/lib/psono-server/site-packages"
+awk '!/^#/ && NF { print $1 "==" $2 }' $pkgfiles/python.lock > /tmp/requirements.txt
+python3 -m pip install --no-deps --no-build-isolation --no-compile --no-warn-script-location \
+    --target "$site" -r /tmp/requirements.txt
+# the application (psono/ holds manage.py, asgi.py, the Django project, the templates and static email files)
+mkdir -p "$pkgdir/usr/share/psono-server"
+cp -a psono "$pkgdir/usr/share/psono-server/psono"
+test -f "$pkgdir/usr/share/psono-server/psono/asgi.py"
+test -f "$pkgdir/usr/share/psono-server/psono/manage.py"
+install -Dm755 $pkgfiles/psono-server "$pkgdir/usr/bin/psono-server"
+install -Dm755 $pkgfiles/psono-server-manage "$pkgdir/usr/bin/psono-server-manage"
+install -Dm644 $pkgfiles/psono-server.dinit "$pkgdir/etc/dinit.d/psono-server"
+install -Dm644 $pkgfiles/sysusers.conf "$pkgdir/usr/lib/sysusers.d/psono-server.conf"
+install -Dm644 $pkgfiles/tmpfiles.conf "$pkgdir/usr/lib/tmpfiles.d/psono-server.conf"
+install -Dm644 $pkgfiles/README.FenrirOS "$pkgdir/usr/share/doc/psono-server/README.FenrirOS"
+# upstream's example settings: the template directory points at the installed place
+# (upstream writes /path/to/psono-server/psono/templates; the application is in /usr/share/psono-server/psono)
+sed 's,/path/to/psono-server/psono/templates,/usr/share/psono-server/psono/templates,' configs/mainconfig/settings.yaml > settings.yaml.example
+grep -q "'/usr/share/psono-server/psono/templates'" settings.yaml.example
+! grep -q "/path/to/psono-server" settings.yaml.example
+install -Dm644 settings.yaml.example "$pkgdir/usr/share/doc/psono-server/settings.yaml.example"
+install -Dm644 LICENSE.md "$pkgdir/usr/share/licenses/psono-server/LICENSE.md"
+'''

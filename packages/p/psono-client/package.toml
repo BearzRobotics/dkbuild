@@ -1,0 +1,57 @@
+# Psono web client: the password manager's web app (React/TypeScript, webpack),
+# the static files a web server serves in front of psono-server. Built from
+# the source with `npm run buildwebclient` (upstream's own script: the type
+# check, then webpack, then the service worker); the npm packages come from
+# the store (npmdeps, files/package-lock.json is upstream's, unchanged; one
+# package, xlsx, is a tarball from cdn.sheetjs.com with its integrity hash, as
+# upstream locks it). The browser extensions (chrome, firefox, safari targets)
+# are not built.
+#
+# Files in /usr/share/psono-client; its config.json is /etc/psono-client/
+# config.json (a link; upstream's default, which needs no change when the
+# server is on the same address under /server/). Installed inert: no web
+# server site; an example for Caddy is in /usr/share/doc/psono-client.
+# Build stamp: upstream's script takes the version and an 8-character commit
+# hash from the CI variables CI_COMMIT_TAG and CI_COMMIT_SHA; the tag is set to
+# the release's, the hash to the fixed text "fenriros" (the tarball has no git
+# history).
+# Source edits: none.
+name = "psono-client"
+version = "4.9.9"
+release = 1
+summary = "Psono password manager web client"
+license = "Apache-2.0"
+homepage = "https://psono.com"
+hostdeps = ["nodejs"]
+options = ["!check", "!strip", "npmdeps"]
+
+source = [
+    { url = "https://gitlab.com/esaqa/psono/psono-client/-/archive/v4.9.9/psono-client-v4.9.9.tar.gz", sha256 = "e2489b2eca639d48478198b2754b0c1b66c5db768fc86a7435135c770a5ee49d" },
+]
+
+environment = '''
+export HOME=/tmp/home npm_config_cache=/tmp/npm-cache npm_config_offline=true \
+    npm_config_audit=false npm_config_fund=false npm_config_update_notifier=false
+export CI_COMMIT_TAG=v$version CI_COMMIT_SHA=fenriros0000000000000000000000000000000
+export NODE_OPTIONS=--max-old-space-size=6144
+'''
+setup = '''
+cp $pkgfiles/package-lock.json .
+node /dkbuild/npm-offline.js /tmp/npm-cache package-lock.json
+npm ci --ignore-scripts
+'''
+build = '''
+npm run buildwebclient
+test -f build/webclient/index.html
+test -f build/webclient/service-worker.js
+test -f build/webclient/config.json
+'''
+install = '''
+mkdir -p "$pkgdir/usr/share"
+cp -a build/webclient "$pkgdir/usr/share/psono-client"
+# the config lives in /etc (the administrator edits it); the web root links to it
+install -Dm644 build/webclient/config.json "$pkgdir/etc/psono-client/config.json"
+ln -sf /etc/psono-client/config.json "$pkgdir/usr/share/psono-client/config.json"
+install -Dm644 $pkgfiles/Caddyfile.example "$pkgdir/usr/share/doc/psono-client/Caddyfile.example"
+install -Dm644 LICENSE.md "$pkgdir/usr/share/licenses/psono-client/LICENSE.md"
+'''

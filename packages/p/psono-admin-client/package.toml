@@ -1,0 +1,45 @@
+# Psono admin portal: the administration web app of the Psono server (React/
+# TypeScript, webpack), static files served under /portal/ (the build's public
+# path). Built from the source with `npm run build` (the type check, then
+# webpack); the npm packages come from the store (npmdeps, files/package-
+# lock.json is upstream's, unchanged).
+# Files in /usr/share/psono-admin-client; its config.json is /etc/psono-admin-
+# client/config.json (a link). Installed inert: no web server site (an example
+# for Caddy is in /usr/share/doc/psono-client). It signs in with an account of
+# the server that has been promoted to superuser (psono-server README).
+# Source edits: none.
+name = "psono-admin-client"
+version = "1.10.6"
+release = 1
+summary = "Psono password manager admin portal"
+license = "Apache-2.0"
+homepage = "https://psono.com"
+hostdeps = ["nodejs"]
+options = ["!check", "!strip", "npmdeps"]
+
+source = [
+    { url = "https://gitlab.com/esaqa/psono/psono-admin-client/-/archive/v1.10.6/psono-admin-client-v1.10.6.tar.gz", sha256 = "7095153e8893942665e276e81a435306d8ed6540af4c3ee8b409461f10529fa8" },
+]
+
+environment = '''
+export HOME=/tmp/home npm_config_cache=/tmp/npm-cache npm_config_offline=true \
+    npm_config_audit=false npm_config_fund=false npm_config_update_notifier=false
+export NODE_OPTIONS=--max-old-space-size=6144
+'''
+setup = '''
+cp $pkgfiles/package-lock.json .
+node /dkbuild/npm-offline.js /tmp/npm-cache package-lock.json
+npm ci --ignore-scripts
+'''
+build = '''
+npm run build
+test -f build/index.html
+test -f build/config.json
+'''
+install = '''
+mkdir -p "$pkgdir/usr/share"
+cp -a build "$pkgdir/usr/share/psono-admin-client"
+install -Dm644 build/config.json "$pkgdir/etc/psono-admin-client/config.json"
+ln -sf /etc/psono-admin-client/config.json "$pkgdir/usr/share/psono-admin-client/config.json"
+install -Dm644 LICENSE.md "$pkgdir/usr/share/licenses/psono-admin-client/LICENSE.md"
+'''
