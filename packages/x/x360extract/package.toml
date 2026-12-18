@@ -12,7 +12,7 @@
 # and 10, so only the target framework changes.
 name = "x360extract"
 version = "1.0.0"
-release = 1
+release = 2
 summary = "Extract default.xex and game files from Xbox 360 disc images (GDFX, ISO 9660, STFS)"
 license = "MIT"
 homepage = "https://github.com/himdo/fable-2-recomp"
@@ -25,12 +25,11 @@ source = [
     { url = "https://github.com/himdo/Fable-2-Recomp/archive/5162170370008b38fc88c6dd71af532548e1476e.tar.gz", sha256 = "6098681d5ee10fdbe9e8d18228996f6762e57cc9a92e4bf31b87c40adceb865f" },
 ]
 
-# 2026-12-18: dotnet 10.0.114-r13 segfaults in liblttng-ust on musl (kernel log, while restoring this package). DOTNET_LTTng=0 keeps the
-# runtime from loading its tracing provider; set for the build here and for the program in files/x360extract.
+# r2 (2026-12-18): DOTNET_LTTng=0 removed again; the crash was lttng-ust's thread stack, fixed in lttng-ust r2.
 # No nugetdeps: the projects reference no packages, so a restore downloads nothing, and dkbuild's store step then fails on the folder that was
 # never made. The restore below is offline, against an empty feed.
 environment = '''
-export DOTNET_LTTng=0 HOME=/tmp NUGET_PACKAGES=/tmp/nuget DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1
+export HOME=/tmp NUGET_PACKAGES=/tmp/nuget DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1
 '''
 setup = '''
 cd tools/x360extract
