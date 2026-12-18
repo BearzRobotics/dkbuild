@@ -1,0 +1,48 @@
+# GNU binutils for bare-metal PowerPC with the Xbox 360's VMX128 instructions, for the ReXGlue SDK's instruction tests (fable-2-recomp).
+# Added 2026-12-18. Not the newest binutils on purpose: VMX128 (-mvmx128) is not in GNU binutils, and the patch the SDK's own prebuilt tools
+# come from is for 2.24. files/binutils-2.24-vmx128.patch is xenia-project/xenia third_party/binutils at commit 437ec45 (GPL-3.0-or-later,
+# as binutils), unchanged.
+name = "binutils-powerpc-none-elf"
+version = "2.24"
+release = 1
+summary = "GNU binutils for bare-metal PowerPC with VMX128 (Xbox 360)"
+license = "GPL-3.0-or-later"
+homepage = "https://www.gnu.org/software/binutils"
+archs = ["x86_64"]
+hostdeps = ["flex-static", "bison", "flex"]
+builddeps = ["zlib-ng-compat-devel"]
+options = ["!check", "!lto"]
+
+source = [
+    { url = "https://ftp.gnu.org/gnu/binutils/binutils-2.24.tar.bz2", sha256 = "e5e8c5be9664e7f7f96e0d09919110ab5ad597794f5b1809871177a0f0f14137" },
+]
+
+# code from 2013: the C of its time, not clang 23's defaults
+environment = '''
+export CFLAGS="$CFLAGS -std=gnu99 -Wno-error -Wno-implicit-function-declaration -Wno-implicit-int -Wno-int-conversion -Wno-incompatible-function-pointer-types"
+'''
+setup = '''
+patch -p0 < "$pkgfiles/binutils-2.24-vmx128.patch"
+grep -q vmx128 opcodes/ppc-dis.c
+grep -q vmx128 gas/config/tc-ppc.c || grep -q VMX128 opcodes/ppc-opc.c
+./configure --target=powerpc-none-elf --build="$target" --host="$target" --prefix=/usr --libdir=/usr/lib \
+    --mandir=/usr/share/man --infodir=/usr/share/info --with-system-zlib --with-pic --disable-install-libbfd --disable-multilib \
+    --disable-werror --disable-shared --disable-nls --disable-gdb --disable-sim
+'''
+build = '''
+# MAKEINFO=true: the 2013 manuals do not build with today's texinfo
+make -j$jobs MAKEINFO=true
+'''
+install = '''
+make MAKEINFO=true DESTDIR="$pkgdir" install
+# the tools in /usr/powerpc-none-elf/bin are hard links to /usr/bin/powerpc-none-elf-*: make them links
+for f in "$pkgdir"/usr/powerpc-none-elf/bin/*; do
+    b=${f##*/}
+    rm -f "$pkgdir/usr/bin/powerpc-none-elf-$b"
+    ln -s ../powerpc-none-elf/bin/$b "$pkgdir/usr/bin/powerpc-none-elf-$b"
+done
+# not needed, and binutils proper owns these
+rm -rf "$pkgdir/usr/lib" "$pkgdir/usr/share/info"
+test -x "$pkgdir/usr/powerpc-none-elf/bin/as"
+install -Dm644 COPYING3 "$pkgdir/usr/share/licenses/binutils-powerpc-none-elf/COPYING3"
+'''

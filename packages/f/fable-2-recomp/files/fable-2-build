@@ -8,13 +8,20 @@
 # limit the jobs with CMAKE_BUILD_PARALLEL_LEVEL=8 if it runs out. Run it again after a
 # package update to rebuild.
 set -eu
+# --tests: build and run the ReXGlue SDK's own tests instead of the game (no game files needed)
+tests=0
+case "${1:-}" in
+    --tests) tests=1 ;;
+    "") ;;
+    *) echo "usage: fable-2-build [--tests]" >&2; exit 2 ;;
+esac
 data="${XDG_DATA_HOME:-$HOME/.local/share}/fable-2-recomp"
 game="${FABLE2_GAME_DIR:-$data/game}"
 pkgsrc=/usr/share/fable-2-recomp/src
 src="$data/src"
 build="$data/build"
 
-[ -f "$game/default.xex" ] || {
+[ "$tests" = 1 ] || [ -f "$game/default.xex" ] || {
     echo "fable-2-build: default.xex not found in $game" >&2
     echo "Put your own game files there first (see /usr/share/doc/fable-2-recomp/README.FenrirOS)." >&2
     exit 1
@@ -29,19 +36,31 @@ if [ ! -f "$src/.fable2-package-id" ] || [ "$(cat "$src/.fable2-package-id")" !=
     mkdir -p "$data"
     cp -a "$pkgsrc" "$src"
 fi
-ln -sf "$game/default.xex" "$src/default.xex"
+[ "$tests" = 1 ] || ln -sf "$game/default.xex" "$src/default.xex"
 
 # The SDK's CMake checks for "<dependency>/.git" (they are git submodules upstream;
 # here they are source archives of the pinned commits).
 for d in cli11 FFmpeg tomlplusplus simde xxHash spdlog fmt utfcpp imgui sdl3 \
          vulkan-headers vulkan-memory-allocator spirv-headers spirv-tools glslang \
-         inja o1heap libmspack; do
+         inja o1heap libmspack catch2; do
     mkdir -p "$src/thirdparty/rexglue-sdk/thirdparty/$d/.git"
 done
 
 # SDL3 treats the X11 screensaver extension as required; it only inhibits the screensaver.
 sdl_args=
 [ -f /usr/include/X11/extensions/scrnsaver.h ] || sdl_args=-DSDL_X11_XSCRNSAVER=OFF
+
+if [ "$tests" = 1 ]; then
+    # shellcheck disable=SC2086
+    cmake -S "$src/thirdparty/rexglue-sdk" -B "$data/build-tests" -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+        -DCMAKE_C_FLAGS=-march=x86-64-v2 -DCMAKE_CXX_FLAGS=-march=x86-64-v2 \
+        -DREXGLUE_ENABLE_TRACY=OFF -DREXGLUE_BUILD_TESTS=ON \
+        $sdl_args
+    cmake --build "$data/build-tests"
+    exec ctest --test-dir "$data/build-tests" --output-on-failure
+fi
 
 configure() {
     # shellcheck disable=SC2086
