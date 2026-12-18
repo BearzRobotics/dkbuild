@@ -6,7 +6,7 @@
 # r4 (2026-12-18): MUSE_ENABLE_UNIT_TESTS=Off; with it on, muse_deps fetches GoogleTest's source (offline builds; tests are not run anyway).
 name = "audacity"
 version = "4.0.2"
-release = 7
+release = 8
 summary = "Audio editor and recorder"
 license = "GPL-3.0-or-later"
 homepage = "https://www.audacityteam.org"
@@ -56,7 +56,8 @@ sed -i 's/^target_compile_options(sbsms PRIVATE$/&\n    "SHELL:-include algorith
 grep -q '"SHELL:-include algorithm"' $t
 # r6/r7 (2026-12-18): au3 uses std::atomic, std::copy, std::vector and the like without their headers; libc++ does not bring them in on the way, and
 # one header at a time means one rebuild each. Include the common ones in every C++ file instead.
-for h in algorithm array atomic cstdint cstring functional map memory mutex optional set string unordered_map utility vector; do
+for h in algorithm array atomic cassert chrono cmath cstdint cstdio cstdlib cstring deque exception functional iterator limits list map memory mutex \
+        numeric optional set sstream stdexcept string thread type_traits unordered_map unordered_set utility vector; do
     CXXFLAGS="$CXXFLAGS -include $h"
 done
 export CXXFLAGS
@@ -84,7 +85,8 @@ mkdir -p /tmp/extdeps/downloads/sbsms && cp /build/sources/2.2.0.tar.gz /tmp/ext
     -Daudacity_use_sbsms=local
 '''
 build = '''
-%cmake_build
+# -k 0 (r8): compile everything that can be compiled, so that one failed build shows every file that still needs a fix (the build still fails)
+%cmake_build -- -k 0
 '''
 install = '''
 %cmake_install
