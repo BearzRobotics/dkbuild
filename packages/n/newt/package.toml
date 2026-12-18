@@ -4,7 +4,7 @@
 # dependency names (they are Chimera's) before building.
 name = "newt"
 version = "0.52.25"
-release = 4
+release = 6
 summary = "Library for color text mode, widget based user interfaces"
 license = "LGPL-2.0-only"
 homepage = "https://pagure.io/newt"
@@ -20,7 +20,9 @@ source = [
 setup = '''
 # The GitHub tag archive (releases.pagure.org is gone) has no configure yet.
 ./autogen.sh
-%configure
+# r6 (2026-12-18): configure builds _snack for every python*-config it finds; the build root can still hold the previous
+# Python (3.14 next to 3.15), and the package then needs both libpythons, which blocks upgrades. Name the current one.
+%configure --with-python="$(python3 -c 'import sys; print("python%d.%d" % sys.version_info[:2])')"
 '''
 build = '''
 %make
