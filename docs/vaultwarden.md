@@ -17,7 +17,7 @@ no common disk, no common accounts, and **no port on the router**. Reached only 
 
 ## Setup (one script, a plan first)
 
-On the vault machine, with `vaultwarden` and `caddy` installed (apk add vaultwarden caddy sqlite3 firewalld):
+On the vault machine, with `vaultwarden` and `caddy` installed (apk add vaultwarden caddy sqlite firewalld):
 
 ```
 sudo contrib/vaultwarden-setup.dksh init --domain vault.fenriros.dev              # a plan: nothing changes

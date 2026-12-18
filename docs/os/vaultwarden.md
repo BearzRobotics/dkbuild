@@ -15,7 +15,7 @@ The vault holds the keys to everything else, so give it **a machine of its own**
 ## Setup
 
 ```sh
-sudo apk add vaultwarden caddy sqlite3
+sudo apk add vaultwarden caddy sqlite
 ```
 
 Bitwarden's apps refuse plain HTTP, so the vault needs HTTPS. The simple way is to let Vaultwarden listen on the machine itself and put Caddy in front of it.
