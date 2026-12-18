@@ -1,0 +1,15 @@
+#!/bin/sh
+# Starts the Fable II launcher. It works in the folder of the built game (it writes its settings there),
+# so a copy of it is kept in ${XDG_DATA_HOME:-$HOME/.local/share}/fable-2-recomp/build.
+set -eu
+data="${XDG_DATA_HOME:-$HOME/.local/share}/fable-2-recomp"
+pkg=/usr/lib/fable-2-launcher
+build="$data/build"
+
+mkdir -p "$build" "$data/game"
+if ! cmp -s "$pkg/.package-id" "$build/.package-id"; then
+    cp -R "$pkg/." "$build/"
+fi
+export FABLE2_GAME_DIR="${FABLE2_GAME_DIR:-$data/game}"
+cd "$build"
+exec dotnet "$build/Fable2Launcher.dll" "$@"

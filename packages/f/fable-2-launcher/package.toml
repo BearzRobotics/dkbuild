@@ -1,0 +1,51 @@
+# Fable II Recomp's launcher (Avalonia): settings, disc extraction, language packs, start button. Same source and version as fable-2-recomp.
+# Added 2026-12-18. Since 1.7.0 the launcher is for Windows and Linux (launcher/build-launcher.sh); it expects to sit in the folder of the built
+# game and writes there, so it is installed in /usr/lib/fable-2-launcher and the command fable-2-launcher copies it to the build folder.
+# Its update check stays off: it needs the version file only upstream's release archives have, and those are glibc builds.
+# Built with this tree's .NET 10, framework-dependent. NuGet packages (Avalonia and its Skia/HarfBuzz libraries for linux-musl) by nugetdeps.
+name = "fable-2-launcher"
+version = "1.7.0"
+release = 1
+summary = "Launcher for Fable II Recomp: settings, disc extraction, start"
+license = "MIT"
+homepage = "https://github.com/himdo/fable-2-recomp"
+archs = ["x86_64"]
+hostdeps = ["dotnet"]
+rundeps = ["base-files", "dotnet", "fontconfig", "libx11", "libice", "libsm", "libxext", "libxrandr", "libxi", "libxcursor"]
+options = ["!check", "!strip", "nugetdeps"]
+
+source = [
+    { url = "https://github.com/himdo/Fable-2-Recomp/archive/5162170370008b38fc88c6dd71af532548e1476e.tar.gz", sha256 = "6098681d5ee10fdbe9e8d18228996f6762e57cc9a92e4bf31b87c40adceb865f" },
+]
+
+restore = '''
+# .NET 8 and Windows target frameworks to this tree's .NET 10 (see setup)
+sed -i 's|<TargetFramework>net8.0[^<]*</TargetFramework>|<TargetFramework>net10.0</TargetFramework>|' launcher/Fable2.Launcher/Fable2.Launcher.csproj tools/x360extract/lib/X360Extract.Core.csproj
+dotnet restore -r linux-musl-x64 launcher/Fable2.Launcher/Fable2.Launcher.csproj
+'''
+setup = '''
+# the launcher targets net8.0-windows (it also cross-builds to Linux); neither that pack nor the .NET 8 runtime is here: plain net10.0
+sed -i 's|<TargetFramework>net8.0[^<]*</TargetFramework>|<TargetFramework>net10.0</TargetFramework>|' launcher/Fable2.Launcher/Fable2.Launcher.csproj tools/x360extract/lib/X360Extract.Core.csproj
+grep -q '<TargetFramework>net10.0</TargetFramework>' launcher/Fable2.Launcher/Fable2.Launcher.csproj
+grep -q '<TargetFramework>net10.0</TargetFramework>' tools/x360extract/lib/X360Extract.Core.csproj
+# without a saved game folder the launcher offers its own folder (the build folder here); take FABLE2_GAME_DIR, which fable-2-launcher sets
+f=launcher/Fable2.Launcher/MainWindow.axaml.cs
+sed -i 's|^        SetGameDirectory(launcherDirectory);$|        SetGameDirectory(Environment.GetEnvironmentVariable("FABLE2_GAME_DIR") ?? launcherDirectory);|' $f
+grep -q 'GetEnvironmentVariable("FABLE2_GAME_DIR") ?? launcherDirectory' $f
+dotnet restore -r linux-musl-x64 --source "$DKBUILD_NUGET" launcher/Fable2.Launcher/Fable2.Launcher.csproj
+'''
+build = '''
+dotnet publish launcher/Fable2.Launcher/Fable2.Launcher.csproj --no-restore -c Release -r linux-musl-x64 --self-contained false \
+    -p:UseAppHost=false -o "$PWD/out"
+test -f out/Fable2Launcher.dll
+test -f out/locales.txt
+'''
+install = '''
+install -d "$pkgdir/usr/lib/fable-2-launcher"
+cp -r out/. "$pkgdir/usr/lib/fable-2-launcher/"
+rm -f "$pkgdir"/usr/lib/fable-2-launcher/*.pdb
+echo "1.7.0-1" > "$pkgdir/usr/lib/fable-2-launcher/.package-id"
+install -Dm755 $pkgfiles/fable-2-launcher "$pkgdir/usr/bin/fable-2-launcher"
+install -Dm644 $pkgfiles/fable-2-launcher.desktop "$pkgdir/usr/share/applications/fable-2-launcher.desktop"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/fable-2-launcher/LICENSE"
+'''
