@@ -17,6 +17,10 @@ find . -mindepth 3 -maxdepth 3 -type f -name '*.nupkg' | while read -r f; do
         [ -f "$f.sha512" ] && cp "$f.sha512" "$dest/"
         mv "$dest/${f##*/}.part" "$dest/${f##*/}"
     fi
+    # NuGet refuses a feed package without its .nuspec beside it (NU5037). Also for one stored before this was copied.
+    for spec in "$dir"/*.nuspec; do
+        [ -f "$spec" ] && [ ! -e "$dest/${spec##*/}" ] && cp "$spec" "$dest/"
+    done
     echo "$f" >> "$list.part"
 done
 sort -u "$list.part" > "$list.sorted" && rm -f "$list.part" && mv "$list.sorted" "$list"
