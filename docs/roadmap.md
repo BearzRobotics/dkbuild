@@ -142,6 +142,26 @@ The first beta uses the GNU userland. Names: `dkbuild image --tag TEXT` keeps ea
 
 After the GNU beta, when the build server is running (docs/build-server.md): try the same set with util-core and util-unix as the default userland, `sh` of util-unix included. If it fails, the bug reports say where.
 
+### Kernel and boot loader signing (added 2026-12-17, the user)
+
+Why now: Easy Anti-Cheat Linux v2 (Fortnite's Linux beta, 2 December 2026) wants Secure Boot with a kernel and modules it can trust, and the server and rescue images are better for it too. Today
+Secure Boot is off in every image, FenrirOS ships no signed loader, and kernel module signing and lockdown are off in `linux` (docs/os/boot-loader.md, docs/dklilo-secure-boot.md). `linux-gaming`
+(written 2026-12-17, not built) has the kernel side of the anti-cheat list; it cannot start under Secure Boot until the steps below exist. In order:
+
+1. **The owner's own keys** (first stage of docs/dklilo-secure-boot.md): the signing tools packaged and tested (`sbsigntools`, `sbctl`, `efitools`; `sbctl` and `sbsigntools` have recipes), a dklilo release
+   that signing tools accept and that reads the Secure Boot state and refuses clearly, `install-uefi` that never replaces a signed loader with an unsigned one, and the menu locked while Secure Boot is on.
+   The tests in QEMU with `OVMF_CODE_4M.secboot.fd` and test keys (signed loader and kernel boot; unsigned or foreign-signed refused; no command-line editing).
+2. **Signing on update:** after a kernel or loader package installs, sign it again (a hook of `kernel-keep` or the packages' install scripts, with the key on the machine, never in an image or on the build
+   server); `dkinstaller` gets the screen and the key enrollment; the ISO tests gain a Secure Boot boot. The private key of a machine stays on that machine.
+3. **Our own keys on the project's kernels:** the build signs modules with a key made for the build and throws it away (general.config). A project key (kept offline, like the package signing key) is needed
+   before `linux-gaming`'s forced module signatures can load anything built later (ZFS, out-of-tree drivers); decide where it lives and how a user's own modules get signed (MOK or a per-machine key).
+4. **Lockdown and signed modules in the default `linux`:** a decision, not a task: `linux-gaming` has them, `linux` does not (they break hibernation, unsigned drivers and ZFS).
+5. **Measured boot** (TPM 2.0 PCRs extended by the loader) and a **checked initramfs and configuration** (second stage of the dklilo document; a unified kernel image is the other way).
+6. **Booting on any PC without enrolling keys** needs `shim` signed by Microsoft (review, SBAT data, the loader verifying the kernel through shim's protocol). Long term; make no choice that rules it out.
+
+Open questions: which loader is the signed one (dklilo, systemd-boot, GRUB), what Epic's anti-cheat accepts as "a key it trusts" (read Epic's own requirements before promising anything), and whether a
+distribution key is possible at all without shim.
+
 Image keys: `packages`, `exclude`, `unwanted` (apk `!name`), `services`, `users`,
 `issue`, `console` (agetty or dkconsole), `login` (console or greetd),
 `autologin`, `session`, `output`, `iso_repo`.
