@@ -36,7 +36,8 @@ if [ ! -f "$src/.fable2-package-id" ] || [ "$(cat "$src/.fable2-package-id")" !=
     mkdir -p "$data"
     cp -a "$pkgsrc" "$src"
 fi
-[ "$tests" = 1 ] || ln -sf "$game/default.xex" "$src/default.xex"
+# (a link is refused: the recompiler wants the file inside the source tree)
+[ "$tests" = 1 ] || { rm -f "$src/default.xex"; cp "$game/default.xex" "$src/default.xex"; }
 
 # The SDK's CMake checks for "<dependency>/.git" (they are git submodules upstream;
 # here they are source archives of the pinned commits).
@@ -50,12 +51,16 @@ done
 sdl_args=
 [ -f /usr/include/X11/extensions/scrnsaver.h ] || sdl_args=-DSDL_X11_XSCRNSAVER=OFF
 
+# musl: the *64 file functions need _LARGEFILE64_SOURCE, and getcontext and friends are in libucontext
+cflags="-march=x86-64-v2 -D_LARGEFILE64_SOURCE"
+
 if [ "$tests" = 1 ]; then
     # shellcheck disable=SC2086
     cmake -S "$src/thirdparty/rexglue-sdk" -B "$data/build-tests" -G Ninja \
         -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
-        -DCMAKE_C_FLAGS=-march=x86-64-v2 -DCMAKE_CXX_FLAGS=-march=x86-64-v2 \
+        -DCMAKE_C_FLAGS="$cflags" -DCMAKE_CXX_FLAGS="$cflags" \
+        -DCMAKE_C_STANDARD_LIBRARIES=-lucontext -DCMAKE_CXX_STANDARD_LIBRARIES=-lucontext \
         -DREXGLUE_ENABLE_TRACY=OFF -DREXGLUE_BUILD_TESTS=ON \
         $sdl_args
     cmake --build "$data/build-tests"
@@ -67,8 +72,10 @@ configure() {
     cmake -S "$src" -B "$build" -G Ninja \
         -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
-        -DCMAKE_C_FLAGS=-march=x86-64-v2 -DCMAKE_CXX_FLAGS=-march=x86-64-v2 \
+        -DCMAKE_C_FLAGS="$cflags" -DCMAKE_CXX_FLAGS="$cflags" \
+        -DCMAKE_C_STANDARD_LIBRARIES=-lucontext -DCMAKE_CXX_STANDARD_LIBRARIES=-lucontext \
         -DREXSDK_DIR="$src/thirdparty/rexglue-sdk" \
+        -DFETCHCONTENT_FULLY_DISCONNECTED=ON -DFETCHCONTENT_SOURCE_DIR_ZLIBNG="$src/thirdparty/zlib-ng" \
         -DREXGLUE_ENABLE_TRACY=OFF -DREXGLUE_BUILD_TESTS=OFF \
         $sdl_args
 }

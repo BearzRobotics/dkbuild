@@ -13,7 +13,7 @@
 # source entries at the commits that tree pins (taken from the SDK tree, not from the project's rexglue-sdk-submodule-pins.txt,
 # which differs for sdl3, vulkan-loader and moltenvk). Not fetched: moltenvk and vulkan-loader (Apple only), tracy (off:
 # -DREXGLUE_ENABLE_TRACY=OFF), catch2 (tests off), the FidelityFX SDK (REXGLUE_ENABLE_FIDELITYFX is off, its FetchContent is not
-# reached); libmspack is vendored in the SDK tree. No upstream source is edited by the recipe.
+# reached); libmspack is vendored in the SDK tree. Three small source edits for musl and libc++ are in install (r7).
 # The build (done by the user, with this tree's clang 23 and libc++; upstream wants Clang 20 and says 22 is untested) is
 # UNVERIFIED: the first log will name the first error.
 # The launcher (cross-platform since 1.7.0) is its own package, fable-2-launcher (rundep, r6). The disc extractor, tools/x360extract of the same tree, is its own package,
@@ -21,7 +21,7 @@
 # 2026-12-17 release 2: rundeps gain x360extract; README.FenrirOS names it instead of "another tool".
 name = "fable-2-recomp"
 version = "1.7.0"
-release = 6
+release = 7
 summary = "Fable II, natively recompiled (ReXGlue SDK, Vulkan); build it from your own game disc"
 license = "MIT AND LGPL-2.1-or-later AND Zlib AND BSD-3-Clause"
 homepage = "https://github.com/himdo/fable-2-recomp"
@@ -31,6 +31,8 @@ archs = ["x86_64"]
 rundeps = [
     "x360extract", "fable-2-launcher", "binutils-powerpc-none-elf", "llvm", "llvm-clang", "llvm-lld", "cmake", "ninja", "python", "pkgconf", "make",
     "vulkan-loader", "mesa", "libglvnd-devel",
+    # r7: what compiling C++ needs (without them CMake's first test program fails to link), XTEST for SDL, libucontext for the SDK
+    "musl-devel", "linux-headers", "llvm-libcxx-devel", "libxtst-devel", "libucontext-devel",
     "libx11-devel", "libxcb-devel", "libxext-devel", "libxrandr-devel", "libxcursor-devel", "libxi-devel", "libxfixes-devel",
     "libxscrnsaver-devel", "libxkbcommon-devel", "wayland-devel", "wayland-protocols", "libdecor-devel", "libdrm-devel",
     "alsa-lib-devel", "pipewire-devel", "dbus-devel", "eudev-devel",
@@ -59,6 +61,8 @@ source = [
     { url = "https://github.com/Cyan4973/xxHash/archive/e626a72bc2321cd320e953a0ccf1584cad60f363.tar.gz", sha256 = "34e71c085636fbc1726482996d92719d0a16e6a6097970ecf2990a27b3821162" },
     # Catch2, for the SDK's tests (fable-2-build --tests)
     { url = "https://github.com/catchorg/Catch2/archive/88abf9bf325c798c33f54f6b9220ef885b267f4f.tar.gz", sha256 = "e56b842c60039f19462711721c1036cc7b11f0e22e96cf69e187c551794df720" },
+    # zlib-ng, which the project's CMake would clone at configure time (src/core/hotfunc/zlib/native_inflate.cmake)
+    { url = "https://github.com/zlib-ng/zlib-ng/archive/860e4cff7917d93f54f5d7f0bc1d0e8b1a3cb988.tar.gz", sha256 = "97f98a25fc3e27cda4f6972dbdac9db15175969e766e17c3db67d0dab897dcec" },
 ]
 
 install = '''
@@ -107,6 +111,22 @@ mkdir -p "$dest/thirdparty/rexglue-sdk/tools/binutils"
 for t in as ld nm; do
     ln -s /usr/bin/powerpc-none-elf-$t "$dest/thirdparty/rexglue-sdk/tools/binutils/powerpc-none-elf-$t"
 done
+# r7 (2026-12-18): found by running fable-2-build on this system.
+cp -a ../zlib-ng-860e4cff7917d93f54f5d7f0bc1d0e8b1a3cb988 "$dest/thirdparty/zlib-ng"
+test -f "$dest/thirdparty/zlib-ng/CMakeLists.txt"
+sdkd="$dest/thirdparty/rexglue-sdk"
+# libc++ has no std::chrono::clock_cast; the SDK declares its own, but only for Apple's libc++
+f="$sdkd/include/rex/chrono/chrono.h"
+sed -i '/^namespace std::chrono {$/,/clock_cast(const/s/^#ifdef __APPLE__$/#if defined(__APPLE__) || defined(_LIBCPP_VERSION)/' "$f"
+grep -q '^#if defined(__APPLE__) || defined(_LIBCPP_VERSION)$' "$f"
+# musl has no pthread_sigqueue; the signal is only a wake-up (its handler ignores the value), so take the Apple path, pthread_kill
+f="$sdkd/src/core/threading_posix.cpp"
+sed -i '/^#if defined(__APPLE__)$/{N;/macOS has no sigqueue/s/^[^\n]*/#if defined(__APPLE__) || (!defined(__GLIBC__) \&\& !REX_PLATFORM_ANDROID)/}' "$f"
+grep -q '^#if defined(__APPLE__) || (!defined(__GLIBC__) && !REX_PLATFORM_ANDROID)$' "$f"
+# fd_set, FD_SET and timeval without <sys/select.h>: glibc brings it in on the way, musl does not
+f="$sdkd/src/kernel/xam/xam_net.cpp"
+sed -i '0,/^#include/s|^#include.*|#if !defined(_WIN32)\n#include <sys/select.h>\n#endif\n&|' "$f"
+grep -q '^#include <sys/select.h>$' "$f"
 # Proof that the SDK tree and the project's own files are where build.sh and CMakeLists.txt look for them.
 test -f "$dest/thirdparty/rexglue-sdk/CMakeLists.txt"
 test -f "$dest/CMakeLists.txt"
@@ -114,7 +134,7 @@ test -f "$dest/fable_2_manifest.toml"
 test -f "$dest/generated/rexglue.cmake"
 test -d "$dest/thirdparty/rexglue-sdk/thirdparty/libmspack/cabextract"
 # fable-2-build renews its private copy when this changes.
-echo "1.7.0-6" > "$dest/.fable2-package-id"
+echo "1.7.0-7" > "$dest/.fable2-package-id"
 
 install -Dm755 $pkgfiles/fable-2 "$pkgdir/usr/bin/fable-2"
 install -Dm755 $pkgfiles/fable-2-build "$pkgdir/usr/bin/fable-2-build"
