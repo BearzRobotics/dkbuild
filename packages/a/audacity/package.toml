@@ -6,7 +6,7 @@
 # r4 (2026-12-18): MUSE_ENABLE_UNIT_TESTS=Off; with it on, muse_deps fetches GoogleTest's source (offline builds; tests are not run anyway).
 name = "audacity"
 version = "4.0.2"
-release = 8
+release = 9
 summary = "Audio editor and recorder"
 license = "GPL-3.0-or-later"
 homepage = "https://www.audacityteam.org"
@@ -45,6 +45,20 @@ rm -rf muse muse_deps
 cp -a ../muse_framework-dc29e8c4dde7bb7de379f74f19a71034e889099f muse
 cp -a ../muse_deps-bf433c8f4f6f9d9897aa78d9fddcb2bbd02e42dc muse_deps
 test -f muse/framework/cmake/MuseDeclareOptions.cmake
+# r9 (2026-12-18), the last three failures of r8:
+# musl's math.h declares a pow10() of its own, which makes calls to the local one ambiguous: rename the local one
+f=src/uicomponents/components/internal/numeric/beatsformatter.cpp
+sed -i 's/\bpow10(/au_pow10(/g' $f
+grep -q 'constexpr size_t au_pow10(' $f
+# the C++ that qmlcachegen compiles from this module's QML names `Type`, which is both Qt's and muse::extensions'. Keep the QML as bytecode only.
+f=muse/framework/extensions/qml/Muse/Extensions/CMakeLists.txt
+echo 'set_target_properties(muse_extensions_qml PROPERTIES QT_QMLCACHEGEN_ARGUMENTS "--only-bytecode")' >> $f
+grep -q 'only-bytecode' $f
+# -latomic: this system has no libatomic (clang's compiler-rt and x86_64 need none)
+f=buildscripts/cmake/SetupBuildEnvironment.cmake
+sed -i '/add_link_options("-latomic")/d' $f
+sed -n '/Using Compiler CLANG/,/MUSE_COMPILE_ASAN/p' $f | grep -q 'if (OS_IS_LIN)'
+if grep -q -- '-latomic' $f; then exit 1; fi
 # 2026-12-04: muse_deps asks find_library for the name "libid3tag" (its recipe is written for Windows file names) and stops with "system lib 'libid3tag' not found
 # (USE_SYSTEM)" although libid3tag-devel is installed; the library's name on this system is id3tag
 sed -i 's/set(DEP_LIBS libid3tag)/set(DEP_LIBS id3tag)/' muse_deps/recipes/libid3tag/meta.cmake
