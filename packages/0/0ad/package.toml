@@ -11,7 +11,7 @@
 # `0ad`, its libraries in /usr/lib/0ad, data in /usr/share/0ad/data.
 name = "0ad"
 version = "0.28.0"
-release = 7
+release = 8
 summary = "Real-time strategy game of ancient warfare"
 license = "GPL-2.0-or-later"
 homepage = "https://play0ad.com"
@@ -46,6 +46,12 @@ cat >> libraries/source/spidermonkey/patches/patch.sh <<'EOT'
 sed -i 's/narrowed = \[c for c in candidates if c.target.vendor == host_or_target.vendor\]$/& or [c for c in candidates if c.target.vendor == "unknown"]/' build/moz.configure/rust.configure
 grep -q 'c.target.vendor == "unknown"' build/moz.configure/rust.configure
 EOT
+# r8 (2026-12-18): musl has no execinfo.h (backtrace()). ldbg.cpp has a path without it for Android: use it, so the crash dialog shows no stack trace,
+# and keep premake from asking for -lexecinfo (its test fails here and it would link a library that is not there).
+sed -i 's/^#if OS_ANDROID$/#if 1 \/\/ FenrirOS: musl, no backtrace()/' source/lib/sysdep/os/linux/ldbg.cpp
+grep -q '^#if 1 // FenrirOS' source/lib/sysdep/os/linux/ldbg.cpp
+sed -i '/tests\/execinfo\.c/,/^end$/s/link_execinfo = true/link_execinfo = false/' build/premake/premake5.lua
+sed -n '/tests\/execinfo\.c/,/^end$/p' build/premake/premake5.lua | grep -q 'link_execinfo = false'
 # the bundled libraries, from the archives in libraries/source
 ./libraries/build-source-libs.sh -j$jobs
 ./build/workspaces/update-workspaces.sh -j$jobs \
