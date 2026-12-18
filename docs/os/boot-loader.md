@@ -76,8 +76,11 @@ bootctl list
 
 ## Secure Boot
 
-Turn it off. FenrirOS does not ship a signed loader. dklilo can run under Secure Boot with keys you enroll and sign with yourself, which is for people who
-know why they want it: see its manual.
+Leave it off unless you know why you want it. FenrirOS does not ship a signed loader or a signed kernel: Secure Boot works only with **your own keys**, made on your machine, with the firmware in setup
+mode. dklilo 0.0.6 and later can be signed and run under Secure Boot (see its manual, `secure-boot.md`), and the `dk-secureboot` package signs every kernel in `/boot` with your key when a kernel package
+installs one (it does nothing until you set `SIGN=yes` in `/etc/dk-secureboot.conf`; the steps are in `/usr/share/doc/dk-secureboot/README.FenrirOS`, with `sbctl` to make and enroll the keys).
+**Status (2026-12-17): written and tested with a test key in a scratch directory; not tried on a real machine, and the initramfs and the loader's configuration are not covered.** A game that wants Secure Boot
+(Easy Anti-Cheat Linux v2) also wants the `linux-gaming` kernel, see [Kernels](kernels.md).
 
 ## Changing boot loader later
 

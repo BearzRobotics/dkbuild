@@ -156,7 +156,8 @@ Secure Boot is off in every image, FenrirOS ships no signed loader, and kernel m
 1. **The owner's own keys** (first stage of docs/dklilo-secure-boot.md; done in dklilo 0.0.6, see 0.): the signing tools packaged and tested (`sbsigntools`, `sbctl`, `efitools`; `sbctl` and `sbsigntools` have recipes), a dklilo release
    that signing tools accept and that reads the Secure Boot state and refuses clearly, `install-uefi` that never replaces a signed loader with an unsigned one, and the menu locked while Secure Boot is on.
    The tests in QEMU with `OVMF_CODE_4M.secboot.fd` and test keys (signed loader and kernel boot; unsigned or foreign-signed refused; no command-line editing).
-2. **Signing on update:** after a kernel or loader package installs, sign it again (a hook of `kernel-keep` or the packages' install scripts, with the key on the machine, never in an image or on the build
+2. **Signing on update** (`dk-secureboot` 0.1.0 written 2026-12-17: an apk trigger on `/boot` signs the kernels with the machine's own key, `SIGN=no` until enabled; tested with `tests/dk-secureboot.sh`, not built or tried on a
+   machine; the loader is signed by hand for now, and `sbctl`, which makes the keys, is not built yet): after a kernel or loader package installs, sign it again (the key on the machine, never in an image or on the build
    server); `dkinstaller` gets the screen and the key enrollment; the ISO tests gain a Secure Boot boot. The private key of a machine stays on that machine.
 3. **Our own keys on the project's kernels:** the build signs modules with a key made for the build and throws it away (general.config). A project key (kept offline, like the package signing key) is needed
    before `linux-gaming`'s forced module signatures can load anything built later (ZFS, out-of-tree drivers); decide where it lives and how a user's own modules get signed (MOK or a per-machine key).
