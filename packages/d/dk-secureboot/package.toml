@@ -1,0 +1,19 @@
+# dk-secureboot (2026-12-17, the user: kernel and boot loader signing on the roadmap): signs the kernels in /boot with the machine's own Secure Boot key whenever a
+# kernel package changes /boot. An apk trigger on /boot runs `dk-secureboot hook` after the kernel packages' own scripts (so no kernel package needs a new release for it);
+# SIGN=no until the administrator says yes, no keys are made here (sbctl does that), the private key never leaves the machine. A POSIX sh tool (shellcheck -s dash);
+# tests: tests/dk-secureboot.sh (real sbsign and sbverify, a test key, a scratch directory). docs/roadmap.md, "Kernel and boot loader signing", step 2.
+name = "dk-secureboot"
+version = "0.1.0"
+release = 1
+summary = "Signs the kernels in /boot with the machine's own Secure Boot key when they change"
+license = "MIT"
+homepage = "https://github.com/BearzRobotics/dkbuild"
+rundeps = ["sbsigntools"]
+options = ["!check"]
+triggers = ["/boot"]
+
+install = '''
+install -Dm755 $pkgfiles/dk-secureboot "$pkgdir/usr/bin/dk-secureboot"
+install -Dm644 $pkgfiles/dk-secureboot.conf "$pkgdir/etc/dk-secureboot.conf"
+install -Dm644 $pkgfiles/README.FenrirOS "$pkgdir/usr/share/doc/dk-secureboot/README.FenrirOS"
+'''

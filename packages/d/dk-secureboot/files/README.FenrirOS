@@ -1,0 +1,26 @@
+dk-secureboot on FenrirOS
+=========================
+
+What it does: after a kernel package installs or upgrades a kernel in /boot, it signs the kernel with YOUR key, so a machine with Secure Boot on still
+starts it. What it does not do: it makes no keys and enrolls nothing (sbctl does), it signs no boot loader by itself, and it does not protect the initramfs
+or the loader's configuration. Nothing is signed until you set SIGN=yes.
+
+1. Install: apk add dk-secureboot sbctl        (sbsigntools comes with it)
+2. Put the firmware in setup mode (its Secure Boot menu: clear or delete the keys), then, as root:
+       sbctl create-keys                        # /var/lib/sbctl/keys; the private keys stay on this machine, and nowhere else
+       sbctl enroll-keys -m                     # your keys, with Microsoft's kept (-m): a firmware that needs its option ROMs signed still works
+       sbctl status
+3. Sign the loader. With dklilo:
+       dklilo efi-loader --arch x64 /tmp/dklilo.efi
+       sbsign --key /var/lib/sbctl/keys/db/db.key --cert /var/lib/sbctl/keys/db/db.pem --output /tmp/dklilo-signed.efi /tmp/dklilo.efi
+       dklilo install-uefi /boot/efi --loader /tmp/dklilo-signed.efi       (it refuses an unsigned loader over a signed one)
+4. Sign the kernels, and have every new one signed:
+       dk-secureboot sign           # signs /boot/vmlinuz-* that are not yet
+       edit /etc/dk-secureboot.conf and set SIGN=yes
+       dk-secureboot status         # every kernel: ours
+5. Turn Secure Boot on in the firmware, and boot. If it refuses a kernel, boot the loader's menu from another entry or turn Secure Boot off again.
+6. A boot loader menu that can edit the kernel command line defeats the point: set a `password` in dklilo.conf (dklilo check).
+
+Not signed: the initramfs (it is not an EFI program; a changed one is not noticed), dklilo.conf, and the kernel's modules (the kernel signs its own modules; only the
+`linux-gaming` kernel refuses unsigned ones). Lose the key and you must re-enroll; keep a copy of /var/lib/sbctl somewhere safe and offline.
+This has not been tried on a real machine (2026-12-17).

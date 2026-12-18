@@ -1,0 +1,106 @@
+#!/bin/sh
+# dk-secureboot: sign the kernels in /boot (and other EFI files) with this machine's own Secure Boot key, and say whether they are signed.
+#   dk-secureboot status        the firmware's Secure Boot state, the settings, and each file: signed by our key / by another key / not signed
+#   dk-secureboot sign [FILE..] sign the files (default: FILES of the configuration) that our key has not signed yet
+#   dk-secureboot check         exit 1 if a file of FILES is not signed by our key (for scripts and tests)
+#   dk-secureboot hook          what the package's apk trigger runs after /boot changed: signs only if SIGN=yes, never fails
+# The key and its certificate are the machine's own: made and enrolled with sbctl (`sbctl create-keys`, `sbctl enroll-keys -m`; see /usr/share/doc/dk-secureboot).
+# The private key stays on this machine. Nothing here is active until /etc/dk-secureboot.conf says SIGN=yes (servers ship inert).
+# The initramfs and the boot loader's configuration are not signed by this: they are not PE files (docs/dklilo-secure-boot.md).
+# For tests: DK_SB_CONF (configuration file), DK_SB_EFIVARS (the directory of the firmware's variables).
+set -u
+CONF=${DK_SB_CONF:-/etc/dk-secureboot.conf}
+EFIVARS=${DK_SB_EFIVARS:-/sys/firmware/efi/efivars}
+SIGN=no
+KEY=/var/lib/sbctl/keys/db/db.key
+CERT=/var/lib/sbctl/keys/db/db.pem
+FILES='/boot/vmlinuz-*'
+# shellcheck disable=SC1090
+[ -r "$CONF" ] && . "$CONF"
+
+say() { printf '%s\n' "$*"; }
+warn() { printf 'dk-secureboot: %s\n' "$*" >&2; }
+
+# a firmware variable's value byte (4 attribute bytes come first): 1 on, 0 off; "unknown" when there is no UEFI or no variable
+efivar() { # NAME
+    f=''
+    for c in "$EFIVARS/$1"-*; do [ -e "$c" ] && { f=$c; break; }; done
+    [ -n "$f" ] || { say unknown; return 0; }
+    v=$(od -An -tu1 -j4 -N1 "$f" 2>/dev/null | tr -d ' ')
+    case $v in 1) say on ;; 0) say off ;; *) say unknown ;; esac
+}
+
+have_tools() { command -v sbsign >/dev/null 2>&1 && command -v sbverify >/dev/null 2>&1; }
+have_keys() { [ -r "$KEY" ] && [ -r "$CERT" ]; }
+
+# signed by our key | other (some other signature) | none
+state_of() { # FILE
+    if sbverify --cert "$CERT" "$1" >/dev/null 2>&1; then say ours
+    else
+        # `sbverify --list` exits 0 even for a file with no signature at all: the words in its output tell
+        case $(sbverify --list "$1" 2>&1) in
+        *"No signature table present"*) say none ;;
+        *) say other ;;
+        esac
+    fi
+}
+
+expand() { # the files named by the arguments, or FILES
+    if [ "$#" -gt 0 ]; then printf '%s\n' "$@"; else
+        # shellcheck disable=SC2086 # FILES is a list of glob patterns
+        for p in $FILES; do [ -e "$p" ] && printf '%s\n' "$p"; done
+    fi
+}
+
+sign_one() { # FILE: 0 signed or already ours, 1 failed
+    s=$(state_of "$1")
+    [ "$s" = ours ] && { say "ok      $1 (already signed by this machine's key)"; return 0; }
+    # a copy beside the file, moved over it: the kernel-keep hard link of the replaced kernel stays the old content, and a power cut leaves one or the other
+    tmp="$1.signing.$$"
+    if sbsign --key "$KEY" --cert "$CERT" --output "$tmp" "$1" >/dev/null 2>&1 && sbverify --cert "$CERT" "$tmp" >/dev/null 2>&1; then
+        chmod 644 "$tmp" && mv -f "$tmp" "$1" && { say "signed  $1${s:+ (was: $s)}"; return 0; }
+    fi
+    rm -f "$tmp"
+    warn "could not sign $1"
+    return 1
+}
+
+do_sign() {
+    have_tools || { warn "sbsign and sbverify (package sbsigntools) are needed"; return 1; }
+    have_keys || { warn "no key: $KEY and $CERT are missing (make them with sbctl create-keys)"; return 1; }
+    rc=0
+    for f in $(expand "$@"); do sign_one "$f" || rc=1; done
+    return $rc
+}
+
+case ${1:-} in
+status)
+    say "Secure Boot: $(efivar SecureBoot)   Setup mode: $(efivar SetupMode)"
+    say "SIGN=$SIGN  KEY=$KEY  CERT=$CERT"
+    have_tools || say "sbsigntools is not installed: files cannot be checked or signed"
+    have_keys || say "no key pair at that place (sbctl create-keys makes one)"
+    if have_tools && have_keys; then
+        for f in $(expand); do say "$(state_of "$f")	$f"; done
+    fi
+    ;;
+sign)
+    shift
+    do_sign "$@"
+    ;;
+check)
+    have_tools && have_keys || exit 1
+    rc=0
+    for f in $(expand); do [ "$(state_of "$f")" = ours ] || { say "not signed by this machine's key: $f"; rc=1; }; done
+    exit $rc
+    ;;
+hook)
+    # after /boot changed (a kernel package was installed or upgraded): off unless the administrator said yes; never stops an upgrade
+    [ "$SIGN" = yes ] || exit 0
+    do_sign || warn "the new kernel is NOT signed: a machine with Secure Boot on will refuse to start it. Run: dk-secureboot status"
+    exit 0
+    ;;
+*)
+    sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'
+    [ "${1:-}" = "" ] || [ "${1:-}" = -h ] || [ "${1:-}" = --help ] || exit 2
+    ;;
+esac
