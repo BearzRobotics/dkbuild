@@ -11,7 +11,7 @@
 # `0ad`, its libraries in /usr/lib/0ad, data in /usr/share/0ad/data.
 name = "0ad"
 version = "0.28.0"
-release = 6
+release = 7
 summary = "Real-time strategy game of ancient warfare"
 license = "GPL-2.0-or-later"
 homepage = "https://play0ad.com"
@@ -34,14 +34,18 @@ export HOME=/tmp/home
 # owners and ends with "Cannot change ownership to uid 1000, gid 1000: Invalid argument" and exit status 2, which stops the script (set -e).
 # r4 (2026-12-18): the option goes in TAR_OPTIONS (GNU tar), not in TAR: the script also runs "${TAR}" quoted, so TAR must be a bare program name.
 export TAR=tar TAR_OPTIONS=--no-same-owner
-# r5 (2026-12-18): SpiderMonkey's mach guesses the Rust target "x86_64-pc-linux-musl", which rustc does not have ("Don't know how to translate ... for
-# rustc"); name it, as the firefox and thunderbird recipes do. Without -crt-static the Rust build scripts can load libclang.
-export RUST_TARGET=$(rustc -vV | sed -n 's/^host: //p') RUSTFLAGS="-C target-feature=-crt-static"
+# Without -crt-static the Rust build scripts can load libclang (as in the firefox recipe).
+export RUSTFLAGS="-C target-feature=-crt-static"
 '''
 setup = '''
-# r6 (2026-12-18): r5's RUST_TARGET was not enough, mach still asked rustc about the host triplet it guessed. SpiderMonkey's build.sh passes CHOST and
-# CTARGET to configure as --host and --target: give it the system's triplet, as the firefox recipe does.
+# r7 (2026-12-18): SpiderMonkey 128 finds rustc's target by the vendor of the system triplet and knows neither "pc" (its own guess) nor "fenriros"
+# ("Don't know how to translate ... for rustc"; it ignores RUST_TARGET, so r5 and r6 did not help). Give configure the system's triplet and let the
+# vendor fall back to "unknown". build-source-libs unpacks mozjs itself and then sources patches/patch.sh in it, so the edit goes at the end of that.
 export CHOST="$target" CTARGET="$target"
+cat >> libraries/source/spidermonkey/patches/patch.sh <<'EOT'
+sed -i 's/narrowed = \[c for c in candidates if c.target.vendor == host_or_target.vendor\]$/& or [c for c in candidates if c.target.vendor == "unknown"]/' build/moz.configure/rust.configure
+grep -q 'c.target.vendor == "unknown"' build/moz.configure/rust.configure
+EOT
 # the bundled libraries, from the archives in libraries/source
 ./libraries/build-source-libs.sh -j$jobs
 ./build/workspaces/update-workspaces.sh -j$jobs \
