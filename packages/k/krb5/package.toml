@@ -12,7 +12,7 @@
 # 1.22.4 is the newest release at kerberos.org (the 1.22 series, 2026).
 name = "krb5"
 version = "1.22.4"
-release = 1
+release = 2
 summary = "MIT Kerberos 5: network authentication"
 license = "MIT"
 homepage = "https://web.mit.edu/kerberos/"
@@ -62,6 +62,13 @@ install -Dm644 NOTICE "$pkgdir/usr/share/licenses/krb5/NOTICE"
 install -dm700 "$pkgdir/var/lib/krb5kdc"
 install -Dm644 $pkgfiles/krb5kdc "$pkgdir/etc/dinit.d/krb5kdc"
 install -Dm644 $pkgfiles/kadmind "$pkgdir/etc/dinit.d/kadmind"
+# r2 (2026-12-17): krb5 installs its own copy of e2fsprogs' compile_et (/usr/bin/compile_et, /usr/share/et/et_c.awk and et_h.awk), and e2fsprogs is in base. apk
+# refused the upgrade on the user's laptop ("e2fsprogs conflicts: krb5[cmd:compile_et]": the same command provided by both, and the same three files). Nothing
+# here needs it after the build (only krb5's own build runs it), and e2fsprogs' is the one the system keeps, so krb5 does not ship it.
+rm -f "$pkgdir/usr/bin/compile_et" "$pkgdir/usr/share/et/et_c.awk" "$pkgdir/usr/share/et/et_h.awk"
+rmdir "$pkgdir/usr/share/et" 2>/dev/null || true
+test ! -e "$pkgdir/usr/bin/compile_et"
+test ! -e "$pkgdir/usr/share/et/et_c.awk"
 # the sample configuration files the build installs under /usr/share/examples are the administrator's reference; none goes to /etc
 test -x "$pkgdir/usr/bin/krb5-config"
 test -f "$pkgdir/usr/lib/libgssapi_krb5.so"
