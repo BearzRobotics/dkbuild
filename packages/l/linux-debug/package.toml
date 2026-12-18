@@ -1,0 +1,114 @@
+# The DEBUG kernel (2026-12-17, the user, for the uncle John): the same configuration as `linux` (files/config, hardware.config and general.config are copies of
+# linux's, merged the same way) with debugging turned on (files/debug.config, merged last): DWARF 5 debug information, lockdep and lock statistics, sleeping-in-atomic
+# and list/scatter-gather/notifier checks, VM debugging, SLUB debugging on, page poisoning, kmemleak, KFENCE, UBSAN bounds, object debugging, function-graph and stack tracing,
+# failure injection, KGDB/KDB and PM/ACPI debugging. It is SLOW (lockdep, SLUB_DEBUG_ON and DEBUG_VM cost a good part of the speed) and is for finding bugs, not for daily use.
+# Not in it: KASAN (it doubles the memory use; a build with it would be another package). The name ends in -FenrirOS-debug, so it installs next to `linux`:
+# /boot/vmlinuz-<series>-FenrirOS-debug, /usr/lib/modules/<release>-FenrirOS-debug. ZFS is not built for it. vmlinux with the debug information is in linux-debug-dbg.
+# KEEP IN STEP with linux: the same version and source; when linux's configuration files change, copy them here (cp ../linux/files/*.config ../linux/files/config files/).
+# The option list was checked by running `make LLVM=1 olddefconfig` on the 7.3.9 source (every option in debug.config survives; two that the kernel no longer has were dropped);
+# the BTF options could not be checked there (no pahole on that machine) and are the same as linux's. The build was not run.
+name = "linux-debug"
+version = "7.3.9"
+release = 1
+summary = "The Linux kernel with debugging turned on, and its modules"
+license = "GPL-2.0-only WITH Linux-syscall-note"
+homepage = "https://kernel.org"
+archs = ["x86_64"]
+hostdeps = ["bc", "flex", "bison", "perl", "kmod", "pahole"]
+rundeps = ["kernel-keep"]
+builddeps = ["openssl-devel", "elfutils", "zlib-ng-compat-devel"]
+# The kernel compiles one small file per job, so it uses every core (-j limits
+# it); lower priority like llvm.
+options = ["!check", "!strip"]
+# out-of-tree modules (zfs-kmod-lts) in /usr/lib/modules/<release>/extra: depmod
+triggers = ["/usr/lib/modules/*/extra"]
+
+source = [
+    { url = "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.9.tar.xz", sha256 = "0b4e36affa68dcfe85fee4575e1760060fbf5d47b1794d63f9509c1a5dcc34ae" },
+]
+
+# r5 (2026-12-02): files/general.config, merged after hardware.config: the options asked for after the bug hunt on a GMKtec G3S (122 of them; the merge was
+# validated on that machine with the same clang and pahole): lockdown, signed modules, trusted keyrings and signed kexec (Secure Boot is planned), BTF and the
+# function tracer, container networking and CPU limits, Hyper-V, VMware, QEMU and Xen guests, more drivers (SoundWire audio, Surface, Wi-Fi and wired network
+# cards, mobile broadband, sensors, cameras, UFS), up to 8192 CPUs (it was 64), hardening defaults, a watchdog, larger console fonts, AppArmor, IMA and EVM.
+# The build gets pahole (BTF) and a key made for the build signs the modules (not forced: an unsigned module loads unless lockdown is on).
+# r3: hardware.config adds the nftables expressions the base config lacked (log, limit, quota, redirect, tproxy, socket, netdev family, flow offload...), checked below.
+# r2: files/hardware.config is merged over the base config (VM-oriented: it had no PINCTRL, no I2C DesignWare controller, no Bluetooth, no HDA codecs, no
+# webcam driver: an ASUS Vivobook's touchpad, Bluetooth and sound did not work). The merge result is checked below: a symbol olddefconfig dropped (a dependency
+# is missing) stops the build instead of quietly leaving the hardware unsupported.
+setup = '''
+cp $pkgfiles/config .config
+sh scripts/kconfig/merge_config.sh -m .config $pkgfiles/hardware.config $pkgfiles/general.config $pkgfiles/debug.config > /tmp/merge-config.out 2>&1 || { cat /tmp/merge-config.out; exit 1; }
+make LLVM=1 olddefconfig
+# general.config (2026-12-02): every option it enables has to be on after olddefconfig (a dropped one means a dependency is missing)
+miss=''
+for o in $(sed -n 's/^CONFIG_\([A-Za-z0-9_]*\)=[ym]$/\1/p' $pkgfiles/general.config); do
+    grep -Eq "^CONFIG_$o=[ym]$" .config || miss="$miss $o"
+done
+[ -z "$miss" ] || { echo "kernel config: not enabled after olddefconfig (general.config):$miss"; exit 1; }
+# the same for debug.config (checked against 7.3.9 with olddefconfig when it was written, 2026-12-17); the name ends in -FenrirOS-debug
+miss=''
+for o in $(sed -n 's/^CONFIG_\([A-Za-z0-9_]*\)=[ym]$/\1/p' $pkgfiles/debug.config); do
+    grep -Eq "^CONFIG_$o=[ym]$" .config || miss="$miss $o"
+done
+[ -z "$miss" ] || { echo "kernel config: not enabled after olddefconfig (debug.config):$miss"; exit 1; }
+grep -qx 'CONFIG_LOCALVERSION="-FenrirOS-debug"' .config || { echo "kernel config: CONFIG_LOCALVERSION is not -FenrirOS-debug"; exit 1; }
+for o in I2C_CHARDEV I2C_DESIGNWARE_PLATFORM PINCTRL_AMD PINCTRL_ALDERLAKE I2C_HID_ACPI HID_MULTITOUCH HID_ASUS MFD_INTEL_LPSS_PCI BT_HCIBTUSB SND_HDA_CODEC_REALTEK ASUS_WMI USB_VIDEO_CLASS MICROCODE DRM_AMDGPU HSA_AMD X86_AMD_PSTATE SENSORS_K10TEMP AMD_PMC DRM_NOUVEAU DRM_I915 DRM_XE HID_LOGITECH HID_PLAYSTATION ZRAM WIREGUARD USB4 NFT_LOG NFT_LIMIT NFT_REDIR NFT_QUOTA NFT_FLOW_OFFLOAD; do
+    grep -Eq "^CONFIG_$o=[ym]$" .config || { echo "kernel config: CONFIG_$o was not enabled (hardware.config)"; exit 1; }
+done
+# these have to be built in
+for o in RTC_HCTOSYS LP_CONSOLE PRINTER PARPORT PARPORT_PC CPU_FREQ_DEFAULT_GOV_SCHEDUTIL DETECT_HUNG_TASK \
+    SOFTLOCKUP_DETECTOR HARDLOCKUP_DETECTOR PSTORE EFI_VARS_PSTORE ACPI_APEI ACPI_APEI_GHES DYNAMIC_DEBUG \
+    FORTIFY_SOURCE HARDENED_USERCOPY SLAB_FREELIST_HARDENED SLAB_FREELIST_RANDOM; do
+    grep -qx "CONFIG_$o=y" .config || { echo "kernel config: CONFIG_$o is not built in (hardware.config)"; exit 1; }
+done
+'''
+build = '''
+nice -n 10 make LLVM=1 -j$jobs
+'''
+install = '''
+make LLVM=1 INSTALL_MOD_PATH=$pkgdir/usr INSTALL_MOD_STRIP=1 modules_install
+# /boot names carry the series (7.3 from 7.3.4), so two kernels coexist
+# and end in CONFIG_LOCALVERSION, which files/config sets: the one place for it
+kv=${version%.*}
+lv=$(sed -n 's/^CONFIG_LOCALVERSION="\(.*\)"$/\1/p' .config)
+test -n "$lv" || { echo "kernel config: CONFIG_LOCALVERSION is empty"; exit 1; }
+install -Dm644 arch/x86/boot/bzImage "$pkgdir/boot/vmlinuz-$kv$lv"
+install -Dm644 System.map "$pkgdir/boot/System.map-$kv$lv"
+install -Dm644 .config "$pkgdir/boot/config-$kv$lv"
+# vmlinux with its debug information, for gdb and crash (linux-debug-dbg)
+install -Dm644 vmlinux "$pkgdir/usr/lib/debug/boot/vmlinux-$kv$lv"
+# build and source links point into the build tree
+rm -f "$pkgdir"/usr/lib/modules/*/build "$pkgdir"/usr/lib/modules/*/source
+# the build tree for out-of-tree modules (linux-devel): what `make -C <it>
+# M=<module>` needs, as distributions ship it (configuration and symbol
+# versions, the built scripts/, headers, objtool, x86's Makefiles, Kconfig)
+krel=$(make -s kernelrelease)
+# kernel-keep (the next upgrade keeps this kernel): the package's kernel files, for it to read; asking apk from an install script waits for apk's own lock
+install -d "$pkgdir/usr/lib/kernel-keep"
+printf '%s\n' "boot/vmlinuz-$kv$lv" "boot/System.map-$kv$lv" "boot/config-$kv$lv" "usr/lib/modules/$krel/modules.dep" > "$pkgdir/usr/lib/kernel-keep/linux-debug.manifest"
+b="$pkgdir/usr/src/linux-$krel"
+install -Dt "$b" -m644 .config Makefile Module.symvers System.map
+install -Dt "$b/kernel" -m644 kernel/Makefile
+install -Dt "$b/arch/x86" -m644 arch/x86/Makefile arch/x86/Makefile_32.cpu
+install -Dt "$b/arch/x86/kernel" -m644 arch/x86/kernel/asm-offsets.s
+cp -a scripts include "$b/"
+cp -a arch/x86/include "$b/arch/x86/"
+install -Dt "$b/tools/objtool" tools/objtool/objtool
+find . -name 'Kconfig*' -not -path './debian/*' | while read -r k; do install -Dm644 "$k" "$b/$k"; done
+# object files and build leftovers in scripts/ are not needed
+find "$b/scripts" -name '*.o' -delete -o -name '.*.cmd' -delete
+ln -s "../../../src/linux-$krel" "$pkgdir/usr/lib/modules/$krel/build"
+test -x "$b/scripts/mod/modpost" && test -f "$b/Module.symvers"
+'''
+
+# the build tree out-of-tree modules are built against (ZFS's)
+[subpackages.devel]
+summary = "Build tree for out-of-tree kernel modules"
+paths   = ["/usr/src", "/usr/lib/modules/*/build"]
+depends = ["linux-debug"]
+
+# vmlinux with DWARF 5 (compressed): what gdb, crash and the kernel's own scripts want to read an oops or a dump; large, so not in the main package
+[subpackages.dbg]
+summary = "vmlinux with debug information, for gdb and crash"
+paths   = ["/usr/lib/debug"]
