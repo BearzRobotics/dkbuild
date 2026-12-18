@@ -524,7 +524,8 @@ fn mergeRestored(arena: Allocator, io: std.Io, kind: StoreKind, stage: Stage, st
         if (e.kind != .file) continue;
         const wanted = switch (kind) {
             .maven => !std.mem.endsWith(u8, e.path, ".sha1") and !std.mem.endsWith(u8, e.path, ".sha256") and !std.mem.endsWith(u8, e.path, ".part"),
-            .nuget => std.mem.endsWith(u8, e.path, ".nupkg"),
+            // NuGet refuses a feed package without its .nuspec beside it (NU5037)
+            .nuget => std.mem.endsWith(u8, e.path, ".nupkg") or std.mem.endsWith(u8, e.path, ".nuspec"),
         };
         if (!wanted or !safeStorePath(e.path)) continue;
         const from = try std.fs.path.join(arena, &.{ stage.store, e.path });
@@ -560,7 +561,7 @@ fn mergeRestored(arena: Allocator, io: std.Io, kind: StoreKind, stage: Stage, st
         }
         switch (kind) {
             .maven => unreachable,
-            .nuget => {
+            .nuget => if (std.mem.endsWith(u8, to, ".nupkg")) {
                 var s5: [64]u8 = undefined;
                 std.crypto.hash.sha2.Sha512.hash(data, &s5, .{});
                 var b64: [std.base64.standard.Encoder.calcSize(64)]u8 = undefined;
@@ -665,6 +666,27 @@ fn isTarArchive(url: []const u8) bool {
     for (exts) |e| if (std.mem.endsWith(u8, u, e)) return true;
     // GitHub and GitLab archive links without an extension in the path.
     return std.mem.indexOf(u8, u, "/archive/") != null and !std.mem.endsWith(u8, u, ".zip");
+}
+
+test "mergeRestored keeps a NuGet package's .nuspec, and no checksum for it" {
+    const io = std.testing.io;
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.createDirPath(io, "stage/a/1.0");
+    try tmp.dir.createDirPath(io, "lists");
+    try tmp.dir.writeFile(io, .{ .sub_path = "stage/a/1.0/a.1.0.nupkg", .data = "pkg" });
+    try tmp.dir.writeFile(io, .{ .sub_path = "stage/a/1.0/a.nuspec", .data = "spec" });
+    try tmp.dir.writeFile(io, .{ .sub_path = "lists/x.list", .data = "a/1.0/a.1.0.nupkg\n" });
+    const root = try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path});
+    const stage: Stage = .{ .store = try std.fs.path.join(arena, &.{ root, "stage" }), .lists = try std.fs.path.join(arena, &.{ root, "lists" }) };
+    var log: std.ArrayList(u8) = .empty;
+    try mergeRestored(arena, io, .nuget, stage, try std.fs.path.join(arena, &.{ root, "store" }), try std.fs.path.join(arena, &.{ root, "x.list" }), &log);
+    try tmp.dir.access(io, "store/a/1.0/a.nuspec", .{});
+    try tmp.dir.access(io, "store/a/1.0/a.1.0.nupkg.sha512", .{});
+    try std.testing.expectError(error.FileNotFound, tmp.dir.access(io, "store/a/1.0/a.nuspec.sha512", .{}));
 }
 
 test "removeBuildDir removes read-only and mode-000 directories and follows no link out" {
@@ -2560,8 +2582,16 @@ test "script runs setup, build, check, install in order with macros expanded" {
     const a = st.allocator();
     const p: profile.Profile = .{ .arch = "x86_64", .triple = "x86_64-fenriros-linux-musl", .cpu = "x86-64", .zig_target = "x86_64-linux-musl", .zig_cpu = "baseline", .kernel_arch = "x86" };
     const r: recipe.Recipe = .{
-        .name = "t", .version = "1", .release = 1, .summary = "s", .license = "MIT",
-        .source = &.{}, .setup = "echo the-setup", .build = "%make", .check = "echo the-check", .install = "%make_install",
+        .name = "t",
+        .version = "1",
+        .release = 1,
+        .summary = "s",
+        .license = "MIT",
+        .source = &.{},
+        .setup = "echo the-setup",
+        .build = "%make",
+        .check = "echo the-check",
+        .install = "%make_install",
     };
     var bad: []const u8 = "";
     const s = try script(a, r, .{ .target = p, .host = p }, "/build/t-1", .{ .root = ".", .jobs = 4 }, &bad);
@@ -2593,8 +2623,15 @@ test "patches are applied in order before setup" {
     const a = st.allocator();
     const p: profile.Profile = .{ .arch = "x86_64", .triple = "x86_64-fenriros-linux-musl", .cpu = "x86-64", .zig_target = "x86_64-linux-musl", .zig_cpu = "baseline", .kernel_arch = "x86" };
     const r: recipe.Recipe = .{
-        .name = "t", .version = "1", .release = 1, .summary = "s", .license = "MIT",
-        .source = &.{}, .patches = &.{ "a.patch", "b.patch" }, .setup = "echo setup", .install = "x",
+        .name = "t",
+        .version = "1",
+        .release = 1,
+        .summary = "s",
+        .license = "MIT",
+        .source = &.{},
+        .patches = &.{ "a.patch", "b.patch" },
+        .setup = "echo setup",
+        .install = "x",
     };
     var bad: []const u8 = "";
     const s = try script(a, r, .{ .target = p, .host = p }, "/build/t-1", .{ .root = "." }, &bad);
