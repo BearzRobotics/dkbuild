@@ -11,7 +11,7 @@
 # `0ad`, its libraries in /usr/lib/0ad, data in /usr/share/0ad/data.
 name = "0ad"
 version = "0.28.0"
-release = 4
+release = 5
 summary = "Real-time strategy game of ancient warfare"
 license = "GPL-2.0-or-later"
 homepage = "https://play0ad.com"
@@ -34,6 +34,9 @@ export HOME=/tmp/home
 # owners and ends with "Cannot change ownership to uid 1000, gid 1000: Invalid argument" and exit status 2, which stops the script (set -e).
 # r4 (2026-12-18): the option goes in TAR_OPTIONS (GNU tar), not in TAR: the script also runs "${TAR}" quoted, so TAR must be a bare program name.
 export TAR=tar TAR_OPTIONS=--no-same-owner
+# r5 (2026-12-18): SpiderMonkey's mach guesses the Rust target "x86_64-pc-linux-musl", which rustc does not have ("Don't know how to translate ... for
+# rustc"); name it, as the firefox and thunderbird recipes do. Without -crt-static the Rust build scripts can load libclang.
+export RUST_TARGET=$(rustc -vV | sed -n 's/^host: //p') RUSTFLAGS="-C target-feature=-crt-static"
 '''
 setup = '''
 # the bundled libraries, from the archives in libraries/source
