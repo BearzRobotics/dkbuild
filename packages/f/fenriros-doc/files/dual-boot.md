@@ -52,12 +52,32 @@ move FenrirOS back in the firmware settings, or with `efibootmgr -o`.
 
 ## The clock
 
-Windows keeps the hardware clock in local time and Linux in UTC, so each can show the other's time shifted by your time zone. To make Windows use UTC too,
-in an Administrator prompt:
+Windows keeps the hardware clock in local time and Linux in UTC, so each can show the other's time shifted by your time zone. Make them agree in **one** of
+two ways, not both.
+
+### Option 1: Windows uses UTC (recommended)
+
+In an Administrator prompt:
 
 ```
 reg add "HKLM\SYSTEM\CurrentControlSet\Control\TimeZoneInformation" /v RealTimeIsUniversal /t REG_DWORD /d 1 /f
 ```
+
+### Option 2: FenrirOS uses local time
+
+Leave Windows as it is. In FenrirOS, first check that the time zone and the time shown by `date` are right, then as root:
+
+```sh
+mkdir -p /var/lib/hwclock
+hwclock --systohc --localtime
+```
+
+This writes the current time to the hardware clock as local time and records the choice in `/var/lib/hwclock/adjtime`, which FenrirOS reads at every boot.
+To go back to UTC: `hwclock --systohc --utc`.
+
+UTC is the safer choice. With local time the hardware clock is wrong by an hour after a daylight saving change until one of the two systems corrects it,
+and if both correct it, it can end up two hours out. This option also needs `/var` on the root partition: the clock is read before other partitions are
+mounted.
 
 ## Reading the Windows drive
 
