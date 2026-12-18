@@ -22,9 +22,11 @@
 # says how to set it up. postfix, opensmtpd and exim all own
 # /usr/sbin/sendmail, so only one of them can be installed.
 # 2026-12-17: 4.100.2 -> 4.100.3 (patch release)
+# 2026-12-18 (r2): the 2026-12-16 note above was wrong in part: the source also uses Heimdal-only names that do not compile
+# against MIT. setup rewrites them (seds below).
 name = "exim"
 version = "4.100.3"
-release = 1
+release = 2
 summary = "Message transfer agent"
 license = "GPL-2.0-or-later"
 homepage = "https://www.exim.org"
@@ -40,6 +42,14 @@ source = [
 ]
 
 setup = '''
+# GSSAPI against MIT krb5: a keytab entry's key is `key.enctype` (Heimdal: `keyblock.keytype`; only debug output uses
+# it), and MIT exports no heimdal_version strings for the -bV version report, so that line names the library only.
+f=src/auths/heimdal_gssapi.c
+sed -i 's/entry\.keyblock\.keytype/entry.key.enctype/; s/heimdal_version, heimdal_long_version);/"MIT krb5", "no version string");/' $f
+sed -i 's/Library version: Heimdal: Runtime: %s/Library version: GSSAPI: %s/' $f
+grep -q 'entry\.key\.enctype' $f
+grep -q '"MIT krb5", "no version string"' $f
+grep -q 'Library version: GSSAPI' $f
 # Exim is configured by Local/Makefile (src/EDITME documents every setting)
 cat > Local/Makefile <<EOF
 CC=$CC
