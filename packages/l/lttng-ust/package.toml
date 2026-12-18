@@ -4,7 +4,7 @@
 # switched off in dotnet.
 name = "lttng-ust"
 version = "2.16.0"
-release = 1
+release = 2
 summary = "LTTng userspace tracer library"
 license = "LGPL-2.1-only AND GPL-2.0-only AND MIT"
 homepage = "https://lttng.org"
@@ -17,6 +17,11 @@ source = [
 ]
 
 setup = '''
+# r2 (2026-12-18): the listener thread is started with the default stack size, which is 128 KB on musl (8 MB on glibc); its frames are larger,
+# and every program that loads the library that way died of SIGSEGV at start (dotnet 10.0.114-r13: "dotnet --info"). Give the thread 1 MB.
+f=src/lib/lttng-ust/lttng-ust-comm.c
+sed -i 's/^\tret = pthread_attr_setdetachstate(&thread_attr, PTHREAD_CREATE_DETACHED);$/\tpthread_attr_setstacksize(\&thread_attr, 1024 * 1024);\n&/' $f
+test "$(grep -c 'pthread_attr_setstacksize(&thread_attr, 1024 \* 1024);' $f)" = 1
 %configure --enable-numa
 '''
 build = '''
