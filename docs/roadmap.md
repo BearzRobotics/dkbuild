@@ -148,7 +148,12 @@ Why now: Easy Anti-Cheat Linux v2 (Fortnite's Linux beta, 2 December 2026) wants
 Secure Boot is off in every image, FenrirOS ships no signed loader, and kernel module signing and lockdown are off in `linux` (docs/os/boot-loader.md, docs/dklilo-secure-boot.md). `linux-gaming`
 (written 2026-12-17, not built) has the kernel side of the anti-cheat list; it cannot start under Secure Boot until the steps below exist. In order:
 
-1. **The owner's own keys** (first stage of docs/dklilo-secure-boot.md): the signing tools packaged and tested (`sbsigntools`, `sbctl`, `efitools`; `sbctl` and `sbsigntools` have recipes), a dklilo release
+0. **State, 2026-12-17 (from the dklilo session; docs/dklilo-secure-boot.md was written against 0.0.5 and is out of date):** the first stage below is **released in dklilo 0.0.6** (the package here is 0.0.7_rc6): `dklilo efi-loader --arch x64 OUT.efi`
+   then `sbsign`; `dklilo install-uefi ESP --loader SIGNED.efi` refuses an unsigned loader over a signed one (exit 1, writes nothing, unless `--replace-signed`); `dklilo mkiso-images DIR --loader SIGNED.efi`; with
+   Secure Boot on a `password` line is needed to edit or boot by hand. Gaps it reports itself: it reads `SecureBoot` but not `SetupMode`; `dklilo check` does not verify signatures or warn that a configuration has no
+   password for Secure Boot; the 32-bit ARM loader cannot be signed by sbsigntool 0.9.4. Tests: its QEMU/OVMF scripts `l13-secureboot.sh` and `l13-secureboot-ca.sh`; **no real hardware yet**. The second stage (a signed settings
+   image) is designed, not built (its SPEC 5.9 and `docs/decisions/verified-boot.md`). What is left for FenrirOS is steps 2 to 6 below, plus trying 0.0.6 on a real machine.
+1. **The owner's own keys** (first stage of docs/dklilo-secure-boot.md; done in dklilo 0.0.6, see 0.): the signing tools packaged and tested (`sbsigntools`, `sbctl`, `efitools`; `sbctl` and `sbsigntools` have recipes), a dklilo release
    that signing tools accept and that reads the Secure Boot state and refuses clearly, `install-uefi` that never replaces a signed loader with an unsigned one, and the menu locked while Secure Boot is on.
    The tests in QEMU with `OVMF_CODE_4M.secboot.fd` and test keys (signed loader and kernel boot; unsigned or foreign-signed refused; no command-line editing).
 2. **Signing on update:** after a kernel or loader package installs, sign it again (a hook of `kernel-keep` or the packages' install scripts, with the key on the machine, never in an image or on the build
