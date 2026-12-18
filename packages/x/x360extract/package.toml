@@ -19,19 +19,18 @@ homepage = "https://github.com/himdo/fable-2-recomp"
 archs = ["x86_64"]
 hostdeps = ["dotnet"]
 rundeps = ["base-files", "dotnet"]
-options = ["!check", "!strip", "nugetdeps"]
+options = ["!check", "!strip"]
 
 source = [
     { url = "https://github.com/himdo/Fable-2-Recomp/archive/5162170370008b38fc88c6dd71af532548e1476e.tar.gz", sha256 = "6098681d5ee10fdbe9e8d18228996f6762e57cc9a92e4bf31b87c40adceb865f" },
 ]
 
-restore = '''
-cd tools/x360extract
-# net8.0 needs the .NET 8 targeting pack and runtime, which the tree's .NET 10 SDK does not have: both projects target net10.0.
-sed -i 's|<TargetFramework>net8.0</TargetFramework>|<TargetFramework>net10.0</TargetFramework>|' X360Extract.csproj lib/X360Extract.Core.csproj
-grep -q '<TargetFramework>net10.0</TargetFramework>' X360Extract.csproj
-grep -q '<TargetFramework>net10.0</TargetFramework>' lib/X360Extract.Core.csproj
-dotnet restore X360Extract.csproj
+# 2026-12-18: dotnet 10.0.114-r13 segfaults in liblttng-ust on musl (kernel log, while restoring this package). DOTNET_LTTng=0 keeps the
+# runtime from loading its tracing provider; set for the build here and for the program in files/x360extract.
+# No nugetdeps: the projects reference no packages, so a restore downloads nothing, and dkbuild's store step then fails on the folder that was
+# never made. The restore below is offline, against an empty feed.
+environment = '''
+export DOTNET_LTTng=0 HOME=/tmp NUGET_PACKAGES=/tmp/nuget DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1
 '''
 setup = '''
 cd tools/x360extract
@@ -39,8 +38,8 @@ cd tools/x360extract
 sed -i 's|<TargetFramework>net8.0</TargetFramework>|<TargetFramework>net10.0</TargetFramework>|' X360Extract.csproj lib/X360Extract.Core.csproj
 grep -q '<TargetFramework>net10.0</TargetFramework>' X360Extract.csproj
 grep -q '<TargetFramework>net10.0</TargetFramework>' lib/X360Extract.Core.csproj
-# offline, from the store
-dotnet restore --source "$DKBUILD_NUGET" X360Extract.csproj
+mkdir -p /tmp/nofeed
+dotnet restore --source /tmp/nofeed X360Extract.csproj
 '''
 build = '''
 cd tools/x360extract
