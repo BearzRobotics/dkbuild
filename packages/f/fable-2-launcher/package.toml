@@ -35,6 +35,9 @@ grep -q 'GetEnvironmentVariable("FABLE2_GAME_DIR") ?? launcherDirectory' $f
 # r2 (2026-12-18): "Extract from ISO" always wrote into the launcher's own folder (build/), not the game folder fable-2-build reads
 sed -i 's|^        string outDir = AppContext.BaseDirectory;$|        string outDir = Environment.GetEnvironmentVariable("FABLE2_GAME_DIR") ?? AppContext.BaseDirectory;|' $f
 grep -q 'string outDir = Environment.GetEnvironmentVariable("FABLE2_GAME_DIR")' $f
+# the same for the check that refuses to extract over the PT-BR language pack
+sed -i 's|BrazilianPortuguesePack.IsInstalled(AppContext.BaseDirectory)|BrazilianPortuguesePack.IsInstalled(Environment.GetEnvironmentVariable("FABLE2_GAME_DIR") ?? AppContext.BaseDirectory)|' $f
+grep -q 'IsInstalled(Environment.GetEnvironmentVariable("FABLE2_GAME_DIR")' $f
 dotnet restore -r linux-musl-x64 --source "$DKBUILD_NUGET" launcher/Fable2.Launcher/Fable2.Launcher.csproj
 '''
 build = '''
