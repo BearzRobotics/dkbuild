@@ -24,6 +24,9 @@ These pages are about the system you run. On an installed system they are in `/u
 | [milestones.md](milestones.md) | version numbers, and the archive of each milestone |
 | [flatpak.md](flatpak.md) | applications from Flathub |
 | [containers.md](containers.md) | Podman, Docker, Incus and Distrobox, for those who want containers |
+| [mox.md](mox.md) | a mail server: mox (SMTP, IMAP, webmail), and the DNS it needs |
+| [prosody.md](prosody.md) | a chat server: Prosody (XMPP) |
+| [vaultwarden.md](vaultwarden.md) | a password vault: Vaultwarden (Bitwarden-compatible) |
 | [console.md](console.md) | text consoles |
 | [kernels.md](kernels.md) | new kernels, and building your own |
 | [tools.md](tools.md) | the GNU tools or the Zig tools |
