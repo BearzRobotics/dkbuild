@@ -1,0 +1,130 @@
+# Godot 4 with C# (.NET): the editor, the GodotSharp assemblies, the NuGet packages C# projects build against, and export templates.
+# Added 2026-12-18 for Fable: Return to Albion. Separate from godot so that the plain engine needs no .NET; same source and engine flags,
+# keep the two in step. The managed parts build offline from the NuGet store (nugetdeps). Never built yet.
+name = "godot-mono"
+version = "4.7.2"
+release = 1
+summary = "Godot game engine with C# (.NET) support"
+license = "MIT"
+homepage = "https://godotengine.org"
+hostdeps = ["dotnet", "gettext", "pkgconf", "python", "scons", "wayland"]
+rundeps = ["dotnet"]
+builddeps = ["libatomic-chimera-devel", "alsa-lib-devel", "brotli-devel", "dbus-devel", "enet-devel", "eudev-devel", "fontconfig-devel", "freetype-devel", "glslang-devel", "graphite2-devel", "libdecor-devel", "libjpeg-turbo-devel", "libogg-devel", "libpng-devel", "libpulse-devel", "libtheora-devel", "libvorbis-devel", "libwebp-devel", "libx11-devel", "libxcursor-devel", "libxext-devel", "libxi-devel", "libxinerama-devel", "libxkbcommon-devel", "libxrandr-devel", "libxrender-devel", "mbedtls-devel", "miniupnpc-devel", "pcre2-devel", "sdl3-devel", "speechd-devel", "wayland-devel", "wayland-protocols", "wslay-devel", "zlib-ng-compat-devel", "zstd-devel"]
+# The engine has unit tests (tests=yes builds a separate binary); they need a display.
+options = ["!check", "!strip", "jobs:8", "nugetdeps"]
+
+source = [
+    { url = "https://github.com/godotengine/godot/releases/download/4.7.2-stable/godot-4.7.2-stable.tar.xz", sha256 = "a18ce0ccec3ecc40b0dd6c4f5132ca934e9fb7c2979717940ff32aee1eb35481" },
+]
+
+restore = '''
+python3 -c "import sys; sys.path.insert(0, 'modules/mono/build_scripts'); import build_assemblies as b; b.generate_sdk_package_versions()"
+for s in glue/GodotSharp/GodotSharp editor/Godot.NET.Sdk/Godot.NET.Sdk editor/GodotTools/GodotTools; do
+    dotnet restore modules/mono/$s.sln
+done
+'''
+setup = '''
+arch=$(uname -m)
+case "$arch" in
+    x86_64) godot_arch=x86_64 ;;
+    aarch64) godot_arch=arm64 ;;
+    riscv64) godot_arch=rv64 ;;
+    *) echo "godot: unsupported architecture $arch"; exit 1 ;;
+esac
+# Shared flags for the three scons runs (editor, debug template, release template).
+# - use_llvm: clang/clang++/lld; lto none: the recipe flags decide;
+# - use_sowrap=false: link the system libraries (alsa, pulse, x11, wayland, dbus, udev,
+#   speechd, fontconfig, libdecor) instead of dlopen-wrapping them;
+# - engine_update_check=false: no phone-home;
+# - builtin_*=false: the system copy of each library the tree has. Kept bundled on purpose:
+#   harfbuzz and icu4c (Godot patches/trims them, upstream issues 91401 and 100301), embree
+#   (Godot's patched fork), clipper2, msdfgen, openxr, recastnavigation, rvo2, squish, xatlas
+#   (not packaged / Godot-specific forks).
+cat > scons-flags <<EOF2
+platform=linuxbsd
+module_mono_enabled=yes
+arch=$godot_arch
+production=yes
+use_llvm=yes
+use_static_cpp=no
+lto=none
+engine_update_check=false
+use_sowrap=false
+alsa=true
+pulseaudio=true
+x11=true
+wayland=true
+speechd=true
+fontconfig=true
+udev=true
+dbus=true
+builtin_brotli=false
+builtin_certs=false
+builtin_enet=false
+builtin_freetype=false
+builtin_glslang=false
+builtin_graphite=false
+builtin_sdl=false
+builtin_libjpeg_turbo=false
+builtin_libogg=false
+builtin_libpng=false
+builtin_libtheora=false
+builtin_libvorbis=false
+builtin_libwebp=false
+builtin_mbedtls=false
+builtin_miniupnpc=false
+builtin_pcre2=false
+builtin_wslay=false
+builtin_zlib=false
+builtin_zstd=false
+builtin_harfbuzz=true
+builtin_icu4c=true
+builtin_clipper2=true
+builtin_msdfgen=true
+builtin_openxr=true
+builtin_recastnavigation=true
+builtin_rvo2_2d=true
+builtin_rvo2_3d=true
+builtin_squish=true
+builtin_xatlas=true
+builtin_embree=true
+EOF2
+echo "$godot_arch" > godot-arch
+'''
+# xatlas.cpp (bundled) uses realloc and qsort without <cstdlib> (libc++ no longer includes it transitively): the usual gap headers are force-included
+# for every C++ file; scons -k keeps going past a failing file so that one run lists them all
+build = '''
+CXXFLAGS="$CXXFLAGS -include cstdlib -include cstdint -include cstring -include limits"
+godot_arch=$(cat godot-arch)
+export BUILD_NAME=dkbuild HOME=/tmp NUGET_PACKAGES=/tmp/nuget DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1
+# MSBuild reads properties from the environment: restore only from the offline store
+export RestoreSources="$DKBUILD_NUGET"
+run_scons() {
+    scons -k -j$jobs target=$1 $(cat scons-flags) cflags="$CFLAGS" cxxflags="$CXXFLAGS" linkflags="$LDFLAGS"
+}
+run_scons editor
+editor=bin/godot.linuxbsd.editor.$godot_arch.llvm.mono
+$editor --headless --generate-mono-glue modules/mono/glue
+mkdir -p bin/nupkgs
+python3 modules/mono/build_scripts/build_assemblies.py --godot-output-dir="$PWD/bin" --godot-platform=linuxbsd \
+    --push-nupkgs-local "$PWD/bin/nupkgs"
+ls bin/nupkgs/Godot.NET.Sdk.*.nupkg
+run_scons template_debug
+run_scons template_release
+'''
+install = '''
+godot_arch=$(cat godot-arch)
+# the editor looks for GodotSharp next to its own executable
+dest="$pkgdir/usr/lib/godot-mono"
+install -Dm755 bin/godot.linuxbsd.editor.$godot_arch.llvm.mono "$dest/godot-mono"
+cp -r bin/GodotSharp bin/nupkgs "$dest/"
+install -d "$pkgdir/usr/bin"
+ln -s ../lib/godot-mono/godot-mono "$pkgdir/usr/bin/godot-mono"
+install -Dm755 bin/godot.linuxbsd.template_debug.$godot_arch.llvm.mono "$pkgdir/usr/bin/godot-mono-template-debug"
+install -Dm755 bin/godot.linuxbsd.template_release.$godot_arch.llvm.mono "$pkgdir/usr/bin/godot-mono-template-release"
+install -Dm644 LICENSE.txt "$pkgdir/usr/share/licenses/godot-mono/LICENSE.txt"
+'''
+
+[subpackages.export-templates]
+summary = "Godot (.NET) export templates"
+paths = ["/usr/bin/godot-mono-template-*"]
