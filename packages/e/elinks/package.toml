@@ -18,7 +18,7 @@
 # 2026-12-17: 0.20.0 -> 0.20.1.1 (patch release)
 name = "elinks"
 version = "0.20.1.1"
-release = 1
+release = 2
 summary = "Terminal web browser"
 license = "GPL-2.0-only"
 homepage = "https://github.com/rkd77/elinks"
@@ -39,6 +39,11 @@ source = [
 setup = '''
 sed -i "s/conf_data.get('HAVE_EXECINFO_H') == 1/conf_data.get('HAVE_EXECINFO_H', 0) == 1/" meson.build
 grep -q "conf_data.get('HAVE_EXECINFO_H', 0)" meson.build
+# 0.20.1.1: the MuJS URLSearchParams code passes a const string to qs_parse(), which writes NULs into it, and C++ refuses
+# the conversion. Parse a copy (the keys and values are copied into the vector before it goes away). (source edit: sed)
+f=src/js/mujs/urlsearchparams.cpp
+sed -i 's/int i = qs_parse(str, kvpairs, 1024);/std::string copy(str); int i = qs_parse(\&copy[0], kvpairs, 1024);/' $f
+grep -q 'qs_parse(&copy\[0\]' $f
 %meson \
     -D256-colors=true \
     -Dapidoc=false \
