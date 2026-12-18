@@ -13,7 +13,7 @@
 # gaming.config was checked by running `make LLVM=1 olddefconfig` on the 7.3.9 source (with a stand-in pahole so that BTF could be selected): every option survives. The build was not run.
 name = "linux-gaming"
 version = "7.3.9"
-release = 1
+release = 2
 summary = "The Linux kernel for games and Easy Anti-Cheat (locked down), and its modules"
 license = "GPL-2.0-only WITH Linux-syscall-note"
 homepage = "https://kernel.org"
@@ -46,7 +46,10 @@ sh scripts/kconfig/merge_config.sh -m .config $pkgfiles/hardware.config $pkgfile
 make LLVM=1 olddefconfig
 # general.config (2026-12-02): every option it enables has to be on after olddefconfig (a dropped one means a dependency is missing)
 miss=''
+# r2 (2026-12-17): r1 stopped here: general.config turns on LOCK_DOWN_KERNEL_FORCE_NONE and KEXEC_SIG, and gaming.config turns them off on purpose (lockdown in
+# integrity mode, no kexec). An option gaming.config says "is not set" is not expected to be on.
 for o in $(sed -n 's/^CONFIG_\([A-Za-z0-9_]*\)=[ym]$/\1/p' $pkgfiles/general.config); do
+    grep -q "^# CONFIG_$o is not set$" $pkgfiles/gaming.config && continue
     grep -Eq "^CONFIG_$o=[ym]$" .config || miss="$miss $o"
 done
 [ -z "$miss" ] || { echo "kernel config: not enabled after olddefconfig (general.config):$miss"; exit 1; }
