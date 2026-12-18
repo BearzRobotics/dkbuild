@@ -12,6 +12,8 @@ label    = "FENRIROS_SERVER"
 packages = [
     "base", "base-net", "dksysconf", "openssh", "openssh-server", "curl", "linux", "kernel-keep", "dkinitramfs", "live-initramfs", "dkinstaller",
     "firmware-linux-meta", "cpu-microcode", "cron-maintenance", "base-doc", "dkman", "msedit",
+    # dkconsole on the virtual terminals, with util-terminal (the user, 2026-12-17)
+    "dkconsole", "util-terminal",
     # ZFS on every ISO (the user, 2026-12-13): the installer offers it when these are on the disc
     "zfs", "zfs-initramfs",
     # the guard: firewall, SELinux, intrusion bans, audit, time, logs
@@ -31,7 +33,10 @@ target_issue = """
 FenrirOS server \\n (\\l)
 Authorised use only. ssh by public key. Failed logins are logged and banned.
 """
-console   = "agetty"
+# dkconsole on tty2 to tty6 (the user, 2026-12-17); tty1 and the serial console stay on agetty, so a server whose dkconsole fails can still be logged into.
+console       = "dkconsole"
+console_first = 2
+console_vts   = 6
 # The project's package repository (2026-12-14, the user): a line in /etc/apk/repositories of the live system and of the installed one, so `apk update` works
 # the day there is a network, and the installer can offer updates while installing. Having the line needs no network; a machine without one just does not use it.
 # Two channels (docs/repositories.md, 2026-12-15): stable is on, unstable is there as a comment that says why it is off (a line starting with # is written as a comment).
