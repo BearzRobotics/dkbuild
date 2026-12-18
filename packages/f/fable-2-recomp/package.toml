@@ -21,7 +21,7 @@
 # 2026-12-17 release 2: rundeps gain x360extract; README.FenrirOS names it instead of "another tool".
 name = "fable-2-recomp"
 version = "1.7.0"
-release = 3
+release = 4
 summary = "Fable II, natively recompiled (ReXGlue SDK, Vulkan); build it from your own game disc"
 license = "MIT AND LGPL-2.1-or-later AND Zlib AND BSD-3-Clause"
 homepage = "https://github.com/himdo/fable-2-recomp"
@@ -67,6 +67,10 @@ cp -a . "$dest"
 # The SDK goes where the project's .gitmodules puts it (the archive has an empty thirdparty/rexglue-sdk).
 rmdir "${dest:?}/thirdparty/rexglue-sdk"
 cp -a "$sdk" "$dest/thirdparty/rexglue-sdk"
+# r4 (2026-12-18): the SDK carries prebuilt PowerPC binutils (glibc and Windows programs), used only by its tests (REXGLUE_BUILD_TESTS is off).
+# They made the package ask for libc.so.6, which this system does not have, so it could not be installed.
+rm -rf "$dest/thirdparty/rexglue-sdk/tools/binutils"
+test ! -e "$dest/thirdparty/rexglue-sdk/tools/binutils"
 # The SDK's own submodules, at the commits its tree pins (each source is unpacked next to this one as NAME-COMMIT). The
 # archives of the SDK has empty directories there.
 tp="$dest/thirdparty/rexglue-sdk/thirdparty"
@@ -101,7 +105,7 @@ test -f "$dest/fable_2_manifest.toml"
 test -f "$dest/generated/rexglue.cmake"
 test -d "$dest/thirdparty/rexglue-sdk/thirdparty/libmspack/cabextract"
 # fable-2-build renews its private copy when this changes.
-echo "1.7.0-3" > "$dest/.fable2-package-id"
+echo "1.7.0-4" > "$dest/.fable2-package-id"
 
 install -Dm755 $pkgfiles/fable-2 "$pkgdir/usr/bin/fable-2"
 install -Dm755 $pkgfiles/fable-2-build "$pkgdir/usr/bin/fable-2-build"
