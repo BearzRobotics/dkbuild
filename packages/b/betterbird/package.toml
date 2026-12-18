@@ -19,7 +19,7 @@
 # turned off by a policies.json: apk updates it.
 name = "betterbird"
 version = "153.7.0"
-release = 2
+release = 3
 summary = "Fine-tuned version of Mozilla Thunderbird"
 license = "GPL-3.0-only AND LGPL-2.1-only AND LGPL-3.0-only AND MPL-2.0"
 homepage = "https://www.betterbird.eu"
@@ -93,6 +93,11 @@ bbapply $q/series-moz
 cp $pkgfiles/stab.h toolkit/crashreporter/google-breakpad/src/
 # As firefox and thunderbird: no WASI toolchain yet (no wasm-sandboxed
 # libraries), no JACK.
+# 2026-12-18: mach's `pip check` of the system Python ran `pip list` with mach's own vendored pip in a scratch venv, and under Python 3.15.3 that exits 1 with no message
+# (betterbird r2 stopped there: "Command ['/tmp/.../bin/python', '-m', 'pip', 'list' ...] returned non-zero exit status 1"; mach itself warns that 3.15 is above the highest
+# version it knows). The check only compares installed packages with mach's requirements, so it is skipped: `return` as the first statement of _assert_pip_check.
+sed -i 's/^def _assert_pip_check(pthfile_lines, virtualenv_name, requirements):$/&\n    return  # FenrirOS: skipped, see the recipe/' python/mach/mach/site.py
+grep -q '^    return  # FenrirOS: skipped' python/mach/mach/site.py
 ./mach configure --enable-application=comm/mail --prefix=/usr --libdir=/usr/lib \
     --host=$target --target=$target \
     --disable-bootstrap \

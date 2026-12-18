@@ -5,7 +5,7 @@
 # r2 (2026-11-27): no --disable-hardening any more (audit PKG-10); the r1 that was built had it. Not built without it yet.
 name = "firefox"
 version = "161.0"
-release = 7
+release = 8
 summary = "Mozilla Firefox web browser"
 license = "GPL-3.0-only AND LGPL-2.1-only AND LGPL-3.0-only AND MPL-2.0"
 homepage = "https://www.mozilla.org/firefox"
@@ -51,6 +51,11 @@ cp $pkgfiles/stab.h toolkit/crashreporter/google-breakpad/src/
 # No WASI toolchain yet: the RLBox-sandboxed libraries (graphite, ogg, expat,
 # woff2, ...) are built in, not sandboxed in WebAssembly. No JACK (PipeWire's
 # JACK library is not built yet).
+# 2026-12-18: mach's `pip check` of the system Python ran `pip list` with mach's own vendored pip in a scratch venv, and under Python 3.15.3 that exits 1 with no message
+# (betterbird r2 stopped there: "Command ['/tmp/.../bin/python', '-m', 'pip', 'list' ...] returned non-zero exit status 1"; mach itself warns that 3.15 is above the highest
+# version it knows). The check only compares installed packages with mach's requirements, so it is skipped: `return` as the first statement of _assert_pip_check.
+sed -i 's/^def _assert_pip_check(pthfile_lines, virtualenv_name, requirements):$/&\n    return  # FenrirOS: skipped, see the recipe/' python/mach/mach/site.py
+grep -q '^    return  # FenrirOS: skipped' python/mach/mach/site.py
 ./mach configure --enable-application=browser --prefix=/usr --libdir=/usr/lib \
     --host=$target --target=$target \
     --disable-bootstrap \
