@@ -418,3 +418,7 @@ State words: built (an apk of the current recipe is in the repo), not built.
 ## RustDesk (2026-12-10)
 
 The client only, as an ordinary package: not in base or a desktop. Upstream release binaries are built for glibc, so it needs a source build, and its current interface needs Flutter. Not started. Flathub has it (com.rustdesk.RustDesk).
+
+## AirLLM (2026-12-18)
+
+https://github.com/lyogavin/airllm: **written** (python-airllm 4.0.1, with python-accelerate and python-sentencepiece; pytorch r3 fix), fetched, not built. CPU only here, as pytorch is.

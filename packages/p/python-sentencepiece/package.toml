@@ -1,0 +1,48 @@
+# SentencePiece tokenizer, the Python module (with its spm C++ library linked in). Release v0.2.3 from GitHub. Added 2026-12-18 for python-airllm.
+# The bindings use internal headers of the library and it pins its own abseil, protobuf and flatbuffers, so it is built the way upstream's
+# python/build_bundled.sh does: a static library in ../build, linked into the module. Those three are sources here, nothing is fetched.
+name = "python-sentencepiece"
+version = "0.2.3"
+release = 1
+summary = "Unsupervised text tokenizer and detokenizer (Python)"
+license = "Apache-2.0"
+homepage = "https://github.com/google/sentencepiece"
+archs = ["x86_64"]
+hostdeps = ["cmake", "ninja", "python", "python-setuptools", "python-wheel", "python-pybind11-devel"]
+builddeps = ["python-devel", "python-pybind11-devel", "openmp-devel", "linux-headers"]
+rundeps = ["python", "openmp"]
+options = ["!check", "!lto"]
+
+source = [
+    { url = "https://github.com/google/sentencepiece/archive/refs/tags/v0.2.3.tar.gz", sha256 = "aeabf9b2ae1a77cda6e721ab1fb9f6e44b8ba4ddb8d7343dc5b02aec70fab324" },
+    # what its CMakeLists.txt would clone while configuring, at the tags it names
+    { url = "https://github.com/abseil/abseil-cpp/archive/refs/tags/20260817.0.tar.gz", sha256 = "f7e05179df39c45434cad433f5783840bb3788ef322976f9138bc6b72b3a107d" },
+    { url = "https://github.com/protocolbuffers/protobuf/archive/refs/tags/v36.2.tar.gz", sha256 = "7e7eaf580ec77f1a392ff1ab1013c13d3b04a6716f002f697f67f3c1113f0530" },
+    { url = "https://github.com/google/flatbuffers/archive/refs/tags/v25.12.19-2026-02-06-03fffb2.tar.gz", sha256 = "ccbce58684691de1e7d51f5e87786266b37d06ab66e9dfe2d0ec106fe50aace0" },
+]
+
+setup = '''
+# the module asks for GCC's libgomp by name; -fopenmp, which it also passes, already links this system's OpenMP (libomp)
+sed -i "s/ + \['-lgomp', '-Wl,--end-group'\]/ + ['-Wl,--end-group']/" python/setup.py
+if grep -q lgomp python/setup.py; then exit 1; fi
+grep -q "\['-Wl,--end-group'\]" python/setup.py
+# setup.py looks for the headers of the dependencies under build/_deps
+mkdir -p build/_deps
+ln -s "$(cd ../abseil-cpp-20260817.0 && pwd)" build/_deps/abseil-cpp-src
+ln -s "$(cd ../protobuf-36.2 && pwd)" build/_deps/protobuf-src
+ln -s "$(cd ../flatbuffers-25.12.19-2026-02-06-03fffb2 && pwd)" build/_deps/flatbuffers-src
+'''
+build = '''
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PWD/build/root" \
+    -DSPM_ENABLE_SHARED=OFF -DSPM_ENABLE_LITE=OFF -DSPM_DISABLE_EMBEDDED_DATA=ON -DSPM_ENABLE_TCMALLOC=OFF \
+    -DFETCHCONTENT_FULLY_DISCONNECTED=ON \
+    -DFETCHCONTENT_SOURCE_DIR_ABSEIL-CPP="$PWD/build/_deps/abseil-cpp-src" \
+    -DFETCHCONTENT_SOURCE_DIR_PROTOBUF="$PWD/build/_deps/protobuf-src" \
+    -DFETCHCONTENT_SOURCE_DIR_FLATBUFFERS="$PWD/build/_deps/flatbuffers-src"
+cmake --build build --parallel $jobs --target install
+cd python && python3 -m pip wheel --no-build-isolation --no-deps --no-index -v -w dist .
+'''
+install = '''
+python3 -m pip install --no-deps --no-index --no-compile --root "$pkgdir" --prefix /usr python/dist/*.whl
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/python-sentencepiece/LICENSE"
+'''
