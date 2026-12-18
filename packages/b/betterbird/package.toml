@@ -19,7 +19,7 @@
 # turned off by a policies.json: apk updates it.
 name = "betterbird"
 version = "153.7.0"
-release = 4
+release = 5
 summary = "Fine-tuned version of Mozilla Thunderbird"
 license = "GPL-3.0-only AND LGPL-2.1-only AND LGPL-3.0-only AND MPL-2.0"
 homepage = "https://www.betterbird.eu"
@@ -28,6 +28,8 @@ hostdeps = ["automake", "rust", "cbindgen", "git", "llvm-devel", "llvm-clang", "
 builddeps = ["alsa-lib-devel", "dbus-devel", "ffmpeg-devel", "freetype-devel", "glib-devel", "gtk+3-devel", "icu-devel", "libevent-devel", "libffi-devel", "libjpeg-turbo-devel", "libnotify-devel", "libogg-devel", "libpng-devel", "libpulse-devel", "libtheora-devel", "libvorbis-devel", "libvpx-devel", "libwebp-devel", "libxcomposite-devel", "libxscrnsaver-devel", "libxt-devel", "mesa-devel", "nspr-devel", "nss-devel", "pipewire-devel", "pixman-devel", "zlib-ng-compat-devel"]
 # r2 (2026-12-06): jobs 12 -> 6. The kernel OOM killer took a 10.7 GB rustc twice (gkrust, firefox-on-glean) in the same build; fewer parallel crates, less memory at once.
 # r4 (2026-12-18): jobs 6 -> 3. r3 was killed again (SIGKILL on rustc gkrust, the kernel OOM killer at 05:58) at 6; gkrust takes about 11 GB by itself, so less C++ compiling beside it.
+# r5 (2026-12-18): --disable-debug-symbols. With -C debuginfo=2 and LTO, rustc on gkrust passed 21 GB and was killed (30 GB machine); the debug
+# information was stripped from the package anyway.
 options = ["jobs:3", "!cross", "!check"]
 
 source = [
@@ -114,6 +116,7 @@ grep -q '^    return  # FenrirOS: skipped' python/mach/mach/site.py
     --allow-addon-sideload --with-unsigned-addon-scopes=app,system \
     --enable-official-branding --with-branding=comm/mail/branding/betterbird \
     --disable-crashreporter \
+    --disable-debug-symbols \
     --with-distribution-id=org.fenriros
 '''
 build = '''
