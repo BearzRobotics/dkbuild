@@ -6,7 +6,7 @@
 # r4 (2026-12-18): MUSE_ENABLE_UNIT_TESTS=Off; with it on, muse_deps fetches GoogleTest's source (offline builds; tests are not run anyway).
 name = "audacity"
 version = "4.0.2"
-release = 6
+release = 7
 summary = "Audio editor and recorder"
 license = "GPL-3.0-or-later"
 homepage = "https://www.audacityteam.org"
@@ -54,9 +54,12 @@ grep -q 'set(DEP_LIBS id3tag)' muse_deps/recipes/libid3tag/meta.cmake
 t=muse_deps/recipes/sbsms/CMakeLists.txt.in
 sed -i 's/^target_compile_options(sbsms PRIVATE$/&\n    "SHELL:-include algorithm"/' $t
 grep -q '"SHELL:-include algorithm"' $t
-# r6 (2026-12-18): au3 uses std::atomic, std::copy and the like without their headers; libc++ does not bring them in on the way, and one file at a time
-# means one rebuild each. Include the two headers in every C++ file instead.
-export CXXFLAGS="$CXXFLAGS -include algorithm -include atomic"
+# r6/r7 (2026-12-18): au3 uses std::atomic, std::copy, std::vector and the like without their headers; libc++ does not bring them in on the way, and
+# one header at a time means one rebuild each. Include the common ones in every C++ file instead.
+for h in algorithm array atomic cstdint cstring functional map memory mutex optional set string unordered_map utility vector; do
+    CXXFLAGS="$CXXFLAGS -include $h"
+done
+export CXXFLAGS
 # muse_deps' download cache, filled with the pinned sources (see the header)
 mkdir -p /tmp/extdeps/downloads/kddockwidgets && cp /build/sources/662d74a6d3c168dbc31883e56039539d865a316a.tar.gz /tmp/extdeps/downloads/kddockwidgets/
 mkdir -p /tmp/extdeps/downloads/picojson && cp /build/sources/111c9be5188f7350c2eac9ddaedd8cca3d7bf394.tar.gz /tmp/extdeps/downloads/picojson/
