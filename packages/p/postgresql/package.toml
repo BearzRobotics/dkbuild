@@ -15,7 +15,7 @@
 # /usr/lib/postgresql/ paths matched nothing, which left pltcl.so/plperl.so/plpython3.so in the main package.
 name = "postgresql"
 version = "19.0"
-release = 2
+release = 3
 summary = "Sophisticated object-relational database system"
 license = "PostgreSQL"
 homepage = "https://www.postgresql.org"
@@ -47,16 +47,17 @@ setup = '''
     --with-system-tzdata=/usr/share/zoneinfo \
     NM=/usr/bin/llvm-nm
 # 2026-12-18 (19.0 r2): 19's libpq_check.pl (run by `make` on libpq) wants --nm to be a file it can execute (`-x $nm_path`); configure had found the bare name `llvm-nm`,
-# which is not a path, so r1 stopped with "./libpq_check.pl: --nm must be specified". The full path is given.
+# which is not a path, so r1 stopped with "./libpq_check.pl: --nm must be specified". The full path is given to configure and (r3, 2026-12-18: r2 still ran `--nm='llvm-nm'`)
+# to make, because the %make macro puts NM=llvm-nm on make's command line, which wins over the Makefile's NM.
 grep -q '^NM = /usr/bin/llvm-nm$' src/Makefile.global
 '''
 
 build = '''
 # the programs, libraries and contrib modules (the man pages come from the docs tarball, see install)
-%make world-bin
+%make world-bin NM=/usr/bin/llvm-nm
 '''
 install = '''
-%make install-world-bin DESTDIR="$pkgdir"
+%make install-world-bin DESTDIR="$pkgdir" NM=/usr/bin/llvm-nm
 install -Dm644 $pkgfiles/pltcl_create_tables.sql "$pkgdir/usr/share/postgresql/pltcl_create_tables.sql"
 # the man pages (not in the main tarball since 19): unpack the docs tarball over the source tree, then install them
 tar --no-same-owner -xzf /build/sources/postgresql-19.0-docs.tar.gz --strip-components=1
