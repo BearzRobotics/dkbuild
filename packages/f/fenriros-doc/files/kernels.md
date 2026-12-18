@@ -73,6 +73,29 @@ appends, and which also adds the previous kernel's `.old` entry with `optional`)
 (`apk add linux-lts`) and add a boot entry for it to `/boot/dklilo.conf` (copy an `image =` block, change the path and the label). It costs a second kernel in `/boot`
 and a rebuild of the modules; it is only as old as the LTS series is.
 
+## Two more kernels: debug and gaming
+
+Both are the same configuration as `linux` with options added, and both install **next to** `linux` (their names end in `-FenrirOS-debug` and `-FenrirOS-gaming`), so one is a menu entry away from the other.
+Neither is installed or chosen for you. **Status (2026-12-18): both packages are built and in the repository, but I have not booted either one yet.**
+
+`linux-debug` is for finding bugs: lockdep (deadlock and lock-order checks), DWARF 5 debug information, slab and page debugging, kmemleak, KFENCE, bounds checking (UBSAN), object debugging, function-graph
+and stack tracing, failure injection and the kernel debugger (KGDB/KDB), with every SysRq function on. It is **slow**: use it to reproduce a problem and send the report, not every day.
+`linux-debug-dbg` holds `vmlinux` with its debug information, for `gdb` and `crash`. KASAN is not in it (it doubles the memory use).
+
+```sh
+sudo apk add linux-debug          # then pick it in the boot menu
+```
+
+`linux-gaming` is for games, and for games with **Easy Anti-Cheat Linux v2** such as Fortnite's Linux beta. Epic asks the system for a signed kernel and signed modules, Secure Boot, measured boot
+(a TPM 2.0), an active IOMMU, kernel lockdown in integrity mode, kexec off and the BPF security module (Epic's list as reported by the press; read Epic's own page before relying on it). The kernel
+package covers the kernel's part: lockdown in integrity mode from the start, no kexec, only signed modules, `bpf` in the security modules, strict IOMMU. It also has `ntsync` for Wine and Proton,
+BBR, and the Xbox, PlayStation, Nintendo and Steam controller drivers.
+
+What it cannot do for you is **Secure Boot itself**: the firmware has to trust the key your kernel is signed with, and FenrirOS ships no signed boot loader yet (see [Boot loaders](boot-loader.md)).
+Until that exists you sign the kernel and enroll your key yourself, and the game may still refuse to start; a game launching is up to the game. The price of the lockdown is real, which is why this is a separate kernel:
+modules built outside the kernel's own build do not load (**no NVIDIA proprietary driver, no ZFS, no VirtualBox**), and there is no hibernation, no kexec and no raw memory or MSR writes. AMD and Intel graphics
+with Mesa work as on the normal kernel.
+
 ## dklilo and a new kernel
 
 - The loader reads `/boot/dklilo.conf` at every boot. **Changing the configuration, or adding and removing kernels, needs no loader reinstall** (dklilo's manual page).

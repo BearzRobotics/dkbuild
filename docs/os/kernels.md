@@ -76,7 +76,7 @@ and a rebuild of the modules; it is only as old as the LTS series is.
 ## Two more kernels: debug and gaming
 
 Both are the same configuration as `linux` with options added, and both install **next to** `linux` (their names end in `-FenrirOS-debug` and `-FenrirOS-gaming`), so one is a menu entry away from the other.
-Neither is installed or chosen for you. **Status (2026-12-17): the packages are written and their configurations were checked against the kernel source, but they have not been built or booted.**
+Neither is installed or chosen for you. **Status (2026-12-18): both packages are built and in the repository, but I have not booted either one yet.**
 
 `linux-debug` is for finding bugs: lockdep (deadlock and lock-order checks), DWARF 5 debug information, slab and page debugging, kmemleak, KFENCE, bounds checking (UBSAN), object debugging, function-graph
 and stack tracing, failure injection and the kernel debugger (KGDB/KDB), with every SysRq function on. It is **slow**: use it to reproduce a problem and send the report, not every day.
