@@ -26,7 +26,7 @@
 # against MIT. setup rewrites them (seds below).
 name = "exim"
 version = "4.100.3"
-release = 2
+release = 3
 summary = "Message transfer agent"
 license = "GPL-2.0-or-later"
 homepage = "https://www.exim.org"
@@ -50,6 +50,9 @@ sed -i 's/Library version: Heimdal: Runtime: %s/Library version: GSSAPI: %s/' $f
 grep -q 'entry\.key\.enctype' $f
 grep -q '"MIT krb5", "no version string"' $f
 grep -q 'Library version: GSSAPI' $f
+# r3: the call differs too. Heimdal: (context, enctype, &allocated_string); MIT: (enctype, buffer, size).
+sed -i 's/krb5_enctype_to_string(context, entry\.key\.enctype, &enctype_s);/{ char eb[128]; if (!krb5_enctype_to_string(entry.key.enctype, eb, sizeof(eb))) enctype_s = strdup(eb); }/' $f
+grep -q 'enctype_s = strdup(eb)' $f
 # Exim is configured by Local/Makefile (src/EDITME documents every setting)
 cat > Local/Makefile <<EOF
 CC=$CC
