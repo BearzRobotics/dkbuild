@@ -108,10 +108,16 @@ for f in rexglue-net/rexglue-sdk/include/rex/chrono/chrono.h rexglue-net/shadow/
     sed -i '/^namespace std::chrono {$/,/clock_cast(const/s/^#ifdef __APPLE__$/#if defined(__APPLE__) || defined(_LIBCPP_VERSION)/' "$f"
     grep -q '^#if defined(__APPLE__) || defined(_LIBCPP_VERSION)$' "$f"
 done
-# musl has no pthread_sigqueue; the signal is only a wake-up, so take the Apple path, pthread_kill
-f=rexglue-net/rexglue-sdk/src/core/threading_posix.cpp
-sed -i '/^#if defined(__APPLE__)$/{N;/macOS has no sigqueue/s/^[^\n]*/#if defined(__APPLE__) || (!defined(__GLIBC__) \&\& !REX_PLATFORM_ANDROID)/}' $f
-grep -q '^#if defined(__APPLE__) || (!defined(__GLIBC__) && !REX_PLATFORM_ANDROID)$' $f
+# musl: no pthread_sigqueue (the signal is only a wake-up, so take the Apple path, pthread_kill), and no fd_set without <sys/select.h>.
+# The netplay build has its own copies of both files under shadow/: patch each place.
+for sdkd in rexglue-net/rexglue-sdk rexglue-net/shadow/rexglue-sdk; do
+    f="$sdkd/src/core/threading_posix.cpp"
+    sed -i '/^#if defined(__APPLE__)$/{N;/macOS has no sigqueue/s/^[^\n]*/#if defined(__APPLE__) || (!defined(__GLIBC__) \&\& !REX_PLATFORM_ANDROID)/}' "$f"
+    grep -q '^#if defined(__APPLE__) || (!defined(__GLIBC__) && !REX_PLATFORM_ANDROID)$' "$f"
+    f="$sdkd/src/kernel/xam/xam_net.cpp"
+    grep -q '^#include <sys/select.h>$' "$f" || sed -i '0,/^#include/s|^#include.*|#if !defined(_WIN32)\n#include <sys/select.h>\n#endif\n&|' "$f"
+    grep -q '^#include <sys/select.h>$' "$f"
+done
 # the system's dxc where the build looks for dxc-bin's (it clones that from GitHub when the tool is absent)
 d=src/shader/thirdparty/XenosRecomp/thirdparty/dxc-bin
 mkdir -p $d/bin/x64 $d/lib/x64
