@@ -11,7 +11,7 @@
 # commits its tree pins. Not fetched: moltenvk, vulkan-loader (Apple), FidelityFX (option off).
 name = "return-to-albion"
 version = "0.0.20261218"
-release = 6
+release = 7
 summary = "Fable II and III remake in Godot; compiles the game code from your own disc"
 license = "GPL-2.0-only AND MIT"
 homepage = "https://github.com/Fable2Recomp/Fable-Return-to-Albion"
@@ -128,6 +128,15 @@ if grep -q 'TableOffset [!=]= NULL' "$f"; then exit 1; fi
 f=src/xmadecode/src/xma_decode.cpp
 sed -i 's/^#include <cstdint>$/#include <cstdint>\n#include <new>/' "$f"
 grep -q '^#include <new>$' "$f"
+# r7: musl has no execinfo.h (r6 got to step 1527 of 1532 and stopped only on it). The crash record and hang watchdog keep their stack traces, on the unwinder
+# (files/host_backtrace_musl.h); Fable II's bridge includes execinfo.h and calls nothing from it.
+h=src/hostcore/include/host_backtrace.h
+cp $pkgfiles/host_backtrace_musl.h src/hostcore/include/
+sed -i '/^#include "host_backtrace_android.h"$/a #elif !defined(__APPLE__) \&\& !defined(__GLIBC__)\n#include "host_backtrace_musl.h"' $h
+grep -q '^#include "host_backtrace_musl.h"$' $h
+f=Fable2/src/hostbridge/src/fable2_bridge_internal.h
+sed -i '/^#include <execinfo.h>$/d' $f
+if grep -rqE '#include <execinfo.h>|[^_.]backtrace(_symbols(_fd)?)?\(' Fable2/src/hostbridge; then exit 1; fi
 # the system's dxc where the build looks for dxc-bin's (it clones that from GitHub when the tool is absent)
 d=src/shader/thirdparty/XenosRecomp/thirdparty/dxc-bin
 mkdir -p $d/bin/x64 $d/lib/x64
