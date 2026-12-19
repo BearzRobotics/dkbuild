@@ -11,7 +11,7 @@
 # commits its tree pins. Not fetched: moltenvk, vulkan-loader (Apple), FidelityFX (option off).
 name = "return-to-albion"
 version = "0.0.20261218"
-release = 5
+release = 6
 summary = "Fable II and III remake in Godot; compiles the game code from your own disc"
 license = "GPL-2.0-only AND MIT"
 homepage = "https://github.com/Fable2Recomp/Fable-Return-to-Albion"
@@ -153,10 +153,12 @@ export CARGO_HOME="$PWD/.cargo" CARGO_NET_OFFLINE=true REFII_NO_TESTS=1
 export HOME=/tmp NUGET_PACKAGES=/tmp/nuget DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1
 # musl (as packages/f/fable-2-recomp/files/fable-2-build): the *64 file functions need _LARGEFILE64_SOURCE, and getcontext and
 # friends are in libucontext
+# r6: several files use fd_set and timeval and count on glibc's headers to bring them in (xsocket.cpp stopped r5), so every C++ file gets <sys/select.h>.
+# -k 0: go on after an error, so that one log names everything that is left.
 cmake --preset linux-amd64-release-netplay -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DREFII_PACKAGE=OFF \
-    -DCMAKE_C_FLAGS="$CFLAGS -D_LARGEFILE64_SOURCE" -DCMAKE_CXX_FLAGS="$CXXFLAGS -D_LARGEFILE64_SOURCE" \
+    -DCMAKE_C_FLAGS="$CFLAGS -D_LARGEFILE64_SOURCE" -DCMAKE_CXX_FLAGS="$CXXFLAGS -D_LARGEFILE64_SOURCE -include sys/select.h" \
     -DCMAKE_C_STANDARD_LIBRARIES=-lucontext -DCMAKE_CXX_STANDARD_LIBRARIES=-lucontext
-cmake --build out/build/linux-amd64-release-netplay -j $jobs
+cmake --build out/build/linux-amd64-release-netplay -j $jobs -- -k 0
 test -d Godot/build/x86_64/bin/recompile
 # offline NuGet: the store, and the Godot packages godot-mono built
 mkdir -p "$HOME/.nuget/NuGet"
