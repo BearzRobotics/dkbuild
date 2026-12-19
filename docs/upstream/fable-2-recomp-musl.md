@@ -2,7 +2,7 @@
 
 Prepared 2026-12-19 for the maintainer to file. Nothing has been posted.
 
-**Status: not yet verified by a finished build on this system.**
+**Status: with these changes `fable_2` compiles and links** (2026-12-19). Running the game is a separate check.
 
 ## Environment
 
@@ -16,6 +16,7 @@ All source changes are in **himdo/rexglue-sdk**. The game project needs only bui
 |---|---|---|
 | No `clock_cast` | Declared only under `__APPLE__`; libc++ on Linux lacks it too | Also test `_LIBCPP_VERSION` |
 | No `pthread_sigqueue` | glibc extension | Use the `pthread_kill` branch; the signal value is ignored |
+| `no member named '_sigev_un' in 'sigevent'` (`command_processor.cpp`) | glibc's internal field name | Use `sigev_notify_thread_id` outside glibc |
 | `fd_set`, `timeval` unknown in `xam_net.cpp` | `<sys/select.h>` is included only on macOS | Include it on every non-Windows target |
 
 ## Build settings for the game project
@@ -58,4 +59,18 @@ All source changes are in **himdo/rexglue-sdk**. The game project needs only bui
  #include <sys/select.h>
  #endif
  
+--- a/src/graphics/command_processor.cpp
++++ b/src/graphics/command_processor.cpp
+@@ -1371,7 +1371,11 @@
+       sev.sigev_notify = SIGEV_THREAD_ID;
+       sev.sigev_signo = SIGPROF;
+       sev.sigev_value.sival_int = i;
++#ifdef __GLIBC__
+       sev._sigev_un._tid = tid;
++#else
++      sev.sigev_notify_thread_id = tid;
++#endif
+       timer_t timer;
+       if (timer_create(clock, &sev, &timer) != 0) continue;
+       struct itimerspec spec = {};
 ```

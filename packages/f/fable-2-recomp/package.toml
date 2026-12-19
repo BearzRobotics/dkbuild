@@ -21,7 +21,7 @@
 # 2026-12-17 release 2: rundeps gain x360extract; README.FenrirOS names it instead of "another tool".
 name = "fable-2-recomp"
 version = "1.7.0"
-release = 7
+release = 8
 summary = "Fable II, natively recompiled (ReXGlue SDK, Vulkan); build it from your own game disc"
 license = "MIT AND LGPL-2.1-or-later AND Zlib AND BSD-3-Clause"
 homepage = "https://github.com/himdo/fable-2-recomp"
@@ -127,6 +127,10 @@ grep -q '^#if defined(__APPLE__) || (!defined(__GLIBC__) && !REX_PLATFORM_ANDROI
 f="$sdkd/src/kernel/xam/xam_net.cpp"
 sed -i '0,/^#include/s|^#include.*|#if !defined(_WIN32)\n#include <sys/select.h>\n#endif\n&|' "$f"
 grep -q '^#include <sys/select.h>$' "$f"
+# r8 (2026-12-19, the first full run of fable-2-build): sigevent's thread id by glibc's internal name; musl spells it sigev_notify_thread_id. With this the game built.
+f="$sdkd/src/graphics/command_processor.cpp"
+sed -i 's/^      sev\._sigev_un\._tid = tid;$/#ifdef __GLIBC__\n      sev._sigev_un._tid = tid;\n#else\n      sev.sigev_notify_thread_id = tid;\n#endif/' "$f"
+grep -q '^      sev.sigev_notify_thread_id = tid;$' "$f"
 # Proof that the SDK tree and the project's own files are where build.sh and CMakeLists.txt look for them.
 test -f "$dest/thirdparty/rexglue-sdk/CMakeLists.txt"
 test -f "$dest/CMakeLists.txt"
@@ -134,7 +138,7 @@ test -f "$dest/fable_2_manifest.toml"
 test -f "$dest/generated/rexglue.cmake"
 test -d "$dest/thirdparty/rexglue-sdk/thirdparty/libmspack/cabextract"
 # fable-2-build renews its private copy when this changes.
-echo "1.7.0-7" > "$dest/.fable2-package-id"
+echo "1.7.0-8" > "$dest/.fable2-package-id"
 
 install -Dm755 $pkgfiles/fable-2 "$pkgdir/usr/bin/fable-2"
 install -Dm755 $pkgfiles/fable-2-build "$pkgdir/usr/bin/fable-2-build"
