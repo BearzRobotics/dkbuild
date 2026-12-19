@@ -45,6 +45,25 @@ Your user can run `sudo`, and gets dksh as its shell (shells.md).
 
 A server is usually looked after from another computer, with a key instead of a password.
 
+### Should you turn ssh on?
+
+| For | Against |
+|---|---|
+| You can look after the machine from your desk, with copy and paste, and it needs no screen or keyboard of its own. | It is a door: anyone who can reach the port can try it. A machine that does not run `sshd` cannot be logged into this way at all. |
+| Files copy over the same connection (`scp`, `rsync`). | It has to be kept up to date like anything else that listens on a network. |
+| It is encrypted and widely used. | A stolen key or a guessed password gives the attacker what your account has, and `sudo` if they learn your password. |
+
+If only you need it, from your own network, do not forward its port on your router.
+
+### Keys or passwords?
+
+| | For | Against |
+|---|---|---|
+| **Key** | Cannot be guessed in practice; nothing secret is sent to the server; one person's access is removed by deleting one line. | You have to make it and copy it over, and a computer without the key cannot log in. Lose it with no other way in, and you need the console. |
+| **Password** | Works from any computer with nothing to set up. | Can be guessed, reused or phished, and a server on the internet is tried all day. `fail2ban` (on the server ISO) slows that down but does not end it. |
+
+The steps below use a key.
+
 **Make a key** on the computer you will log in from (not on the new machine). Keep the default file name and give it a passphrase:
 
 ```sh
