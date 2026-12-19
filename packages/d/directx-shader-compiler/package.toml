@@ -1,0 +1,47 @@
+# DirectX Shader Compiler (dxc, libdxcompiler): HLSL to DXIL and SPIR-V. Added 2026-12-18 for return-to-albion, whose
+# shader translator links libdxcompiler (upstream uses prebuilt glibc binaries from renderbag/dxc-bin, which do not run here).
+# Release v1.10.2611 (tag commit b6a4228f); external/ holds the submodules at the commits that tree pins. googletest and
+# the tests are off. Never built yet.
+name = "directx-shader-compiler"
+version = "1.10.2611"
+release = 1
+summary = "Microsoft's HLSL shader compiler (dxc, libdxcompiler)"
+license = "NCSA"
+homepage = "https://github.com/microsoft/DirectXShaderCompiler"
+archs = ["x86_64"]
+hostdeps = ["cmake", "ninja", "python"]
+# an LLVM 3.7 fork: its test suite needs lit and googletest
+options = ["!check", "jobs:8"]
+
+source = [
+    { url = "https://github.com/microsoft/DirectXShaderCompiler/archive/b6a4228f970e6900a4caaf54e8ba95bf0d22f939.tar.gz", sha256 = "ae787e1c69d5ce416567a0168fed1fa4d60e6bb8a20af8606ca5acd81809bfa5" },
+    { url = "https://github.com/microsoft/DirectX-Headers/archive/980971e835876dc0cde415e8f9bc646e64667bf7.tar.gz", sha256 = "b5a4b6d8806ff7f29f19879f83d015dbe8740676d4ca0b48647a789cc7773c4e" },
+    { url = "https://github.com/KhronosGroup/SPIRV-Headers/archive/fb1379425b16e58dcbdda7be0f8604a7f5cdce78.tar.gz", sha256 = "392a1bdee677e72186fa1bebca50231bc66a3c266ea3288a8aec5f2ff61e0074" },
+    { url = "https://github.com/KhronosGroup/SPIRV-Tools/archive/340b4c41f92610d914abbf3754ba2354856a580f.tar.gz", sha256 = "ce7f4ac10730bd3efe0df201dcb0a2c7b058aef5342f1cbce9b704833cc78859" },
+]
+
+setup = '''
+for p in DirectX-Headers-980971e835876dc0cde415e8f9bc646e64667bf7:DirectX-Headers \
+         SPIRV-Headers-fb1379425b16e58dcbdda7be0f8604a7f5cdce78:SPIRV-Headers \
+         SPIRV-Tools-340b4c41f92610d914abbf3754ba2354856a580f:SPIRV-Tools; do
+    mkdir -p external
+    rm -rf "external/${p#*:}"
+    cp -a "../${p%:*}" "external/${p#*:}"
+    test -f "external/${p#*:}/CMakeLists.txt"
+done
+cmake -S . -B build -G Ninja -C cmake/caches/PredefinedParams.cmake \
+    -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \
+    -DHLSL_INCLUDE_TESTS=OFF -DSPIRV_BUILD_TESTS=OFF -DLLVM_INCLUDE_TESTS=OFF -DCLANG_INCLUDE_TESTS=OFF \
+    -DLLVM_APPEND_VC_REV=OFF
+'''
+build = '''
+cmake --build build -j $jobs --target dxc dxcompiler
+'''
+install = '''
+install -d "$pkgdir/usr/bin" "$pkgdir/usr/lib" "$pkgdir/usr/include/dxc"
+cp -a build/bin/dxc* "$pkgdir/usr/bin/"
+cp -a build/lib/libdxcompiler.so* "$pkgdir/usr/lib/"
+cp include/dxc/dxcapi.h include/dxc/dxcerrors.h include/dxc/dxcisense.h include/dxc/WinAdapter.h "$pkgdir/usr/include/dxc/"
+test -x "$pkgdir/usr/bin/dxc"
+install -Dm644 LICENSE.TXT "$pkgdir/usr/share/licenses/directx-shader-compiler/LICENSE.TXT"
+'''
