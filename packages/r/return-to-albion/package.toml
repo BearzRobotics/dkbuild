@@ -11,7 +11,7 @@
 # commits its tree pins. Not fetched: moltenvk, vulkan-loader (Apple), FidelityFX (option off).
 name = "return-to-albion"
 version = "0.0.20261218"
-release = 4
+release = 5
 summary = "Fable II and III remake in Godot; compiles the game code from your own disc"
 license = "GPL-2.0-only AND MIT"
 homepage = "https://github.com/Fable2Recomp/Fable-Return-to-Albion"
@@ -124,6 +124,10 @@ f=src/shader/thirdparty/XenosRecomp/XenosRecomp/shader_recompiler.cpp
 sed -i 's/\(TableOffset [!=]=\) NULL)/\1 0)/' "$f"
 grep -q 'definitionTableOffset != 0)' "$f"
 if grep -q 'TableOffset [!=]= NULL' "$f"; then exit 1; fi
+# libc++ does not bring in <new> for std::nothrow through the other headers (r4, 2026-12-19)
+f=src/xmadecode/src/xma_decode.cpp
+sed -i 's/^#include <cstdint>$/#include <cstdint>\n#include <new>/' "$f"
+grep -q '^#include <new>$' "$f"
 # the system's dxc where the build looks for dxc-bin's (it clones that from GitHub when the tool is absent)
 d=src/shader/thirdparty/XenosRecomp/thirdparty/dxc-bin
 mkdir -p $d/bin/x64 $d/lib/x64
