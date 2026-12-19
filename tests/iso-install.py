@@ -2,7 +2,9 @@
 """The third stage of the ISO checks (after tests/iso-check.sh and tests/iso-boot.sh): install from a live ISO in
 QEMU, boot what was installed, and ask it.
 
-    python3 -I tests/iso-install.py out/archive/FenrirOS-v0-dkde-devel-YYYYMMDD-HHMM.iso [bios] [dual] [sdboot]
+    python3 -I tests/iso-install.py [--profile NAME] out/archive/FenrirOS-v0-dkde-devel-YYYYMMDD-HHMM.iso [bios] [dual] [sdboot]
+
+The profile comes from the image's name (the table of tests/iso-profile.sh); a server's install is also asked for its guard.
 
   bios  BIOS, a blank disk, the whole disk, dklilo.
   dual  UEFI, GRUB, installed into the free space of a disk laid out like a Windows computer. The "Windows" is a
@@ -37,6 +39,18 @@ def say(line):
 
 def check(good, what, detail=""):
     say(f"CHECK {'ok  ' if good else 'FAIL'} {what}" + (f": {detail}" if detail and not good else ""))
+
+
+PROFILES = ("server", "cli-devel", "desktop", "desktop-devel", "full")
+server = False  # set by main() from the profile
+
+
+def profile_of(iso):
+    image = os.path.basename(iso).removesuffix(".iso")
+    image = re.sub(r"^FenrirOS-v\d*-", "", image)
+    image = re.sub(r"-\d{8}-\d{4}(-\d*)?$", "", image)
+    return {"server": "server", "buildserver": "cli-devel", "dkde-devel-cli": "cli-devel", "dkde": "desktop",
+            "dkde-devel": "desktop-devel", "uj": "desktop-devel"}.get(image, "full")
 
 
 def answers(bootloader, partitioning):
@@ -174,7 +188,9 @@ GUEST = r'''
 ok() { echo "CHECK ok   $*"; }
 bad() { echo "CHECK FAIL $*"; }
 sleep 15
-if diff -r -x .cache /etc/skel /home/tester >/tmp/skel.diff 2>&1; then ok "the new user's home has every default file"
+# what the first login adds to the home (~/.local/state) is not a fault: only what is missing or differs is
+diff -r -x .cache /etc/skel /home/tester 2>&1 | grep -v '^Only in /home/tester[/:]' >/tmp/skel.diff
+if [ ! -s /tmp/skel.diff ]; then ok "the new user's home has every default file"
 else bad "the new user's home lacks default files: $(head -n 3 /tmp/skel.diff | tr '\n' ' ')"; fi
 [ "$(stat -c %U /home/tester)" = tester ] && ok "the home directory belongs to its user" || bad "wrong owner of the home directory"
 failed=$(dinitctl list | grep -E '^\[ *[{(]? *X')
@@ -203,6 +219,11 @@ if [ -f /etc/selinux/config ] && grep -qw selinuxfs /proc/filesystems; then
     ctx=$(tr -d '\000' < /proc/1/attr/current 2>/dev/null)
     case $ctx in ''|kernel) bad "SELinux: pid 1 has context '$ctx' (the policy was loaded after init started, or not at all)" ;; *) ok "SELinux: init runs as $ctx" ;; esac
 fi
+'''
+GUEST_SERVER = r'''
+for s in firewalld fail2ban auditd; do
+    dinitctl status $s | grep -q 'State: STARTED' && ok "service $s is up" || bad "service $s is not up"
+done
 '''
 GUEST_DUAL = r'''
 [ -d /sys/firmware/efi ] && ok "the installed system runs under UEFI" || bad "not a UEFI boot"
@@ -247,7 +268,7 @@ def first_boot(work, disk, uefi, name):
         vm.send("tester", 4)
         vm.send("test", 6)
         vm.send("stty -echo")
-        script = (GUEST + {"dual": GUEST_DUAL, "sdboot": GUEST_SD}.get(name, "")).replace("@MAC@", MAC) + "\necho SCRIPT-COMPLETE\n"
+        script = (GUEST + {"dual": GUEST_DUAL, "sdboot": GUEST_SD}.get(name, "") + (GUEST_SERVER if server else "")).replace("@MAC@", MAC) + "\necho SCRIPT-COMPLETE\n"
         vm.upload("/tmp/check.sh", script)
         vm.send("echo test | sudo -S -p '' sh /tmp/check.sh; echo CHECKS-''END")
         finished = vm.wait(r"\nCHECKS-END", 300)
@@ -356,11 +377,18 @@ def scenario(name, iso, base):
 
 
 def main():
-    names = sys.argv[2:] or ["bios", "dual", "sdboot"]
-    if len(sys.argv) < 2 or any(n not in ("bios", "dual", "sdboot") for n in names):
+    global server
+    argv = sys.argv[1:]
+    profile = None
+    if argv[:1] == ["--profile"]:
+        profile, argv = (argv[1:2] or [""])[0], argv[2:]
+    names = argv[1:] or ["bios", "dual", "sdboot"]
+    if not argv or (profile is not None and profile not in PROFILES) or any(n not in ("bios", "dual", "sdboot") for n in names):
         print(__doc__, file=sys.stderr)
         return 2
-    iso = os.path.abspath(sys.argv[1])
+    iso = os.path.abspath(argv[0])
+    profile = profile or profile_of(iso)
+    server = profile == "server"
     tools = ["qemu-system-x86_64", "sfdisk", "mkfs.vfat", "mmd", "mcopy", "mkntfs", "ntfscp"]
     missing = [t for t in tools if not shutil.which(t)] + [p for p in (iso, OVMF_CODE, OVMF_VARS) if not os.path.isfile(p)]
     if missing:
@@ -370,7 +398,7 @@ def main():
     base = f"{root}/work/iso-install/{os.path.basename(iso).removesuffix('.iso')}"
     shutil.rmtree(base, ignore_errors=True)
     with open(iso, "rb") as f:
-        say(f"ISO     {iso}\nsha256  {hashlib.file_digest(f, 'sha256').hexdigest()}")
+        say(f"ISO     {iso}\nsha256  {hashlib.file_digest(f, 'sha256').hexdigest()}\nprofile {profile}")
     if os.environ.get("INSTALLER"):
         say(f"NOTE    installed with {os.environ['INSTALLER']}, NOT with the ISO's own installer")
     for name in names:

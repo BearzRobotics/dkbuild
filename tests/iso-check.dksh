@@ -1,0 +1,390 @@
+#!/usr/bin/dksh
+# Is a live ISO made by `dkbuild image` fit to hand out? (The dksh port of iso-check.sh, which explains each check.) It only
+# reads the ISO: no boot, no build, little memory. What it cannot see it lists at the end as NOT CHECKED.
+#
+#   tests/iso-check.dksh [--repo DIR] [--no-report] [--profile NAME] out/dkde-devel/dkde-devel.iso
+#
+# Needs xorriso and unsquashfs. The report goes beside the ISO as <iso>.check.txt.
+# Exit status: 0 every check passed, 1 a check failed, 2 the ISO could not be read.
+import "./iso-profile" as profiles
+
+set +e
+const usage = "usage: tests/iso-check.dksh [--repo DIR] [--no-report] [--profile NAME] ISO"
+fn die(message) {
+	printErr("${message}\n")
+	exit(2)
+}
+
+cd "${sys.scriptDir()}/.." || die("cannot enter the tree")
+const root = cwd()
+var repo = "repo/x86_64"
+var report = true
+var wantedProfile = null
+var iso = null
+for (var i = 0; i < len(args); i++) {
+	if (args[i] == "--repo" && i + 1 < len(args)) {
+		i++
+		repo = args[i]
+	} else if (args[i] == "--profile" && i + 1 < len(args)) {
+		i++
+		wantedProfile = args[i]
+	} else if (args[i] == "--no-report") {
+		report = false
+	} else if (iso == null && !text.startsWith(args[i], "--")) {
+		iso = args[i]
+	} else {
+		die(usage)
+	}
+}
+if (iso == null) { die(usage) }
+if (!exists(iso)) { die("no ISO at ${iso}") }
+var profile = null
+try { profile = profiles.of(iso, wantedProfile) } catch (e) { die(e.message) }
+for (t in ["xorriso", "unsquashfs", "sha256sum"]) {
+	if ! command -v $t >/dev/null { die("needs ${t}") }
+}
+
+mkdir -p work
+const W = $(mktemp -d "${root}/work/iso-check.XXXXXX")
+if (W == "") { die("cannot make a work directory") }
+trap("EXIT", fn(sig) {
+	chmod -R u+rwX $W 2>/dev/null
+	rm -rf $W
+})
+trap("INT", fn(sig) { exit(2) })
+trap("TERM", fn(sig) { exit(2) })
+
+var fails = 0
+var passes = 0
+const logFile = "${W}/report"
+fn say(line) {
+	print("${line}\n")
+	file.append(logFile, "${line}\n")
+}
+fn ok(what) {
+	passes += 1
+	say("ok    ${what}")
+}
+fn bad(what) {
+	fails += 1
+	say("FAIL  ${what}")
+}
+fn detail(lines) {
+	for (l in lines) { say("        ${l}") }
+}
+fn check(good, yes, no) {
+	if (good) { ok(yes) } else { bad(no) }
+}
+fn slurp(f) { return exists(f) ? file.read(f) : "" }
+fn linesOf(f) { return text.lines(slurp(f)) }
+fn size(f) { return exists(f) ? int($(stat -c %s $f)) : 0 }
+
+# ---- the ISO itself
+# a live/install ISO must fit a single-layer DVD
+const dvd = 4700000000
+var label = ""
+for (l in text.lines(capture(xorriso -indev $iso -pvd_info).out)) {
+	const m = regex("^Volume [Ii]d *: '*([^']*)").match(l)
+	if (m != null) { label = text.replace(m[1], " ", "") }
+}
+if (label == "") { die("cannot read the ISO's volume label") }
+say("ISO    ${iso}")
+say("label  ${label}")
+say("profile ${profile.name}")
+say("built  ${$(date -r $iso '+%Y-%m-%d %H:%M')}")
+say("sha256 ${text.split($(sha256sum $iso), " ")[0]}")
+say("")
+const isoSize = size(iso)
+check(isoSize <= dvd, "fits a single-layer DVD: ${isoSize / 1000000} of ${dvd / 1000000} MB",
+	"too big for a single-layer DVD: ${isoSize / 1000000} MB, the limit is ${dvd / 1000000} MB")
+xorriso -osirrox on -indev $iso -extract /live/rootfs.sfs "${W}/rootfs.sfs" -extract /boot "${W}/boot" >/dev/null 2>&1
+if (size("${W}/rootfs.sfs") == 0 || size("${W}/boot/vmlinuz") == 0 || size("${W}/boot/dklilo.conf") == 0) {
+	die("the ISO lacks live/rootfs.sfs, boot/vmlinuz or boot/dklilo.conf")
+}
+chmod -R u+rwX $W
+# the root filesystem's files: path -> {type: "-", "d" or "l", target}
+const entries = {}
+const listed = regex('^([-dlcbps])[rwxsStT-]+ +[^ ]+ +[^ ]+ +[^ ]+ +[^ ]+ +(/.*)$')
+for (l in text.lines(capture(unsquashfs -d '' -lls "${W}/rootfs.sfs").out)) {
+	const m = listed.match(l)
+	if (m == null) { continue }
+	const parts = text.cut(m[2], " -> ") orelse [m[2], ""]
+	entries[parts[0]] = {type: m[1], target: parts[1]}
+}
+if (len(entries) <= 1000) { die("cannot list the root filesystem") }
+fn has(p) { return p in entries }
+fn under(prefix) { return where(list.keys(entries), p => text.startsWith(p, prefix)) }
+# fetch(paths): those files, into $W/r
+fn fetch(paths) {
+	unsquashfs -no-xattrs -q -n -f -p 2 -d "${W}/r" "${W}/rootfs.sfs" @paths >/dev/null 2>&1
+	chmod -R u+rwX "${W}/r" 2>/dev/null
+}
+
+# which build this is, as the disc says it (dkbuild image writes live/image.info)
+var builtStamp = ""
+var infoId = ""
+if (status(xorriso -osirrox on -indev $iso -extract /live/image.info "${W}/image.info" >/dev/null 2>&1) == 0 && size("${W}/image.info") > 0) {
+	for (l in linesOf("${W}/image.info")) {
+		if (text.startsWith(l, "BUILT=")) { builtStamp = text.trimPrefix(l, "BUILT=") }
+		if (text.startsWith(l, "BUILD_ID=")) { infoId = text.trimPrefix(l, "BUILD_ID=") }
+	}
+	say("stamp  ${builtStamp} (build ID ${infoId})")
+	say("")
+}
+
+# ---- 1. which image this is: the name, the label and what it starts
+var want = ""
+for (l in linesOf("images/${profile.image}.toml")) {
+	const m = regex('^label\s*=\s*"([^"]*)"').match(l)
+	if (m != null && want == "") { want = m[1] }
+}
+if (profile.image == "dkde-devel-cli") { want = "FENRIROS_CLI" }
+if (want != "") {
+	check(label == want, "the file name and the label agree: ${profile.image} image",
+		"the file is named as the ${profile.image} image, but its label is ${label} (expected ${want})")
+}
+const menu = linesOf("${W}/boot/dklilo.conf")
+const rootLines = where(menu, l => "root=live:LABEL=" in l)
+const ownLabel = regex("LABEL=${label}[ \"]")
+check(any(rootLines, l => "root=live:LABEL=${label} " in l) && all(rootLines, l => l =~ ownLabel),
+	"every boot menu entry looks for this ISO's own label", "a boot menu entry looks for another label than ${label}")
+const greeter = has("/etc/dinit.d/boot.d/greetd")
+if (profile.name in ["server", "cli-devel"]) {
+	check(!greeter, "no graphical login is started", "a ${profile.name} image enables greetd")
+}
+if (profile.name in ["desktop", "desktop-devel"]) {
+	check(greeter, "the desktop image enables its graphical login", "the desktop image does not enable greetd")
+}
+
+# its own ID, on the disc and on every menu entry, so that the initramfs cannot boot another ISO's system
+var id = ""
+if (status(xorriso -osirrox on -indev $iso -extract /live/build.id "${W}/build.id" >/dev/null 2>&1) == 0) {
+	id = text.replace(slurp("${W}/build.id"), "\n", "")
+}
+const appended = where(menu, l => "append = \"root=live:" in l)
+const ownId = regex("fenriros\\.build=${id}[ \"]")
+check(id != "" && all(appended, l => l =~ ownId), "the disc has a build ID, and all ${len(appended)} boot entries ask for it",
+	"no build ID on the disc and its boot entries: another ISO's system on some drive could be booted instead")
+# the same build is named by the disc, by the system itself and, if it has a date, by the file's name
+fetch(["etc/fenriros-image"])
+if (builtStamp == "" || infoId != id || status(cmp -s "${W}/image.info" "${W}/r/etc/fenriros-image") != 0) {
+	bad("live/image.info and /etc/fenriros-image are missing or disagree: a problem report cannot name this ISO")
+} else {
+	const m = regex('-([0-9]{8}-[0-9]{4})(-[0-9]*)?$').match(text.trimSuffix(path.base(iso), ".iso"))
+	const named = m == null ? "" : m[1]
+	check(named == "" || named == builtStamp, "the ISO says which build it is: ${builtStamp}",
+		"the file is dated ${named}, but the ISO inside says ${builtStamp}")
+}
+# the live system's startup script is this tree's, and the menu offers to run from RAM
+check(any(menu, l => l =~ 'root=live:LABEL=[^ "]+ toram[ "]'), "the boot menu has the toram entry (run from RAM)", "the boot menu has no toram entry")
+if (status(command -v zstd >/dev/null) != 0 || status(command -v cpio >/dev/null) != 0) {
+	bad("needs zstd and cpio to look into the initramfs")
+} else {
+	mkdir -p "${W}/initrd"
+	var same = false
+	subshell {
+		cd "${W}/initrd"
+		zstd -dcq "${W}/boot/initrd.img" 2>/dev/null | cpio -i --quiet --no-absolute-filenames init 2>/dev/null
+	}
+	same = status(cmp -s packages/l/live-initramfs/files/init "${W}/initrd/init") == 0
+	check(same, "the live startup script is the tree's", "the live startup script differs from the tree's (an older live-initramfs)")
+}
+
+# ---- 2. the kernel and its modules
+# the release string, where the x86 boot protocol says it is (offset 0x20e, relative to 0x200)
+const vmlinuz = file.read("${W}/boot/vmlinuz")
+const versionAt = bytes.u16(vmlinuz, 526) + 512
+const release = bytes.slice(vmlinuz, versionAt, 128)
+const krel = text.split((text.cut(release, "\0") orelse [release])[0], " ")[0]
+const mods = []
+for (p in under("/usr/lib/modules/")) {
+	if (entries[p].type == "d" && p =~ '^/usr/lib/modules/[^/]+$') { list.push(mods, path.base(p)) }
+}
+check(krel != "" && mods == [krel], "kernel ${krel}; its module folder is the only one",
+	"kernel '${krel}', module folder(s): ${len(mods) > 0 ? text.join(mods, " ") : "none"}")
+# the kernel the disc boots is the one installed in the root, and there is only one
+const inroot = where(under("/boot/vmlinuz-"), p => entries[p].type == "-")
+if (len(inroot) == 1) {
+	const r = inroot[0]
+	fetch([text.trimPrefix(r, "/")])
+	check(status(cmp -s "${W}/r${r}" "${W}/boot/vmlinuz") == 0, "the kernel the disc boots is byte for byte the root's ${r}",
+		"the kernel the disc boots differs from the root's ${r}: an installed system would get another one")
+} else {
+	bad("the root has not exactly one kernel in /boot: ${len(inroot) > 0 ? text.join(inroot, " ") : "none"} (the disc takes the last by name)")
+}
+# and it is the kernel this tree makes today
+var tver = ""
+for (l in linesOf("packages/l/linux/package.toml")) {
+	const m = regex('^version\s*=\s*"([^"]*)"').match(l)
+	if (m != null && tver == "") { tver = m[1] }
+}
+var tloc = ""
+for (l in linesOf("packages/l/linux/files/config")) {
+	const m = regex('^CONFIG_LOCALVERSION="(.*)"$').match(l)
+	if (m != null) { tloc = m[1] }
+}
+check(krel == "${tver}${tloc}", "it is the tree's kernel, ${tver}${tloc}",
+	"the disc's kernel is '${krel}', the tree's linux recipe makes '${tver}${tloc}'")
+check(has("/usr/lib/modules/${krel}/modules.dep") && has("/usr/lib/modules/${krel}/modules.alias"),
+	"modules.dep and modules.alias are there", "no modules.dep or modules.alias for ${krel}: modules cannot be found by device")
+# one module of each kind of directory: built for this kernel?
+var wrong = 0
+var seen = 0
+const kinds = {}
+const sample = []
+for (p in under("/usr/lib/modules/${krel}/")) {
+	if (entries[p].type != "-" || !text.endsWith(p, ".ko")) { continue }
+	const parts = text.split(p, "/")
+	const kind = text.join(parts[6..math.min(len(parts), 8)], "/")
+	if (!(kind in kinds) && len(sample) < 25) {
+		kinds[kind] = true
+		list.push(sample, p)
+	}
+}
+for (m in sample) {
+	fetch([text.trimPrefix(m, "/")])
+	const found = text.lines(capture(grep -a -o 'vermagic=[^[:cntrl:]]*' "${W}/r${m}").out)
+	const v = len(found) > 0 ? text.split(text.trimPrefix(found[0], "vermagic="), " ")[0] : ""
+	seen += 1
+	if (v != krel) {
+		wrong += 1
+		detail(["${m}: built for '${v}'"])
+	}
+}
+check(seen > 0 && wrong == 0, "${seen} sampled modules are built for ${krel}", "${wrong} of ${seen} sampled modules are not built for ${krel}")
+const configs = under("/boot/config-")
+if (len(configs) > 0) {
+	const cfg = configs[0]
+	fetch([text.trimPrefix(cfg, "/")])
+	const set = linesOf("${W}/r${cfg}")
+	const miss = []
+	for (o in ['CONFIG_EXT4_FS=y', 'CONFIG_EXT4_USE_FOR_EXT2=y', 'CONFIG_NTFS3_FS=[ym]', 'CONFIG_FUSE_FS=[ym]', 'CONFIG_VFAT_FS=[ym]', 'CONFIG_MODULES=y', 'CONFIG_DEVTMPFS_MOUNT=y']) {
+		const re = regex("^${o}\$")
+		if (!any(set, l => l =~ re)) { list.push(miss, o) }
+	}
+	check(len(miss) == 0, "the kernel config has ext2 (through ext4), ext4, ntfs3, fuse, vfat and modules",
+		"the kernel config lacks: ${text.join(miss, " ")}")
+} else {
+	bad("no kernel config in /boot to check")
+}
+
+# ---- 3. loading modules
+fn missingOf(paths) { return where(paths, p => !has(p)) }
+var miss = missingOf(["/usr/sbin/modprobe", "/usr/sbin/udevd", "/usr/bin/udevadm", "/usr/lib/udev/rules.d/80-drivers.rules",
+	"/etc/dinit.d/boot.d/udevd", "/etc/dinit.d/boot.d/udev-trigger"])
+check(len(miss) == 0, "modprobe, udev, its driver rule and its boot services are there", "missing for loading modules: ${text.join(miss, " ")}")
+
+# ---- 4. the boot files are this tree's
+const bootFiles = text.split("early-filesystems.sh early-filesystems auxfscheck filesystems filesystems.sh late-filesystems late-filesystems.sh rootfscheck rootfscheck.sh rootrw rootrw.sh hwclock hwclock.sh udevd udev-trigger udev-settle modules modules.sh")
+fetch(map(bootFiles, f => "etc/dinit.d/${f}"))
+const differ = []
+for (f in bootFiles) {
+	const src = "packages/d/dinit-services/files/${f}"
+	if (!exists(src)) { continue }
+	const got = "${W}/r/etc/dinit.d/${f}"
+	if (status(cmp -s $src $got) != 0) { list.push(differ, f) }
+	if (text.endsWith(f, ".sh") && (!has("/etc/dinit.d/${f}") || status(test -x $got) != 0)) { list.push(differ, "${f}(not-executable)") }
+}
+check(len(differ) == 0, "the boot files are the tree's dinit-services files",
+	"boot files that differ from the tree (an older dinit-services, or changed by hand): ${text.join(differ, " ")}")
+
+# ---- 5. mount helpers where mount(8) looks
+if (has("/sbin") && entries["/sbin"].target == "usr/sbin") {
+	const insbin = map(where(under("/usr/sbin/"), p => p =~ '^/usr/sbin/u?mount\.[^/]+$'), p => path.base(p))
+	const lost = where(map(where(under("/usr/bin/"), p => p =~ '^/usr/bin/u?mount\.[^/]+$'), p => path.base(p)), n => !(n in insbin))
+	check(len(lost) == 0, "every mount helper is in /usr/sbin, where mount looks",
+		"mount helpers only in /usr/bin, which mount never runs: ${text.join(lost, " ")}")
+	# a link there must lead to something
+	const broken = []
+	for (l in where(under("/usr/sbin/"), p => p =~ '^/usr/sbin/u?mount\.' && entries[p].type == "l")) {
+		const t = entries[l].target
+		var p = "/usr/sbin/${t}"
+		if (text.startsWith(t, "/")) { p = t } else if (text.startsWith(t, "../")) { p = "/usr/${text.trimPrefix(t, "../")}" }
+		if (!has(p)) { list.push(broken, "${l} -> ${t}") }
+	}
+	if (len(broken) > 0) {
+		bad("mount helper links that lead nowhere:")
+		detail(broken)
+	}
+} else {
+	bad("/sbin is not the link to usr/sbin this check expects")
+}
+
+# ---- 6. the boot loader on the disc is the image's own
+fetch(["usr/sbin/dklilo"])
+const loader = "${W}/r/usr/sbin/dklilo"
+mkdir -p "${W}/loader"
+if (status(test -x $loader) == 0 && status($loader mkiso-images "${W}/loader" >/dev/null 2>&1) == 0) {
+	# xorriso writes a table into bytes 8..63 of the BIOS image: everything else must be the same
+	const a = "${W}/loader/eltorito.bin"
+	const b = "${W}/boot/dklilo/eltorito.bin"
+	check(size(a) == size(b) && status(cmp -s -n 8 $a $b) == 0 && status(cmp -s -i 64 $a $b) == 0,
+		"the BIOS boot loader is the image's own dklilo",
+		"the BIOS boot loader on the disc was not written by the image's dklilo (the build machine's old one?)")
+} else {
+	bad("cannot run the image's dklilo to compare the boot loader")
+}
+
+# ---- 7. tools that were missing before
+if (profile.compilers) {
+	miss = missingOf(["/usr/bin/cc", "/usr/bin/c++", "/usr/bin/clang", "/usr/bin/rustc", "/usr/bin/cargo", "/usr/bin/zig", "/usr/bin/make",
+		"/usr/bin/tree", "/usr/lib/libm.a", "/usr/lib/libc.a", "/usr/lib/libunwind.so", "/usr/lib/libunwind.a", "/usr/lib/libc++.a",
+		"/usr/include/c++/v1/string", "/usr/bin/nologin"])
+	check(len(miss) == 0, "the compilers, the libraries static links need, tree and nologin are there",
+		"missing (present is not the same as working: compiling is not checked here): ${text.join(miss, " ")}")
+}
+
+# ---- 7b. installing a boot loader from the live system
+miss = where(["/usr/sbin/grub-install", "/usr/lib/grub/x86_64-efi/modinfo.sh", "/usr/lib/grub/x86_64-efi/normal.mod",
+	"/usr/lib/grub/i386-pc/modinfo.sh", "/usr/lib/grub/i386-pc/normal.mod", "/usr/sbin/efibootmgr", "/usr/sbin/mkfs.fat"],
+	p => !has(p) && !has("/usr/bin/${path.base(p)}"))
+check(len(miss) == 0, "grub-install has its BIOS and x86_64 EFI modules, with efibootmgr and mkfs.fat", "missing for installing GRUB: ${text.join(miss, " ")}")
+
+# ---- 7c. a server's guard is on, and ssh is there but waits to be set up
+if (profile.server) {
+	miss = where(["firewalld", "fail2ban", "auditd", "audit-rules"], s => !has("/etc/dinit.d/boot.d/${s}"))
+	check(len(miss) == 0, "firewalld, fail2ban, auditd and the audit rules are enabled", "not enabled: ${text.join(miss, " ")}")
+	check(has("/usr/sbin/sshd") && !has("/etc/dinit.d/boot.d/sshd"), "sshd is installed and not enabled", "sshd is missing, or enabled before anyone set it up")
+}
+
+# ---- 8. libraries whose main package was left out
+if (isDir(repo)) {
+	fetch(["usr/lib/apk/db/installed"])
+	const db = "${W}/r/usr/lib/apk/db/installed"
+	if (size(db) > 0) {
+		const installed = {}
+		const needs = []
+		var pkg = ""
+		for (l in linesOf(db)) {
+			if (text.startsWith(l, "P:")) {
+				pkg = text.trimPrefix(l, "P:")
+				installed[pkg] = true
+			} else if (text.startsWith(l, "D:") && text.endsWith(pkg, "-libs")) {
+				const main = text.trimSuffix(pkg, "-libs")
+				if (main in map(text.split(text.trimPrefix(l, "D:")), d => regex('[=<>~].*').replace(d, ""))) { list.push(needs, main) }
+			}
+		}
+		const nomain = where(needs, m => !(m in installed))
+		if (len(nomain) > 0) {
+			bad("${len(nomain)} libraries are installed without the main package they depend on:")
+			detail([text.join(nomain, " ")])
+		} else {
+			ok("no -libs package lacks a main package it depends on (${len(installed)} packages installed)")
+		}
+	} else {
+		bad("no apk database in the image: apk could not update it")
+	}
+	check(any(under("/etc/apk/keys/"), p => entries[p].type == "-"), "apk has a signing key to trust", "no key in /etc/apk/keys: no repository could be trusted")
+} else {
+	bad("no repository at ${repo} (--repo DIR): the installed packages were not checked")
+}
+
+# ---- the verdict
+say("")
+say("NOT CHECKED here (needs a boot, a build or real hardware): that it boots with BIOS; the boot menu's keys; services;")
+say("  /run/dinitctl; double mounts; hwclock; modules actually loading; mounting NTFS, ext2 and ext4; compiling C, C++,")
+say("  static, Rust and Zig; the desktop starting; console switching; installing; UEFI; any real computer.")
+say("")
+if (fails == 0) { say("RESULT: the ${passes} file checks passed. This is not a tested ISO (see NOT CHECKED).") } else { say("RESULT: ${fails} check(s) FAILED, ${passes} passed. Do not hand out this ISO.") }
+if (report && status(cp $logFile "${iso}.check.txt" 2>/dev/null) != 0) { printErr("(could not write ${iso}.check.txt)\n") }
+exit(fails == 0 ? 0 : 1)

@@ -4,7 +4,9 @@
 # loading modules, mounting drives, compiling in the image) it lists at the end as NOT CHECKED: a pass here is not a
 # tested ISO.
 #
-#   tests/iso-check.sh [--repo DIR] [--no-report] out/dkde-devel/dkde-devel.iso
+#   tests/iso-check.sh [--repo DIR] [--no-report] [--profile NAME] out/dkde-devel/dkde-devel.iso
+#
+# What is checked depends on the image's profile, taken from its name (tests/iso-profile.sh).
 #
 # It compares the ISO with this tree (the dinit-services boot files) and with the package repository it was made
 # from (--repo, default repo/x86_64). Needs xorriso and unsquashfs. The report goes beside the ISO as <iso>.check.txt.
@@ -14,15 +16,20 @@ cd "$(dirname "$0")/.." || exit 2
 ROOT=$PWD
 repo=repo/x86_64
 report=yes
+wanted_profile=
 while [ $# -gt 1 ]; do
     case $1 in
         --repo) repo=$2; shift 2 ;;
         --no-report) report=no; shift ;;
-        *) echo "usage: tests/iso-check.sh [--repo DIR] [--no-report] ISO" >&2; exit 2 ;;
+        --profile) wanted_profile=$2; shift 2 ;;
+        *) echo "usage: tests/iso-check.sh [--repo DIR] [--no-report] [--profile NAME] ISO" >&2; exit 2 ;;
     esac
 done
-iso=${1:?usage: tests/iso-check.sh [--repo DIR] [--no-report] ISO}
+iso=${1:?usage: tests/iso-check.sh [--repo DIR] [--no-report] [--profile NAME] ISO}
 [ -f "$iso" ] || { echo "no ISO at $iso" >&2; exit 2; }
+# shellcheck source=tests/iso-profile.sh
+. tests/iso-profile.sh
+iso_profile "$iso" "$wanted_profile" || exit 2
 for t in xorriso unsquashfs od sha256sum; do command -v "$t" >/dev/null || { echo "needs $t" >&2; exit 2; }; done
 
 mkdir -p work
@@ -46,6 +53,7 @@ label=$(xorriso -indev "$iso" -pvd_info 2>/dev/null | sed -n "s/^Volume [Ii]d *:
 [ -n "$label" ] || { echo "cannot read the ISO's volume label" >&2; exit 2; }
 say "ISO    $iso"
 say "label  $label"
+say "profile $profile"
 say "built  $(date -r "$iso" '+%Y-%m-%d %H:%M')"
 say "sha256 $(sha256sum "$iso" | cut -d' ' -f1)"
 say ""
@@ -76,24 +84,21 @@ if xorriso -osirrox on -indev "$iso" -extract /live/image.info "$W/image.info" >
 fi
 
 # ---- 1. which image this is: the name, the label and what it starts ----------------------------------------------
-base=$(basename "$iso" .iso)
-want=
-case $base in
-    dkde-devel-cli*) want=FENRIROS_CLI; kind=cli ;;
-    dkde-devel*|uj*) want=FENRIROS_DKDE; kind=desktop ;;
-    *) kind=other ;;
-esac
+want=$(sed -n 's/^label[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "images/$image.toml" 2>/dev/null | head -n 1)
+[ "$image" != dkde-devel-cli ] || want=FENRIROS_CLI
 if [ -n "$want" ]; then
-    if [ "$label" = "$want" ]; then ok "the file name and the label agree: $kind image"
-    else bad "the file is named as the $kind image, but its label is $label (expected $want)"; fi
+    if [ "$label" = "$want" ]; then ok "the file name and the label agree: $image image"
+    else bad "the file is named as the $image image, but its label is $label (expected $want)"; fi
 fi
 if grep -q "root=live:LABEL=$label " "$W/boot/dklilo.conf" && ! grep 'root=live:LABEL=' "$W/boot/dklilo.conf" | grep -qv "LABEL=${label}[ \"]"; then
     ok "every boot menu entry looks for this ISO's own label"
 else bad "a boot menu entry looks for another label than $label"; fi
 if has /etc/dinit.d/boot.d/greetd; then greeter=yes; else greeter=no; fi
-case $kind in
-    cli) if [ $greeter = no ]; then ok "the command-line image starts no graphical login"; else bad "the command-line image enables greetd"; fi ;;
-    desktop) if [ $greeter = yes ]; then ok "the desktop image enables its graphical login"; else bad "the desktop image does not enable greetd"; fi ;;
+case $profile in
+    server | cli-devel)
+        if [ $greeter = no ]; then ok "no graphical login is started"; else bad "a $profile image enables greetd"; fi ;;
+    desktop | desktop-devel)
+        if [ $greeter = yes ]; then ok "the desktop image enables its graphical login"; else bad "the desktop image does not enable greetd"; fi ;;
 esac
 
 # its own ID, on the disc and on every menu entry, so that the initramfs cannot boot another ISO's system
@@ -222,31 +227,35 @@ else
 fi
 
 # ---- 7. tools that were missing before ----------------------------------------------------------------------------
-case $kind in
-    cli | desktop)
-        miss=
-        for p in /usr/bin/cc /usr/bin/c++ /usr/bin/clang /usr/bin/rustc /usr/bin/cargo /usr/bin/zig /usr/bin/make /usr/bin/tree \
-            /usr/lib/libm.a /usr/lib/libc.a /usr/lib/libunwind.so /usr/lib/libunwind.a /usr/lib/libc++.a /usr/include/c++/v1/string /usr/bin/nologin; do
-            has "$p" || miss="$miss $p"
-        done
-        if [ -z "$miss" ]; then ok "the compilers, the libraries static links need, tree and nologin are there"
-        else bad "missing (present is not the same as working: compiling is not checked here):$miss"; fi
-        ;;
-esac
+if [ "$compilers" = yes ]; then
+    miss=
+    for p in /usr/bin/cc /usr/bin/c++ /usr/bin/clang /usr/bin/rustc /usr/bin/cargo /usr/bin/zig /usr/bin/make /usr/bin/tree \
+        /usr/lib/libm.a /usr/lib/libc.a /usr/lib/libunwind.so /usr/lib/libunwind.a /usr/lib/libc++.a /usr/include/c++/v1/string /usr/bin/nologin; do
+        has "$p" || miss="$miss $p"
+    done
+    if [ -z "$miss" ]; then ok "the compilers, the libraries static links need, tree and nologin are there"
+    else bad "missing (present is not the same as working: compiling is not checked here):$miss"; fi
+fi
 
 # ---- 7b. installing a boot loader from the live system --------------------------------------------------------------
 # grub-install needs its modules for the target firmware (the 2026-11-24 images had none for x86_64 UEFI)
-case $kind in
-    cli | desktop)
-        miss=
-        for p in /usr/sbin/grub-install /usr/lib/grub/x86_64-efi/modinfo.sh /usr/lib/grub/x86_64-efi/normal.mod \
-            /usr/lib/grub/i386-pc/modinfo.sh /usr/lib/grub/i386-pc/normal.mod /usr/sbin/efibootmgr /usr/sbin/mkfs.fat; do
-            has "$p" || has "/usr/bin/${p##*/}" || miss="$miss $p"
-        done
-        if [ -z "$miss" ]; then ok "grub-install has its BIOS and x86_64 EFI modules, with efibootmgr and mkfs.fat"
-        else bad "missing for installing GRUB:$miss"; fi
-        ;;
-esac
+miss=
+for p in /usr/sbin/grub-install /usr/lib/grub/x86_64-efi/modinfo.sh /usr/lib/grub/x86_64-efi/normal.mod \
+    /usr/lib/grub/i386-pc/modinfo.sh /usr/lib/grub/i386-pc/normal.mod /usr/sbin/efibootmgr /usr/sbin/mkfs.fat; do
+    has "$p" || has "/usr/bin/${p##*/}" || miss="$miss $p"
+done
+if [ -z "$miss" ]; then ok "grub-install has its BIOS and x86_64 EFI modules, with efibootmgr and mkfs.fat"
+else bad "missing for installing GRUB:$miss"; fi
+
+# ---- 7c. a server's guard is on, and ssh is there but waits to be set up -------------------------------------------
+if [ "$server" = yes ]; then
+    miss=
+    for p in firewalld fail2ban auditd audit-rules; do has "/etc/dinit.d/boot.d/$p" || miss="$miss $p"; done
+    if [ -z "$miss" ]; then ok "firewalld, fail2ban, auditd and the audit rules are enabled"
+    else bad "not enabled:$miss"; fi
+    if has /usr/sbin/sshd && ! has /etc/dinit.d/boot.d/sshd; then ok "sshd is installed and not enabled"
+    else bad "sshd is missing, or enabled before anyone set it up"; fi
+fi
 
 # ---- 8. libraries whose main package was left out ------------------------------------------------------------------
 if [ -d "$repo" ]; then

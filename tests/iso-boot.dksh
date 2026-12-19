@@ -1,0 +1,275 @@
+#!/usr/bin/dksh
+# The second stage of the ISO checks (the dksh port of iso-boot.sh, which explains each boot): boot a live ISO from
+# `dkbuild image` in QEMU with BIOS and with UEFI, and ask the booted system (tests/iso-guest.sh, which runs inside it).
+# Needs KVM, qemu-system-x86_64, OVMF, xorriso, mkntfs, mke2fs and python3. About 4 GB of memory (6 GB for the -toram boot).
+#
+#   tests/iso-boot.dksh [--profile NAME] out/archive/FenrirOS-v0-dkde-devel-YYYYMMDD-HHMM.iso
+#
+# Environment: UEFI_TRIES (5), IDE_TRIES (3), STALL_RETRIES (0), as for iso-boot.sh. Logs and screenshots:
+# work/iso-boot/<iso name>/. The report goes beside the ISO as <iso>.boot.txt.
+# Exit status: 0 every check passed, 1 a check failed, 2 the test could not run.
+import "./iso-profile" as profiles
+
+set +e
+const usage = "usage: tests/iso-boot.dksh [--profile NAME] ISO"
+fn die(message) {
+	printErr("${message}\n")
+	exit(2)
+}
+
+var wantedProfile = null
+var argv = args
+if (len(argv) > 1 && argv[0] == "--profile") {
+	wantedProfile = argv[1]
+	argv = argv[2..]
+}
+if (len(argv) != 1) { die(usage) }
+# an ISO path relative to where the script was started, made absolute before the cd
+const iso = path.abs(argv[0])
+cd "${sys.scriptDir()}/.." || die("cannot enter the tree")
+var profile = null
+try { profile = profiles.of(iso, wantedProfile) } catch (e) { die(e.message) }
+
+const tries = int(env.UEFI_TRIES orelse "5")
+const ideTries = int(env.IDE_TRIES orelse "3")
+const stallRetries = int(env.STALL_RETRIES orelse "0")
+var stalls = 0
+const ovmfCode = "/usr/share/OVMF/OVMF_CODE_4M.fd"
+const ovmfVars = "/usr/share/OVMF/OVMF_VARS_4M.fd"
+if (!exists(iso)) { die("no ISO at ${iso}") }
+if (!exists(ovmfCode) || !exists(ovmfVars)) { die("needs OVMF (${ovmfCode})") }
+for (t in ["qemu-system-x86_64", "xorriso", "mkntfs", "mke2fs", "python3"]) {
+	if ! command -v $t >/dev/null { die("needs ${t}") }
+}
+
+const O = "${cwd()}/work/iso-boot/${text.trimSuffix(path.base(iso), ".iso")}"
+rm -rf $O
+mkdir -p $O || die("cannot make ${O}")
+const report = "${O}/report"
+file.write(report, "")
+fn say(line) {
+	print("${line}\n")
+	file.append(report, "${line}\n")
+}
+
+fn killJobs() {
+	for (p in @(jobs -p)) { kill $p 2>/dev/null }
+	wait
+}
+trap("EXIT", fn(sig) {
+	killJobs()
+	for (f in ["serial.in", "serial.out", "mon", "ntfs.img", "ext2.img", "ext4.img", "script.img", "vars.fd"]) { rm -f "${O}/${f}" }
+})
+trap("INT", fn(sig) { exit(2) })
+trap("TERM", fn(sig) { exit(2) })
+
+xorriso -osirrox on -indev $iso -extract /boot/dklilo.conf "${O}/dklilo.conf" >/dev/null 2>&1
+if (!exists("${O}/dklilo.conf")) { die("no boot/dklilo.conf in the ISO") }
+
+# ---- what the booted system is asked: the profile's variables, then the guest script
+const yesNo = b => b ? "yes" : "no"
+file.write("${O}/guest.sh", "PROFILE=${profile.name} COMPILERS=${yesNo(profile.compilers)} DESKTOP=${yesNo(profile.desktop)} SERVER=${yesNo(profile.server)}\n" + file.read("tests/iso-guest.sh"))
+# the script reaches the guest as a raw disk, not typed over the serial line
+cp "${O}/guest.sh" "${O}/script.img"
+truncate -s 1M "${O}/script.img"
+truncate -s 64M "${O}/ntfs.img" "${O}/ext2.img" "${O}/ext4.img"
+if ! mkntfs -F -Q -q "${O}/ntfs.img" >/dev/null 2>&1 { die("cannot make the test disks") }
+if ! mke2fs -q -F -t ext2 "${O}/ext2.img" { die("cannot make the test disks") }
+if ! mke2fs -q -F -t ext4 "${O}/ext4.img" { die("cannot make the test disks") }
+
+# how the ISO is attached: "cd" (QEMU's default CD drive) or "usb"
+var media = "cd"
+var memory = "4096"
+var serialLog = ""
+var qemu = ""
+fn start(logFile, extra) {
+	serialLog = logFile
+	file.write(serialLog, "")
+	rm -f "${O}/serial.in" "${O}/serial.out" "${O}/mon"
+	mkfifo "${O}/serial.in" "${O}/serial.out" || die("cannot make the serial pipes")
+	cat "${O}/serial.out" >> $serialLog &
+	var drive = ["-cdrom", iso, "-boot", "d"]
+	if (media == "usb") {
+		drive = ["-device", "qemu-xhci", "-drive", "if=none,id=usbiso,readonly=on,format=raw,file=${iso}",
+			"-device", "usb-storage,drive=usbiso,bootindex=0"]
+	}
+	qemu-system-x86_64 -name dkbuild-boot-test -accel kvm -cpu host -m $memory -smp 4 -nic none -vga virtio -display none -serial "pipe:${O}/serial" -monitor "unix:${O}/mon,server,nowait" -no-reboot @drive @extra &
+	const running = @(jobs -p)
+	qemu = running[-1]
+}
+fn stop() { killJobs() }
+# waitFor(pattern, seconds): false when it never came, or QEMU ended
+fn waitFor(pattern, seconds) {
+	for (t in 0..seconds) {
+		if grep -a -q -- $pattern $serialLog { return true }
+		if (status(kill -0 $qemu 2>/dev/null) != 0) { return false }
+		sleep(1)
+	}
+	return false
+}
+# monitor(commands): each to QEMU's monitor
+fn monitor(commands) {
+	const program = "import socket,sys,time\nc=socket.socket(socket.AF_UNIX); c.connect(sys.argv[1]); time.sleep(0.3); c.recv(4096)\nfor k in sys.argv[2:]:\n    c.sendall((k+\"\\n\").encode()); time.sleep(0.5)\ntime.sleep(2)"
+	python3 -I -c $program "${O}/mon" @commands
+}
+# typed into the serial console (QEMU holds the pipe open)
+fn send(line) { file.append("${O}/serial.in", "${line}\r") }
+fn login() {
+	sleep(20)
+	send("live")
+	sleep(5)
+	send("stty -echo")
+	sleep(1)
+}
+fn plain(logFile) { sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g; s/\r//g' $logFile > "${logFile}.txt" }
+fn linesOf(f) { return exists(f) ? text.lines(file.read(f)) : [] }
+fn found(f, pattern) { return status(grep -a -q -- $pattern $f) == 0 }
+
+say("ISO     ${iso}")
+say("sha256  ${text.split($(sha256sum $iso), " ")[0]}")
+say("profile ${profile.name}")
+say("")
+say("== boot 1: BIOS, the default entry")
+const disks = []
+for (d in ["ntfs", "ext2", "ext4", "script"]) {
+	list.push(disks, "-drive")
+	list.push(disks, "file=${O}/${d}.img,format=raw,if=virtio")
+}
+start("${O}/boot1.log", disks)
+if (waitFor("login:", 300)) {
+	say("CHECK ok   BIOS boot reached a login prompt")
+	login()
+	sleep(25) # the desktop and the late services
+	# the '' keeps the typed line itself from matching the markers
+	send("sudo head -c 1048576 /dev/vdd | tr -d '\\000' > /tmp/g.sh; echo GUEST-''BEGIN; sh /tmp/g.sh 2>&1; echo GUEST-''END")
+	if (!waitFor("^GUEST-END", 900)) { say("CHECK FAIL the guest script did not finish") }
+	monitor(["screendump ${O}/boot1.png -f png"])
+	# what is on the screen after Ctrl+Alt+F1 from a keyboard, and back
+	monitor(["sendkey ctrl-alt-f1"])
+	send("echo VT-AFTER-KEYS \$(sudo fgconsole)")
+	sleep(4)
+	monitor(["screendump ${O}/boot1-vt1.png -f png"])
+} else {
+	say("CHECK FAIL no login prompt on the serial console after a BIOS boot")
+	monitor(["screendump ${O}/boot1.png -f png"])
+}
+stop()
+plain("${O}/boot1.log")
+var inGuest = false
+var reported = false
+var vt = ""
+for (l in linesOf("${O}/boot1.log.txt")) {
+	if (text.startsWith(l, "GUEST-BEGIN")) { inGuest = true }
+	if (text.startsWith(l, "CHECK")) {
+		reported = true
+		if (inGuest) { say(l) }
+	}
+	if (text.startsWith(l, "GUEST-END")) { inGuest = false }
+	const m = regex('^VT-AFTER-KEYS [0-9]*').match(l)
+	if (m != null) { vt = m[0] }
+}
+if (!reported) { say("CHECK FAIL the guest reported nothing") }
+say("CHECK info after Ctrl+Alt+F1 on the keyboard: ${vt == "" ? "no answer" : vt}")
+
+say("")
+say("== boot 2: the -toram entry, chosen at the boot menu with the keyboard")
+# its position among the entries; the default is the first
+var pos = 0
+var entry = 0
+for (l in linesOf("${O}/dklilo.conf")) {
+	const m = regex('^ *label *= *(.*)$').match(l)
+	if (m == null) { continue }
+	entry += 1
+	if (pos == 0 && text.endsWith(m[1], "-toram")) { pos = entry }
+}
+if (pos == 0) {
+	say("CHECK FAIL the boot menu has no -toram entry")
+} else {
+	# -toram copies the system into RAM only while 1 GiB would stay free: this boot gets more
+	memory = "6144"
+	start("${O}/boot2.log", [])
+	if (waitFor("Booting in", 60)) {
+		for (i in 1..pos) { monitor(["sendkey down"]) }
+		monitor(["sendkey ret"])
+		if (waitFor("login:", 300)) {
+			say("CHECK ok   the -toram boot reached a login prompt")
+			login()
+			send("echo \"CMDLINE \$(cat /proc/cmdline)\"; echo \"MEDIUM \$(findmnt -rn /run/live/medium | wc -l)\"; echo \"SR0 \$(findmnt -rn -S /dev/sr0 | wc -l)\"; echo TWO-''END")
+			waitFor("^TWO-END", 60)
+		} else {
+			say("CHECK FAIL no login prompt from the -toram entry")
+		}
+		monitor(["screendump ${O}/boot2.png -f png"])
+	} else {
+		say("CHECK FAIL no boot menu on the serial console")
+	}
+	stop()
+	memory = "4096"
+	plain("${O}/boot2.log")
+	if (found("${O}/boot2.log.txt", "^CMDLINE .* toram ")) { say("CHECK ok   the keyboard works at the boot menu: the -toram entry booted") } else { say("CHECK FAIL the booted system is not the -toram entry (keyboard at the boot menu?)") }
+	if (found("${O}/boot2.log.txt", "^SR0 0")) { say("CHECK ok   with toram the disc is not mounted") } else { say("CHECK FAIL with toram the disc is still mounted, or no answer") }
+}
+
+say("")
+say("== UEFI (OVMF, Secure Boot off): the default entry")
+# uefiBoots(name, count, extra): how many of them reached a login prompt; the first SATA boot is asked more
+fn uefiBoots(name, count, extra) {
+	var good = 0
+	var n = 1
+	while (n <= count) {
+		cp $ovmfVars "${O}/vars.fd" || die("cannot copy the firmware variables")
+		start("${O}/uefi-${name}${n}.log", ["-drive", "if=pflash,format=raw,readonly=on,file=${ovmfCode}",
+			"-drive", "if=pflash,format=raw,file=${O}/vars.fd"] + extra)
+		if (waitFor("login:", 150)) {
+			good += 1
+			if (name == "sata" && n == 1) {
+				login()
+				sleep(25)
+				send("test -d /sys/firmware/efi && echo UEFI-''YES; echo \"FAILED-SERVICES \$(sudo dinitctl list | grep -cE \"^\\\\[ *[{(]? *X\")\"; echo \"GFX \$(ps -e -o comm= | grep -cE \"^dkde-compositor|^labwc\")\"; echo THREE-''END")
+				waitFor("^THREE-END", 60)
+				monitor(["screendump ${O}/uefi.png -f png"])
+			}
+		} else if (stalls < stallRetries && !found(serialLog, "BdsDxe")) {
+			stalls += 1
+			say("CHECK info UEFI ${name} boot ${n}: the firmware stalled before the boot entry (nothing of the ISO ran); made again (${stalls} of ${stallRetries} allowed)")
+			stop()
+			continue
+		} else {
+			monitor(["screendump ${O}/uefi-${name}${n}-failed.png -f png"])
+			const why = text.lines(capture(grep -a -o '[^ ]*: IoError' $serialLog).out)
+			say("CHECK info UEFI ${name} boot ${n}: no login prompt${len(why) > 0 ? " (${why[0]})" : ""}")
+		}
+		stop()
+		plain("${O}/uefi-${name}${n}.log")
+		n += 1
+	}
+	return good
+}
+var good = uefiBoots("sata", tries, ["-machine", "q35"])
+if (good == tries) { say("CHECK ok   UEFI, SATA CD: all ${tries} boots reached a login prompt") } else { say("CHECK FAIL UEFI, SATA CD: only ${good} of ${tries} boots reached a login prompt") }
+media = "usb"
+good = uefiBoots("usb", tries, ["-machine", "q35"])
+if (good == tries) { say("CHECK ok   UEFI, USB stick: all ${tries} boots reached a login prompt") } else { say("CHECK FAIL UEFI, USB stick: only ${good} of ${tries} boots reached a login prompt") }
+media = "cd"
+if (ideTries > 0) {
+	good = uefiBoots("ide", ideTries, ["-machine", "pc"])
+	say("CHECK info UEFI, IDE CD (does not count): ${good} of ${ideTries} boots reached a login prompt")
+}
+const first = "${O}/uefi-sata1.log.txt"
+if (found(first, "^UEFI-YES")) {
+	say("CHECK ok   UEFI: the system sees the EFI firmware")
+	if (found(first, "^FAILED-SERVICES 0")) { say("CHECK ok   UEFI: no service is marked failed") } else { say("CHECK FAIL UEFI: a service failed, or no answer") }
+	const shown = where(linesOf(first), l => text.startsWith(l, "GFX "))
+	say("CHECK info UEFI: running compositors: ${len(shown) > 0 ? text.trimPrefix(shown[-1], "GFX ") : ""}")
+} else {
+	say("CHECK FAIL UEFI: the first boot did not show a UEFI system")
+}
+
+say("")
+say("NOT CHECKED: Secure Boot; real hardware; Wi-Fi, sound and GPUs; installing; logging out and in to the desktop; what the")
+say("  screenshots show (look at ${O}/*.png).")
+const fails = len(where(linesOf(report), l => text.startsWith(l, "CHECK FAIL")))
+const passed = len(where(linesOf(report), l => text.startsWith(l, "CHECK ok")))
+if (fails == 0) { say("RESULT: ${passed} boot checks passed.") } else { say("RESULT: ${fails} boot check(s) FAILED. Do not hand out this ISO.") }
+if (status(cp $report "${iso}.boot.txt" 2>/dev/null) != 0) { printErr("(could not write ${iso}.boot.txt)\n") }
+exit(fails == 0 ? 0 : 1)

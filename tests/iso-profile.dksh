@@ -1,0 +1,20 @@
+# What an ISO is expected to hold, from its NAME and never from its contents (the dksh port of iso-profile.sh; keep the
+# two tables, and tests/iso-install.py's, the same): `import "./iso-profile" as profiles`.
+
+# of(iso, override = null): {image, name, compilers, desktop, server}. An unknown override raises.
+pub fn of(iso, override = null) {
+	var image = text.trimSuffix(path.base(iso), ".iso")
+	image = regex('^FenrirOS-v[0-9]*-').replace(image, "")
+	image = regex('-[0-9]{8}-[0-9]{4}(-[0-9]*)?$').replace(image, "")
+	const byImage = {
+		"server": "server", "buildserver": "cli-devel", "dkde-devel-cli": "cli-devel",
+		"dkde": "desktop", "dkde-devel": "desktop-devel", "uj": "desktop-devel"
+	}
+	const name = override orelse byImage[image] orelse "full"
+	const has = {
+		"server": [false, false, true], "cli-devel": [true, false, false], "desktop": [false, true, false],
+		"desktop-devel": [true, true, false], "full": [true, true, false]
+	}[name]
+	if (has == null) { error("unknown profile '${name}' (server, cli-devel, desktop, desktop-devel, full)") }
+	return {image: image, name: name, compilers: has[0], desktop: has[1], server: has[2]}
+}
