@@ -209,6 +209,13 @@ printf '\ngroup("libpng_for_testonly") {\n  testonly = true\n  public_deps = [ "
 test "$(grep -c 'group("libpng_for_testonly")' third_party/libpng/BUILD.gn)" = 1
 python3 third_party/libaddressinput/chromium/tools/update-strings.py
 
+# some system libraries' pkg-config files name -lstdc++, which we do not have (libc++ is Chromium's own): an empty one, through LDFLAGS, which the unbundle
+# toolchain reads (as packages/c/chromium r5)
+mkdir -p stdcpp-stub
+rm -f stdcpp-stub/libstdc++.a
+llvm-ar rc stdcpp-stub/libstdc++.a
+test -f stdcpp-stub/libstdc++.a
+export LDFLAGS="$LDFLAGS -L$PWD/stdcpp-stub"
 # the directory name is the one make_distrib.py looks in
 gn gen out/Release_GN_x64 --args='
     custom_toolchain="//build/toolchain/linux/unbundle:default"
