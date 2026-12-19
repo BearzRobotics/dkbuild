@@ -97,8 +97,10 @@ build = '''
 CXXFLAGS="$CXXFLAGS -include cstdlib -include cstdint -include cstring -include limits"
 godot_arch=$(cat godot-arch)
 export BUILD_NAME=dkbuild HOME=/tmp NUGET_PACKAGES=/tmp/nuget DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1
-# MSBuild reads properties from the environment: restore only from the offline store
-export RestoreSources="$DKBUILD_NUGET"
+# restore only from the offline store. A NuGet.Config and not a property: MSBuild's SDK resolver (Microsoft.Build.NoTargets) reads the config
+mkdir -p "$HOME/.nuget/NuGet"
+printf '<configuration><packageSources><clear /><add key="dkbuild" value="%s" /></packageSources></configuration>\n' "$DKBUILD_NUGET" \
+    > "$HOME/.nuget/NuGet/NuGet.Config"
 run_scons() {
     scons -k -j$jobs target=$1 $(cat scons-flags) cflags="$CFLAGS" cxxflags="$CXXFLAGS" linkflags="$LDFLAGS"
 }
