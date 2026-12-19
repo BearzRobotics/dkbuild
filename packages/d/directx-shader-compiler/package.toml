@@ -2,9 +2,11 @@
 # shader translator links libdxcompiler (upstream uses prebuilt glibc binaries from renderbag/dxc-bin, which do not run here).
 # Release v1.10.2611 (tag commit b6a4228f); external/ holds the submodules at the commits that tree pins. googletest and
 # the tests are off. Never built yet.
+# r2 (2026-12-19): no regeneration of the checked-in sources. The build compared its output, reformatted by our clang-format, with the
+# shipped files and stopped on the difference (DxilConstants.h).
 name = "directx-shader-compiler"
 version = "1.10.2611"
-release = 1
+release = 2
 summary = "Microsoft's HLSL shader compiler (dxc, libdxcompiler)"
 license = "NCSA"
 homepage = "https://github.com/microsoft/DirectXShaderCompiler"
@@ -32,7 +34,8 @@ done
 cmake -S . -B build -G Ninja -C cmake/caches/PredefinedParams.cmake \
     -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \
     -DHLSL_INCLUDE_TESTS=OFF -DSPIRV_BUILD_TESTS=OFF -DLLVM_INCLUDE_TESTS=OFF -DCLANG_INCLUDE_TESTS=OFF \
-    -DLLVM_APPEND_VC_REV=OFF
+    -DLLVM_APPEND_VC_REV=OFF -DHLSL_DISABLE_SOURCE_GENERATION=ON
+grep -q '^HLSL_DISABLE_SOURCE_GENERATION:.*=ON$' build/CMakeCache.txt
 '''
 build = '''
 cmake --build build -j $jobs --target dxc dxcompiler
