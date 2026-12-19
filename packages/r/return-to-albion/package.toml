@@ -11,7 +11,7 @@
 # commits its tree pins. Not fetched: moltenvk, vulkan-loader (Apple), FidelityFX (option off).
 name = "return-to-albion"
 version = "0.0.20261218"
-release = 1
+release = 2
 summary = "Fable II and III remake in Godot; compiles the game code from your own disc"
 license = "GPL-2.0-only AND MIT"
 homepage = "https://github.com/Fable2Recomp/Fable-Return-to-Albion"
@@ -103,9 +103,11 @@ place Vulkan-Headers-e3b1eec08173d6b825cd3ac88c885a63b621504a $tp/vulkan-headers
 place VulkanMemoryAllocator-1d8f600fd424278486eade7ed3e877c99f0846b1 $tp/vulkan-memory-allocator CMakeLists.txt
 place xxHash-e626a72bc2321cd320e953a0ccf1584cad60f363 $tp/xxHash xxhash.h
 # libc++ has no std::chrono::clock_cast; the SDK declares its own, but only for Apple's libc++
-f=rexglue-net/rexglue-sdk/include/rex/chrono/chrono.h
-sed -i '/^namespace std::chrono {$/,/clock_cast(const/s/^#ifdef __APPLE__$/#if defined(__APPLE__) || defined(_LIBCPP_VERSION)/' $f
-grep -q '^#if defined(__APPLE__) || defined(_LIBCPP_VERSION)$' $f
+# The same header exists twice: the netplay build compiles the copy under rexglue-net/shadow (first build, 2026-12-19).
+for f in rexglue-net/rexglue-sdk/include/rex/chrono/chrono.h rexglue-net/shadow/rexglue-sdk/include/rex/chrono/chrono.h; do
+    sed -i '/^namespace std::chrono {$/,/clock_cast(const/s/^#ifdef __APPLE__$/#if defined(__APPLE__) || defined(_LIBCPP_VERSION)/' "$f"
+    grep -q '^#if defined(__APPLE__) || defined(_LIBCPP_VERSION)$' "$f"
+done
 # musl has no pthread_sigqueue; the signal is only a wake-up, so take the Apple path, pthread_kill
 f=rexglue-net/rexglue-sdk/src/core/threading_posix.cpp
 sed -i '/^#if defined(__APPLE__)$/{N;/macOS has no sigqueue/s/^[^\n]*/#if defined(__APPLE__) || (!defined(__GLIBC__) \&\& !REX_PLATFORM_ANDROID)/}' $f
