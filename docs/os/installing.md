@@ -41,6 +41,36 @@ Nothing is written until you have seen the summary and confirmed it (partitionin
 
 Your user can run `sudo`, and gets dksh as its shell (shells.md).
 
+## Logging in over ssh
+
+A server is usually looked after from another computer, with a key instead of a password.
+
+**Make a key** on the computer you will log in from (not on the new machine). Keep the default file name and give it a passphrase:
+
+```sh
+ssh-keygen -t ed25519
+```
+
+This makes `~/.ssh/id_ed25519` (private: it never leaves that computer) and `~/.ssh/id_ed25519.pub` (public: the server gets a copy).
+
+**In the installer,** tick `sshd` on the services screen; the SSH screens only appear then. Choose "Set up SSH" (not "Keep the image's SSH settings"), then root login "no". For the key there are two ways:
+
+- **From a USB stick:** copy `id_ed25519.pub` to a second stick and mount it on the live system before you start the installer (`lsblk` shows its name, then `sudo mount /dev/sdX1 /mnt`). Choose "Read a
+  key file". You may then answer "keys only" to password login.
+- **Over the network, after installing:** allow password login, choose "No key", and copy the key over after the first boot, from the computer that has it. `ip a` on the new machine shows its address.
+
+  ```sh
+  ssh-copy-id USER@ADDRESS
+  ssh USER@ADDRESS
+  ```
+
+  Once the key login works, turn password login off **on the server**, and keep that session open until a second login has worked:
+
+  ```sh
+  echo 'PasswordAuthentication no' | sudo tee /etc/ssh/sshd_config.d/00-keys-only.conf
+  sudo dinitctl restart sshd
+  ```
+
 ## After the first boot
 
 - **SELinux:** the installer's screen defaults to enforcing (selinux.md); the live ISO itself runs permissive. If something will not start or log in, boot the
