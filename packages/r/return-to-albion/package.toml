@@ -11,7 +11,7 @@
 # commits its tree pins. Not fetched: moltenvk, vulkan-loader (Apple), FidelityFX (option off).
 name = "return-to-albion"
 version = "0.0.20261218"
-release = 3
+release = 4
 summary = "Fable II and III remake in Godot; compiles the game code from your own disc"
 license = "GPL-2.0-only AND MIT"
 homepage = "https://github.com/Fable2Recomp/Fable-Return-to-Albion"
@@ -119,6 +119,11 @@ for sdkd in rexglue-net/rexglue-sdk rexglue-net/shadow/rexglue-sdk; do
     grep -q '^#include <sys/select.h>$' "$f" || sed -i '0,/^#include/s|^#include.*|#if !defined(_WIN32)\n#include <sys/select.h>\n#endif\n&|' "$f"
     grep -q '^#include <sys/select.h>$' "$f"
 done
+# musl's NULL is nullptr in C++, which does not compare with the byte-swapped be<uint32_t> offsets (r3, 2026-12-19): use 0
+f=src/shader/thirdparty/XenosRecomp/XenosRecomp/shader_recompiler.cpp
+sed -i 's/\(TableOffset [!=]=\) NULL)/\1 0)/' "$f"
+grep -q 'definitionTableOffset != 0)' "$f"
+if grep -q 'TableOffset [!=]= NULL' "$f"; then exit 1; fi
 # the system's dxc where the build looks for dxc-bin's (it clones that from GitHub when the tool is absent)
 d=src/shader/thirdparty/XenosRecomp/thirdparty/dxc-bin
 mkdir -p $d/bin/x64 $d/lib/x64
