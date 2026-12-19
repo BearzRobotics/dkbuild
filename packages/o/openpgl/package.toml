@@ -1,0 +1,32 @@
+# Intel Open Path Guiding Library: what Blender's Cycles uses for path guiding (without it blender's configure turns WITH_CYCLES_PATH_GUIDING off).
+name = "openpgl"
+version = "0.7.1"
+release = 1
+summary = "Intel Open Path Guiding Library"
+license = "Apache-2.0"
+homepage = "https://github.com/RenderKit/openpgl"
+archs = ["x86_64"]
+hostdeps = ["cmake", "ninja", "pkgconf"]
+builddeps = ["onetbb-devel"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/RenderKit/openpgl/archive/refs/tags/v0.7.1.tar.gz", sha256 = "d62d24241232a526491328f341df9add274fc84ae9818470d3edb5ae6141ac63" },
+]
+
+# two builds: OPENPGL_BUILD_STATIC builds the static library instead of the shared one
+setup = '''
+%cmake -DOPENPGL_BUILD_STATIC=OFF
+cmake -B build-static -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DOPENPGL_BUILD_STATIC=ON
+'''
+build = '''
+%cmake_build
+cmake --build build-static
+'''
+install = '''
+%cmake_install
+# only the static library from the second build; its CMake package files would replace the shared ones
+DESTDIR="$PWD/staticroot" cmake --install build-static
+cp staticroot/usr/lib/libopenpgl.a "$pkgdir/usr/lib/"
+install -Dm644 LICENSE.txt "$pkgdir/usr/share/licenses/openpgl/LICENSE.txt"
+'''
