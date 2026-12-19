@@ -2,8 +2,8 @@
 
 FenrirOS uses `apk` (apk-tools 3). Repositories are listed in `/etc/apk/repositories`, one per line: a URL, or the path of a `Packages.adb`.
 
-**An installed system has none set up yet:** there is no public package server. Use a repository ISO (repository-iso.md), or add the address of a server you
-or someone you know runs. Packages are checked against the keys in `/etc/apk/keys`.
+A system installed from a current ISO lists the project's server, `repo.fenriros.dev` (below). If yours lists nothing, add that line, use a repository ISO (repository-iso.md), or add the address of a
+server you or someone you know runs. Packages are checked against the keys in `/etc/apk/keys`.
 
 ## Rolling release
 
@@ -15,7 +15,7 @@ New installation media is published as needed to incorporate updated software, i
 
 The repository (`https://repo.fenriros.dev`) has two channels, and `/etc/apk/repositories` says which you follow:
 
-- **stable** is a dated snapshot of the packages that I decided to promote. A fresh install follows it. (None has been made yet; until then add the unstable line.)
+- **stable** is a dated snapshot of the packages that I decided to promote. A fresh install follows it. (None has been made yet: until then this address serves the same packages as unstable, so treat it as untested.)
 - **unstable** is every package as soon as the build server has made it. Nobody has tested the set as a whole, so an update can break the system, the desktop or the boot, and you may have to repair it by hand. It is for people who test FenrirOS.
 
 To follow unstable, remove the `#` in front of the `.../unstable/x86_64/Packages.adb` line and run `apk update && apk upgrade`. To go back, put the `#` back and run `apk update && apk upgrade --available`.

@@ -75,7 +75,7 @@ This makes `~/.ssh/id_ed25519` (private: it never leaves that computer) and `~/.
 
 - **SELinux:** the installer's screen defaults to enforcing (selinux.md); the live ISO itself runs permissive. If something will not start or log in, boot the
   "(SELinux permissive)" entry of the dklilo menu.
-- **Packages:** no repository is set up yet (updating.md).
+- **Packages:** the installed system lists `repo.fenriros.dev` in `/etc/apk/repositories`, so `apk update` works once there is a network. No tested snapshot exists yet: what it serves today is untested (updating.md).
 - **Documentation:** `dkman -b` (documentation.md).
 
 ## When something goes wrong
