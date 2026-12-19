@@ -2,7 +2,7 @@
 
 Prepared 2026-12-19 for the maintainer to file. Nothing has been posted.
 
-**Status: not yet verified by a finished build.** Each error below was seen in a real build; the last build stopped at step 1527 of 1532, before the final link and the Godot export. Recheck this document after a build finishes.
+**Status: with these changes all the C++ compiles and links** (2026-12-19). The Godot launcher export has not succeeded yet, and the game has not been run. Recheck after it has.
 
 ## Environment
 
