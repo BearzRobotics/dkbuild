@@ -1,7 +1,7 @@
 # Intel Open Path Guiding Library: what Blender's Cycles uses for path guiding (without it blender's configure turns WITH_CYCLES_PATH_GUIDING off).
 name = "openpgl"
 version = "0.7.1"
-release = 1
+release = 2
 summary = "Intel Open Path Guiding Library"
 license = "Apache-2.0"
 homepage = "https://github.com/RenderKit/openpgl"
@@ -16,6 +16,11 @@ source = [
 
 # two builds: OPENPGL_BUILD_STATIC builds the static library instead of the shared one
 setup = '''
+# r2: the bundled embree header uses std::alignment_of without including <type_traits>, which this libc++ does not pull in by
+# itself (the same failure and fix as packages/e/embree).
+h=third-party/embreeSrc/common/sys/vector.h
+sed -i '0,/^#include/s//#include <type_traits>\n#include/' "$h"
+grep -q '^#include <type_traits>' "$h"
 %cmake -DOPENPGL_BUILD_STATIC=OFF
 cmake -B build-static -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DOPENPGL_BUILD_STATIC=ON
 '''
