@@ -254,15 +254,18 @@ if [ -d "$repo" ]; then
     db=$W/r/usr/lib/apk/db/installed
     if [ -s "$db" ]; then
         sed -n 's/^P://p' "$db" | sort > "$W/installed"
-        awk '/^P:/ { p = substr($0, 3) } /^V:/ { v = substr($0, 3); if (p ~ /-libs$/) print p, v }' "$db" | while read -r p v; do
-            m=${p%-libs}
-            grep -qx -- "$m" "$W/installed" || { [ -f "$repo/$m-$v.apk" ] && echo "$m"; }
+        # Only a -libs that names its main package in what it depends on: dkbuild adds that when the main package holds
+        # files the library could need (SPEC.md 5.7), and leaves it out when it holds only programs and documents.
+        awk '/^P:/ { p = substr($0, 3) }
+             /^D:/ && p ~ /-libs$/ { m = p; sub(/-libs$/, "", m); n = split(substr($0, 3), d, " ")
+                 for (i = 1; i <= n; i++) { x = d[i]; sub(/[=<>~].*/, "", x); if (x == m) print m } }' "$db" | while read -r m; do
+            grep -qx -- "$m" "$W/installed" || echo "$m"
         done > "$W/nomain"
         if [ -s "$W/nomain" ]; then
-            bad "$(wc -l < "$W/nomain") libraries are installed without their main package, which the repository has:"
+            bad "$(wc -l < "$W/nomain") libraries are installed without the main package they depend on:"
             tr '\n' ' ' < "$W/nomain" | fold -s -w 100 | detail
             echo | detail
-        else ok "no -libs package lacks a main package the repository has ($(grep -c . "$W/installed") packages installed)"; fi
+        else ok "no -libs package lacks a main package it depends on ($(grep -c . "$W/installed") packages installed)"; fi
     else bad "no apk database in the image: apk could not update it"; fi
     keys=$(awk '$1 == "-" && $2 ~ /^\/etc\/apk\/keys\/./' "$W/list" | wc -l)
     if [ "$keys" -gt 0 ]; then ok "apk has a signing key to trust"; else bad "no key in /etc/apk/keys: no repository could be trusted"; fi
