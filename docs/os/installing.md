@@ -64,6 +64,8 @@ If only you need it, from your own network, do not forward its port on your rout
 
 The steps below use a key.
 
+To give an AI tool access, do not reuse your own account or key: see ai-management.md.
+
 **Make a key** on the computer you will log in from (not on the new machine). Keep the default file name and give it a passphrase:
 
 ```sh
