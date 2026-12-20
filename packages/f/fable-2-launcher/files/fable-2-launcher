@@ -1,8 +1,31 @@
 #!/bin/sh
 # Starts the Fable II launcher. It works in the folder of the built game (it writes its settings there),
 # so a copy of it is kept in ${XDG_DATA_HOME:-$HOME/.local/share}/fable-2-recomp/build.
+# The launcher never builds the game: when the game files are there and the game is not
+# built, fable-2-build runs first, in a terminal.
 set -eu
 data="${XDG_DATA_HOME:-$HOME/.local/share}/fable-2-recomp"
+
+# build the game in this terminal; one build at a time
+build_game() {
+    mkdir -p "$data"
+    if command -v flock >/dev/null 2>&1; then
+        flock -n "$data/build.lock" fable-2-build
+    else
+        fable-2-build
+    fi
+}
+# --build-game: what the new terminal runs; it stays open until Enter so that errors can be read
+if [ "${1:-}" = --build-game ]; then
+    if build_game; then
+        echo "Done. Press Enter to close this window and open the launcher."
+    else
+        echo "The build failed, or another one is already running. Press Enter to close this window."
+    fi
+    read -r _ || true
+    exit 0
+fi
+
 pkg=/usr/lib/fable-2-launcher
 build="$data/build"
 
@@ -11,5 +34,17 @@ if ! cmp -s "$pkg/.package-id" "$build/.package-id"; then
     cp -R "$pkg/." "$build/"
 fi
 export FABLE2_GAME_DIR="${FABLE2_GAME_DIR:-$data/game}"
+if [ -f "$FABLE2_GAME_DIR/default.xex" ] && [ ! -x "$build/fable_2" ] && command -v fable-2-build >/dev/null 2>&1; then
+    if [ -t 0 ] && [ -t 1 ]; then
+        build_game || echo "fable-2-launcher: the game was not built; starting the launcher anyway" >&2
+    else
+        for term in "${TERMINAL:-}" dkde-term foot alacritty kitty ghostty konsole qterminal wezterm xterm; do
+            if [ -n "$term" ] && command -v "$term" >/dev/null 2>&1; then
+                "$term" -e "$0" --build-game || true
+                break
+            fi
+        done
+    fi
+fi
 cd "$build"
 exec dotnet "$build/Fable2Launcher.dll" "$@"
