@@ -1,5 +1,28 @@
 # Handoff (2026-12-12): dkde-devel ISO run, then daily drivers (brave first), then a monitored world run
 
+## 2026-12-19 23:45: server ISO made; Fable tested; John's ISO not ready (read this first)
+
+Committed on `new-build-machine`, nothing pushed (about 160 commits ahead). `dkworld` is running pass 49 (`work/world49.log`), compiling brave; queued packages wait for it.
+Linger was turned on for the build user (`loginctl enable-linger`), so that `dkworld` and `dkbuild-caddy` (fenriros.dev and repo.fenriros.dev) survive a logout; undo: `loginctl disable-linger`.
+
+**Failing:** return-to-albion, blender, cef, chromium, directx-shader-compiler, openpgl (the last two not looked at this pass).
+- return-to-albion r8 is in `repo/` but **broken** (no .NET files in the launcher; Godot exits 0 when the C# publish fails). r9 is queued: it fails and prints the MSBuild log. The same export works on the test PC, outside the sandbox.
+- blender r9, chromium r5, cef r6: fixes committed, no clean retry yet.
+
+**Fable II** (`fable-2-recomp` r8): built from the user's disc on the test PC (with the r8 change by hand), reaches the title screen; the launcher opens. Gameplay, controller and sound untested.
+Upstream write-ups with patches, **not posted** (the user files them): `docs/upstream/`. Albion's only after it builds and runs.
+
+**John's ISO** (`images/uj.toml`, now on the stable channel of repo.fenriros.dev): not ready. `bup` in the index still needs Python 3.14, and 20 of its packages have newer recipes unbuilt (grub 2.14, firefox, thunderbird ...).
+Then: `dkbuild image images/uj.toml`, boot tests including the BIOS install with dklilo (`tests/iso-install.py`); a fresh install with dkinstaller, his files backed up first.
+
+**Server (mini PC, mail/XMPP):** good ISO `out/archive/FenrirOS-v0-server-20261219-0409.iso`. Its NVMe drive did not show up: waiting for the user's `lsblk -o NAME,SIZE,MODEL,TRAN`, `nvme list`, `dmesg | grep -iE 'nvme|vmd'`.
+After installing: `apk upgrade` (logrotate r2), then mox r2.
+
+**Test PC** (<test PC address>, may break): upgraded to the current repo, `heimdal` swapped for `krb5` in world (old list `/root/world.before`); Claude's key `~/.ssh/claude_testpc` works for root and test; the extracted game is in test's `~/.local/share/fable-2-recomp` (8 GB; 7 GB free).
+Installs from before the MIT Kerberos switch with `heimdal` in `/etc/apk/world` cannot install anything that needs krb5 (dotnet): `sed -i 's/^heimdal$/krb5/' /etc/apk/world && apk upgrade`.
+
+**Also built:** dkde 0.3.9_rc20, dksh 0.16.0_alpha5, freetype r2 (brotli). ISO tests have profiles and dksh ports (`tests/`).
+
 ## 2026-12-15 (evening): the day's changes; the site goes live
 
 Everything below is committed locally on `new-build-machine`, nothing pushed, and unbuilt unless it says so. `dkworld` is on pass 19 (chromium building when this was written); queued after it: dksh 0.16.0_alpha1 (pre-release on purpose), abiword r8, cockpit r3, biometryd r5, cef r4, dj64dev r3, vaultwarden, rbw, wsl-setup r2, base r12, dkalternatives r2, dkreport, arpack-ng r2 (enqueue arpack-ng and blender r5 if they are not).
