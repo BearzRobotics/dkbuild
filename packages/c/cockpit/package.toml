@@ -14,7 +14,7 @@
 # system's own accounts through PAM (the `cockpit` stack), no default credentials.
 name = "cockpit"
 version = "372"
-release = 4
+release = 5
 summary = "Web interface for servers"
 license = "LGPL-2.1-or-later"
 homepage = "https://cockpit-project.org"
@@ -42,6 +42,10 @@ grep -q 'SYS_close_range, n_remap_fds' src/session/session-utils.c
 grep -q '#include <sys/syscall.h>' src/session/session-utils.c
 sed -i '0,/^#include "config.h"/s||#include "config.h"\n#include <limits.h>|' src/tls/main.c
 grep -q '#include <limits.h>' src/tls/main.c
+# r5 (2026-12-20): src/session/session.c calls basename() without <libgen.h>, where musl declares it ("call to undeclared function 'basename'"): the include
+# is added (source edit: sed; grep -q).
+sed -i 's|^#include <fcntl.h>|#include <fcntl.h>\n#include <libgen.h>|' src/session/session.c
+grep -q '#include <libgen.h>' src/session/session.c
 %configure \
     --libexecdir=/usr/lib \
     --localstatedir=/var \

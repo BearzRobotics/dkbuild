@@ -1,0 +1,38 @@
+# compiler-rt's builtins for 32-bit x86, as libgcc.a (2026-12-20). The i686-linux-gnu-* wrappers (dj64dev, fdpp, comcom64) compile freestanding
+# 32-bit code that links with -lgcc; llvm builds builtins for the target only, so there was none ("cannot open .../i686-unknown-linux-gnu/libclang_rt.builtins.a").
+# No 32-bit C library is involved. Keep the version and source in step with llvm.
+name = "compiler-rt-i686"
+version = "23.1.5"
+release = 1
+summary = "Compiler support routines (libgcc) for freestanding 32-bit x86 code"
+license = "Apache-2.0 WITH LLVM-exception"
+homepage = "https://compiler-rt.llvm.org"
+archs = ["x86_64"]
+hostdeps = ["cmake", "ninja", "llvm", "python"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.5/llvm-project-23.1.5.src.tar.xz", sha256 = "fb50b1eac93ddeb3aa8dab4cfe324dff74f4a9c2bdee6160c9e36188f8d06a6e" },
+]
+
+# -nostdlibinc: the only C library headers here are x86_64's. clear_cache.c still includes <assert.h> (the function does nothing on x86), so a stub stands in.
+setup = '''
+mkdir -p stubs
+printf '#define assert(x) ((void)0)\n' > stubs/assert.h
+cmake -G Ninja -S compiler-rt/lib/builtins -B build \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_C_COMPILER=clang \
+    -DCMAKE_C_COMPILER_TARGET=i686-unknown-linux-gnu \
+    -DCMAKE_ASM_COMPILER_TARGET=i686-unknown-linux-gnu \
+    -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY \
+    -DCOMPILER_RT_DEFAULT_TARGET_ONLY=ON \
+    -DCOMPILER_RT_BAREMETAL_BUILD=ON \
+    -DCMAKE_C_FLAGS="-ffreestanding -nostdlibinc -isystem $PWD/stubs"
+'''
+build = '''
+ninja -C build -j$jobs
+'''
+install = '''
+install -Dm644 build/lib/linux/libclang_rt.builtins-i386.a "$pkgdir/usr/lib/i686-linux-gnu/libgcc.a"
+install -Dm644 compiler-rt/LICENSE.TXT "$pkgdir/usr/share/licenses/compiler-rt-i686/LICENSE.TXT"
+'''

@@ -6,12 +6,13 @@
 # with --enable-targets=i686-pc-linux-gnu or point ld at ld.lld.
 name = "i686-linux-gnu-tools"
 version = "1"
-release = 1
+release = 2
 summary = "i686-linux-gnu-{gcc,as,ld,ar,nm,strip,objcopy} wrappers around clang and binutils"
 license = "MIT"
 homepage = "https://github.com/dosemu2/dosemu2"
 archs = ["x86_64"]
-rundeps = ["llvm", "binutils"]
+# r2 (2026-12-20): -lgcc (dj64dev links its freestanding 32-bit programs with it) comes from compiler-rt-i686.
+rundeps = ["llvm", "binutils", "compiler-rt-i686"]
 
 install = '''
 mkdir -p "$pkgdir/usr/bin"
@@ -19,7 +20,7 @@ w() { # w <name> <command line>
     printf '#!/bin/sh\nexec %s "$@"\n' "$2" > "$pkgdir/usr/bin/i686-linux-gnu-$1"
     chmod 755 "$pkgdir/usr/bin/i686-linux-gnu-$1"
 }
-w gcc "clang -target i686-unknown-linux-gnu"
+w gcc "clang -target i686-unknown-linux-gnu -L/usr/lib/i686-linux-gnu -Wno-unused-command-line-argument"
 w as "gas --32"
 w ld "gld.bfd -m elf_i386"
 w ar "gar"

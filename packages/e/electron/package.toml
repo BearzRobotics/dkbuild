@@ -25,7 +25,7 @@
 # archive https://github.com/dotnet/dotnet/archive/<commit>.tar.gz.
 name = "electron"
 version = "42.11.18"
-release = 3
+release = 4
 summary = "Electron cross-platform desktop toolkit"
 license = "MIT AND BSD-3-Clause"
 homepage = "https://www.electronjs.org"
@@ -191,6 +191,10 @@ sed -i -e 's/\<xmlMalloc\>/malloc/' -e 's/\<xmlFree\>/free/' \
     third_party/blink/renderer/core/xml/*.cc \
     third_party/blink/renderer/core/xml/parser/xml_document_parser.cc \
     third_party/libxml/chromium/*.cc
+# r4 (2026-12-20): r3 built all 16828 steps, then dist.zip stopped with "ZIP does not support timestamps before 1980" (some runtime files carry older file
+# times). zipfile clamps them to 1980 with strict_timestamps=False (source edit: sed).
+sed -i 's/zipfile.ZIP_DEFLATED, allowZip64=True$/zipfile.ZIP_DEFLATED, allowZip64=True, strict_timestamps=False/' electron/build/zip.py
+grep -q 'strict_timestamps=False' electron/build/zip.py
 # the Rust target compiler.patch names (upstream Rust's musl one)
 grep -qx x86_64-unknown-linux-musl build/rust/known-target-triples.txt ||
     echo x86_64-unknown-linux-musl >> build/rust/known-target-triples.txt

@@ -41,7 +41,7 @@
 # Not built yet.
 name = "cef"
 version = "156.0.15"
-release = 6
+release = 7
 summary = "Chromium Embedded Framework"
 license = "BSD-3-Clause"
 homepage = "https://github.com/chromiumembedded/cef"
@@ -217,11 +217,13 @@ llvm-ar rc stdcpp-stub/libstdc++.a
 test -f stdcpp-stub/libstdc++.a
 export LDFLAGS="$LDFLAGS -L$PWD/stdcpp-stub"
 # the directory name is the one make_distrib.py looks in
+# r7 (2026-12-20): without clang_version GN takes Chromium's own clang (24) and ninja stopped on the missing /usr/lib/clang/24/include/stddef.h.
+llvmver=$(clang -dumpversion | cut -d. -f1)
 gn gen out/Release_GN_x64 --args='
     custom_toolchain="//build/toolchain/linux/unbundle:default"
     host_toolchain="//build/toolchain/linux/unbundle:default"
     blink_enable_generated_code_formatting=false chrome_pgo_phase=0
-    clang_base_path="/usr" clang_use_chrome_plugins=false
+    clang_base_path="/usr" clang_use_chrome_plugins=false clang_version="'"$llvmver"'"
     disable_fieldtrial_testing_config=true
     enable_rust=true enable_stripping=false enable_vr=false fatal_linker_warnings=false
     ffmpeg_branding="Chrome" gtk_version=3 host_pkg_config="/usr/bin/pkg-config"
