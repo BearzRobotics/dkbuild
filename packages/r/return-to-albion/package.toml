@@ -11,7 +11,7 @@
 # commits its tree pins. Not fetched: moltenvk, vulkan-loader (Apple), FidelityFX (option off).
 name = "return-to-albion"
 version = "0.0.20261218"
-release = 9
+release = 10
 summary = "Fable II and III remake in Godot; compiles the game code from your own disc"
 license = "GPL-2.0-only AND MIT"
 homepage = "https://github.com/Fable2Recomp/Fable-Return-to-Albion"
@@ -179,7 +179,9 @@ godot-mono --headless --path Godot --import
 # r9: Godot exits 0 when the C# publish fails and leaves the bare template, so r8 was packaged without the launcher's .NET files. The publish's own log
 # is shown, and the program must hold them. (The same export succeeds outside the build sandbox; the cause in the sandbox is not known yet.)
 export REFII_NO_SHARED_COMPILATION=1
-godot-mono --headless --path Godot --export-release Linux "$PWD/out/app/Fable Return to Albion.x86_64"
+# r10 (2026-12-20): the cause, from r9's log: dkbuild exports $version, MSBuild reads environment variables as properties (names ignore case),
+# so Version=0.0.20261218 became the assembly version, whose parts may not pass 65534 (error CS7034). Outside the sandbox it is not set.
+env -u version godot-mono --headless --path Godot --export-release Linux "$PWD/out/app/Fable Return to Albion.x86_64"
 if ! grep -qa 'refii-launcher.deps.json' "out/app/Fable Return to Albion.x86_64"; then
     cat "$HOME"/.local/share/godot/mono/build_logs/*/msbuild_log.txt
     exit 1

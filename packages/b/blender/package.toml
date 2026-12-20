@@ -4,7 +4,7 @@ name = "blender"
 version = "5.1.2"
 # r5 (2026-12-15): builddeps without python-numpy-devel: python-numpy keeps its headers inside the Python package directory (numpy/_core/include), so no -devel package exists
 # and the world run skipped blender ("needs python-numpy-devel, which is not built"); python-numpy is already in the list (same as opencv r+1).
-release = 9
+release = 10
 # r8 (2026-12-18): openpgl-devel (now packaged), for Cycles path guiding. r7 also stopped on "Freetype needs to be compiled with brotli support!": that is the freetype recipe.
 # r7 (2026-12-16): r6 got through the -C file and stopped at configure: "Could NOT find Embree (missing: _embree_LIBRARIES EMBREE_INCLUDE_DIR)" (FindEmbree.cmake, platform_unix.cmake:479).
 # blender_full.cmake turns WITH_CYCLES_EMBREE on and Embree is packaged (embree 4.4.1, >= the required 4.0.0), but embree-devel was not in builddeps, so no headers or libembree4.so were in the sandbox.
@@ -32,6 +32,12 @@ test -f build_files/cmake/config/blender_full.cmake
 # r9: CMake refuses "DEPENDS" in install(CODE ...) ("install CODE given unknown argument"); it never did anything there (install rules run in order)
 sed -i '/^        DEPENDS blender$/d' source/creator/CMakeLists.txt
 if grep -q '^        DEPENDS blender$' source/creator/CMakeLists.txt; then exit 1; fi
+# r10 (2026-12-20): r9 stopped in the shader tool: "no template named 'vector' in namespace 'std'". These headers use std::vector without including it,
+# which libstdc++ forgives through other headers and libc++ does not.
+for f in token_stream processor intermediate; do
+    sed -i '0,/^#include/s//#include <vector>\n&/' source/blender/gpu/shader_tool/$f.hh
+    grep -q '^#include <vector>$' source/blender/gpu/shader_tool/$f.hh
+done
 %cmake \
     -DPYTHON_VERSION=$(python3 -c 'import sys; print(f"{sys.version_info[0]}.{sys.version_info[1]}")') \
     -DCMAKE_BUILD_TYPE=Release \
