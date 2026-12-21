@@ -21,6 +21,10 @@
 # /etc/dinit.d/keymap on an installed system (the layout chosen at install time) and should add the map to its command line.
 # r16 (2026-12-02, the user): the text consoles tell agetty the terminal type `linux`, not `linux-c` (terminfo: "Linux console 1.3.6+ for older ncurses"; it has no cursor hide or show, and
 # writes the palette change and the back-tab differently). tty1 to tty6; the serial console stays vt100.
+# r27 (2026-12-20, the user): the services and their scripts are in /usr/lib/dinit.d; only boot (with boot.d) and keymap stay in /etc/dinit.d.
+# r27 also: rcboot.sh labels what sd-sysusers and sd-tmpfiles made (account files, the first two levels of /var/lib, /var/log, /var/cache, /var/spool): they do not set SELinux labels,
+# so /var/lib/dhcpcd had its parent's type. A hypothesis from the code, not yet confirmed by an AVC.
+# The links that enable tty2 to tty6 point at /usr/lib/dinit.d/ttyN. A copy in /etc/dinit.d of an older install still wins over the package's file.
 name = "dinit-services"
 version = "1"
 # r7: the dbus service reports readiness (--print-address writes a line to the pipe once the bus listens). Without it dinit
@@ -55,7 +59,7 @@ version = "1"
 # r26 (2026-12-13, the user): a larger console font. /usr/bin/consolefont sets the largest Terminus font that still leaves 80x25 on the framebuffer console
 # (1080p: ter-v32n, 120x33), run by the udev rule 60-consolefont.rules when a framebuffer appears, so also when a video driver (amdgpu) is loaded by hand after boot.
 # Settings: /etc/consolefont.conf (FONT=auto|none|name). Untested under SELinux (udev runs it). Not built.
-release = 26
+release = 27
 summary = "dinit service definitions and boot scripts for FenrirOS"
 license = "MIT"
 homepage = "https://github.com/BearzRobotics/dkbuild"
@@ -64,14 +68,20 @@ rundeps = ["dinit", "util-linux", "eudev", "dash", "coreutils", "kbd", "terminus
 options = ["!check", "!strip"]
 
 install = '''
-mkdir -p "$pkgdir/etc/dinit.d/boot.d"
+# /etc/dinit.d is the administrator's: `boot` (it holds waits-for.d: boot.d, so `dinitctl enable` and the links of an image land
+# in /etc/dinit.d/boot.d) and `keymap` (dkinstaller writes it again with the chosen layout). The other services and the scripts
+# they run are the package's own: /usr/lib/dinit.d, where dinit looks after /etc/dinit.d, so a file of the same name in
+# /etc/dinit.d overrides them.
+mkdir -p "$pkgdir/etc/dinit.d/boot.d" "$pkgdir/usr/lib/dinit.d"
 for f in "$pkgfiles"/*; do
     case "$f" in
         */dinit-tree) install -Dm755 "$f" "$pkgdir/usr/bin/dinit-tree" ;;
         */consolefont) install -Dm755 "$f" "$pkgdir/usr/bin/consolefont" ;;
         *.rules) install -Dm644 "$f" "$pkgdir/usr/lib/udev/rules.d/$(basename "$f")" ;;
-        *.sh) install -m755 "$f" "$pkgdir/etc/dinit.d/" ;;
-        *) install -m644 "$f" "$pkgdir/etc/dinit.d/" ;;
+        */boot | */keymap) install -m644 "$f" "$pkgdir/etc/dinit.d/" ;;
+        *.sh) install -m755 "$f" "$pkgdir/usr/lib/dinit.d/" ;;
+        *) install -m644 "$f" "$pkgdir/usr/lib/dinit.d/" ;;
     esac
 done
+test -f "$pkgdir/etc/dinit.d/boot" && test -f "$pkgdir/etc/dinit.d/keymap" && test -f "$pkgdir/usr/lib/dinit.d/rcboot.sh"
 '''

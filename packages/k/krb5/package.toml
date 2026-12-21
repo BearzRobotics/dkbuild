@@ -10,9 +10,11 @@
 # (the tree has none; the library is built into the KDC and kadmind, not installed); libcom_err and libss: krb5's own copies are used (no --with-system-et or
 # --with-system-ss: e2fsprogs ships its own, and the two would collide in /usr/lib). Static libraries too (AGENTS.md rule 4), from a second build (see below).
 # 1.22.4 is the newest release at kerberos.org (the 1.22 series, 2026).
+# 2026-12-20 (the user): the dinit service files are installed in /usr/lib/dinit.d (they were in /etc/dinit.d, which is for the
+# administrator: overrides and the boot.d links that enable a service).
 name = "krb5"
 version = "1.22.4"
-release = 2
+release = 3
 summary = "MIT Kerberos 5: network authentication"
 license = "MIT"
 homepage = "https://web.mit.edu/kerberos/"
@@ -60,8 +62,8 @@ cd ..
 install -Dm644 NOTICE "$pkgdir/usr/share/licenses/krb5/NOTICE"
 # the KDC's data directory (inert: nothing is created in it until kdb5_util create)
 install -dm700 "$pkgdir/var/lib/krb5kdc"
-install -Dm644 $pkgfiles/krb5kdc "$pkgdir/etc/dinit.d/krb5kdc"
-install -Dm644 $pkgfiles/kadmind "$pkgdir/etc/dinit.d/kadmind"
+install -Dm644 $pkgfiles/krb5kdc "$pkgdir/usr/lib/dinit.d/krb5kdc"
+install -Dm644 $pkgfiles/kadmind "$pkgdir/usr/lib/dinit.d/kadmind"
 # r2 (2026-12-17): krb5 installs its own copy of e2fsprogs' compile_et (/usr/bin/compile_et, /usr/share/et/et_c.awk and et_h.awk), and e2fsprogs is in base. apk
 # refused the upgrade on the user's laptop ("e2fsprogs conflicts: krb5[cmd:compile_et]": the same command provided by both, and the same three files). Nothing
 # here needs it after the build (only krb5's own build runs it), and e2fsprogs' is the one the system keeps, so krb5 does not ship it.

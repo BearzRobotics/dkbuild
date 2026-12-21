@@ -11,7 +11,7 @@ done
 
 # the defaults to use if nothing else is defined
 if [ -z "${BRAVE_FLAGS+x}" ]; then
-  BRAVE_FLAGS="--ozone-platform-hint=auto"
+  BRAVE_FLAGS="--ozone-platform-hint=auto --password-store=gnome-libsecret"
 fi
 
 # Append BRAVE_USER_FLAGS (from env) on top of system

@@ -1,12 +1,14 @@
 Prosody on FenrirOS
 ===================
 
+(This file is in the prosody-doc package; the example configuration is in prosody itself.)
+
 Installed inert: the service is not enabled, there is no configuration, no
 virtual host and no account. Upstream's example configuration (it enables
 VirtualHost "localhost" and a commented example.com) is only
-/usr/share/doc/prosody/prosody.cfg.lua.dist.
+/usr/share/prosody/prosody.cfg.lua.dist.
 
-    cp /usr/share/doc/prosody/prosody.cfg.lua.dist /etc/prosody/prosody.cfg.lua
+    cp /usr/share/prosody/prosody.cfg.lua.dist /etc/prosody/prosody.cfg.lua
     chgrp prosody /etc/prosody/prosody.cfg.lua; chmod 640 /etc/prosody/prosody.cfg.lua
     $EDITOR /etc/prosody/prosody.cfg.lua   # your VirtualHost, certificates, admins
     prosodyctl check                        # validates the setup
@@ -22,3 +24,41 @@ configuration logs to prosody.log and prosody.err in the working directory
 
 Community modules (mod_*) can be added under plugin_paths from
 https://modules.prosody.im.
+
+Open registration (a public server)
+-----------------------------------
+
+In the VirtualHost block (not the global section) add
+
+    allow_registration = true
+    registration_watchers = { "admin@example.org" }   # told about each new account
+    registration_throttle_max = 3                     # accounts per address per period (check mod_register on prosody.im)
+
+and make sure "register" is in modules_enabled. A public server is spammed
+within days: consider invitations instead (the "invites" module, which lets
+only people you invite register) and keep c2s_require_encryption = true. The
+default in recent Prosody is already true; it needs no extra module, and the
+"c2s" module (client connections) is on by default. Check with
+`prosodyctl check config`.
+
+Storage
+-------
+
+The default (storage = "internal") keeps files in /var/lib/prosody. SQL
+storage (SQLite, MySQL, PostgreSQL) needs the Lua DBI library, which is not
+packaged yet, so SQLite is not available here.
+
+Audio and video calls (STUN/TURN)
+---------------------------------
+
+Calls between clients behind NAT need a TURN server. coturn is packaged
+(see /usr/share/doc/coturn/README.FenrirOS, in coturn-doc). Set it up with
+use-auth-secret and a secret from `openssl rand -hex 32`, then give Prosody
+the same secret and the server's name (global section):
+
+    modules_enabled = { "turn_external" }   # added to the existing list
+    turn_external_host = "turn.example.org"
+    turn_external_secret = "the same secret"
+
+Open 3478 (UDP and TCP), 5349 (TLS) and coturn's relay port range in the
+firewall. Not tested here.

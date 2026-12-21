@@ -15,9 +15,11 @@
 # everything interactively and creates the first admin you name).
 # r1: nothing installed is group- or world-writable (PKG-01).
 # r2 (2026-12-17): the ruby package is Ruby 4.0 now (the ruby4.0 package is gone): ruby, ruby-devel, and no PATH detour to /usr/lib/ruby4.0/bin (nor in files/run).
+# 2026-12-20 (the user): the dinit service files are installed in /usr/lib/dinit.d (they were in /etc/dinit.d, which is for the
+# administrator: overrides and the boot.d links that enable a service).
 name = "mastodon"
 version = "4.7.6"
-release = 2
+release = 3
 summary = "Federated social network server (ActivityPub)"
 license = "AGPL-3.0-only"
 homepage = "https://joinmastodon.org"
@@ -70,7 +72,7 @@ cp -a . "$d/"
 rm -rf "$d/vendor/cache" "$d"/vendor/bundle/ruby/*/cache "$d/tmp"/* "$d/.github" "$d/spec" "$d/.git"
 find "$d/public/packs" "$d/public/assets" -type f -name '*.map' -delete 2>/dev/null || true
 install -Dm755 $pkgfiles/run "$pkgdir/usr/lib/mastodon/run"
-for s in web sidekiq streaming; do install -Dm644 $pkgfiles/mastodon-$s "$pkgdir/etc/dinit.d/mastodon-$s"; done
+for s in web sidekiq streaming; do install -Dm644 $pkgfiles/mastodon-$s "$pkgdir/usr/lib/dinit.d/mastodon-$s"; done
 install -Dm644 $pkgfiles/sysusers.conf "$pkgdir/usr/lib/sysusers.d/mastodon.conf"
 install -Dm644 /dev/stdin "$pkgdir/usr/lib/tmpfiles.d/mastodon.conf" <<EOF2
 d /etc/mastodon 0750 root mastodon -

@@ -2,9 +2,10 @@
 
 ## Virtual terminals and keys
 
-- The text consoles are `tty1` to `tty6`; the graphical session of the dkde images runs on `tty7`. Ctrl+Alt+F1 to F7 switch between them, with the left or the right
+- The text consoles are `tty1` to `tty6` (`tty1` to `tty12` can all be chosen, see below); the graphical session of the dkde images runs on `tty7`. Ctrl+Alt+F1 to F7 switch between them, with the left or the right
   Alt (on the console the right Alt is Alt, not AltGr), as on other Linux systems. The `keymap` service loads the chosen layout and then
   `/usr/share/keymaps/fenriros/ctrl-altgr-fn.map`, which adds this for every layout. The login text (`/etc/issue`) names the console you are on.
+- **Consoles up to 12.** `tty1` to `tty12` (agetty) and `dktty1` to `dktty12` (dkconsole) are all installed. Every console, `tty1` to `tty12`, can be switched on or off in the installer's services list, or later with `dinitctl enable tty8` / `dinitctl disable tty8` (one login program per console: `tty8` or `dktty8`, not both). The image's defaults are `tty1` agetty, `tty2` to `tty6` dkconsole, `tty7` the graphical login, the rest off.
 - `ttyS0` is the serial console (115200). It stops restarting when the machine has no serial port, and then shows as a failed service in `dinitctl list`.
 - Keys that change the layout: `loadkeys` merges a map over the earlier ones; only a reboot returns to the start.
 
@@ -32,3 +33,4 @@ The BIOS text console is 80x25 until a graphics driver takes over (`amdgpu`, `i9
 - Settings: `/etc/consolefont.conf` with `FONT=ter-v24n` (or `auto`, or `none` to leave the font alone). By hand, as root: `consolefont ter-v20n`, `consolefont auto`, `consolefont none`.
 - It runs on every console, the text login and the fall-back `agetty` sessions included. It does not touch dkconsole, which draws its own font. If it fails, the earlier font stays and `setfont` is retried five times at boot.
 - Not tested under SELinux yet.
+- All the Terminus sizes are installed (12 to 32 rows, normal `n` and bold `b`, several character sets): `ls /usr/share/consolefonts/ter-v*` lists the common ones (`ter-v12n` to `ter-v32b`; `v` is the Unicode set that covers most languages). `FONT=` takes any of them, so the automatic choice is only the default. Try one with `consolefont ter-v20b`.

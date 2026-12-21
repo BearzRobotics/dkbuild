@@ -76,7 +76,15 @@ scope_stop() {
 }
 
 started() { dinitctl --quiet is-started "$1" >/dev/null 2>&1; }
-known() { [ -f "/etc/dinit.d/$1" ] || [ -f "/etc/dinit.d/${1%%@*}@" ] || [ -f "/usr/lib/dinit.d/$1" ]; }
+# service files: the administrator's /etc/dinit.d first, then the packages' /usr/lib/dinit.d (a template is NAME@)
+svcfile() {
+    for d in /etc/dinit.d /usr/lib/dinit.d; do
+        [ -f "$d/$1" ] && { echo "$d/$1"; return 0; }
+        [ -f "$d/${1%%@*}@" ] && { echo "$d/${1%%@*}@"; return 0; }
+    done
+    return 1
+}
+known() { svcfile "$1" >/dev/null; }
 enabled() { [ -e "/etc/dinit.d/boot.d/$1" ]; }
 
 # Reload is SIGHUP for the services whose systemd units reload that way (the
@@ -115,9 +123,8 @@ show() {
             esac
             if enabled "$s"; then file=enabled; else file=disabled; fi
             desc=
-            f=/etc/dinit.d/$s
-            [ -f "$f" ] || f=/etc/dinit.d/${s%%@*}@
-            [ -f "$f" ] && desc=$(sed -n '1s/^# *//p' "$f" | sed 's/:.*//')
+            f=$(svcfile "$s") || f=
+            [ -n "$f" ] && desc=$(sed -n '1s/^# *//p' "$f" | sed 's/:.*//')
             [ -n "$desc" ] || desc=$s ;;
     esac
     [ "$load" = not-found ] && desc=
@@ -193,7 +200,7 @@ for u in $units; do
             if [ $now = 1 ]; then
                 dinitctl enable "$s" || rc=1
             else
-                mkdir -p /etc/dinit.d/boot.d && ln -sf "../$s" "/etc/dinit.d/boot.d/$s" || rc=1
+                mkdir -p /etc/dinit.d/boot.d && ln -sf "$(svcfile "$s" || echo "../$s")" "/etc/dinit.d/boot.d/$s" || rc=1
             fi ;;
         *:disable)
             if [ $now = 1 ]; then dinitctl disable "$s" || rc=1; else rm -f "/etc/dinit.d/boot.d/$s"; fi ;;

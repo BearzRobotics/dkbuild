@@ -5,6 +5,8 @@
 Committed on `new-build-machine`, nothing pushed (about 160 commits ahead). `dkworld` is running pass 49 (`work/world49.log`), compiling brave; queued packages wait for it.
 Linger was turned on for the build user (`loginctl enable-linger`), so that `dkworld` and `dkbuild-caddy` (fenriros.dev and repo.fenriros.dev) survive a logout; undo: `loginctl disable-linger`.
 
+**Service files moved (2026-12-20, not built, not committed):** all packages now install their dinit services in `/usr/lib/dinit.d` (160 recipes, `dinit-services` r27, `dkconsole` with `-Ddinit-dir=lib/dinit.d`); only `boot` (with `boot.d`) and `keymap` stay in `/etc/dinit.d`. `image.zig` copies `tty1` and `greetd` to `/etc/dinit.d` before editing them, and its `boot.d` links are absolute. SELinux: `fenriros.fc` labels `/usr/lib/dinit.d` (selinux-policy-targeted r13). **Still to do in dkinstaller** (its own repo, not edited): `plan.zig` `selinux_service` and the `ln -sf ../selinux` step (1370, 1405) and the `filesystems` log sed (982-983) look in `/etc/dinit.d` and now silently skip; `probe.zig:1485` looks for `text-boot` there; docs/ISO-REQUIREMENTS.md lines 120 and 138. Unknown until a boot test: whether dinit follows the old dangling `../NAME` links in `boot.d` (dinit-services' upgrade script rewrites the ones it can).
+
 **Failing:** return-to-albion, blender, cef, chromium, directx-shader-compiler, openpgl (the last two not looked at this pass).
 - return-to-albion r8 is in `repo/` but **broken** (no .NET files in the launcher; Godot exits 0 when the C# publish fails). r9 is queued: it fails and prints the MSBuild log. The same export works on the test PC, outside the sandbox.
 - blender r9, chromium r5, cef r6: fixes committed, no clean retry yet.

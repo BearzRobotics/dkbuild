@@ -56,9 +56,15 @@
 # of them: `git ls-remote <url> 'refs/tags/<tag>^{}'` for commits; pnpm's "dist.integrity" from
 # registry.npmjs.org/pnpm/<version>; the SDK's sha512 from Microsoft's releases.json; sha256sum of the .NET
 # archive https://github.com/dotnet/dotnet/archive/<commit>.tar.gz.
+# r6 (2026-12-20, the user): Brave tried to open the KDE wallet (kwalletd, started through D-Bus) and showed "no suitable GPG
+# encryption keys found" (KWallet's own wallet-creation wizard). The launcher now defaults to --password-store=gnome-libsecret and
+# gnome-keyring is a rundep, so there is a Secret Service to store the passwords in; Chromium falls back to its plain store when
+# none answers. Not tested: the check is Brave's first start under dkde, then Settings > Autofill > Passwords. KDE users can
+# set BRAVE_FLAGS="--password-store=kwallet6" in /etc/brave/brave.conf.
+
 name = "brave"
 version = "1.99.57"
-release = 5
+release = 6
 summary = "Brave web browser"
 license = "MPL-2.0 AND BSD-3-Clause"
 homepage = "https://brave.com"
@@ -78,7 +84,7 @@ builddeps = ["compiler-rt-sanitizer-headers", "libatomic-chimera-devel", "libato
              "llvm-devel", "mesa-devel", "minizip-devel", "musl-bsd-headers", "nss-devel", "openssl-devel", "opus-devel",
              "pciutils-devel", "pipewire-devel", "qt6-qtbase-devel", "snappy-devel", "speex-devel", "sqlite-devel",
              "xcbproto", "zlib-ng-compat-devel", "zstd-devel"]
-rundeps = ["hwdata", "xdg-utils"]
+rundeps = ["hwdata", "xdg-utils", "gnome-keyring"]
 # jobs:12 as packages/c/chromium: also marks the build heavy, so a world runs
 # it alone (beside Chromium or Electron it would exhaust the host's memory)
 options = ["!check", "jobs:12", "cargodeps", "cargolock=tools/crates/gnrt"]

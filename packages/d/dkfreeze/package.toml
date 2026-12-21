@@ -2,10 +2,12 @@
 # project's packaging/fenriros/ draft. Optional: not in any image, and disabled until `dkfreeze enable`.
 # No release tag yet, so the source is the archive of a commit. Unit tests pass upstream; never run in a VM,
 # with SELinux, or on a disk.
+# 2026-12-20 (the user): the dinit service files are installed in /usr/lib/dinit.d (they were in /etc/dinit.d, which is for the
+# administrator: overrides and the boot.d links that enable a service).
 name = "dkfreeze"
 # 0.1.0_rc3 (2026-12-13, the documentation-audit session's release; pre-release (rc1 was a commit); -h/-V, per-command help, `update auto` exits 1 when no package manager is found). Same build steps.
 version = "0.1.0_rc3"
-release = 1
+release = 2
 summary = "Reset-on-reboot: an overlay over a read-only root, cleared at every boot"
 license = "GPL-2.0-or-later"
 homepage = "https://github.com/BearzRobotics/dkfreeze"
@@ -31,6 +33,6 @@ cat initramfs/core/dkfreeze-hook.sh initramfs/adapters/dkinitramfs/adapter.sh > 
 chmod 755 "$pkgdir/usr/lib/dkinitramfs/hooks/post-mount.d/60-dkfreeze"
 # the FenrirOS integration: the update preset (apk + dksysconf) and the dinit service of the maintenance runner (not enabled)
 install -Dm644 packaging/fenriros/dkfreeze.toml "$pkgdir/etc/dkfreeze.toml"
-install -Dm644 packaging/fenriros/dkfreeze-maintenance "$pkgdir/etc/dinit.d/dkfreeze-maintenance"
+install -Dm644 packaging/fenriros/dkfreeze-maintenance "$pkgdir/usr/lib/dinit.d/dkfreeze-maintenance"
 '''
 # the new hook gets into the initramfs through dksysconf's initramfs task (it watches /usr/lib/dkinitramfs/hooks)

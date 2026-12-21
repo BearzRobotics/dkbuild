@@ -1,7 +1,11 @@
 # Follows the DKRescue post's build of lua 5.4.8.
+# r5 (2026-12-20, the user): the default search path. Lua compiles the root of its module directories into luaconf.h
+# (LUA_ROOT, "/usr/local/"), and INSTALL_TOP at install time does not change it: the interpreter looked in
+# /usr/local/{lib,share}/lua/5.4 while every lua5.4-* module (lfs, socket, expat, sec, zlib) is installed in /usr/{lib,share}/lua/5.4,
+# so Prosody could not load "lfs". The root is set to /usr/ in luaconf.h (sed below, checked by the grep).
 name = "lua"
 version = "5.4.8"
-release = 4
+release = 5
 summary = "Lua scripting language"
 license = "MIT"
 homepage = "https://www.lua.org"
@@ -13,6 +17,8 @@ source = [
 ]
 
 build = '''
+sed -i -E 's|^(#define LUA_ROOT[[:space:]]+)"/usr/local/"|\1"/usr/"|' src/luaconf.h
+grep -qE '^#define LUA_ROOT[[:space:]]+"/usr/"' src/luaconf.h
 make linux CC="$CC" AR="llvm-ar rcu" RANLIB=llvm-ranlib MYCFLAGS=-fPIC -j$jobs
 '''
 install = '''

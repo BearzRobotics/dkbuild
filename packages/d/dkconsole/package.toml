@@ -17,6 +17,8 @@
 # 0.3.1 (2026-12-02, the user: update and build it): from 0.2.0. New upstream settings: `mode` (a display resolution such as 1920x1080@60) and `display`
 # (which connector), a `config` command, `report`, `recovery`, the fallback to agetty after three crashes in a minute. Relicensed GPL-2.0-or-later in 0.3.1.
 # Installs /usr/share/dkconsole/config.example.toml (the documented defaults). Only run in QEMU upstream so far; the images still use agetty (console = "agetty").
+# 2026-12-20 (the user): the dinit service files are installed in /usr/lib/dinit.d (they were in /etc/dinit.d, which is for the
+# administrator: overrides and the boot.d links that enable a service).
 name = "dkconsole"
 # 0.7.0_rc8 (2026-12-13, tag v0.7.0-rc8, the dkconsole session; pre-release, replaces rc7, which was never built): `dkconsole recovery status` exits 1 when the crash records cannot be read; the manual
 # pages, config.example.toml and the README now match the code. No new dependencies (dkterm 0.4.0, toml 0.3.0). Same build steps as rc7 (the default color-scheme is still linux).
@@ -32,7 +34,7 @@ name = "dkconsole"
 # 0.7.0_rc10 (2026-12-18, the dkconsole session's release; pre-release): a Scroll Lock hold shows HELD and typing releases it. Same build steps as rc9.
 # 0.7.0_rc11 (2026-12-18, the dkconsole session's release; pre-release): drop-down terminal on F12. Same build steps.
 version = "0.7.0_rc11"
-release = 1
+release = 2
 summary = "Text console for Linux virtual terminals; replaces agetty"
 license = "GPL-2.0-or-later"
 homepage = "https://github.com/BearzRobotics/dkconsole"
@@ -54,8 +56,14 @@ for p in zig-pkg/*; do
     [ -L "$p" ] || continue
     t=$(readlink -f "$p"); rm "$p"; cp -a "$t" "$p"
 done
-%zig_build -Ddinit-dir=../etc/dinit.d
+%zig_build -Ddinit-dir=lib/dinit.d
 # dktty1 to dktty9 (dinit services, not enabled) are installed by the build; the systemd units are not used here
 rm -rf "$pkgdir/usr/lib/systemd"
+# dktty10 to dktty12 (the user, 2026-12-20: text consoles up to tty12; upstream's build makes services for VT 1 to 9 only, dkconsole itself takes
+# --vt up to 63): the same service as dktty9 with the number changed. Not enabled. Drop this when upstream's build.zig makes them.
+for n in 10 11 12; do
+    sed -e "s/dktty9/dktty$n/g" -e "s/--vt 9/--vt $n/" -e "s/tty9/tty$n/g" -e "s/virtual terminal 9/virtual terminal $n/" -e "s/VT 9/VT $n/g" "$pkgdir/usr/lib/dinit.d/dktty9" > "$pkgdir/usr/lib/dinit.d/dktty$n"
+    grep -q "^command *= /usr/bin/dkconsole --vt $n\$" "$pkgdir/usr/lib/dinit.d/dktty$n"
+done
 install -Dm644 LICENSE "$pkgdir/usr/share/licenses/dkconsole/LICENSE"
 '''

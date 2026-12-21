@@ -271,14 +271,15 @@ the boot loaders you did not pick (GRUB keeps only this firmware's platform pack
 ## 5a. Services (dinit)
 
 FenrirOS starts services with dinit. The `boot` service waits for everything linked in `/etc/dinit.d/boot.d/` (its `waits-for.d: boot.d` line), so **a service
-starts at boot when it has a link there**. The service descriptions are files, one per service, in `/etc/dinit.d` (and `/usr/lib/dinit.d`, which packages are
-moving to). The first comment line of a file is its label on the installer's services screen.
+starts at boot when it has a link there**. The service descriptions are files, one per service. Packages install theirs in `/usr/lib/dinit.d`; `/etc/dinit.d` is yours:
+`boot` and `boot.d`, services you write, and a copy of a package's service that you changed (dinit looks in `/etc/dinit.d` first, so a file there with the same name
+replaces the package's, and an upgrade does not overwrite it). The first comment line of a file is its label on the installer's services screen.
 
 ```sh
-ls /mnt/target/etc/dinit.d /mnt/target/etc/dinit.d/boot.d          # what exists, and what starts
+ls /mnt/target/usr/lib/dinit.d /mnt/target/etc/dinit.d /mnt/target/etc/dinit.d/boot.d   # what exists, and what starts
 cd /mnt/target/etc/dinit.d
-ln -sfn ../cronie boot.d/cronie                                    # enable: a service file in /etc/dinit.d
-ln -sfn /usr/lib/dinit.d/NAME boot.d/NAME                          # enable: a service file in /usr/lib/dinit.d (note: the path inside the new system)
+ln -sfn /usr/lib/dinit.d/cronie boot.d/cronie                      # enable a packaged service (note: the path inside the new system)
+ln -sfn ../mydaemon boot.d/mydaemon                                # enable a service of your own, a file in /etc/dinit.d
 rm boot.d/cronie                                                   # disable
 ```
 
@@ -287,16 +288,16 @@ shows what is up, `dinitctl start|stop|restart NAME` runs it for this boot only.
 service directory (not tried here). Packages that install a service do not link it: that is yours to decide.
 
 - **Keep the ones that boot needs**: `tty1`, `udevd`, `rcboot` and the file system services are pulled in by `boot` and by each other, not by `boot.d`. Do not delete
-  files from `/etc/dinit.d` to "turn a service off"; remove its link.
+  files from `/usr/lib/dinit.d` or `/etc/dinit.d` to "turn a service off"; remove its link.
 - **A service whose dependency is missing stops the boot** ("could not load dependency"): the dkde image's `cupsd` needs `avahi-daemon`, for example. Enable the
   dependency first, or leave it off.
-- **Two services on one console clash.** `dkconsole`'s `dktty2` to `dktty9` replace the agetty `tty2` to `tty9`: `rm boot.d/tty2; ln -s ../dktty2 boot.d/dktty2`.
+- **Two services on one console clash.** `dkconsole`'s `dktty2` to `dktty9` replace the agetty `tty2` to `tty9`: `rm boot.d/tty2; ln -s /usr/lib/dinit.d/dktty2 boot.d/dktty2`.
   `tty1` stays agetty.
 - **Servers that listen on the network** (`sshd`, `cupsd`, database and web servers) are the ones to think about before enabling.
 
 ### Writing a service file
 
-A file in `/etc/dinit.d` (mode 0644) named after the service. `man dinit-service` has every setting. A background program that stays in the foreground:
+A file in `/etc/dinit.d` (mode 0644; packages use `/usr/lib/dinit.d` for theirs) named after the service. `man dinit-service` has every setting. A background program that stays in the foreground:
 
 ```
 # My daemon: the label shown on the installer's services screen
@@ -381,7 +382,7 @@ Nothing is needed for DHCP on a wired interface (the system's default). Otherwis
 
 ```sh
 sed -i 's/^SELINUX=.*/SELINUX=enforcing/' /mnt/target/etc/selinux/config      # or permissive, or disabled
-ln -sfn ../selinux /mnt/target/etc/dinit.d/boot.d/selinux                      # the service loads the policy at boot
+ln -sfn /usr/lib/dinit.d/selinux /mnt/target/etc/dinit.d/boot.d/selinux                      # the service loads the policy at boot
 ```
 
 The installer defaults to enforcing. The policy is loaded by the `selinux` service (`load_policy -i`) and, before init, by a dkinitramfs hook (step 6). Without the

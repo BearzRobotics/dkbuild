@@ -42,3 +42,7 @@ These pages are about the system you run. On an installed system they are in `/u
 | [selinux.md](selinux.md) | SELinux and dksysconf |
 | [hardening.md](hardening.md) | security features of the build |
 | [dkbuild.md](dkbuild.md) | how the distribution is built |
+
+## Improving these pages
+
+These pages are plain Markdown files in the dkbuild repository (`docs/os/`), installed by the `fenriros-doc` package. Found a mistake, or something missing? See https://fenriros.dev/contribute/ (or CONTRIBUTING.md in the repository) for how to send a fix.

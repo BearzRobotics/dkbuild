@@ -104,7 +104,7 @@ distrobox enter ubuntu
 
 ## Things to know
 
-- **Nothing is enabled for you.** Services are installed in `/etc/dinit.d/` and stay off until you run `dinitctl enable NAME`. `dinitctl list` shows what is running.
+- **Nothing is enabled for you.** Services are installed in `/usr/lib/dinit.d/` and stay off until you run `dinitctl enable NAME`. `dinitctl list` shows what is running.
 - **SELinux.** Containers have not been tried with FenrirOS's SELinux policy. If something is denied, `sudo dkreport --sections selinux,boot` collects it for a bug report.
 - **Disk space.** Images and layers live in `/var/lib/docker` (Docker), `/var/lib/containers` (Podman as root), `~/.local/share/containers` (Podman as a user) and `/var/lib/incus`. Clean up with
   `podman system prune`, `docker system prune`, or `incus image list`.

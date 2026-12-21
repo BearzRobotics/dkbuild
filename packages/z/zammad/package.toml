@@ -17,9 +17,11 @@
 # embeds into a real newline and a bare quote ("rake aborted! SyntaxError"): a %q literal now. Checked: the generated Rakefile passes `ruby -c`.
 # r4: nothing installed is group- or world-writable (PKG-01).
 # r5 (2026-12-17): ruby3.4 instead of ruby (4.0 now): PATH has /usr/lib/ruby3.4/bin in the build and in files/run.
+# 2026-12-20 (the user): the dinit service files are installed in /usr/lib/dinit.d (they were in /etc/dinit.d, which is for the
+# administrator: overrides and the boot.d links that enable a service).
 name = "zammad"
 version = "7.2.3"
-release = 5
+release = 6
 summary = "Web-based help desk and customer support system"
 license = "AGPL-3.0-only"
 homepage = "https://zammad.org"
@@ -75,7 +77,7 @@ mkdir -p "$d"
 cp -a . "$d/"
 rm -rf "$d/node_modules" "$d/vendor/cache" "$d"/vendor/bundle/ruby/*/cache "$d/tmp"/* "$d/.dkpub" "$d/spec" "$d/test" "$d/.github"
 install -Dm755 $pkgfiles/run "$pkgdir/usr/lib/zammad/run"
-for s in web websocket worker; do install -Dm644 $pkgfiles/zammad-$s "$pkgdir/etc/dinit.d/zammad-$s"; done
+for s in web websocket worker; do install -Dm644 $pkgfiles/zammad-$s "$pkgdir/usr/lib/dinit.d/zammad-$s"; done
 install -Dm644 $pkgfiles/sysusers.conf "$pkgdir/usr/lib/sysusers.d/zammad.conf"
 install -Dm644 /dev/stdin "$pkgdir/usr/lib/tmpfiles.d/zammad.conf" <<EOF2
 d /etc/zammad 0750 root zammad -

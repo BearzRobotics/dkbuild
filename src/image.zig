@@ -348,10 +348,10 @@ pub fn script(arena: Allocator, img: Image) Allocator.Error![]const u8 {
         try s.appendSlice(arena, "echo '==> console (dkconsole)'\n[ -x /target/usr/bin/dkconsole ] || { echo \"error: no /usr/bin/dkconsole (the package did not install it)\" >&2; exit 1; }\n");
         var n: u8 = img.console_first;
         while (n <= img.console_vts) : (n += 1) try w.add(arena, &s,
-            \\[ -f /target/etc/dinit.d/dktty{0d} ] || {{ echo "error: no /etc/dinit.d/dktty{0d} (the dkconsole package ships it)" >&2; exit 1; }}
+            \\[ -f /target/usr/lib/dinit.d/dktty{0d} ] || [ -f /target/etc/dinit.d/dktty{0d} ] || {{ echo "error: no /usr/lib/dinit.d/dktty{0d} (the dkconsole package ships it)" >&2; exit 1; }}
             \\if grep -qx 'depends-ms: tty{0d}' /target/etc/dinit.d/boot; then echo "error: the boot service still starts tty{0d} itself: dinit-services 1-r19 or later is needed" >&2; exit 1; fi
             \\rm -f /target/etc/dinit.d/boot.d/tty{0d}
-            \\ln -sfn ../dktty{0d} /target/etc/dinit.d/boot.d/dktty{0d}
+            \\ln -sfn /usr/lib/dinit.d/dktty{0d} /target/etc/dinit.d/boot.d/dktty{0d}
             \\
         , .{n});
     }
@@ -394,6 +394,7 @@ pub fn script(arena: Allocator, img: Image) Allocator.Error![]const u8 {
             \\[ -f /target/usr/lib/security/pam_elogind.so ] || { echo "error: seat = \"elogind\" but no pam_elogind.so (add the elogind package)" >&2; exit 1; }
             \\[ -f /target/etc/pam.d/greetd ] || { mkdir -p /target/etc/pam.d; cp /target/usr/lib/pam.d/greetd /target/etc/pam.d/greetd; }
             \\echo 'session  optional pam_elogind.so' >> /target/etc/pam.d/greetd
+            \\[ -f /target/etc/dinit.d/greetd ] || cp /target/usr/lib/dinit.d/greetd /target/etc/dinit.d/greetd
             \\sed -i 's/^depends-on: seatd$/depends-on: elogind/' /target/etc/dinit.d/greetd
             \\grep -q '^depends-on: elogind$' /target/etc/dinit.d/greetd || { echo "error: /etc/dinit.d/greetd has no 'depends-on: seatd' line to point at elogind" >&2; exit 1; }
             \\
@@ -411,7 +412,7 @@ pub fn script(arena: Allocator, img: Image) Allocator.Error![]const u8 {
     }
     if (img.autologin.len > 0 and !greetd) try w.add(arena, &s,
         \\echo '==> autologin'
-        \\[ -f /target/etc/dinit.d/tty1 ] || {{ echo "error: no /etc/dinit.d/tty1 to log in on (add dinit-services)" >&2; exit 1; }}
+        \\[ -f /target/etc/dinit.d/tty1 ] || cp /target/usr/lib/dinit.d/tty1 /target/etc/dinit.d/tty1 2>/dev/null || {{ echo "error: no /usr/lib/dinit.d/tty1 to log in on (add dinit-services)" >&2; exit 1; }}
         \\sed -i 's|^command = /sbin/agetty |command = /sbin/agetty --autologin {s} |' /target/etc/dinit.d/tty1
         \\
     , .{img.autologin});
@@ -480,6 +481,11 @@ pub fn script(arena: Allocator, img: Image) Allocator.Error![]const u8 {
                 \\image   = /boot/vmlinuz
                 \\    label  = {0s}-text
                 \\    append = "root=live:LABEL={1s} nosplash fenriros.text fenriros.build=@BUILDID@"
+                \\    initrd = /boot/initrd.img
+                \\
+                \\image   = /boot/vmlinuz
+                \\    label  = {0s}-storage
+                \\    append = "root=live:LABEL={1s} nvme_core.default_ps_max_latency_us=0 pcie_aspm=off pcie_port_pm=off fenriros.build=@BUILDID@"
                 \\    initrd = /boot/initrd.img
                 \\EOF
                 \\sed -i "s/@BUILDID@/$buildid/g" "$t/boot/dklilo.conf"
@@ -831,7 +837,7 @@ test "image files parse; bad outputs, excluded packages and odd names are refuse
     try std.testing.expect(std.mem.indexOf(u8, ls, "default = base\n") != null);
     // the disc and every menu entry carry the same new ID
     try std.testing.expect(std.mem.indexOf(u8, ls, "\necho \"$buildid\" > \"$t/live/build.id\"\n") != null);
-    try std.testing.expectEqual(@as(usize, 5), std.mem.count(u8, ls, " fenriros.build=@BUILDID@\"\n"));
+    try std.testing.expectEqual(@as(usize, 6), std.mem.count(u8, ls, " fenriros.build=@BUILDID@\"\n"));
     try std.testing.expect(std.mem.indexOf(u8, ls, "nosplash fenriros.text") != null);
     try std.testing.expect(std.mem.indexOf(u8, ls, "\nsed -i \"s/@BUILDID@/$buildid/g\" \"$t/boot/dklilo.conf\"\n") != null);
     // the system and the disc say which build they are, with the same ID as the boot entries
@@ -934,8 +940,8 @@ test "console = dkconsole swaps tty2-tty6 in boot.d for dktty2-dktty6, keeping t
     const s = try script(a, try parse(a, head ++ "console = \"dkconsole\"\n", &diag));
     try std.testing.expect(std.mem.indexOf(u8, s, " dkconsole") != null);
     try std.testing.expect(std.mem.indexOf(u8, s, "rm -f /target/etc/dinit.d/boot.d/tty2\n") != null);
-    try std.testing.expect(std.mem.indexOf(u8, s, "ln -sfn ../dktty2 /target/etc/dinit.d/boot.d/dktty2\n") != null);
-    try std.testing.expect(std.mem.indexOf(u8, s, "ln -sfn ../dktty6 /target/etc/dinit.d/boot.d/dktty6\n") != null);
+    try std.testing.expect(std.mem.indexOf(u8, s, "ln -sfn /usr/lib/dinit.d/dktty2 /target/etc/dinit.d/boot.d/dktty2\n") != null);
+    try std.testing.expect(std.mem.indexOf(u8, s, "ln -sfn /usr/lib/dinit.d/dktty6 /target/etc/dinit.d/boot.d/dktty6\n") != null);
     try std.testing.expect(std.mem.indexOf(u8, s, "dktty1") == null);
     // nothing rewrites a service file
     try std.testing.expect(std.mem.indexOf(u8, s, "command = /usr/bin/dkconsole") == null);

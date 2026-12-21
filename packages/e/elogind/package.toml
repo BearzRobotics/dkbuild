@@ -10,6 +10,8 @@
 # 2026-11-11: PAM on: pam_elogind registers the sessions SDDM opens (seats for Plasma
 # and Xfce); the system's login and su keep using /etc/shadow directly.
 # r8: rescan: libsystemd.pc is a link, and pc:libsystemd had no provider (BC-07).
+# 2026-12-20 (the user): the dinit service files are installed in /usr/lib/dinit.d (they were in /etc/dinit.d, which is for the
+# administrator: overrides and the boot.d links that enable a service).
 name = "elogind"
 version = "255.17"
 # r7: the readiness patch wrote "READY=1" without a newline; dinit 0.23 counts the service as ready only when the notification
@@ -17,7 +19,7 @@ version = "255.17"
 # (found booting the dkde-devel ISO of 2026-11-24 in QEMU: elogind failed, and greetd with it: no desktop). The patch line now writes "READY=1\n".
 # r9 (2026-12-07, the user: reboot from the desktop did nothing): reboot and halt are in /usr/sbin (dinit's shutdown), not /usr/bin, so elogind ran programs that were not there.
 # r10 (2026-12-07): the elogind-prepare service makes and labels /run/systemd for SELinux (from dinit-services r21, which did it at every boot, also on systems that use seatd).
-release = 11
+release = 12
 summary = "Standalone version of logind"
 license = "GPL-2.0-or-later AND LGPL-2.0-or-later"
 homepage = "https://github.com/elogind/elogind"
@@ -62,9 +64,9 @@ ln -sf elogind "$pkgdir/usr/include/systemd"
 install -Dm644 src/systemd/sd-id128.h "$pkgdir/usr/include/sd-id128.h"
 install -Dm644 src/systemd/_sd-common.h "$pkgdir/usr/include/_sd-common.h"
 # service file
-install -Dm644 $pkgfiles/elogind "$pkgdir/etc/dinit.d/elogind"
-install -Dm644 $pkgfiles/elogind-prepare "$pkgdir/etc/dinit.d/elogind-prepare"
-install -Dm755 $pkgfiles/elogind-prepare.sh "$pkgdir/etc/dinit.d/elogind-prepare.sh"
+install -Dm644 $pkgfiles/elogind "$pkgdir/usr/lib/dinit.d/elogind"
+install -Dm644 $pkgfiles/elogind-prepare "$pkgdir/usr/lib/dinit.d/elogind-prepare"
+install -Dm755 $pkgfiles/elogind-prepare.sh "$pkgdir/usr/lib/dinit.d/elogind-prepare.sh"
 # busctl provided by tangle
 rm -rf "$pkgdir/usr/bin/busctl"
 rm -rf "$pkgdir/usr/share/man/man1/busctl.1"

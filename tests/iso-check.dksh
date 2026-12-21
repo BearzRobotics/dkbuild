@@ -276,14 +276,14 @@ check(len(miss) == 0, "modprobe, udev, its driver rule and its boot services are
 
 # ---- 4. the boot files are this tree's
 const bootFiles = text.split("early-filesystems.sh early-filesystems auxfscheck filesystems filesystems.sh late-filesystems late-filesystems.sh rootfscheck rootfscheck.sh rootrw rootrw.sh hwclock hwclock.sh udevd udev-trigger udev-settle modules modules.sh")
-fetch(map(bootFiles, f => "etc/dinit.d/${f}"))
+fetch(map(bootFiles, f => "usr/lib/dinit.d/${f}"))
 const differ = []
 for (f in bootFiles) {
 	const src = "packages/d/dinit-services/files/${f}"
 	if (!exists(src)) { continue }
-	const got = "${W}/r/etc/dinit.d/${f}"
+	const got = "${W}/r/usr/lib/dinit.d/${f}"
 	if (status(cmp -s $src $got) != 0) { list.push(differ, f) }
-	if (text.endsWith(f, ".sh") && (!has("/etc/dinit.d/${f}") || status(test -x $got) != 0)) { list.push(differ, "${f}(not-executable)") }
+	if (text.endsWith(f, ".sh") && (!has("/usr/lib/dinit.d/${f}") || status(test -x $got) != 0)) { list.push(differ, "${f}(not-executable)") }
 }
 check(len(differ) == 0, "the boot files are the tree's dinit-services files",
 	"boot files that differ from the tree (an older dinit-services, or changed by hand): ${text.join(differ, " ")}")

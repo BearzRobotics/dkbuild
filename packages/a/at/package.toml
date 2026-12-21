@@ -6,9 +6,11 @@
 # Owners and modes: at, atd's job directories and at.deny belong to the daemon user, which packaging (a user namespace
 # that maps only root) cannot give them. The package holds them as root's, with no set-id bits; scripts/post-install
 # changes the owner first and sets the mode after, so a script that fails leaves no set-id root program.
+# 2026-12-20 (the user): the dinit service files are installed in /usr/lib/dinit.d (they were in /etc/dinit.d, which is for the
+# administrator: overrides and the boot.d links that enable a service).
 name = "at"
 version = "3.2.5"
-release = 2
+release = 3
 summary = "Run commands at a later time (at, batch, atd)"
 license = "GPL-2.0-or-later"
 homepage = "https://salsa.debian.org/debian/at"
@@ -45,7 +47,7 @@ chmod 0755 "$pkgdir/usr/bin/at"
 rm "$pkgdir/var/spool/atd/jobs/.SEQ"
 # atrun is for systems without atd (Debian drops it too)
 rm "$pkgdir"/usr/sbin/atrun "$pkgdir"/usr/share/man/man8/atrun.8
-install -Dm644 $pkgfiles/atd "$pkgdir/etc/dinit.d/atd"
+install -Dm644 $pkgfiles/atd "$pkgdir/usr/lib/dinit.d/atd"
 install -Dm644 $pkgfiles/atd.pam "$pkgdir/usr/lib/pam.d/atd"
 install -Dm644 COPYING "$pkgdir/usr/share/licenses/at/COPYING"
 '''

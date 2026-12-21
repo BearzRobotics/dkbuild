@@ -23,10 +23,15 @@ These pages are about the system you run. On an installed system they are in `/u
 | [updating.md](updating.md) | apk: installing, updating |
 | [milestones.md](milestones.md) | version numbers, and the archive of each milestone |
 | [flatpak.md](flatpak.md) | applications from Flathub |
+| [containers.md](containers.md) | Podman, Docker, Incus and Distrobox, for those who want containers |
+| [mox.md](mox.md) | a mail server: mox (SMTP, IMAP, webmail), and the DNS it needs |
+| [prosody.md](prosody.md) | a chat server: Prosody (XMPP) |
+| [vaultwarden.md](vaultwarden.md) | a password vault: Vaultwarden (Bitwarden-compatible) |
 | [console.md](console.md) | text consoles |
 | [kernels.md](kernels.md) | new kernels, and building your own |
 | [tools.md](tools.md) | the GNU tools or the Zig tools |
 | [alternatives.md](alternatives.md) | choosing between tools with the same name: `go`, the plain `gcc` names |
+| [reporting.md](reporting.md) | reporting a problem with `dkreport`, which keeps your names and addresses out |
 
 ## Repair, security and internals
 
@@ -37,3 +42,7 @@ These pages are about the system you run. On an installed system they are in `/u
 | [selinux.md](selinux.md) | SELinux and dksysconf |
 | [hardening.md](hardening.md) | security features of the build |
 | [dkbuild.md](dkbuild.md) | how the distribution is built |
+
+## Improving these pages
+
+These pages are plain Markdown files in the dkbuild repository (`docs/os/`), installed by the `fenriros-doc` package. Found a mistake, or something missing? See https://fenriros.dev/contribute/ (or CONTRIBUTING.md in the repository) for how to send a fix.

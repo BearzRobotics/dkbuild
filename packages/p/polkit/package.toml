@@ -15,12 +15,14 @@
 # r2: rebuilt with the empty directories it installs (dkbuild's splitter dropped them).
 # r3: dependencies on this tree's packages, not Chimera's names (built against the image's copies before).
 # r4: static libraries too (in polkit-static), for fully static programs on musl.
+# 2026-12-20 (the user): the dinit service files are installed in /usr/lib/dinit.d (they were in /etc/dinit.d, which is for the
+# administrator: overrides and the boot.d links that enable a service).
 name = "polkit"
 version = "128"
 # r7: the readiness patch wrote "READY=1" without a newline; dinit 0.23 counts the service as ready only when the notification
 # holds one, so it ignored the message, saw the pipe close, logged "readiness pipe not readable" and killed the service
 # (found booting the dkde-devel ISO of 2026-11-24 in QEMU: polkitd failed to start). The patch line now writes "READY=1\n".
-release = 8
+release = 9
 summary = "Toolkit for defining and handling authorizations"
 license = "GPL-2.0-or-later"
 homepage = "https://www.freedesktop.org/wiki/Software/polkit"
@@ -59,6 +61,6 @@ build = '''
 install = '''
 %meson_install
 rm -rf "$pkgdir/usr/lib/sysusers.d" "$pkgdir/usr/lib/tmpfiles.d" "$pkgdir/usr/lib/systemd"
-install -Dm644 $pkgfiles/polkitd "$pkgdir/etc/dinit.d/polkitd"
+install -Dm644 $pkgfiles/polkitd "$pkgdir/usr/lib/dinit.d/polkitd"
 install -Dm644 $pkgfiles/polkit-1.pam "$pkgdir/usr/lib/pam.d/polkit-1"
 '''

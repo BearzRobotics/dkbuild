@@ -6,13 +6,15 @@
 # gives others their own projects.
 # Based on Chimera Linux cports (BSD-2-Clause): user/incus. Its gtar patch is
 # not used (GNU tar is `tar` here).
+# 2026-12-20 (the user): the dinit service files are installed in /usr/lib/dinit.d (they were in /etc/dinit.d, which is for the
+# administrator: overrides and the boot.d links that enable a service).
 name = "incus"
 # 7.7.0 (from 6.17.0, 2026-11-27, for its security fixes: the 116 advisories on GitHub that day were all fixed by it).
 # A major release: it needs Linux 6.12, LXC 6.0, QEMU 8.2, nftables 1.0 and dnsmasq 2.90 (all met by this tree),
 # no longer ships lxd-to-incus, and a 6.x server's database is upgraded for good on first start (back it up first;
 # see upstream's release notes).
 version = "7.7.0"
-release = 1
+release = 2
 summary = "System container and virtual machine manager"
 license = "Apache-2.0"
 homepage = "https://linuxcontainers.org/incus"
@@ -46,8 +48,8 @@ CGO_ENABLED=0 go build -trimpath -tags "agent netgo osusergo" -o build/ ./cmd/in
 install = '''
 for b in build/*; do install -Dm755 "$b" "$pkgdir/usr/bin/$(basename "$b")"; done
 install -Dm755 $pkgfiles/incusd.wrapper "$pkgdir/usr/lib/incusd.wrapper"
-install -Dm644 $pkgfiles/incus "$pkgdir/etc/dinit.d/incus"
-install -Dm644 $pkgfiles/incus-user "$pkgdir/etc/dinit.d/incus-user"
+install -Dm644 $pkgfiles/incus "$pkgdir/usr/lib/dinit.d/incus"
+install -Dm644 $pkgfiles/incus-user "$pkgdir/usr/lib/dinit.d/incus-user"
 install -Dm644 $pkgfiles/sysusers.conf "$pkgdir/usr/lib/sysusers.d/incus.conf"
 install -Dm644 COPYING "$pkgdir/usr/share/licenses/incus/COPYING"
 '''

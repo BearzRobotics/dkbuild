@@ -24,7 +24,7 @@ for s in udevd syslogd dbus elogind; do
 done
 sudo dinitctl status hwclock | grep -q 'State: STARTED' && ok "hwclock started" || bad "hwclock did not start"
 sudo date -s '2001-01-01 00:00:00' >/dev/null
-sudo /etc/dinit.d/hwclock.sh >/dev/null 2>&1
+sudo /usr/lib/dinit.d/hwclock.sh >/dev/null 2>&1
 case $(date +%Y) in 2001) bad "hwclock.sh did not set the clock from the RTC" ;; *) ok "hwclock.sh sets the clock from the RTC" ;; esac
 n=$(lsmod | sed 1d | wc -l)
 [ "$n" -gt 0 ] && ok "$n kernel modules are loaded" || bad "lsmod is empty"
@@ -89,13 +89,13 @@ if [ -x /usr/bin/dkconsole ]; then
     try "dkconsole runs" dkconsole version
     # the package is installed in every image; the text consoles use it only with console = "dkconsole" (2026-12-04: all agetty for now)
     if [ -L /etc/dinit.d/boot.d/dktty2 ]; then
-        try "tty2 to tty6 are given to dkconsole, tty1 to agetty" sh -c 'grep -q "agetty" /etc/dinit.d/tty1 && for n in 2 3 4 5 6; do [ -L /etc/dinit.d/boot.d/dktty$n ] && [ ! -e /etc/dinit.d/boot.d/tty$n ] || exit 1; done'
+        try "tty2 to tty6 are given to dkconsole, tty1 to agetty" sh -c 'grep -q "agetty" /usr/lib/dinit.d/tty1 && for n in 2 3 4 5 6; do [ -L /etc/dinit.d/boot.d/dktty$n ] && [ ! -e /etc/dinit.d/boot.d/tty$n ] || exit 1; done'
         # a dkconsole that crashes at start shows as a service that is not started, or no process
         try "dkconsole is running on tty2 to tty6" sh -c 'sleep 5; for n in 2 3 4 5 6; do sudo dinitctl status dktty$n | grep -q "State: STARTED" && pgrep -f "dkconsole --vt $n" >/dev/null || { echo "dktty$n:"; sudo dinitctl status dktty$n; exit 1; }; done'
         info "dkconsole processes: $(pgrep -af 'dkconsole --vt' | tr '\n' ';')"
         sudo grep -a 'dkconsole\[' /var/log/messages 2>/dev/null | tail -30
     else
-        try "every text console runs agetty (dkconsole installed, not used)" sh -c 'for n in 1 2 3 4 5 6; do grep -q "agetty" /etc/dinit.d/tty$n || exit 1; done'
+        try "every text console runs agetty (dkconsole installed, not used)" sh -c 'for n in 1 2 3 4 5 6; do grep -q "agetty" /usr/lib/dinit.d/tty$n || exit 1; done'
     fi
 fi
 # tmux and GNU screen: start a detached session, type into it, read the screen back, list it (detached), kill it (2026-12-06)

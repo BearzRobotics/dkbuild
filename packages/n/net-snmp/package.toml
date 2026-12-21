@@ -4,9 +4,11 @@
 # No Perl modules or embedded Perl: nothing here uses them.
 # pciutils-devel, e2fsprogs-devel, ncurses-devel declared: the old build image had what the build uses; without it the feature was left out
 # silently (2026-11-30, comparing the rebuild's packages with the old ones).
+# 2026-12-20 (the user): the dinit service files are installed in /usr/lib/dinit.d (they were in /etc/dinit.d, which is for the
+# administrator: overrides and the boot.d links that enable a service).
 name = "net-snmp"
 version = "5.9.5.2"
-release = 4
+release = 5
 summary = "Simple Network Management Protocol tools"
 license = "BSD-3-Clause AND MIT"
 homepage = "http://www.net-snmp.org"
@@ -39,17 +41,17 @@ install = '''
 make DESTDIR="$pkgdir" install -j1
 install -Dm644 build/EXAMPLE.conf "$pkgdir/usr/share/examples/net-snmp/snmpd.conf" 2>/dev/null || install -Dm644 EXAMPLE.conf "$pkgdir/usr/share/examples/net-snmp/snmpd.conf"
 install -Dm644 $pkgfiles/snmptrapd.conf "$pkgdir/etc/snmp/snmptrapd.conf"
-install -Dm644 $pkgfiles/snmpd "$pkgdir/etc/dinit.d/snmpd"
-install -Dm644 $pkgfiles/snmptrapd "$pkgdir/etc/dinit.d/snmptrapd"
+install -Dm644 $pkgfiles/snmpd "$pkgdir/usr/lib/dinit.d/snmpd"
+install -Dm644 $pkgfiles/snmptrapd "$pkgdir/usr/lib/dinit.d/snmptrapd"
 install -Dm644 COPYING "$pkgdir/usr/share/licenses/net-snmp/COPYING"
 '''
 
 [subpackages.snmpd]
 summary = "SNMP agent"
-paths   = ["/usr/sbin/snmpd", "/usr/bin/net-snmp-create-v3-user", "/etc/dinit.d/snmpd", "/usr/share/examples/net-snmp/snmpd.conf"]
+paths   = ["/usr/sbin/snmpd", "/usr/bin/net-snmp-create-v3-user", "/usr/lib/dinit.d/snmpd", "/usr/share/examples/net-snmp/snmpd.conf"]
 depends = ["net-snmp"]
 
 [subpackages.snmptrapd]
 summary = "SNMP notification receiver"
-paths   = ["/usr/sbin/snmptrapd", "/etc/snmp/snmptrapd.conf", "/etc/dinit.d/snmptrapd"]
+paths   = ["/usr/sbin/snmptrapd", "/etc/snmp/snmptrapd.conf", "/usr/lib/dinit.d/snmptrapd"]
 depends = ["net-snmp"]

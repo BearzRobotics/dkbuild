@@ -27,3 +27,13 @@ else
 fi
 
 /usr/bin/echo | /usr/bin/sd-tmpfiles $TMPFILES_ARGS || :
+
+# sd-sysusers rewrites /etc/passwd, group, shadow and gshadow, and sd-tmpfiles makes directories: sd-tools is built without libselinux, so
+# the new files take the type of their directory (etc_t) instead of passwd_file_t and shadow_t, and the new directories their parent's
+# (/var/lib/NAME as var_lib_t, not the service's own type). Label them again when SELinux is running here; an installer chroot has no
+# /sys/fs/selinux, and is labelled as a whole afterwards.
+if [ -e /sys/fs/selinux/enforce ] && command -v restorecon >/dev/null 2>&1; then
+    restorecon -F /etc/passwd /etc/group /etc/shadow /etc/gshadow /etc/passwd- /etc/group- /etc/shadow- /etc/gshadow- 2>/dev/null || :
+    find /var/lib /var/log /var/cache /var/spool /var/empty -xdev -maxdepth 2 -exec restorecon -F {} + 2>/dev/null || :
+fi
+

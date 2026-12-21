@@ -10,9 +10,11 @@
 # Nothing is enabled by this package: the server image names the services it enables (firewalld, fail2ban, auditd, audit-rules).
 # r2 (2026-12-19): fail2ban did not start on the server ISO (QEMU). The sshd jail took the systemd backend, and recidive found no
 # /var/log/fail2ban.log before fail2ban had ever written it: a tmpfiles.d line makes the file at boot. Both fixes tried by hand in the booted ISO.
+# 2026-12-20 (the user): the dinit service files are installed in /usr/lib/dinit.d (they were in /etc/dinit.d, which is for the
+# administrator: overrides and the boot.d links that enable a service).
 name = "server-config"
 version = "1"
-release = 2
+release = 3
 summary = "FenrirOS server: ssh logging, fail2ban jails, log retention, audit rules"
 license = "MIT"
 homepage = "https://github.com/BearzRobotics/dkbuild"
@@ -28,6 +30,6 @@ install -Dm644 $pkgfiles/tmpfiles.conf "$pkgdir/usr/lib/tmpfiles.d/server-config
 grep -q '^backend  = polling$' "$pkgdir/etc/fail2ban/jail.d/00-fenriros-server.local"
 install -Dm644 $pkgfiles/logrotate-server "$pkgdir/etc/logrotate.d/fenriros-server"
 install -Dm640 $pkgfiles/audit.rules "$pkgdir/etc/audit/audit.rules"
-install -Dm644 $pkgfiles/dinit.d/auditd "$pkgdir/etc/dinit.d/auditd"
-install -Dm644 $pkgfiles/dinit.d/audit-rules "$pkgdir/etc/dinit.d/audit-rules"
+install -Dm644 $pkgfiles/dinit.d/auditd "$pkgdir/usr/lib/dinit.d/auditd"
+install -Dm644 $pkgfiles/dinit.d/audit-rules "$pkgdir/usr/lib/dinit.d/audit-rules"
 '''

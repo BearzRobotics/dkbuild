@@ -1,0 +1,38 @@
+# ncurses-examples: the ncurses test and demonstration programs (ncurses, tclock, firework, rain, worm, knight, ditto, ...), from
+# Thomas Dickey's separate examples tarball, built against the system ncurses (wide-character library). Asked for by the user 2026-12-20,
+# for John's ISO (images/uj.toml). Their names are generic (`ncurses`, `test`-like), so they are installed in /usr/lib/ncurses-examples,
+# not in /usr/bin, as Debian does: `/usr/lib/ncurses-examples/firework`. A release (dated, from the upstream archive).
+name = "ncurses-examples"
+version = "20251230"
+release = 1
+summary = "ncurses test and demonstration programs"
+license = "MIT"
+homepage = "https://invisible-island.net/ncurses/ncurses-examples.html"
+hostdeps = ["pkgconf"]
+builddeps = ["ncurses-devel"]
+options = ["!check"]
+
+source = [
+    { url = "https://invisible-island.net/archives/ncurses-examples/ncurses-examples-20251230.tgz", sha256 = "0e5048de61626d8f43c3852542f37232ebbbb8d30fdce1ad8fd8658a9cb453aa" },
+]
+
+setup = '''
+./configure --prefix=/usr --bindir=/usr/lib/ncurses-examples --mandir=/usr/share/man --datadir=/usr/share/ncurses-examples \
+    --with-ncursesw
+'''
+build = '''
+%make
+'''
+install = '''
+%make_install
+# `make install` installs only a chosen few of the programs; John wants all of them (2026-12-20): every program built here is
+# installed in /usr/lib/ncurses-examples (ELF files only: the sources and scripts in the build directory are not programs).
+for f in *; do
+    [ -f "$f" ] && [ -x "$f" ] || continue
+    [ "$(od -An -tx1 -N4 "$f" | tr -d ' \n')" = 7f454c46 ] || continue
+    install -Dm755 "$f" "$pkgdir/usr/lib/ncurses-examples/$f"
+done
+test -x "$pkgdir/usr/lib/ncurses-examples/firework"
+test "$(ls "$pkgdir/usr/lib/ncurses-examples" | wc -l)" -gt 40
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/ncurses-examples/COPYING"
+'''

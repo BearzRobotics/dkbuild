@@ -4,9 +4,11 @@
 # Source edits: patches/musl-rpmatch.patch gives musl the rpmatch() that ply-command-parser.c calls; patches/musl-execinfo.patch leaves the backtrace out of the crash report (musl has no execinfo.h); scripts/generate-version.sh reads the version from the name of the source directory when there is no git; it is replaced by the version.
 # r2: it starts and ends. dkinitramfs hooks (files/*-hook) start it when the kernel command line has `splash` (not with `nosplash`); the dinit service
 # plymouth-quit (linked into boot.d on install) closes it before the logins. The theme is upstream's default, spinner; a FenrirOS theme comes later.
+# 2026-12-20 (the user): the dinit service files are installed in /usr/lib/dinit.d (they were in /etc/dinit.d, which is for the
+# administrator: overrides and the boot.d links that enable a service).
 name = "plymouth"
 version = "26.134.222"
-release = 2
+release = 3
 summary = "Boot splash screen"
 license = "GPL-2.0-or-later"
 homepage = "https://www.freedesktop.org/wiki/Software/Plymouth/"
@@ -40,7 +42,7 @@ h="$pkgdir/usr/lib/dkinitramfs/hooks"
 install -Dm644 $pkgfiles/build-hook "$h/build.d/10-plymouth"
 install -Dm644 $pkgfiles/pre-mount-hook "$h/pre-mount.d/10-plymouth"
 install -Dm644 $pkgfiles/post-mount-hook "$h/post-mount.d/90-plymouth"
-install -Dm644 $pkgfiles/plymouth-quit "$pkgdir/etc/dinit.d/plymouth-quit"
+install -Dm644 $pkgfiles/plymouth-quit "$pkgdir/usr/lib/dinit.d/plymouth-quit"
 # next to the service: SELinux runs /etc/dinit.d/*.sh as init scripts, and refuses init a script under /usr/lib
-install -Dm755 $pkgfiles/quit.sh "$pkgdir/etc/dinit.d/plymouth-quit.sh"
+install -Dm755 $pkgfiles/quit.sh "$pkgdir/usr/lib/dinit.d/plymouth-quit.sh"
 '''

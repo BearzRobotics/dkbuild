@@ -27,9 +27,11 @@
 # loaded by the administrator, creates web user Admin/zabbix - the README
 # says to change it); no nginx site (an example in /usr/share/doc/zabbix).
 # Setup: /usr/share/doc/zabbix/README.FenrirOS.
+# 2026-12-20 (the user): the dinit service files are installed in /usr/lib/dinit.d (they were in /etc/dinit.d, which is for the
+# administrator: overrides and the boot.d links that enable a service).
 name = "zabbix"
 version = "8.0.0"
-release = 4
+release = 5
 summary = "Enterprise-class monitoring solution"
 license = "AGPL-3.0-only AND Apache-2.0 AND BSD-3-Clause AND MIT AND (EPL-1.0 OR LGPL-2.1-only)"
 homepage = "https://www.zabbix.com"
@@ -115,7 +117,7 @@ done
 cp -a ui "$pkgdir/usr/share/zabbix/frontend"
 ln -s /etc/zabbix/web/zabbix.conf.php "$pkgdir/usr/share/zabbix/frontend/conf/zabbix.conf.php"
 for s in server-pgsql server-mysql proxy-pgsql proxy-mysql proxy-sqlite3 agent agent2 web-service java-gateway; do
-    install -Dm644 $pkgfiles/zabbix-$s "$pkgdir/etc/dinit.d/zabbix-$s"
+    install -Dm644 $pkgfiles/zabbix-$s "$pkgdir/usr/lib/dinit.d/zabbix-$s"
 done
 install -Dm644 $pkgfiles/sysusers.conf "$pkgdir/usr/lib/sysusers.d/zabbix.conf"
 install -Dm644 $pkgfiles/tmpfiles.conf "$pkgdir/usr/lib/tmpfiles.d/zabbix.conf"
@@ -128,47 +130,47 @@ install -Dm644 COPYING "$pkgdir/usr/share/licenses/zabbix/COPYING"
 
 [subpackages.server-pgsql]
 summary = "Zabbix server for PostgreSQL"
-paths   = ["/usr/sbin/zabbix_server_pgsql", "/etc/dinit.d/zabbix-server-pgsql", "/usr/share/zabbix/database/postgresql"]
+paths   = ["/usr/sbin/zabbix_server_pgsql", "/usr/lib/dinit.d/zabbix-server-pgsql", "/usr/share/zabbix/database/postgresql"]
 depends = ["zabbix", "fping"]
 
 [subpackages.server-mysql]
 summary = "Zabbix server for MariaDB/MySQL"
-paths   = ["/usr/sbin/zabbix_server_mysql", "/etc/dinit.d/zabbix-server-mysql", "/usr/share/zabbix/database/mysql"]
+paths   = ["/usr/sbin/zabbix_server_mysql", "/usr/lib/dinit.d/zabbix-server-mysql", "/usr/share/zabbix/database/mysql"]
 depends = ["zabbix", "fping"]
 
 [subpackages.proxy-pgsql]
 summary = "Zabbix proxy for PostgreSQL"
-paths   = ["/usr/sbin/zabbix_proxy_pgsql", "/etc/dinit.d/zabbix-proxy-pgsql"]
+paths   = ["/usr/sbin/zabbix_proxy_pgsql", "/usr/lib/dinit.d/zabbix-proxy-pgsql"]
 depends = ["zabbix", "fping"]
 
 [subpackages.proxy-mysql]
 summary = "Zabbix proxy for MariaDB/MySQL"
-paths   = ["/usr/sbin/zabbix_proxy_mysql", "/etc/dinit.d/zabbix-proxy-mysql"]
+paths   = ["/usr/sbin/zabbix_proxy_mysql", "/usr/lib/dinit.d/zabbix-proxy-mysql"]
 depends = ["zabbix", "fping"]
 
 [subpackages.proxy-sqlite3]
 summary = "Zabbix proxy for SQLite 3"
-paths   = ["/usr/sbin/zabbix_proxy_sqlite3", "/etc/dinit.d/zabbix-proxy-sqlite3", "/usr/share/zabbix/database/sqlite3"]
+paths   = ["/usr/sbin/zabbix_proxy_sqlite3", "/usr/lib/dinit.d/zabbix-proxy-sqlite3", "/usr/share/zabbix/database/sqlite3"]
 depends = ["zabbix", "fping"]
 
 [subpackages.agent]
 summary = "Zabbix agent"
-paths   = ["/usr/sbin/zabbix_agentd", "/etc/dinit.d/zabbix-agent", "/etc/zabbix/zabbix_agentd.conf.example", "/etc/zabbix/zabbix_agentd.d", "/usr/share/man/man8/zabbix_agentd.8"]
+paths   = ["/usr/sbin/zabbix_agentd", "/usr/lib/dinit.d/zabbix-agent", "/etc/zabbix/zabbix_agentd.conf.example", "/etc/zabbix/zabbix_agentd.d", "/usr/share/man/man8/zabbix_agentd.8"]
 depends = ["zabbix"]
 
 [subpackages.agent2]
 summary = "Zabbix agent 2 (Go, with plugins)"
-paths   = ["/usr/sbin/zabbix_agent2", "/etc/dinit.d/zabbix-agent2", "/etc/zabbix/zabbix_agent2.conf.example", "/etc/zabbix/zabbix_agent2.d", "/usr/share/man/man8/zabbix_agent2.8"]
+paths   = ["/usr/sbin/zabbix_agent2", "/usr/lib/dinit.d/zabbix-agent2", "/etc/zabbix/zabbix_agent2.conf.example", "/etc/zabbix/zabbix_agent2.d", "/usr/share/man/man8/zabbix_agent2.8"]
 depends = ["zabbix"]
 
 [subpackages.web-service]
 summary = "Zabbix web service (scheduled PDF reports)"
-paths   = ["/usr/sbin/zabbix_web_service", "/etc/dinit.d/zabbix-web-service", "/etc/zabbix/zabbix_web_service.conf.example"]
+paths   = ["/usr/sbin/zabbix_web_service", "/usr/lib/dinit.d/zabbix-web-service", "/etc/zabbix/zabbix_web_service.conf.example"]
 depends = ["zabbix"]
 
 [subpackages.java-gateway]
 summary = "Zabbix Java gateway (JMX monitoring)"
-paths   = ["/usr/lib/zabbix/java-gateway", "/etc/dinit.d/zabbix-java-gateway", "/etc/zabbix/zabbix_java_gateway.conf.example"]
+paths   = ["/usr/lib/zabbix/java-gateway", "/usr/lib/dinit.d/zabbix-java-gateway", "/etc/zabbix/zabbix_java_gateway.conf.example"]
 depends = ["zabbix", "openjdk21"]
 
 [subpackages.frontend]

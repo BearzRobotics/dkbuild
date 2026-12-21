@@ -277,10 +277,10 @@ if (!enable) { say("nothing enabled (--enable enables caddy, firewalld, fail2ban
 else if (!live) { say("skipped (--root)") }
 else {
 	for (s in ["caddy", "firewalld", "fail2ban", "auditd", "audit-rules", "chronyd", "crond"]) {
-		if (exists("/etc/dinit.d/${s}")) { act("dinitctl enable ${s}", ["dinitctl", "enable", s]) }
-		else { warn("no /etc/dinit.d/${s} (its package is not installed)") }
+		if (exists("/etc/dinit.d/${s}") || exists("/usr/lib/dinit.d/${s}")) { act("dinitctl enable ${s}", ["dinitctl", "enable", s]) }
+		else { warn("no service ${s} in /usr/lib/dinit.d or /etc/dinit.d (its package is not installed)") }
 	}
-	if (exists("/etc/dinit.d/nginx") && status(dinitctl is-started nginx > /dev/null) == 0) {
+	if ((exists("/etc/dinit.d/nginx") || exists("/usr/lib/dinit.d/nginx")) && status(dinitctl is-started nginx > /dev/null) == 0) {
 		warn("nginx is running and the Caddy setup uses ports 80 and 443; nginx on 8080 is the private design (docs/build-server.md). Stop it if it is not wanted: dinitctl stop nginx; dinitctl disable nginx")
 	}
 }

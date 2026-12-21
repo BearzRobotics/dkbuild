@@ -182,16 +182,16 @@ else bad "missing for loading modules:$miss"; fi
 
 # ---- 4. the boot files are this tree's ---------------------------------------------------------------------------
 files="early-filesystems.sh early-filesystems auxfscheck filesystems filesystems.sh late-filesystems late-filesystems.sh rootfscheck rootfscheck.sh rootrw rootrw.sh hwclock hwclock.sh udevd udev-trigger udev-settle modules modules.sh"
-paths=; for f in $files; do paths="$paths etc/dinit.d/$f"; done
+paths=; for f in $files; do paths="$paths usr/lib/dinit.d/$f"; done
 # shellcheck disable=SC2086
 fetch $paths
 differ=
 for f in $files; do
     src=packages/d/dinit-services/files/$f
     [ -f "$src" ] || continue
-    cmp -s "$src" "$W/r/etc/dinit.d/$f" || differ="$differ $f"
+    cmp -s "$src" "$W/r/usr/lib/dinit.d/$f" || differ="$differ $f"
     case $f in
-        *.sh) awk -v p="/etc/dinit.d/$f" '$2 == p { f = 1 } END { exit !f }' "$W/list" && [ -x "$W/r/etc/dinit.d/$f" ] || differ="$differ $f(not-executable)" ;;
+        *.sh) awk -v p="/usr/lib/dinit.d/$f" '$2 == p { f = 1 } END { exit !f }' "$W/list" && [ -x "$W/r/usr/lib/dinit.d/$f" ] || differ="$differ $f(not-executable)" ;;
     esac
 done
 if [ -z "$differ" ]; then ok "the boot files are the tree's dinit-services files"

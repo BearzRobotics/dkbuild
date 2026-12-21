@@ -8,9 +8,11 @@
 # r8: the polkit rule also trusts administrators (wheel) in an active local session; the "network" group it relied on does not exist, so Settings could not join a Wi-Fi network ("Insufficient privileges", test machine 2026-12-02).
 # r9 (2026-12-02): the "network" group exists (files/sysusers.conf, applied by the sd-tools sysusers trigger, also on upgrade), so adding a standard user to it
 # gives that user Wi-Fi and network control without sudo; the wheel rule of r8 stays.
+# 2026-12-20 (the user): the dinit service files are installed in /usr/lib/dinit.d (they were in /etc/dinit.d, which is for the
+# administrator: overrides and the boot.d links that enable a service).
 name = "networkmanager"
 version = "1.58.1"
-release = 12
+release = 14
 summary = "Network management daemon"
 license = "GPL-2.0-or-later AND LGPL-2.1-or-later"
 homepage = "https://gitlab.freedesktop.org/NetworkManager/NetworkManager"
@@ -70,7 +72,7 @@ build = '''
 install = '''
 install -Dm644 $pkgfiles/sysusers.conf "$pkgdir/usr/lib/sysusers.d/networkmanager.conf"
 %meson_install
-install -Dm644 $pkgfiles/networkmanager "$pkgdir/etc/dinit.d/networkmanager"
+install -Dm644 $pkgfiles/networkmanager "$pkgdir/usr/lib/dinit.d/networkmanager"
 install -Dm644 $pkgfiles/NetworkManager.conf "$pkgdir/etc/NetworkManager/NetworkManager.conf"
 install -Dm644 $pkgfiles/50-org.freedesktop.NetworkManager.rules "$pkgdir/usr/share/polkit-1/rules.d/50-org.freedesktop.NetworkManager.rules"
 # kill hardlinks

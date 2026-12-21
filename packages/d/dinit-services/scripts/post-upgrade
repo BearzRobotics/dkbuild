@@ -5,11 +5,18 @@
 case "${2:-}" in
     1-r[0-9] | 1-r1[0-8])
         for n in 2 3 4 5 6; do
-            [ -L "/etc/dinit.d/boot.d/dktty$n" ] || ln -sfn "../tty$n" "/etc/dinit.d/boot.d/tty$n"
+            [ -L "/etc/dinit.d/boot.d/dktty$n" ] || ln -sfn "/usr/lib/dinit.d/tty$n" "/etc/dinit.d/boot.d/tty$n"
         done ;;
 esac
+# the services moved to /usr/lib/dinit.d (1-r27): the links in boot.d that pointed at ../NAME in /etc/dinit.d now point at the file in
+# /usr/lib/dinit.d, when it is there (a package that has not been upgraded yet is fixed by its own upgrade, or `dinitctl enable`).
+for l in /etc/dinit.d/boot.d/*; do
+    [ -L "$l" ] && [ ! -e "$l" ] || continue
+    n=${l##*/}
+    [ -e "/usr/lib/dinit.d/$n" ] && ln -sfn "/usr/lib/dinit.d/$n" "$l"
+done
 # new script files take the directory's SELinux label; the policy wants them labelled as init scripts
 if [ -e /sys/fs/selinux/enforce ] && command -v restorecon >/dev/null 2>&1; then
-    restorecon -RF /etc/dinit.d || :
+    restorecon -RF /etc/dinit.d /usr/lib/dinit.d || :
 fi
 exit 0

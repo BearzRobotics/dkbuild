@@ -23,9 +23,11 @@
 # r2: rundeps glib: the GLib, GObject and Gio typelibs are in the main glib package, which the image does not otherwise
 # install (only glib-libs, found from the shared libraries); `firewalld` died with "cannot import name GLib, introspection typelib
 # not found" (QEMU boot test of the dkde ISO, 2026-11-16).
+# 2026-12-20 (the user): the dinit service files are installed in /usr/lib/dinit.d (they were in /etc/dinit.d, which is for the
+# administrator: overrides and the boot.d links that enable a service).
 name = "firewalld"
 version = "2.5.2"
-release = 3
+release = 4
 summary = "Dynamic firewall daemon with D-Bus interface (nftables)"
 license = "GPL-2.0-or-later"
 homepage = "https://firewalld.org"
@@ -60,7 +62,7 @@ install = '''
 %make_install
 # nothing of the RPM or sysconfig world
 rm -rf "$pkgdir/etc/sysconfig" "$pkgdir/etc/rc.d"
-install -Dm644 $pkgfiles/firewalld "$pkgdir/etc/dinit.d/firewalld"
+install -Dm644 $pkgfiles/firewalld "$pkgdir/usr/lib/dinit.d/firewalld"
 # The default zone of FenrirOS (user request 2026-12-05: sane defaults, not as open as Fedora Workstation's
 # 1025-65535): fenriros.xml allows ssh, dhcpv6-client, mdns, samba-client and ipp-client inbound and nothing else; the
 # dkde task app changes rules at run time. The upstream zones stay; only DefaultZone changes.

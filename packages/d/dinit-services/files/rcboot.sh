@@ -19,6 +19,14 @@ if [ "$1" != "stop" ]; then
   if [ -x /usr/bin/sd-sysusers ]; then /usr/bin/sd-sysusers || :; fi
   if [ -x /usr/bin/sd-tmpfiles ]; then /usr/bin/sd-tmpfiles --create --remove --boot || :; fi
   #mkdir -m og-w /var/run/dbus
+  # SELinux: sd-sysusers and sd-tmpfiles do not set labels (sd-tools is built without libselinux), so what they make or rewrite has
+  # the type of its parent or an unlabelled default: /etc/passwd and the other account files, and directories such as /var/lib/dhcpcd,
+  # which dhcpcd's domain then may not use. Label them, as the policy says. The first two levels of /var only: a recursive pass
+  # over /var/lib would delay the boot of a machine with a big mail store or database. Does nothing without SELinux or restorecon.
+  if [ -e /sys/fs/selinux/enforce ] && command -v restorecon >/dev/null 2>&1; then
+    restorecon -F /etc/passwd /etc/group /etc/shadow /etc/gshadow /etc/passwd- /etc/group- /etc/shadow- /etc/gshadow- 2>/dev/null || :
+    find /var/lib /var/log /var/cache /var/spool /var/empty -xdev -maxdepth 2 -exec restorecon -F {} + 2>/dev/null || :
+  fi
   
   # A machine id without D-Bus (the CLI system has none): the kernel's random
   # UUID without dashes is the same format dbus-uuidgen writes.
