@@ -1,0 +1,37 @@
+# udns: a small asynchronous DNS stub resolver library (A, AAAA, MX, TXT, SRV, PTR and the like) with the dnsget
+# and rblcheck tools. New for biboumi (its optional asynchronous DNS, used to resolve IRC servers).
+# Written 2026-12-21 for the user; not built.
+# Its ./configure is a small hand-written script and the makefile has no install target, so the library (static and
+# shared), the header, the tools and the manual pages are installed by hand below. udns.h and libudns.so have no
+# pkg-config file upstream.
+name = "udns"
+version = "0.7"
+release = 1
+summary = "Asynchronous DNS stub resolver library"
+license = "LGPL-2.1-or-later"
+homepage = "https://www.corpit.ru/mjt/udns.html"
+options = ["!check"]
+
+source = [
+    { url = "https://www.corpit.ru/mjt/udns/udns-0.7.tar.gz", sha256 = "69df35dc42b6d11710ce1abdf4a0e1613feba8fca009f9c9a93d1716926ccac3" },
+]
+
+build = '''
+./configure --enable-ipv6
+# static and shared libraries, the tools linked to each (dnsget, rblcheck: static; *_s: shared)
+make -j$jobs static shared CFLAGS="$CFLAGS -fPIC" LDFLAGS="$LDFLAGS"
+test -f libudns.a
+test -f libudns.so.0
+'''
+install = '''
+install -Dm644 udns.h "$pkgdir/usr/include/udns.h"
+install -Dm644 libudns.a "$pkgdir/usr/lib/libudns.a"
+install -Dm755 libudns.so.0 "$pkgdir/usr/lib/libudns.so.0"
+ln -s libudns.so.0 "$pkgdir/usr/lib/libudns.so"
+install -Dm755 dnsget_s "$pkgdir/usr/bin/dnsget"
+install -Dm755 rblcheck_s "$pkgdir/usr/bin/rblcheck"
+install -Dm644 udns.3 "$pkgdir/usr/share/man/man3/udns.3"
+install -Dm644 dnsget.1 "$pkgdir/usr/share/man/man1/dnsget.1"
+install -Dm644 rblcheck.1 "$pkgdir/usr/share/man/man1/rblcheck.1"
+install -Dm644 COPYING.LGPL "$pkgdir/usr/share/licenses/udns/COPYING.LGPL"
+'''

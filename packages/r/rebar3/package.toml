@@ -1,0 +1,36 @@
+# rebar3: the Erlang build tool (compile, dependencies, releases, plugins). New for ejabberd, whose upstream
+# build is rebar3; useful on its own for any Erlang project. Written 2026-12-21 for the user; not built.
+# Built from upstream's source release with its own ./bootstrap, which compiles the escript from the sources in
+# vendor/ (providers, getopt, cf, erlware_commons, relx, bbmustache, cth_readable, eunit_formatters, ssl_verify_fun)
+# and downloads nothing: `--offline` is passed so that it does not even start the HTTP client.
+# The result is one escript, /usr/bin/rebar3, which needs erlang at run time. At run time rebar3 fetches
+# dependencies from hex.pm or git as the project asks; that is the user's business, not the build's.
+# No tests (they need a network).
+name = "rebar3"
+version = "3.28.1"
+release = 1
+summary = "Erlang build tool"
+license = "Apache-2.0 AND MIT AND BSD-3-Clause"
+homepage = "https://rebar3.org"
+hostdeps = ["erlang"]
+rundeps = ["erlang"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/erlang/rebar3/archive/refs/tags/3.28.1.tar.gz", sha256 = "6f2200d770da84ddd9fee1509d5a0530179e69d286e2ac2b5fa21fbf88ec6ba7" },
+]
+
+environment = '''
+# bootstrap reads $HOME/.config/rebar3 for proxy settings
+export HOME=/tmp/home LANG=C.UTF-8 LC_ALL=C.UTF-8
+'''
+build = '''
+mkdir -p "$HOME"
+./bootstrap --offline
+test -x ./rebar3
+'''
+install = '''
+install -Dm755 rebar3 "$pkgdir/usr/bin/rebar3"
+install -Dm644 manpages/rebar3.1 "$pkgdir/usr/share/man/man1/rebar3.1"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/rebar3/LICENSE"
+'''

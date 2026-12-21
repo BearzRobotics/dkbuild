@@ -1,0 +1,60 @@
+# Metronome IM: an XMPP (Jabber) server in Lua, a fork of Prosody that keeps its own extra modules (mod_gate_guard,
+# the HTTP API, microblogging, ...). Written 2026-12-21 for the user; not built or run.
+# Same layout as the prosody recipe: the C helpers (util/encodings, hashes, pposix, signal) are built against the system
+# Lua and OpenSSL, with GNU libidn for the IDNA/stringprep functions (upstream's default). Metronome has only
+# one network backend, libevent, and refuses to start without lua-event: lua5.4-event is a runtime dependency.
+# Lua libraries as for Prosody: lua5.4-socket, -expat, -filesystem, -sec (TLS), -zlib; lua5.4-dbi for the SQL storage
+# modules (SQLite, PostgreSQL, MySQL).
+# Upstream's `make all` also makes a self-signed localhost certificate and key with openssl: the build runs only the
+# makefile targets that make the scripts, the version file and the C modules, so no key is generated (a key made at
+# build time would be shared by everyone who installs the package).
+# Source edits: none. After `make install` the configuration upstream installs as /etc/metronome/metronome.cfg.lua is
+# moved to /usr/share/metronome/metronome.cfg.lua.dist: it defines active VirtualHosts (localhost and example.com) and a
+# component, which the inert-server policy forbids as an active site (docs/requests.md); the certs/ build files
+# upstream copies into /etc/metronome/certs go with /etc/metronome, which the package does not ship.
+# Installed inert: the dinit service is shipped, not enabled; no configuration file, no hosts, no accounts. The
+# service runs the server in the foreground as the metronome account, which needs daemonize = false in the
+# configuration (mod_posix would otherwise fork into the background and dinit would lose it); README.FenrirOS.
+# No tests (upstream has none).
+name = "metronome"
+version = "4.0.5"
+release = 1
+summary = "XMPP (Jabber) server written in Lua, a Prosody fork"
+license = "MIT"
+homepage = "https://metronome.im"
+hostdeps = ["lua"]
+builddeps = ["lua-devel", "libidn-devel", "openssl-devel"]
+rundeps = ["lua", "lua5.4-socket", "lua5.4-expat", "lua5.4-filesystem", "lua5.4-sec", "lua5.4-zlib", "lua5.4-event", "lua5.4-dbi"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/maranda/metronome/archive/refs/tags/v4.0.5.tar.gz", sha256 = "6e6ec8bffdb41ac66f6904b1ea20b6617bbd5c1a8bc5075c977639140081e79c" },
+]
+
+build = '''
+./configure --prefix=/usr --sysconfdir=/etc/metronome --datadir=/var/lib/metronome \
+    --ostype=linux --lua-suffix="" --with-lua=/usr --with-lua-include=/usr/include --with-lua-lib=/usr/lib \
+    --idn-library=idn --with-ssl=crypto --c-compiler="$CC" --linker="$CC" \
+    --cflags="-fPIC -Wall $CFLAGS" --ldflags="-shared $LDFLAGS"
+# the scripts, the version file and the C modules; not `all`, which also makes a certificate (header comment)
+make generate_log.install send_mail.install metronome.install metronomectl.install metronome.cfg.lua.install metronome.version
+make -C util-src install
+test -f util/encodings.so
+test -f util/pposix.so
+'''
+install = '''
+make install DESTDIR="$pkgdir"
+# see the header: the example configuration is documentation, not /etc
+install -Dm644 metronome.cfg.lua.dist "$pkgdir/usr/share/metronome/metronome.cfg.lua.dist"
+rm -rf "$pkgdir/etc/metronome"
+# the data directory is made by tmpfiles with the service user's ownership
+rm -rf "$pkgdir/var/lib/metronome"
+test -x "$pkgdir/usr/bin/metronome"
+test -x "$pkgdir/usr/bin/metronomectl"
+test -f "$pkgdir/usr/lib/metronome/util/pposix.so"
+install -Dm644 $pkgfiles/metronome "$pkgdir/usr/lib/dinit.d/metronome"
+install -Dm644 $pkgfiles/sysusers.conf "$pkgdir/usr/lib/sysusers.d/metronome.conf"
+install -Dm644 $pkgfiles/tmpfiles.conf "$pkgdir/usr/lib/tmpfiles.d/metronome.conf"
+install -Dm644 $pkgfiles/README.FenrirOS "$pkgdir/usr/share/doc/metronome/README.FenrirOS"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/metronome/LICENSE"
+'''

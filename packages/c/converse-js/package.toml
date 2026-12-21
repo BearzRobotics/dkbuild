@@ -1,0 +1,31 @@
+# Converse 14.0.1: XMPP chat client that runs in a web browser (JavaScript). Written 2026-12-20 for the XMPP ecosystem batch,
+# not built. Prebuilt web UI (the policy allows those): the release tarball from npm carries the bundled, minified dist/
+# (converse.min.js, converse.min.css, emoji, sounds, the OMEMO WebAssembly module, locales as chunks) and nothing needs to be
+# built or downloaded. Inert: the files go to /usr/share/converse-js and nothing serves them; there is no site, no web server
+# configuration and no service. An example page and a README (how to put it behind a web server and point it at Prosody's
+# WebSocket) are installed under /usr/share/doc/converse-js.
+name = "converse-js"
+version = "14.0.1"
+release = 1
+summary = "XMPP chat client for the web browser (prebuilt)"
+license = "MPL-2.0"
+homepage = "https://conversejs.org"
+options = ["!check"]
+
+source = [
+    { url = "https://registry.npmjs.org/converse.js/-/converse.js-14.0.1.tgz", sha256 = "8b937f05ca8a54879e028842936a6602c30fb07641af37046968805568547c69" },
+]
+
+install = '''
+mkdir -p "$pkgdir/usr/share/converse-js"
+cp -a dist/. "$pkgdir/usr/share/converse-js/"
+# source maps are only for debugging the bundles in a browser developer tool; nothing needs them at run time
+find "$pkgdir/usr/share/converse-js" -name '*.map' -delete
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/converse-js/LICENSE"
+install -Dm644 COPYRIGHT "$pkgdir/usr/share/licenses/converse-js/COPYRIGHT"
+install -Dm644 $pkgfiles/index.html.example "$pkgdir/usr/share/doc/converse-js/index.html.example"
+install -Dm644 $pkgfiles/README.FenrirOS "$pkgdir/usr/share/doc/converse-js/README.FenrirOS"
+install -Dm644 CHANGES.md "$pkgdir/usr/share/doc/converse-js/CHANGES.md"
+test -f "$pkgdir/usr/share/converse-js/converse.min.js"
+test -f "$pkgdir/usr/share/converse-js/converse.min.css"
+'''

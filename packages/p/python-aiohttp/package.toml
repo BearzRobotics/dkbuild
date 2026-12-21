@@ -1,0 +1,23 @@
+# aiohttp from PyPI, written 2026-12-20: slixmpp's XEP-0363 file upload and poezio's upload plugin use it. The sdist carries the generated C of its extensions and a copy of llhttp (vendor/llhttp), so no Cython and no system llhttp is needed. The "speedups" extra (aiodns, Brotli, zstd) is in rundeps.
+name = "python-aiohttp"
+version = "3.14.5"
+release = 1
+summary = "Asynchronous HTTP client/server framework for asyncio"
+license = "Apache-2.0 AND MIT"
+homepage = "https://github.com/aio-libs/aiohttp"
+hostdeps = ["python", "python-setuptools", "python-pkgconfig"]
+builddeps = ["python-devel"]
+rundeps = ["python", "python-aiohappyeyeballs", "python-aiosignal", "python-attrs", "python-frozenlist", "python-multidict", "python-propcache", "python-yarl", "python-aiodns", "python-brotli", "python-zstandard"]
+options = ["!check"]
+
+source = [
+    { url = "https://files.pythonhosted.org/packages/6c/4c/bdccd81e9ee225b69c60e7766c9a5b05364f118f4d383713b89a682d772d/aiohttp-3.14.5.tar.gz", sha256 = "5558a7f5a05af9ecf744af91e5baefc436f93c9333e656c27ec253f9a6bbe178" },
+]
+
+install = '''
+python3 -m pip install --no-deps --no-build-isolation --no-index --no-compile \
+    --root "$pkgdir" --prefix /usr .
+install -Dm644 LICENSE.txt "$pkgdir/usr/share/licenses/python-aiohttp/LICENSE.txt"
+# the C HTTP parser must have been built (without it aiohttp runs its slow Python parser)
+find "$pkgdir" -name "_http_parser*.so" | grep -q .
+'''

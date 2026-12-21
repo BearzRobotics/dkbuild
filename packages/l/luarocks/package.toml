@@ -1,0 +1,38 @@
+# LuaRocks: the package manager for Lua modules ("rocks"), configured for Lua 5.4.
+# Prosody's community modules and many Lua libraries are installed with it
+# (`luarocks install NAME`). Rocks go into /usr/local, not /usr, so the system
+# package manager's files stay apart from them. Lua's search paths are
+# /usr/share/lua/5.4 and /usr/lib/lua/5.4 only (the lua package's LUA_ROOT), so a
+# program that should see rocks needs `eval "$(luarocks path)"` (README.FenrirOS).
+# Source edits: none. configure writes the paths into the installed
+# luarocks and its default config (/etc/luarocks/config-5.4.lua). Needs at run
+# time: the Lua interpreter, curl, unzip and zip (downloads and unpacks rocks),
+# and lua-devel plus a C compiler and make for rocks with C code.
+# (r1: nothing was built.)
+name = "luarocks"
+version = "3.13.0"
+release = 1
+summary = "Package manager for Lua modules (configured for Lua 5.4)"
+license = "MIT"
+homepage = "https://luarocks.org"
+hostdeps = ["lua"]
+builddeps = ["lua-devel"]
+rundeps = ["lua", "lua-devel", "curl", "unzip", "zip", "make", "tar", "gzip", "bzip2"]
+options = ["!check"]
+
+source = [
+    { url = "https://luarocks.org/releases/luarocks-3.13.0.tar.gz", sha256 = "245bf6ec560c042cb8948e3d661189292587c5949104677f1eecddc54dbe7e37" },
+]
+
+build = '''
+./configure --prefix=/usr --sysconfdir=/etc --rocks-tree=/usr/local \
+    --with-lua=/usr --lua-version=5.4 --with-lua-include=/usr/include --with-lua-lib=/usr/lib
+make
+'''
+install = '''
+make install DESTDIR="$pkgdir"
+test -x "$pkgdir/usr/bin/luarocks"
+test -f "$pkgdir/etc/luarocks/config-5.4.lua"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/luarocks/COPYING"
+install -Dm644 $pkgfiles/README.FenrirOS "$pkgdir/usr/share/doc/luarocks/README.FenrirOS"
+'''

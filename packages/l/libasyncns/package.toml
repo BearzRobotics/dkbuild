@@ -1,0 +1,28 @@
+# libasyncns 0.8: asynchronous name service queries (getaddrinfo in a worker thread/process). Written 2026-12-20 for the
+# XMPP ecosystem batch (loudmouth builds with it, so mcabber's connect does not block), not built.
+name = "libasyncns"
+version = "0.8"
+release = 1
+summary = "Asynchronous name service query library"
+license = "LGPL-2.1-or-later"
+homepage = "https://0pointer.de/lennart/projects/libasyncns/"
+hostdeps = ["pkgconf"]
+options = ["!check"]
+
+source = [
+    { url = "https://0pointer.de/lennart/projects/libasyncns/libasyncns-0.8.tar.gz", sha256 = "4f1a66e746cbe54ff3c2fbada5843df4fbbbe7481d80be003e8d11161935ab74" },
+]
+
+# !check: the tests (and the example program) resolve real host names, and the sandbox has no network.
+# --disable-lynx: only used to turn the README into HTML for the doxygen docs, which are not built here.
+setup = '''
+%configure --disable-lynx
+'''
+build = '''
+%make
+'''
+install = '''
+%make_install
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/libasyncns/LICENSE"
+test -f "$pkgdir/usr/lib/pkgconfig/libasyncns.pc"
+'''

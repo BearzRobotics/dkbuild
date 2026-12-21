@@ -1,0 +1,48 @@
+# Prosody Community Modules: the collection of extra modules (mod_*) written by
+# the Prosody community, kept in one Mercurial repository (hg.prosody.im/prosody-modules).
+# Not core Prosody: they are used by adding the directory to plugin_paths and
+# naming a module in modules_enabled (README.FenrirOS in prosody-doc).
+# NOT A RELEASE: upstream has no releases or tags (its only tag is the 2013
+# "last-google-code-commit"; it is a rolling repository whose modules each say
+# which Prosody version they need). The user opted this package in (2026-12-20,
+# "prosody-modules ... as well"), so it is pinned to a changeset: the tip of
+# 2026-12-18, ab902813457c. Update it by hand: take the new tip from
+# https://hg.prosody.im/prosody-modules/json-rev/tip (the "node"), change the
+# version below to the date, and refetch; the archive is byte-identical on every
+# download of the same node.
+# Installed as plain files into /usr/lib/prosody/community-modules (no
+# build; the .hg_archival.txt that hg adds is not kept). Some modules need more
+# Lua libraries (lua5.4-dbi, lua5.4-ldap and so on are packaged) or a newer Prosody
+# than the one packaged: a module's README says. Nothing is enabled.
+# Source edits: none. Example and helper scripts inside some module directories
+# (shell, python) are the modules' own and are left as they are.
+# (r1: nothing was built.)
+name = "prosody-modules"
+version = "0_git20261218"
+release = 1
+summary = "Prosody community modules (pinned changeset ab902813457c; upstream has no releases)"
+license = "MIT"
+homepage = "https://modules.prosody.im"
+# no rundeps: prosody itself depends on this package, so this one must not depend back
+options = ["!check"]
+
+source = [
+    { url = "https://hg.prosody.im/prosody-modules/archive/ab902813457ccbe7b691f156cb0b7b509dcff8ef.tar.gz", sha256 = "aea056323d5f6670b7983acc9b24ce619d99a89625621b89506ddf2eae3a96d8" },
+]
+
+build = '''
+# nothing to build: Lua source files
+test -f mod_anti_spam/mod_anti_spam.lua
+'''
+install = '''
+dest="$pkgdir/usr/lib/prosody/community-modules"
+install -d "$dest"
+for d in mod_*; do
+    [ -d "$d" ] || continue
+    cp -a "$d" "$dest/"
+done
+# the modules directory has no mod_ files of its own: every module is a directory
+test -f "$dest/mod_anti_spam/mod_anti_spam.lua"
+test "$(ls -d "$dest"/mod_* | wc -l)" -gt 400
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/prosody-modules/COPYING"
+'''

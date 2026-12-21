@@ -1,0 +1,30 @@
+# LuaLDAP for Lua 5.4: an LDAP client library (OpenLDAP) for Lua. Prosody uses it
+# for mod_auth_ldap (log in against a directory). A Lua C module: no -static.
+# Source edits: none. Upstream's `config` file picks the Lua version by running
+# `lua`, names gcc and uses /usr/include/lua<version>; those are given on the
+# command line (LUA_VERSION, CC, LUA_INCDIR), because Lua's headers are in
+# /usr/include. (r1: nothing was built; the module's C source was syntax-checked
+# against the Lua 5.4 headers and OpenLDAP's ldap.h.)
+name = "lua5.4-ldap"
+version = "1.4.0"
+release = 1
+summary = "LDAP client library (OpenLDAP) for Lua 5.4"
+license = "MIT"
+homepage = "https://github.com/lualdap/lualdap"
+builddeps = ["lua-devel", "openldap-devel"]
+rundeps = ["lua"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/lualdap/lualdap/archive/refs/tags/v1.4.0.tar.gz", sha256 = "cb8c4f09d55d422bf19359e66b67678b2978dd67c713ae68373899ecf2bf8f8c" },
+]
+
+build = '''
+make CC="$CC" LUA_VERSION=5.4 LUA_INCDIR=/usr/include LUA_LIBDIR=/usr/lib \
+    CFLAGS="$CFLAGS" LDFLAGS="$LDFLAGS"
+test -f src/lualdap.so
+'''
+install = '''
+install -Dm755 src/lualdap.so "$pkgdir/usr/lib/lua/5.4/lualdap.so"
+install -Dm644 docs/license.md "$pkgdir/usr/share/licenses/lua5.4-ldap/license.md"
+'''

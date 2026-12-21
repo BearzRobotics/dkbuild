@@ -1,0 +1,41 @@
+# QXmpp 1.17.2: Qt6 XMPP client and server library (Kaidan's, and a library for anyone). Written 2026-12-20 for the XMPP
+# ecosystem batch, not built. The source is the release tag's archive from KDE's invent (download.kde.org has no qxmpp
+# directory); the tag was cut by the QXmpp/Kaidan maintainers.
+# Features all on: OMEMO (libomemo-c), Jingle audio/video through GStreamer, encryption through OpenSSL. They are only
+# built when configure finds the library, so the install step checks the three modules exist.
+# Left off, with the reason: BUILD_DOCUMENTATION (QDoc: needs Qt's installed documentation tree and ECM's qdoc module, not in
+# the tree), BUILD_EXAMPLES (demo programs, not installed), BUILD_TESTING (see !check).
+# Licence: LGPL-2.1-or-later, but with OpenSSL (WITH_ENCRYPTION, needed for OMEMO) the binaries are effectively LGPL-3.0-or-later (upstream says so).
+# Shared and static libraries both: the static one is a second build, installed first so the shared build's cmake and
+# pkg-config files win (as in codec2).
+name = "qxmpp"
+version = "1.17.2"
+release = 1
+summary = "Qt XMPP client and server library"
+license = "LGPL-2.1-or-later"
+homepage = "https://invent.kde.org/libraries/qxmpp"
+hostdeps = ["cmake", "ninja", "pkgconf"]
+builddeps = ["qt6-qtbase-devel", "libomemo-c-devel", "openssl-devel", "gstreamer-devel"]
+# !check: the suite uses QtTest with the offscreen platform and some of its tests talk to local sockets; not tried in the sandbox yet.
+options = ["!check"]
+
+source = [
+    { url = "https://invent.kde.org/libraries/qxmpp/-/archive/v1.17.2/qxmpp-v1.17.2.tar.gz", sha256 = "a8fddca81ac40eb681a6aa11135a443802a4c8160f485f58a816413c0bc74455" },
+]
+
+setup = '''
+opts="-DBUILD_DOCUMENTATION=OFF -DBUILD_EXAMPLES=OFF -DBUILD_TESTING=OFF -DBUILD_OMEMO=ON -DWITH_GSTREAMER=ON -DWITH_ENCRYPTION=ON -DUSE_CCACHE=OFF"
+%cmake $opts -DBUILD_SHARED=ON
+cmake -B build-static -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_BUILD_TYPE=Release $opts -DBUILD_SHARED=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON
+'''
+build = '''
+%cmake_build
+cmake --build build-static
+'''
+install = '''
+DESTDIR="$pkgdir" cmake --install build-static
+%cmake_install
+install -Dm644 LICENSES/LGPL-2.1-or-later.txt "$pkgdir/usr/share/licenses/qxmpp/LGPL-2.1-or-later.txt"
+# the optional modules are the point (configure stops when OMEMO or GStreamer is asked for and missing): the OMEMO library must be there
+ls "$pkgdir"/usr/lib/libQXmppOmemoQt6.so* "$pkgdir"/usr/lib/libQXmppQt6.so* "$pkgdir"/usr/lib/libQXmppQt6.a "$pkgdir"/usr/lib/libQXmppOmemoQt6.a
+'''

@@ -1,0 +1,48 @@
+Jicofo (Jitsi Conference Focus) on FenrirOS
+===========================================
+
+Installed inert: the service is not enabled, and there is no configuration, no
+XMPP account and no secret. Jicofo is one of the three servers of a Jitsi Meet
+installation (see /usr/share/doc/jitsi-meet/README.FenrirOS):
+
+    web files (jitsi-meet) + XMPP server (prosody, jitsi-meet-prosody)
+    + Jicofo (this) + Jitsi Videobridge (package jitsi-videobridge)
+
+1. In Prosody (your domain: meet.example.org), with the Jitsi virtual hosts and
+   components from /usr/share/doc/jitsi-meet-prosody/prosody.cfg.lua-jvb.example,
+   make the focus account (choose a password and keep it for jicofo.conf):
+
+       prosodyctl register focus auth.meet.example.org 'a-long-random-password'
+
+2. /etc/jitsi/jicofo/jicofo.conf (owner _jicofo, mode 640), with your domain and
+   that password:
+
+       jicofo {
+         xmpp {
+           client {
+             client-proxy = "focus.meet.example.org"
+             xmpp-domain = "meet.example.org"
+             domain = "auth.meet.example.org"
+             username = "focus"
+             password = "a-long-random-password"
+           }
+           trusted-domains = [ "recorder.meet.example.org" ]
+         }
+         bridge {
+           brewery-jid = "JvbBrewery@internal.auth.meet.example.org"
+         }
+       }
+
+   (Upstream's reference of every option: reference.conf inside
+   /usr/share/jicofo/jicofo.jar.)
+
+3. Start it:
+
+       chown _jicofo:_jicofo /etc/jitsi/jicofo/jicofo.conf; chmod 640 /etc/jitsi/jicofo/jicofo.conf
+       dinitctl enable jicofo
+
+Files: /usr/share/jicofo (jar, lib/, launcher), /etc/jitsi/jicofo (jicofo.conf,
+jicofo.env with the Java options and JICOFO_MAX_MEMORY, logging.properties),
+log /var/log/jitsi/jicofo.log. Without jicofo.conf the service exits at once
+with a message in that log. It runs as the _jicofo user and needs Java
+(openjdk21).

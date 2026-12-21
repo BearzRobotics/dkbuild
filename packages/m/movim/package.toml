@@ -1,0 +1,171 @@
+# Movim 0.35.5: web client for XMPP (social features, chat, calls) written in PHP; it runs a daemon that talks XMPP for
+# the browser and is proxied through a web server. Written 2026-12-20 for the XMPP ecosystem batch, not built.
+# Built from source as bookstack and kimai are: the 114 Composer packages composer.lock pins are the recipe's sources
+# (archives of the locked commits, all on GitHub), and composer.lock is pointed at them (files/composer-local.py, a copy of
+# bookstack's), so `composer install` runs offline. Movim has no compiled assets.
+# Layout: code in /usr/share/movim; its .env is /etc/movim/env; cache/, log/ and public/cache in /var/lib/movim (links from the
+# code directory; PHP and the daemon run as _php, like the other PHP apps). PostgreSQL is what upstream strongly recommends,
+# MariaDB works; MySQL does not.
+# Extensions it needs (gd, mbstring, dom, curl, json) are in the php package, imagick is php-imagick (rundeps).
+# Installed inert (docs/requests.md): the daemon's dinit service is in /usr/lib/dinit.d and not enabled, no site, no database, no
+# credentials (upstream's .env.example carries a placeholder DB password: the README says to set your own).
+# To update: regenerate the sources from the new composer.lock (each dist.reference archive's sha256).
+name = "movim"
+version = "0.35.5"
+release = 1
+summary = "Web client for XMPP with social features"
+license = "AGPL-3.0-or-later"
+homepage = "https://movim.eu"
+archs = ["x86_64", "aarch64"]
+hostdeps = ["php", "composer", "unzip", "python"]
+rundeps = ["php", "php-imagick", "php-fpm", "nginx"]
+options = ["!check", "!strip"]
+
+source = [
+    { url = "https://github.com/movim/movim/archive/refs/tags/v0.35.5.tar.gz", sha256 = "08f4e3a061ed9fbbd034b9362f6c9a22206a3037a2b4ae3c832f7131b460dd5d" },
+    { url = "https://codeload.github.com/topclaudy/compoships/legacy.zip/c28228355edb36e52171a99252c7c2b28b8a4e8c", sha256 = "943d43f9ba81195f7887a035234b084dc6d7e849b832021aae49a452baa347bf", unpack = false },  # awobaz/compoships
+    { url = "https://codeload.github.com/brick/math/legacy.zip/63422359a44b7f06cae63c3b429b59e8efcc0629", sha256 = "0f0af256176cc3e3845b9407945cf91316e13e945dc4e070faa50989f6527000", unpack = false },  # brick/math
+    { url = "https://codeload.github.com/cakephp/chronos/legacy.zip/00c16f165a762226d58f9cf88f43e54e41093f84", sha256 = "5d827cc05ad54a8737f0468e0bdfbc23303619802b1321d5999448f3a22977f9", unpack = false },  # cakephp/chronos
+    { url = "https://codeload.github.com/cakephp/core/legacy.zip/55c9f6ec8a11f6c946cad5bc6e8da18d6d98ae06", sha256 = "ba3e9c59d4ee8f4cc9efe0575d752e28fe08720d1f00b0c430374c31823c4ae7", unpack = false },  # cakephp/core
+    { url = "https://codeload.github.com/cakephp/database/legacy.zip/515bd17e18490ef20492c6072b7381b37ccf383d", sha256 = "3080cdb3c2823a8ac6963ad8bf3d3d01105f6284f9a3508379593b7fbb968acc", unpack = false },  # cakephp/database
+    { url = "https://codeload.github.com/cakephp/datasource/legacy.zip/cec80f34828d4aeaf24f75097055cd1466e1aec7", sha256 = "d19958860724d23badb8374989ad3abe96897cf99bfd7019544a76c6d70bfda7", unpack = false },  # cakephp/datasource
+    { url = "https://codeload.github.com/cakephp/event/legacy.zip/6dc5fa98e26408cce41ccd7cc19c753754cc11af", sha256 = "bef022094134dd051a859638a026ba755365ec92dc0af492d8e626bb9b42f852", unpack = false },  # cakephp/event
+    { url = "https://codeload.github.com/cakephp/utility/legacy.zip/d16a4e08984b28be9daf111e9f78f38358393d25", sha256 = "127f93c5035afba1e6d73fe75fa1e9994e63a4a0ec737b55b4d712398b5bff2f", unpack = false },  # cakephp/utility
+    { url = "https://codeload.github.com/CarbonPHP/carbon-doctrine-types/legacy.zip/5fa5eacafd9ef47c8c6ab9143fc901ba0194d3dc", sha256 = "b5e2fbc7474135637f2d69715ec5f3d234ef6d6c2fdfbdc08954b6624c2c0628", unpack = false },  # carbonphp/carbon-doctrine-types
+    { url = "https://codeload.github.com/cocur/slugify/legacy.zip/a860dab2b9f5f37775fc6414d4f049434848165f", sha256 = "d390c8818182b26748e2d714f4361ecc3a85095235fee0abe902e66344004ca4", unpack = false },  # cocur/slugify
+    { url = "https://codeload.github.com/composer/ca-bundle/legacy.zip/0c64479fae6952ba4cf021a72c0ac530394c91d4", sha256 = "23411da633181d9d5faaeda56e1ee20ecdb66c4641b8dadd9f651153f1b4a1f3", unpack = false },  # composer/ca-bundle
+    { url = "https://codeload.github.com/defuse/php-encryption/legacy.zip/f53396c2d34225064647a05ca76c1da9d99e5828", sha256 = "1f5fd23a62c48996bc5d0d2fa9f3c8db5462cb36a511803fdae1559bb8b595bc", unpack = false },  # defuse/php-encryption
+    { url = "https://codeload.github.com/dflydev/dflydev-dot-access-data/legacy.zip/a23a2bf4f31d3518f3ecb38660c95715dfead60f", sha256 = "d400abe06f0fe14a8e20e87f5dd0b90c31199f15aeccf63c0041d9eb34f71948", unpack = false },  # dflydev/dot-access-data
+    { url = "https://codeload.github.com/dflydev/dflydev-fig-cookies/legacy.zip/f9c63878e75483800477db4f897237b36556617b", sha256 = "67ee31306c574d915c6e525478338bd35aa30ecaf654d4ef923701e6ce8a997d", unpack = false },  # dflydev/fig-cookies
+    { url = "https://codeload.github.com/doctrine/dbal/legacy.zip/c435cd7ea33e17d2a89288caf994cf3d4549b879", sha256 = "813bbcd94b31beeadf163ea2caafb22468a4429ca22a6ce5a91ac6094f7ffb4f", unpack = false },  # doctrine/dbal
+    { url = "https://codeload.github.com/doctrine/deprecations/legacy.zip/d4fe3e6fd9bb9e72557a19674f44d8ac7db4c6ca", sha256 = "a14915085dc61e181aa11b277ce2f268e62bdb72e579aab307e7cfa95860e0d7", unpack = false },  # doctrine/deprecations
+    { url = "https://codeload.github.com/doctrine/inflector/legacy.zip/46351b6812b7b6d52b82c3efa5dfb786a198ec88", sha256 = "a27c6366235b703716f97b7afda4060b371f3e8d372f8611392aacfeb2f3e31d", unpack = false },  # doctrine/inflector
+    { url = "https://codeload.github.com/dragonmantank/cron-expression/legacy.zip/4189372ffeff09bf14f731f67a9de90c7b413ebe", sha256 = "5a6842e306a1492c3845e56fca30a2647be5fafe76c316287284375ce879189b", unpack = false },  # dragonmantank/cron-expression
+    { url = "https://codeload.github.com/php-embed/Embed/legacy.zip/bda2c8b756ce74b2451d52e9cd6c53ccf8193ecd", sha256 = "19ff13d7e738a42953063bf4451e956dbe68b82b63b350f0db81ab69b026e94e", unpack = false },  # embed/embed
+    { url = "https://codeload.github.com/igorw/evenement/legacy.zip/0a16b0d71ab13284339abb99d9d2bd813640efbc", sha256 = "4dddeedee3e51192c4c327eae01768b4970179ae2fb78e298610c1a1a00d75bd", unpack = false },  # evenement/evenement
+    { url = "https://codeload.github.com/ezyang/htmlpurifier/legacy.zip/5e0539132d934f936fbae2c88b55d58f9438623f", sha256 = "098323d473a534bf5429ff3ddb32667808306f83436c4f62adf8295baad0135f", unpack = false },  # ezyang/htmlpurifier
+    { url = "https://codeload.github.com/fabiang/sasl/legacy.zip/f2f1f4688e789cba17d7a8ff51fa09db7a975c57", sha256 = "55dc5eeddd1858fcc7de70335e43dfc765e786892b0c89ba1fbedb03740008db", unpack = false },  # fabiang/sasl
+    { url = "https://codeload.github.com/php-fig/http-message-util/legacy.zip/9d94dc0154230ac39e5bf89398b324a86f63f765", sha256 = "0edf5153b2dd9a2ded0b39aaf7eb6325deec1be53587e154c35421b82b6470b1", unpack = false },  # fig/http-message-util
+    { url = "https://codeload.github.com/GrahamCampbell/Result-Type/legacy.zip/adccca3324eece92ca35463648c12b9e6293c05b", sha256 = "e9535148589eae0ff67965163a21f35a0cb672cb75dc0f5a423b914a4417f9ba", unpack = false },  # graham-campbell/result-type
+    { url = "https://codeload.github.com/guzzle/guzzle/legacy.zip/81755d989b3007ca7f88a069857553cd08e7dc2e", sha256 = "d959d1dea0e5f881e3fcf8981fc34817f3f70288320d165cb30a92ea24db456e", unpack = false },  # guzzlehttp/guzzle
+    { url = "https://codeload.github.com/guzzle/promises/legacy.zip/3d88c829bd5f13d13847b39067dbf09a60af2154", sha256 = "fda9afbb7daefd881202963dc4376e838a7af20f6006870e4837ef27669690bf", unpack = false },  # guzzlehttp/promises
+    { url = "https://codeload.github.com/guzzle/psr7/legacy.zip/adee536f95101929f262b8c59e8a61472f347d58", sha256 = "484d3b1139ee709a1070d563951e023401c868adc75078081150a7100d77be72", unpack = false },  # guzzlehttp/psr7
+    { url = "https://codeload.github.com/illuminate/bus/legacy.zip/9e70f409c744e0ba6b301fa608bb5b3c8c38669a", sha256 = "120f7051ede624328fcc1a064c223152ec8182c38da5faf1c2fbf62e920c154f", unpack = false },  # illuminate/bus
+    { url = "https://codeload.github.com/illuminate/collections/legacy.zip/83313b009c4afb6f02dbc090bdb67809756eefa2", sha256 = "ccf1beb146656b76a6a51dbb4b303aa3bca294e2ca34ff0ef876ec6eb5df3214", unpack = false },  # illuminate/collections
+    { url = "https://codeload.github.com/illuminate/conditionable/legacy.zip/ec677967c1f2faf90b8428919124d2184a4c9b49", sha256 = "1c895ae74da2d98e67239cd32f71d76bf0aeeb3959c6049e23c00bf1a4306a15", unpack = false },  # illuminate/conditionable
+    { url = "https://codeload.github.com/illuminate/container/legacy.zip/9abe9dba6b3f5220205ce143069c975a601e4294", sha256 = "f403e4d4516db08eede72e99ba26462230e4fe288e54b20fc27285c270714d72", unpack = false },  # illuminate/container
+    { url = "https://codeload.github.com/illuminate/contracts/legacy.zip/c16fd7ba7d8e6b8f336639ceb6b7e1ff6ed0efb5", sha256 = "8cc71ea826c83e92ea6d97731e5ec017bde1370a926e2009ce6557a50077e240", unpack = false },  # illuminate/contracts
+    { url = "https://codeload.github.com/illuminate/database/legacy.zip/24033c9216144db0d05470015007535f035688ce", sha256 = "793212a9102ca02eedda9d72ab6cf36bd081ad7a100bbc7672e6c84f207e7a7a", unpack = false },  # illuminate/database
+    { url = "https://codeload.github.com/illuminate/events/legacy.zip/ff22aa6017bdbd90ace660f50638ed9c580ba555", sha256 = "2b9623f454c2a86653f22eef4ecca7fd5c614779cf08644b172fa69bcbbe8ff9", unpack = false },  # illuminate/events
+    { url = "https://codeload.github.com/illuminate/macroable/legacy.zip/e295d62d89dcdb87e2b1bd70dd14d074a0ed73cc", sha256 = "b49eb9673bcbedae1e68181d195a0cc0b322df9a006ca5102ac75ad93b76a3ee", unpack = false },  # illuminate/macroable
+    { url = "https://codeload.github.com/illuminate/pipeline/legacy.zip/b6a14c20d69a44bf0a6fba664a00d23ca71770ee", sha256 = "e73581343b01369668c1dd2b7902c3e257e53c640e1f95cde9f9043d1d6f1144", unpack = false },  # illuminate/pipeline
+    { url = "https://codeload.github.com/illuminate/reflection/legacy.zip/348cf5da9de89b596d7723be6425fb048e2bf4bb", sha256 = "2606392fa7a0503f95912d44dff84ab37164267a9bc3edde52d23c1e72b75e1d", unpack = false },  # illuminate/reflection
+    { url = "https://codeload.github.com/illuminate/support/legacy.zip/6427b436b592d05050b506930566f47f85ecebf0", sha256 = "f19244c2894b0590423d2a269c81de88d0b1ee9c290f368843f255d91c28b064", unpack = false },  # illuminate/support
+    { url = "https://codeload.github.com/laravel/serializable-closure/legacy.zip/2d5869a838bbcf37e0d8b0568fc41914e81374b5", sha256 = "4f17ba83c9b01f53cd791bf166ce0216d6b002ea2f641c3337d3456d863cbf42", unpack = false },  # laravel/serializable-closure
+    { url = "https://codeload.github.com/thephpleague/commonmark/legacy.zip/8eb53e906fd60c67038d22f1f1cab420ed58b8be", sha256 = "ec44977080c2e5715ef4250cdfacf69376c70df21273f7d87cf77bc796089db7", unpack = false },  # league/commonmark
+    { url = "https://codeload.github.com/thephpleague/config/legacy.zip/754b3604fb2984c71f4af4a9cbe7b57f346ec1f3", sha256 = "1ad93a2858d4479e29d29b88d0d3e4ac4221631b06959454ae4061d058414b7a", unpack = false },  # league/config
+    { url = "https://codeload.github.com/thephpleague/container/legacy.zip/58accbc032f0090a9bd08326f93062c5a658b2c5", sha256 = "45fa249b8cf46a1f2a97a46f0598ee5de07ba85843cb0f17276664210ebfd36a", unpack = false },  # league/container
+    { url = "https://codeload.github.com/web-push-libs/web-push-php/legacy.zip/f8410afb73486ab895bb4792b879bdca62025b47", sha256 = "8e1caf87eea279605352d47ff9cd622e826ab28111e444d10b1f005eb041d575", unpack = false },  # minishlink/web-push
+    { url = "https://codeload.github.com/lanthaler/IRI/legacy.zip/cbd44fa913e00ea624241b38cefaa99da8d71341", sha256 = "91dfb444efa72ccdf5f6d170013ebdf5fe73201d10f9434b68ca8395bb03a600", unpack = false },  # ml/iri
+    { url = "https://codeload.github.com/lanthaler/JsonLD/legacy.zip/537e68e87a6bce23e57c575cd5dcac1f67ce25d8", sha256 = "7c1a0dcec269aa7cd517663aa5192dc299a727b678f49d0bb9349576fa151ce2", unpack = false },  # ml/json-ld
+    { url = "https://codeload.github.com/Seldaek/monolog/legacy.zip/d7059e4c691d05ea1222b5124bed0f961be46e15", sha256 = "a8ea5681c77cdf47c1412da8c9278be5927adc123710d382ec654342b23729a9", unpack = false },  # monolog/monolog
+    { url = "https://codeload.github.com/CarbonPHP/carbon/legacy.zip/ce0e5636fae7d1e99856eb70cae4c719a284aa08", sha256 = "fa9b196195d27a0c58a5f96c3c378a709f2c29a03b82b4dcb95b6790cd2b8e81", unpack = false },  # nesbot/carbon
+    { url = "https://codeload.github.com/nette/schema/legacy.zip/af9fa8a86bfca9b02b10346220db26e62ef942ec", sha256 = "8784c9919c98e2b3e29872d95ad96153b493bf0d13e4f1fafc4b8ba3073053ed", unpack = false },  # nette/schema
+    { url = "https://codeload.github.com/nette/utils/legacy.zip/6bf24518accf32cf845bca305e0b92078700fd01", sha256 = "dd5ccd466c07720f936360e1a47766ebc19dc297120221ff0cfbdc85b2116d7b", unpack = false },  # nette/utils
+    { url = "https://codeload.github.com/Nyholm/psr7/legacy.zip/a71f2b11690f4b24d099d6b16690a90ae14fc6f3", sha256 = "0d1dd73f054267f15f28a594e2514955e46bdf8a51d848226913c7ee12af7523", unpack = false },  # nyholm/psr7
+    { url = "https://codeload.github.com/oscarotero/html-parser/legacy.zip/10f3219267a365d9433f2f7d1694209c9d436c8d", sha256 = "8f444423157650f3607de1e3c0cd0c4a1054daa8c239704d68e7e1c05cf92ed7", unpack = false },  # oscarotero/html-parser
+    { url = "https://codeload.github.com/paragonie/random_compat/legacy.zip/996434e5492cb4c3edcb9168db6fbb1359ef965a", sha256 = "ddcfc73490d9c864de6a52185058fb1f516cd2ba63869c4c7230b654a8a2c74f", unpack = false },  # paragonie/random_compat
+    { url = "https://codeload.github.com/php-http/discovery/legacy.zip/82fe4c73ef3363caed49ff8dd1539ba06044910d", sha256 = "b63607b38c82aaa47568d778e045112f4f163dc5d90f2f4f16e48ba53d851092", unpack = false },  # php-http/discovery
+    { url = "https://codeload.github.com/php-http/httplug/legacy.zip/5cad731844891a4c282f3f3e1b582c46839d22f4", sha256 = "3be8002b666f46da8866da5761ef286ba4b54ba8a9bcf04b3825986805158105", unpack = false },  # php-http/httplug
+    { url = "https://codeload.github.com/php-http/promise/legacy.zip/fc85b1fba37c169a69a07ef0d5a8075770cc1f83", sha256 = "9bae64e6b66ae4e713a20493e22007daae5ddd85abd5d2ca8384384b3c0fb9a4", unpack = false },  # php-http/promise
+    { url = "https://codeload.github.com/schmittjoh/php-option/legacy.zip/67b192b6a42ec03944b972d6e633ddec78ad2c6d", sha256 = "04ebc516388b87905f4daa42b21c4fa817afcc65b995155e52cf4805a2a706a3", unpack = false },  # phpoption/phpoption
+    { url = "https://codeload.github.com/plesk/ratchetphp/legacy.zip/3152ad7c236d77a3e50fe0e02ec64bfa2277b56c", sha256 = "017c57267ba7becd3026239c538aa9a75e85b542d3b7799c28811d7724ca2496", unpack = false },  # plesk/ratchetphp
+    { url = "https://codeload.github.com/php-fig/cache/legacy.zip/aa5030cfa5405eccfdcb1083ce040c2cb8d253bf", sha256 = "88d63083b654a7ca847e926fcf8e3c35b0a7dd1bde960d8674ba10b2b8f4361f", unpack = false },  # psr/cache
+    { url = "https://codeload.github.com/php-fig/clock/legacy.zip/e41a24703d4560fd0acb709162f73b8adfc3aa0d", sha256 = "72a2682083efc51108e5d7d0e880d45d85236100692c86d093c3f6f9205ae573", unpack = false },  # psr/clock
+    { url = "https://codeload.github.com/php-fig/container/legacy.zip/c71ecc56dfe541dbd90c5360474fbc405f8d5963", sha256 = "3111f5b69d3a0f690f5f92d7aeacfb247f5ebd3c175088cce4b098e5d1b06ad7", unpack = false },  # psr/container
+    { url = "https://codeload.github.com/php-fig/event-dispatcher/legacy.zip/dbefd12671e8a14ec7f180cab83036ed26714bb0", sha256 = "4d6a674cfd89a9957ead82e31ee4df785b2b1d215693add73184729a9a66d116", unpack = false },  # psr/event-dispatcher
+    { url = "https://codeload.github.com/php-fig/http-client/legacy.zip/bb5906edc1c324c9a05aa0873d40117941e5fa90", sha256 = "5d3fc583e721d451a0cc2073680476236199cd1680a0d9da1756e8152496deb5", unpack = false },  # psr/http-client
+    { url = "https://codeload.github.com/php-fig/http-factory/legacy.zip/2b4765fddfe3b508ac62f829e852b1501d3f6e8a", sha256 = "a3c397252b6c1c15e60ad6fae927d61edbf4059f3473080bb1b3b40deabf80d2", unpack = false },  # psr/http-factory
+    { url = "https://codeload.github.com/php-fig/http-message/legacy.zip/402d35bcb92c70c026d1a6a9883f06b2ead23d71", sha256 = "d561d2c36e2e3c0ee8b54e0e9652b3bfa13cd763e5e6f93400969001f3a7968d", unpack = false },  # psr/http-message
+    { url = "https://codeload.github.com/php-fig/log/legacy.zip/f16e1d5863e37f8d8c2a01719f5b34baa2b714d3", sha256 = "1e8dcf2df933fc3440b29146c5ca4e93ece51c5c7a9ac9653d926ec971c90892", unpack = false },  # psr/log
+    { url = "https://codeload.github.com/php-fig/simple-cache/legacy.zip/764e0b3939f5ca87cb904f570ef9be2d78a07865", sha256 = "e899e363a85c26b3f1a621182b6eed2a37a71d823410ac949a1cbfd4b655ec41", unpack = false },  # psr/simple-cache
+    { url = "https://codeload.github.com/feulf/raintpl3/legacy.zip/edee683bf242f40cc75bee46a78759f6c1589dca", sha256 = "2b6b7066f8063732b52299ed6a678bd1f560c64e1eb36d515ec8823a8cd59474", unpack = false },  # rain/raintpl
+    { url = "https://codeload.github.com/ralouphie/getallheaders/legacy.zip/120b605dfeb996808c31b6477290a714d356e822", sha256 = "ef0165da5690da666ab4cb88bb4cec0d50372e3e7c922532c5795a3567b367af", unpack = false },  # ralouphie/getallheaders
+    { url = "https://codeload.github.com/ratchetphp/Pawl/legacy.zip/2c582373c78271de32cb04c755c4c0db7e09c9c0", sha256 = "d87168d9ed5f0ac8f8e206dc98271c409cdf4f85a213bb429f3e64a0db9bb73e", unpack = false },  # ratchet/pawl
+    { url = "https://codeload.github.com/ratchetphp/RFC6455/legacy.zip/9b05f371219cbaf9748b505f139617dd0715592b", sha256 = "0eb9e20bd13ede5b0fa227b54d780ef14cd6723507b7761c6e1e7656a7994829", unpack = false },  # ratchet/rfc6455
+    { url = "https://codeload.github.com/reactphp/async/legacy.zip/635d50e30844a484495713e8cb8d9e079c0008a5", sha256 = "fd5f49dc3fda40efa38fc6ac8dabde976f22904c0deec21d72c35d6888a91647", unpack = false },  # react/async
+    { url = "https://codeload.github.com/reactphp/cache/legacy.zip/d47c472b64aa5608225f47965a484b75c7817d5b", sha256 = "5793a9d37d394b3302830b28a83178bd96e7fc06a7ff66ffea716559a01ae463", unpack = false },  # react/cache
+    { url = "https://codeload.github.com/reactphp/child-process/legacy.zip/970f0e71945556422ee4570ccbabaedc3cf04ad3", sha256 = "4405e8fb3a6154163973055808503ff0d7f2af41429833ce25ce9e909db5f8ec", unpack = false },  # react/child-process
+    { url = "https://codeload.github.com/reactphp/dns/legacy.zip/7562c05391f42701c1fccf189c8225fece1cd7c3", sha256 = "85de3b42ae90a46287a80430240087793850a9ae102b3bdabcd923cdd022f9eb", unpack = false },  # react/dns
+    { url = "https://codeload.github.com/reactphp/event-loop/legacy.zip/ba276bda6083df7e0050fd9b33f66ad7a4ac747a", sha256 = "9fe0876cdddcc87d7fc341054c1fe16e2a48a285129cc8c7161174915909d831", unpack = false },  # react/event-loop
+    { url = "https://codeload.github.com/reactphp/http/legacy.zip/37f13159cdcaf2b1387020751aa1ae1882477f78", sha256 = "13515d249207c486f87877682debca5f1a283b28f41117abd52e61cc8f9b6578", unpack = false },  # react/http
+    { url = "https://codeload.github.com/reactphp/promise/legacy.zip/1a8460931ea36dc5c76838fec5734d55c88c6831", sha256 = "81abe88df694721a0967365792ec99f2f0d34d465c6febf799d77cd694ec656f", unpack = false },  # react/promise
+    { url = "https://codeload.github.com/reactphp/promise-timer/legacy.zip/4f70306ed66b8b44768941ca7f142092600fafc1", sha256 = "49b9b7b8ea4a7db1eca065d7a7b38d29094952ffee2eb3c4e05056e62ba009f3", unpack = false },  # react/promise-timer
+    { url = "https://codeload.github.com/reactphp/socket/legacy.zip/ef5b17b81f6f60504c539313f94f2d826c5faa08", sha256 = "9f36e8f45fd22037007dc5ddf7b104285b427f1a130928b2784cf839173329d3", unpack = false },  # react/socket
+    { url = "https://codeload.github.com/reactphp/stream/legacy.zip/1e5b0acb8fe55143b5b426817155190eb6f5b18d", sha256 = "34297a28e76cc4634feefec82a9e9a90a685e8d418b2ab2c8cfb4124c080083f", unpack = false },  # react/stream
+    { url = "https://codeload.github.com/Respect/Stringifier/legacy.zip/e88515f675b373596d5dcdd9dc6103b8504c7ca5", sha256 = "bb65f19f8f86135843b160a7f99c1b98174e117be8cf7a6afb603eb471c98d6c", unpack = false },  # respect/stringifier
+    { url = "https://codeload.github.com/Respect/Validation/legacy.zip/48254ed1079fc0879eb03fb2b600f92bb4ecb787", sha256 = "c657aba69ca66ccb6d71dac1fea84afde45490625fd97cadb7e3a6630b33c7c2", unpack = false },  # respect/validation
+    { url = "https://codeload.github.com/cakephp/phinx/legacy.zip/1cce44387a9146dc04c312e6a231b17fb30385cd", sha256 = "1c9b120652ef85f578d61d3e5b2f6d4b3c252dfd733325a851ac2f2258823893", unpack = false },  # robmorgan/phinx
+    { url = "https://codeload.github.com/Spomky-Labs/base64url/legacy.zip/7752ce931ec285da4ed1f4c5aa27e45e097be61d", sha256 = "74087cd2427ed403c01ba751ee6959099ba023a60ea83d2340ec1bc7de83b213", unpack = false },  # spomky-labs/base64url
+    { url = "https://codeload.github.com/Spomky-Labs/pki-framework/legacy.zip/792e909d4e387adffe3c4f404451c7d57a3d2022", sha256 = "f6bafd1b84279ef4cbf09bcb8de90fe002a2c134f72ce30c27871b92afece99f", unpack = false },  # spomky-labs/pki-framework
+    { url = "https://codeload.github.com/symfony/clock/legacy.zip/b55a638b189a6faa875e0ccdb00908fb87af95b3", sha256 = "bdd63b581c265518c99e776fc4164a52f23d8ead5e2676c358e9a6497c408ae1", unpack = false },  # symfony/clock
+    { url = "https://codeload.github.com/symfony/config/legacy.zip/592e6a8b63867287e215e0cb58c07ac619131e5a", sha256 = "60f16234aaddc58df2a94ec52552d0ca1234b01457bb40605b32bba4a2a3452d", unpack = false },  # symfony/config
+    { url = "https://codeload.github.com/symfony/console/legacy.zip/7327288efcaf02a3838d2de0ae23915d64713e14", sha256 = "83afa54aa6789fa3ec2de4929623681308ea6d889448885858de3d2f16e1a6fa", unpack = false },  # symfony/console
+    { url = "https://codeload.github.com/symfony/deprecation-contracts/legacy.zip/f3202fa1b5097b0af062dc978b32ecf63404e31d", sha256 = "3d91410609aa4f579406a4908e2960155fc3efd6c643884869f875aa73f9687d", unpack = false },  # symfony/deprecation-contracts
+    { url = "https://codeload.github.com/symfony/filesystem/legacy.zip/3d190c51f717870eed9aa5e9c7cb927ffc911d05", sha256 = "474bd9c2aa7cd5daf7ae0219fe876b945d81173132371331fc448deadad24678", unpack = false },  # symfony/filesystem
+    { url = "https://codeload.github.com/symfony/http-foundation/legacy.zip/63eda1d0c4de229d6b3e825709e49dd5c149699a", sha256 = "119e1ab52e6e22ab508a80bacc82aaff59056b1d21ff2b074b2a9c09807e4d39", unpack = false },  # symfony/http-foundation
+    { url = "https://codeload.github.com/symfony/polyfill-ctype/legacy.zip/141046a8f9477948ff284fa65be2095baafb94f2", sha256 = "922b0c6b24d1bcb6447d051edc1fc4526bcca5f88ddc4a27d885507872ceecc1", unpack = false },  # symfony/polyfill-ctype
+    { url = "https://codeload.github.com/symfony/polyfill-intl-grapheme/legacy.zip/5a8f33c87aeecffce24e721b5064fab05f4becf8", sha256 = "6e2ffe9c281ab91182be8df23d7d5e753fe740e8162cb92294fdd3ad51921bfd", unpack = false },  # symfony/polyfill-intl-grapheme
+    { url = "https://codeload.github.com/symfony/polyfill-intl-normalizer/legacy.zip/ebd57ccc7edb93d632e184efbe7693d2517bab3b", sha256 = "e7bb394e4d67b5c50ce78bb408ffe26f774a3fc39c8cd08b8bf1f5265a31f3fc", unpack = false },  # symfony/polyfill-intl-normalizer
+    { url = "https://codeload.github.com/symfony/polyfill-mbstring/legacy.zip/122889ed24dc000165bcbfd77ec412f15cbdfc6a", sha256 = "560bc33ca56b79d9c285d9a2f14058ac489b6e6341df75c4e49cf87434c6e3ce", unpack = false },  # symfony/polyfill-mbstring
+    { url = "https://codeload.github.com/symfony/polyfill-php80/legacy.zip/9c6a5d6b01ca51d486c813e9a9c0ed55f208bb74", sha256 = "51579864c52acda1b834811f2f7f9818301641329387492c33d2a29de4d54bc5", unpack = false },  # symfony/polyfill-php80
+    { url = "https://codeload.github.com/symfony/polyfill-php83/legacy.zip/80ccff923a8d61f73ebe9da0aa94e25232f004ce", sha256 = "7f08cc82e653dde20a6f4f8c79931e228968c704f1578a22ce1e0922f214214f", unpack = false },  # symfony/polyfill-php83
+    { url = "https://codeload.github.com/symfony/polyfill-php84/legacy.zip/22c6548499cbe5c5bb072fc0c42312dff062a015", sha256 = "58d40920f17c547ae016928216ed33432598074521f3646ab6835cb4f5a85152", unpack = false },  # symfony/polyfill-php84
+    { url = "https://codeload.github.com/symfony/polyfill-php85/legacy.zip/86a42cbcc07adc331481a5ab310a4024bfc227f6", sha256 = "16276b9ee895e9953b71dd55107bddb5aada6411280077581f1968a5c4fc08cc", unpack = false },  # symfony/polyfill-php85
+    { url = "https://codeload.github.com/symfony/polyfill-time/legacy.zip/ac9f1ed802dd58f37e720388130c088434aa09fc", sha256 = "b860d31c6189c197a2cb782f63aee6b8fd5a528558c8b5c990f6f67bc62a65e4", unpack = false },  # symfony/polyfill-time
+    { url = "https://codeload.github.com/symfony/routing/legacy.zip/f79ed6fbf60d9e32d358054f1915295f3b8a6f7a", sha256 = "639a75aac2d95aaa5e1528e314b997b4f59f4e02dbbbdbfde2247852a7bb2c27", unpack = false },  # symfony/routing
+    { url = "https://codeload.github.com/symfony/service-contracts/legacy.zip/15e6a07ec2a2c75ceb1b21dd98105ee8456d2257", sha256 = "ec305155895d781bc8bec81011a35dea55c88f849b2a6a2e0b689195f4b0f66d", unpack = false },  # symfony/service-contracts
+    { url = "https://codeload.github.com/symfony/string/legacy.zip/1a6a4245943af4dabe57d269bd0903f9d140a15e", sha256 = "316145934e3b3f4bdb8a2ee7e9fd5a1761c22615daf972cd748a07b2c70e055d", unpack = false },  # symfony/string
+    { url = "https://codeload.github.com/symfony/translation/legacy.zip/319ee314b21ddc0404f12fb16935f85b8a3520b6", sha256 = "33af66d13beae191ddbe96961faccbb97d1d153b4ac398c3f3a14db534ea367e", unpack = false },  # symfony/translation
+    { url = "https://codeload.github.com/symfony/translation-contracts/legacy.zip/ccb206b98faccc511ebae8e5fad50f2dc0b30621", sha256 = "a56c767440ea61bf22d16b2bc8102b1cf07c635da7a47bc809b4d4699a741820", unpack = false },  # symfony/translation-contracts
+    { url = "https://codeload.github.com/thecodingmachine/safe/legacy.zip/3115ecd6b4391662b4931daac4eba6b07a2ac1f0", sha256 = "059925f0ed8a96011a4dda821bc07026613840fca4c8a85bd1624cddbcc0d077", unpack = false },  # thecodingmachine/safe
+    { url = "https://codeload.github.com/phpdotenv/phpdotenv/legacy.zip/96149103e62ac67e915f6d2ef59b72dee2e011e0", sha256 = "9d6834f05b7922b2f1dce9b85cf8ad607ddd0985ceb424273a9d6bc673f9b5a2", unpack = false },  # vlucas/phpdotenv
+    { url = "https://codeload.github.com/voku/portable-ascii/legacy.zip/8e1051fe39379367aecf014f41744ce7539a856f", sha256 = "a6902aa7b789eb440a9374fc6e65da15c6cdd00064aeba8f389ef3e5e0e42799", unpack = false },  # voku/portable-ascii
+    { url = "https://codeload.github.com/web-token/jwt-library/legacy.zip/21631c1db4f534aaf571716c41a2c67278cdbd49", sha256 = "431b49c1b9040de1ed465294fcbc264b80ac08dc6549814a7dc2db892517ec64", unpack = false },  # web-token/jwt-library
+    { url = "https://codeload.github.com/WyriHaximus/php-constants/legacy.zip/32ceffdd881593c7fa24d8fcbf9deb58687484cb", sha256 = "40d8880116cb18168d0e50966114fdd896a97ad8d26a26bd68770ffc1cdb5da6", unpack = false },  # wyrihaximus/constants
+    { url = "https://codeload.github.com/WyriHaximus/reactphp-cron/legacy.zip/80c24d6ad2850fde0453ad8c377ab2801fc957ca", sha256 = "3cb44de9ddba3c84f9c346a07713518f298cad6ef1dc1143ac1c9969f25cc57f", unpack = false },  # wyrihaximus/react-cron
+    { url = "https://codeload.github.com/WyriHaximus/reactphp-mutex/legacy.zip/b38ad7e5b588f064b957d54b78e2346d17538983", sha256 = "7b029772bd3e22c94fc9c89aed8e626199779c2ae3b4e12972ab4345ae73410d", unpack = false },  # wyrihaximus/react-mutex
+    { url = "https://codeload.github.com/WyriHaximus/reactphp-mutex-contracts/legacy.zip/e35f24345859a6a9cbbab287351f6e4580424236", sha256 = "f955a22de42bbdc26f8a5e0a54e6afeb833c05033465a5d4456677e3a41adc4d", unpack = false },  # wyrihaximus/react-mutex-contracts
+    { url = "https://codeload.github.com/WyriHaximus/TickingPromise/legacy.zip/4dbeb4873718f0427742da05108de647025333c6", sha256 = "ab12099c16ca3575db44cd5367d8b3f1499347d68fd5d7c1bc19b69d563a5ed0", unpack = false },  # wyrihaximus/ticking-promise
+]
+
+environment = '''
+export COMPOSER_HOME=/tmp/composer COMPOSER_CACHE_DIR=/tmp/composer-cache COMPOSER_DISABLE_NETWORK=1 \
+    COMPOSER_NO_INTERACTION=1 COMPOSER_ALLOW_SUPERUSER=1
+'''
+build = '''
+python3 $pkgfiles/composer-local.py composer.lock /build/sources
+# platform extensions are part of the php package and checked at run time; the scripts run on first use
+composer install --no-dev --no-scripts --prefer-dist --optimize-autoloader --ignore-platform-reqs
+test -f vendor/autoload.php
+test -f vendor/bin/phinx
+'''
+install = '''
+d="$pkgdir/usr/share/movim"
+mkdir -p "$d"
+cp -a app config database daemon.php locales phinx.php public src vendor workers VERSION composer.json composer.lock .env.example "$d/"
+# the writable directories live in /var/lib/movim (tmpfiles makes them)
+rm -rf "$d/public/cache"
+ln -s /var/lib/movim/cache "$d/cache"
+ln -s /var/lib/movim/log "$d/log"
+ln -s /var/lib/movim/public-cache "$d/public/cache"
+ln -s /etc/movim/env "$d/.env"
+install -Dm644 $pkgfiles/tmpfiles.conf "$pkgdir/usr/lib/tmpfiles.d/movim.conf"
+install -Dm644 $pkgfiles/movim.dinit "$pkgdir/usr/lib/dinit.d/movim"
+install -Dm644 $pkgfiles/nginx-movim.conf "$pkgdir/usr/share/doc/movim/nginx-movim.conf"
+install -Dm644 $pkgfiles/README.FenrirOS "$pkgdir/usr/share/doc/movim/README.FenrirOS"
+install -Dm644 INSTALL.md "$pkgdir/usr/share/doc/movim/INSTALL.md"
+install -Dm644 COPYING.txt "$pkgdir/usr/share/licenses/movim/COPYING.txt"
+test -f "$d/vendor/autoload.php"
+test -f "$d/public/index.php"
+'''

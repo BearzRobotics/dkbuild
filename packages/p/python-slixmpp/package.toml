@@ -1,0 +1,28 @@
+# slixmpp 1.18.0, written 2026-12-20 (library for poezio, and for bots and gateways). The JID parsing is a Rust extension (pyo3 + the jid crate, setuptools-rust, crates vendored on the host: cargodeps, as python-bcrypt does); it is declared `optional = true` upstream, so a failed Rust build would silently fall back to pure Python: the check below makes that a build failure. All optional features have their module in rundeps: aiohttp (XEP-0363 upload), emoji (XEP-0444), cryptography (XEP-0454), defusedxml (safer XML), python-gnupg (XEP-0027), kerberos (SASL GSSAPI). Not packaged: the doc build (sphinx) and the live tests (itests need a server).
+name = "python-slixmpp"
+version = "1.18.0"
+release = 1
+summary = "Asynchronous XMPP library for Python"
+license = "MIT"
+homepage = "https://codeberg.org/poezio/slixmpp"
+hostdeps = ["python", "python-setuptools", "python-setuptools-scm", "python-setuptools-rust", "rust"]
+builddeps = ["python-devel"]
+rundeps = ["python", "python-aiodns", "python-pycares", "python-aiohttp", "python-cryptography", "python-defusedxml", "python-emoji", "python-gnupg", "python-kerberos", "python-pyasn1"]
+options = ["!check", "cargodeps"]
+
+source = [
+    { url = "https://files.pythonhosted.org/packages/dc/05/45328ba05b9c055cf2430339da7274820a93691ad4e543c6842069a78422/slixmpp-1.18.0.tar.gz", sha256 = "070ba4976c1aba2aeb79fa58b3b5bf12bc114dc002c2cfbc0204baa62cccfdf1" },
+]
+
+environment = '''
+export SETUPTOOLS_SCM_PRETEND_VERSION=$version
+export CARGO_HOME=/tmp/cargo-home CARGO_NET_OFFLINE=true
+export RUSTFLAGS="-C target-feature=-crt-static"
+'''
+install = '''
+python3 -m pip install --no-deps --no-build-isolation --no-index --no-compile \
+    --root "$pkgdir" --prefix /usr .
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/python-slixmpp/LICENSE"
+# the Rust JID extension, not the pure-Python fallback
+find "$pkgdir" -name "jid*.so" | grep -q .
+'''

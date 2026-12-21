@@ -1,0 +1,41 @@
+# Kaidan 0.17.0: modern XMPP chat client (Qt6, Kirigami; desktop and mobile). Written 2026-12-20 for the XMPP ecosystem
+# batch, not built. Source: the release tag's archive from KDE's invent (no tarball on download.kde.org).
+# Built against our QXmpp with OMEMO and Jingle; everything Kaidan asks for is in the tree: KIO, Kirigami, KItemModels, Prison
+# (QR codes), KirigamiAddons, KNotifications (USE_KNOTIFICATIONS, on), KCrash, KWindowSystem, QQC2 desktop style, KDSingleApplication,
+# qtkeychain, ICU, GStreamer, kquickimageeditor. Not built: the unit tests (see !check).
+name = "kaidan"
+version = "0.17.0"
+release = 1
+summary = "Modern XMPP chat client"
+license = "GPL-3.0-or-later"
+homepage = "https://www.kaidan.im"
+hostdeps = ["cmake", "extra-cmake-modules", "gettext", "ninja", "pkgconf", "qt6-qttools"]
+builddeps = [
+    "qt6-qtbase-devel", "qt6-qtdeclarative-devel", "qt6-qtsvg-devel", "qt6-qtmultimedia-devel", "qt6-qtpositioning-devel",
+    "qt6-qtlocation-devel", "kio-devel", "kirigami-devel", "kitemmodels-devel", "prison-devel", "kcrash-devel",
+    "knotifications-devel", "kwindowsystem-devel", "qqc2-desktop-style-devel", "kirigami-addons-devel", "kdsingleapplication-devel",
+    "qxmpp-devel", "qtkeychain-devel", "icu-devel", "gstreamer-devel", "kquickimageeditor-devel",
+]
+rundeps = [
+    "kirigami", "kirigami-addons", "kquickimageeditor", "qqc2-desktop-style", "qt6-qtmultimedia", "qt6-qtlocation", "qt6-qtpositioning",
+    "qt6-qtsvg", "gst-plugins-base", "gst-plugins-good", "gst-plugins-bad", "kio",
+]
+# !check: the unit tests need a display platform and are not part of the release's build instructions here.
+options = ["!check"]
+
+source = [
+    { url = "https://invent.kde.org/network/kaidan/-/archive/v0.17.0/kaidan-v0.17.0.tar.gz", sha256 = "a5ac9e26551a31f8de951976913c7572f1ac365434c8440d09e38262e8d47cd8" },
+]
+
+setup = '''
+%cmake -DBUILD_TESTING=OFF
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+%cmake_install
+install -Dm644 LICENSES/GPL-3.0-or-later.txt "$pkgdir/usr/share/licenses/kaidan/GPL-3.0-or-later.txt"
+test -x "$pkgdir/usr/bin/kaidan"
+ls "$pkgdir"/usr/share/applications/*kaidan*.desktop
+'''

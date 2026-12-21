@@ -1,0 +1,32 @@
+Metronome (XMPP server) on FenrirOS
+===================================
+
+Installed inert: nothing runs, nothing listens, and there are no hosts, accounts or certificates. The account
+"metronome" (no shell) and /var/lib/metronome, /etc/metronome, /etc/metronome/certs, /run/metronome are made by
+sd-sysusers and sd-tmpfiles. Metronome is a fork of Prosody and its configuration file has the same form.
+
+1. Make the configuration from the example and edit it:
+     cp /usr/share/metronome/metronome.cfg.lua.dist /etc/metronome/metronome.cfg.lua
+     chown root:metronome /etc/metronome/metronome.cfg.lua
+     chmod 640 /etc/metronome/metronome.cfg.lua
+   - Replace the VirtualHost lines ("localhost", "example.com") with your own domain.
+   - Set  daemonize = false  (the dinit service runs the server in the foreground and supervises it).
+   - Set  pidfile = "/run/metronome/metronome.pid"  (or remove the line).
+   - Point ssl = { key = ..., certificate = ... } at a certificate for the domain; the files must be readable
+     by the metronome group. The package makes no certificate. Certbot or lego can get one.
+
+2. Create the first account (the server need not be running):
+     metronomectl adduser you@example.org
+   You are asked for the password.
+
+3. Enable and start the service:
+     ln -sfn /usr/lib/dinit.d/metronome /etc/dinit.d/boot.d/metronome
+     dinitctl start metronome
+   The log is /var/log/metronome.log. `metronomectl status` and `metronomectl check` also work.
+
+4. Open the ports the server uses (5222 clients, 5269 other servers; 5280/5281 for HTTP if enabled) in the firewall,
+   and publish the DNS records (A/AAAA for the domain and, for other servers to find it, SRV _xmpp-client._tcp and
+   _xmpp-server._tcp).
+
+Storage: files under /var/lib/metronome by default. The SQL storage modules (SQLite, PostgreSQL, MySQL) use the
+lua5.4-dbi package, which is installed with metronome.

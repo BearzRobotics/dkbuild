@@ -22,8 +22,20 @@ configuration logs to prosody.log and prosody.err in the working directory
 (/var/lib/prosody); add `"*console"` to `log` to send logs to the service log
 /var/log/prosody.log instead.
 
-Community modules (mod_*) can be added under plugin_paths from
-https://modules.prosody.im.
+Community modules
+-----------------
+
+The prosody-modules package (installed with prosody) has the community modules in
+/usr/lib/prosody/community-modules, one directory per module. It is a snapshot of
+upstream's repository (upstream makes no releases; see the package's recipe), and
+some modules need a newer Prosody than the packaged one: a module's README says.
+To use one, add the directory to the global section and name the module:
+
+    plugin_paths = { "/usr/lib/prosody/community-modules" }
+    modules_enabled = { "..."; "the_module" }
+
+Modules from LuaRocks (luarocks is packaged, its rocks go to /usr/local) need
+Lua to be told where /usr/local is: see /usr/share/doc/luarocks/README.FenrirOS.
 
 Open registration (a public server)
 -----------------------------------
@@ -44,9 +56,43 @@ default in recent Prosody is already true; it needs no extra module, and the
 Storage
 -------
 
-The default (storage = "internal") keeps files in /var/lib/prosody. SQL
-storage (SQLite, MySQL, PostgreSQL) needs the Lua DBI library, which is not
-packaged yet, so SQLite is not available here.
+The default (storage = "internal") keeps files in /var/lib/prosody. The LuaDBI
+library and its SQLite3, PostgreSQL and MySQL/MariaDB drivers are installed with
+prosody (lua5.4-dbi, lua5.4-dbi-sqlite3, -postgresql, -mysql), and lsqlite3
+(lua5.4-lsqlite3). For SQLite, no database server is needed. In the global section:
+
+    storage = "sql"
+    sql = { driver = "SQLite3", database = "prosody.sqlite" }
+
+(a relative database name is created in /var/lib/prosody). For PostgreSQL or
+MariaDB, set driver = "PostgreSQL" or "MySQL" and add database, username, password
+and host, and create that database and user first. Move existing data with
+`prosodyctl migrate` (see its --help), with the server stopped. Not tested here.
+
+Network backend and DNS
+-----------------------
+
+lua5.4-event (a libevent binding) is installed. To use libevent instead of
+Prosody's default network code, add `network_backend = "event"` to the global
+section. The default is already good for small and medium servers; this is the
+option for very many connections.
+
+lua5.4-unbound (a libunbound binding) is installed, and Prosody uses it for DNS
+lookups when it is there, which gives DNSSEC-validated answers and DANE for
+server-to-server connections. Nothing is configured for it here.
+
+LDAP login
+----------
+
+lua5.4-ldap is installed, which is what mod_auth_ldap (part of Prosody) needs. In
+the VirtualHost block set `authentication = "ldap"` and an `ldap = { ... }` table
+(server, base DN, filter); the settings are in the module's page on prosody.im.
+Not tested here.
+
+prosodyctl shell
+----------------
+
+lua5.4-readline is installed: `prosodyctl shell` then has line editing and history.
 
 Audio and video calls (STUN/TURN)
 ---------------------------------

@@ -1,0 +1,42 @@
+# poezio 0.18: curses (console) XMPP client on slixmpp. Written 2026-12-20 for the XMPP ecosystem batch, not built.
+# Optional features and what became of them:
+#   packaged and in rundeps: upload plugin (aiohttp), code plugin (pygments), qr plugin (qrcode), avatars (pillow),
+#   mpd plugin (python-musicpd);
+#   NOT packaged: autoaway/screen_detach plugins (pyinotify: its only release, 0.9.6, imports `asyncore` at the top, which
+#   Python 3.12 removed, and the tree has Python 3.15, so it cannot be imported), and OMEMO (poezio-omemo, which needs
+#   slixmpp-omemo, omemo, x3dh, doubleratchet, xeddsa (libxeddsa), oldmemo, twomemo: a separate stack of about ten packages).
+name = "poezio"
+version = "0.18"
+release = 1
+summary = "Console XMPP client"
+license = "GPL-3.0-or-later"
+homepage = "https://poez.io"
+hostdeps = ["python", "python-setuptools", "pkgconf", "python-sphinx", "python-sphinx-rtd-theme", "python-slixmpp"]
+builddeps = ["python-devel"]
+rundeps = [
+    "python", "python-setuptools", "python-slixmpp", "python-aiohttp", "python-pygments", "python-qrcode",
+    "python-pillow", "python-musicpd",
+]
+options = ["!check"]
+
+source = [
+    { url = "https://files.pythonhosted.org/packages/72/c0/e5ba4f2d7f10ddf11991186ef04b76365c189e4d5a1ab8537cb58523deca/poezio-0.18.tar.gz", sha256 = "fe1b9a807987f1f14cf030d6d1026d430cc14efb8a7980658536c0017920d511" },
+]
+
+# setup.py installs the manual pages and the HTML docs only when sphinx has built them first (it checks doc/build/man and
+# doc/build/html, and only warns when they are missing). Sphinx and the Read the Docs theme are host deps, and so is slixmpp,
+# which the autodoc pages import.
+build = '''
+sphinx-build -b man doc/source doc/build/man
+sphinx-build -b html doc/source doc/build/html
+test -f doc/build/man/poezio.cfg.7
+test -f doc/build/html/index.html
+'''
+install = '''
+python3 -m pip install --no-deps --no-build-isolation --no-index --no-compile \
+    --root "$pkgdir" --prefix /usr .
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/poezio/COPYING"
+# the C helper module (poopt) and the manual pages must be there
+find "$pkgdir" -name "poopt*.so" | grep -q .
+test -f "$pkgdir/usr/share/man/man7/poezio.cfg.7"
+'''

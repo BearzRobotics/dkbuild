@@ -1,0 +1,37 @@
+# mcabber 1.1.2: console (ncurses) XMPP client, on the loudmouth fork. Written 2026-12-20 for the XMPP ecosystem batch,
+# not built. Optional features: OpenPGP (gpgme), OTR (libotr), spell checking (enchant), IDN (libidn), loadable modules
+# (beep, fifo, urlregex, xttitle). aspell is not enabled: mcabber's spell checker struct has one `checker` member under
+# `#ifdef WITH_ENCHANT` and another under `#ifdef WITH_ASPELL`, so both cannot be compiled in; enchant uses aspell or
+# hunspell through its own backends.
+name = "mcabber"
+version = "1.1.2"
+release = 1
+summary = "Console XMPP client"
+license = "GPL-2.0-or-later"
+homepage = "https://mcabber.com"
+hostdeps = ["pkgconf"]
+builddeps = ["glib-devel", "loudmouth-devel", "ncurses-devel", "gpgme-devel", "libgpg-error-devel", "libotr-devel", "libgcrypt-devel", "enchant-devel", "libidn-devel"]
+options = ["!check"]
+
+source = [
+    { url = "https://mcabber.com/files/mcabber-1.1.2.tar.bz2", sha256 = "c4a1413be37434b6ba7d577d94afb362ce89e2dc5c6384b4fa55c3e7992a3160" },
+]
+
+# !check: the package has no test suite.
+setup = '''
+%configure --enable-otr --enable-enchant --with-libidn=/usr
+'''
+build = '''
+%make
+'''
+install = '''
+%make_install
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/mcabber/COPYING"
+install -Dm644 mcabberrc.example "$pkgdir/usr/share/doc/mcabber/mcabberrc.example"
+# every optional feature must be in the binary
+grep -q 'define HAVE_GPGME' config.h
+grep -q 'define HAVE_LIBOTR' config.h
+grep -q 'define WITH_ENCHANT' config.h
+grep -q 'MODULES_ENABLE' config.h
+test -x "$pkgdir/usr/bin/mcabber"
+'''

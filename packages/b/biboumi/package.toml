@@ -1,0 +1,58 @@
+# Biboumi: an XMPP gateway to IRC. XMPP clients join IRC channels as MUC rooms through it (a component for an XMPP
+# server: Prosody, ejabberd, Metronome). Written 2026-12-21 for the user; not built.
+# Every optional library is built in: libidn (IDNA for IRC server names), Botan (TLS to the IRC servers; with Botan
+# absent biboumi has no TLS and falls back to libgcrypt for hashing only), udns (asynchronous DNS), SQLite and
+# PostgreSQL (the message archive and the persistent options), the EPOLL poller. Only systemd (sd_notify) is left out:
+# FenrirOS has no systemd, and biboumi then runs as a plain foreground process (Type=simple upstream).
+# Botan: release 9.0 (2020) only knows the Botan 2 API (its FindBOTAN.cmake looks for botan-2), the tree's botan is
+# 3.x, so it builds against the new botan2 package (libbotan-2 installs beside botan 3). Upstream's development branch
+# (10.0, unreleased) supports Botan 3: when 10.0 is released, drop botan2 from here.
+# libc++ no longer brings in the standard headers biboumi relies on, and upstream is built as -std=c++1y: the headers
+# are forced in with -include (CXXFLAGS), as for other C++ recipes of the tree. Nothing was compiled when this was
+# written, so more may be needed.
+# Documentation: the man page is built with Sphinx (doc/, `make man`), outside cmake's own targets.
+# Installed inert (docs/requests.md): the dinit service is shipped, not enabled; no /etc/biboumi/biboumi.cfg (the
+# example, /usr/share/biboumi/biboumi.cfg.example, has no hostname or password); the account biboumi has no shell;
+# setup: README.FenrirOS.
+# Tests: the unit tests (test_suite) and the end-to-end tests need a network and Python helpers: not run.
+name = "biboumi"
+version = "9.0"
+release = 1
+summary = "XMPP gateway to IRC"
+license = "Zlib"
+homepage = "https://biboumi.louiz.org"
+hostdeps = ["cmake", "pkgconf", "python-sphinx"]
+builddeps = ["botan2-devel", "libexpat-devel", "libidn-devel", "postgresql-devel", "sqlite-devel", "udns-devel", "util-linux-devel"]
+rundeps = ["shadow"]
+options = ["!check"]
+
+source = [
+    { url = "https://codeberg.org/poezio/biboumi/archive/9.0.tar.gz", sha256 = "618776cf3dccb59c84322a921681f4b1f8b144b523fd5e118d2b47fb0f3eb43f" },
+]
+
+environment = '''
+# libc++ headers biboumi uses without including them (see the header comment)
+export CXXFLAGS="$CXXFLAGS -include cstdint -include cstdlib -include memory -include vector -include algorithm -include functional"
+'''
+setup = '''
+%cmake -DCMAKE_BUILD_TYPE=Release -DWITH_BOTAN=ON -DWITH_LIBIDN=ON -DWITH_UDNS=ON -DWITH_SQLITE3=ON -DWITH_POSTGRESQL=ON \
+    -DWITHOUT_SYSTEMD=ON -DPOLLER=EPOLL -DCMAKE_INSTALL_PREFIX=/usr
+'''
+build = '''
+%cmake_build
+make -C doc man BUILDDIR="$PWD/docbuild"
+test -f docbuild/man/biboumi.1
+'''
+install = '''
+%cmake_install
+# upstream installs its systemd unit and the TLS policy files in /etc/biboumi: the unit is not used here
+rm -rf "$pkgdir/usr/lib/systemd" "$pkgdir/lib/systemd"
+test -x "$pkgdir/usr/bin/biboumi"
+install -Dm644 docbuild/man/biboumi.1 "$pkgdir/usr/share/man/man1/biboumi.1"
+install -Dm644 conf/biboumi.cfg "$pkgdir/usr/share/biboumi/biboumi.cfg.example"
+install -Dm644 $pkgfiles/biboumi "$pkgdir/usr/lib/dinit.d/biboumi"
+install -Dm644 $pkgfiles/sysusers.conf "$pkgdir/usr/lib/sysusers.d/biboumi.conf"
+install -Dm644 $pkgfiles/tmpfiles.conf "$pkgdir/usr/lib/tmpfiles.d/biboumi.conf"
+install -Dm644 $pkgfiles/README.FenrirOS "$pkgdir/usr/share/doc/biboumi/README.FenrirOS"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/biboumi/COPYING"
+'''

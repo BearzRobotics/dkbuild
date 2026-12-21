@@ -1,0 +1,38 @@
+Biboumi (XMPP gateway to IRC) on FenrirOS
+=========================================
+
+Installed inert: nothing runs, nothing listens, and there is no configuration, hostname or password. The account
+"biboumi" (no shell) and /var/lib/biboumi (for the SQLite database) are created by sd-sysusers and sd-tmpfiles.
+
+Biboumi is a component of an XMPP server. The XMPP server must be told about it and given the same secret.
+
+1. Choose a name for the gateway, for example irc.example.org (a subdomain of the XMPP server's domain, with
+   its own DNS record if it is to be reached from outside), and a long random password.
+
+2. Declare the component in the XMPP server, with the same name, password and port 5347 on 127.0.0.1:
+     Prosody (prosody.cfg.lua):    Component "irc.example.org"
+                                       component_secret = "THE PASSWORD"
+                                       component_ports = { 5347 }
+                                       component_interface = "127.0.0.1"
+     ejabberd (ejabberd.yml):      listen: - port: 5347  ip: "127.0.0.1"  module: ejabberd_service
+                                       access: all  hosts: "irc.example.org": password: "THE PASSWORD"
+     Metronome: as Prosody (its Component syntax is the same).
+
+3. Make the biboumi configuration, readable by the biboumi account only (it holds the password):
+     cp /usr/share/biboumi/biboumi.cfg.example /etc/biboumi/biboumi.cfg
+     chown root:biboumi /etc/biboumi/biboumi.cfg
+     chmod 640 /etc/biboumi/biboumi.cfg
+   and set at least  hostname=irc.example.org  and  password=THE PASSWORD.
+   Set  admin=you@example.org  to be the gateway's administrator (it can then use the ad-hoc commands).
+   For a database (message archive, persistent options) set db_name=/var/lib/biboumi/biboumi.sqlite ; PostgreSQL is built in too
+   (db_name=postgresql://... ), see the biboumi(1) manual and the options in the example file.
+   The TLS policy files the package installs in /etc/biboumi are used when  policy_directory=/etc/biboumi  is set
+   (see the policy_directory option in the manual).
+
+4. Enable and start the service (a wrong file shows in the log):
+     ln -sfn /usr/lib/dinit.d/biboumi /etc/dinit.d/boot.d/biboumi
+     dinitctl start biboumi
+   The log is /var/log/biboumi.log.
+
+Join a channel from an XMPP client: #channel%irc.example.net@irc.example.org (the IRC server name after the %).
+TLS to the IRC servers uses Botan (the botan2 package); certificates are checked against the system store.

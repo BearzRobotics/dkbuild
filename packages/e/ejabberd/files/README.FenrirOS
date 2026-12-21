@@ -1,0 +1,37 @@
+ejabberd (XMPP server) on FenrirOS
+==================================
+
+Installed inert: nothing runs, nothing listens, and there are no hosts, accounts or certificates. The account
+"ejabberd" (no shell) and /var/lib/ejabberd (database and Erlang cookie), /var/log/ejabberd and /etc/ejabberd are
+made by sd-sysusers and sd-tmpfiles. /etc/ejabberd holds only "inetrc"; the configuration is made by hand.
+
+1. Make the configuration from the example:
+     cp /usr/share/ejabberd/ejabberd.yml.example /etc/ejabberd/ejabberd.yml
+     cp /usr/share/ejabberd/ejabberdctl.cfg.example /etc/ejabberd/ejabberdctl.cfg
+     chown root:ejabberd /etc/ejabberd/ejabberd.yml /etc/ejabberd/ejabberdctl.cfg
+     chmod 640 /etc/ejabberd/ejabberd.yml /etc/ejabberd/ejabberdctl.cfg
+   In ejabberd.yml:
+   - Replace  hosts: - localhost  with your domain.
+   - Point  certfiles:  at a certificate for the domain, readable by the ejabberd group (certbot or lego can get one);
+     the package makes none.
+   - The example has an  acl: admin:  section with a user commented out: set it to the account that will administer.
+   Storage is Mnesia (files under /var/lib/ejabberd) by default. The package is built with SQLite, MySQL, PostgreSQL,
+   Redis, ODBC/MSSQL, PAM, STUN/TURN, SIP and Lua support; each is switched on in ejabberd.yml (sql_type, auth_method,
+   listen entries, ...), see https://docs.ejabberd.im.
+
+2. Enable and start the service:
+     ln -sfn /usr/lib/dinit.d/ejabberd /etc/dinit.d/boot.d/ejabberd
+     dinitctl start ejabberd
+   The log is /var/log/ejabberd.log (and the files in /var/log/ejabberd).
+
+3. Create the first account (the server must be running; run the control script as the ejabberd account):
+     su -s /bin/sh ejabberd -c '/usr/sbin/ejabberdctl register you example.org PASSWORD'
+   (the shell is only for this command; the account's login shell is nologin). Give that account admin rights in the
+   acl section of ejabberd.yml, then  ejabberdctl reload_config.
+
+4. Open the ports the server uses (5222 clients, 5269 other servers, 5443 HTTPS: web admin, BOSH, file upload) in the
+   firewall, and publish the DNS records (A/AAAA for the domain and, if the server is not at the domain's own address,
+   SRV _xmpp-client._tcp and _xmpp-server._tcp).
+
+The web admin (/admin on the HTTPS port) is off until the config lists it; do not expose it without a strong
+administrator password.

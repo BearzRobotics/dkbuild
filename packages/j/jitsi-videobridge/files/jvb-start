@@ -1,0 +1,13 @@
+#!/bin/sh
+# Starts the Jitsi Videobridge for the dinit service: reads /etc/jitsi/videobridge/jvb.env (shell syntax: JAVA_SYS_PROPS and
+# upstream's VIDEOBRIDGE_MAX_MEMORY) and runs upstream's launcher in the foreground. Refuses to start without the HOCON
+# configuration, so an unconfigured install fails with a message in the log instead of a Java stack trace.
+# shellcheck source=/dev/null
+[ -f /etc/jitsi/videobridge/jvb.env ] && . /etc/jitsi/videobridge/jvb.env
+export JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-21-openjdk}"
+export JAVA_SYS_PROPS VIDEOBRIDGE_MAX_MEMORY
+if [ ! -f /etc/jitsi/videobridge/jvb.conf ]; then
+    echo "jitsi-videobridge: /etc/jitsi/videobridge/jvb.conf does not exist; see /usr/share/doc/jitsi-videobridge/README.FenrirOS" >&2
+    exit 78
+fi
+exec /usr/share/jitsi-videobridge/jvb.sh

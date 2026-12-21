@@ -1,0 +1,63 @@
+# LuaDBI for Lua 5.4 (the fork Prosody uses, github.com/mwild1/luadbi): one SQL
+# interface over SQLite3, PostgreSQL and MySQL/MariaDB. Prosody needs it for SQL
+# storage (storage = "sql") and mod_auth_sql; with the SQLite3 driver a
+# Prosody needs no database server (see prosody's README.FenrirOS).
+# The main package is the common DBI.lua; each driver is its own package
+# (lua5.4-dbi-sqlite3, -postgresql, -mysql), so a machine pulls in only the
+# client libraries it uses. DuckDB (a fourth "free" driver upstream builds) is
+# not packaged here: the database is not in the tree and no Prosody feature uses
+# it; DB2 and Oracle are proprietary clients. Lua C modules: no -static.
+# Source edits: none. The upstream Makefile creates build/ only as a prerequisite
+# of the link rules, not of the object rules, so it is made before make runs.
+# The MariaDB and PostgreSQL compile and link flags come from pkg-config, so
+# they follow wherever the -devel packages put the headers; the build stops with
+# a message if neither is found. (r1: written from the sources; the mariadb .pc
+# name is not verified against the built mariadb-devel.)
+name = "lua5.4-dbi"
+version = "0.7.5"
+release = 1
+summary = "Database interface for Lua 5.4 (LuaDBI): common module"
+license = "MIT"
+homepage = "https://github.com/mwild1/luadbi"
+hostdeps = ["pkgconf"]
+builddeps = ["lua-devel", "sqlite-devel", "postgresql-devel", "mariadb-devel"]
+rundeps = ["lua"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/mwild1/luadbi/archive/refs/tags/v0.7.5.tar.gz", sha256 = "d11990029946cf29ee33cdb563900ba8e105207c507b08887896e88e429d8429" },
+]
+
+build = '''
+mkdir -p build
+if pkg-config --exists libmariadb; then mysql_pc=libmariadb
+elif pkg-config --exists mariadb; then mysql_pc=mariadb
+else echo "no libmariadb.pc or mariadb.pc: where does mariadb-devel put its client library?" >&2; exit 1; fi
+make sqlite3 psql mysql CC="$CC" LUA_INC=-I/usr/include \
+    SQLITE3_INC=-I/usr/include SQLITE3_LDFLAGS=-lsqlite3 \
+    PSQL_INC="$(pkg-config --cflags libpq)" PSQL_LDFLAGS="$(pkg-config --libs libpq)" \
+    MYSQL_INC="$(pkg-config --cflags $mysql_pc)" MYSQL_LDFLAGS="$(pkg-config --libs $mysql_pc)"
+test -f dbd/sqlite3.so -a -f dbd/postgresql.so -a -f dbd/mysql.so
+'''
+install = '''
+install -Dm644 DBI.lua "$pkgdir/usr/share/lua/5.4/DBI.lua"
+for d in sqlite3 postgresql mysql; do
+    install -Dm755 dbd/$d.so "$pkgdir/usr/lib/lua/5.4/dbd/$d.so"
+done
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/lua5.4-dbi/COPYING"
+'''
+
+[subpackages.sqlite3]
+summary = "SQLite3 driver for LuaDBI (Lua 5.4)"
+depends = ["lua5.4-dbi"]
+paths   = ["/usr/lib/lua/5.4/dbd/sqlite3.so"]
+
+[subpackages.postgresql]
+summary = "PostgreSQL driver for LuaDBI (Lua 5.4)"
+depends = ["lua5.4-dbi"]
+paths   = ["/usr/lib/lua/5.4/dbd/postgresql.so"]
+
+[subpackages.mysql]
+summary = "MySQL/MariaDB driver for LuaDBI (Lua 5.4)"
+depends = ["lua5.4-dbi"]
+paths   = ["/usr/lib/lua/5.4/dbd/mysql.so"]

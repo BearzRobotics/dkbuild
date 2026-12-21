@@ -1,0 +1,13 @@
+#!/bin/sh
+# Starts Jicofo for the dinit service: reads /etc/jitsi/jicofo/jicofo.env (shell syntax: JAVA_SYS_PROPS, JICOFO_MAX_MEMORY)
+# and runs upstream's launcher in the foreground. Refuses to start without the HOCON configuration, so an unconfigured
+# install fails with a message in the log instead of a Java stack trace.
+# shellcheck source=/dev/null
+[ -f /etc/jitsi/jicofo/jicofo.env ] && . /etc/jitsi/jicofo/jicofo.env
+export JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-21-openjdk}"
+export JAVA_SYS_PROPS JICOFO_MAX_MEMORY
+if [ ! -f /etc/jitsi/jicofo/jicofo.conf ]; then
+    echo "jicofo: /etc/jitsi/jicofo/jicofo.conf does not exist; see /usr/share/doc/jicofo/README.FenrirOS" >&2
+    exit 78
+fi
+exec /usr/share/jicofo/jicofo.sh

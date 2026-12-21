@@ -1,0 +1,39 @@
+# lsqlite3 for Lua 5.4 (LuaSQLite3): a thin binding to the SQLite3 library. Prosody
+# can use it for its SQLite storage and for some community modules, besides LuaDBI
+# (lua5.4-dbi-sqlite3). A Lua C module: no -static.
+# Source: lua.sqlite.org's v0.9.6 release zip (what upstream's own LuaRocks
+# rockspec uses; the fossil server returns the same bytes for a tag every time).
+# Source edits: the zip carries a copy of the SQLite amalgamation (sqlite3.c and
+# sqlite3.h, for the "lsqlite3complete" variant) and lsqlite3.c includes
+# "sqlite3.h" in quotes, which would pick up that copy instead of the system's
+# header and so mismatch libsqlite3. They are deleted before the build (the
+# system SQLite is used, as upstream's "lsqlite3" rock does), and a test checks it.
+# (r1: nothing was built; lsqlite3.c was syntax-checked against Lua 5.4 headers.)
+name = "lua5.4-lsqlite3"
+version = "0.9.6"
+release = 1
+summary = "SQLite3 binding for Lua 5.4 (LuaSQLite3)"
+license = "MIT"
+homepage = "http://lua.sqlite.org/"
+builddeps = ["lua-devel", "sqlite-devel"]
+rundeps = ["lua"]
+options = ["!check"]
+
+source = [
+    { url = "https://lua.sqlite.org/home/zip/lsqlite3_v096.zip?uuid=v0.9.6", sha256 = "ecc6e7636a54f021bca5b4a01b35af06fd7a6fc8b21c4b3eccd4fdb5dd32ad82" },
+]
+
+build = '''
+# the bundled SQLite amalgamation must not shadow the system's sqlite3.h (see the header)
+rm -f sqlite3.c sqlite3.h
+test ! -e sqlite3.h
+$CC $CFLAGS -fPIC -I/usr/include -DLSQLITE_VERSION='"0.9.6"' -shared -o lsqlite3.so lsqlite3.c $LDFLAGS -lsqlite3
+test -f lsqlite3.so
+'''
+install = '''
+install -Dm755 lsqlite3.so "$pkgdir/usr/lib/lua/5.4/lsqlite3.so"
+# no licence file in the zip: the MIT licence is the header comment of lsqlite3.c (its first 28 lines)
+sed -n '1,28p' lsqlite3.c > license.txt
+grep -q 'Permission is hereby granted' license.txt
+install -Dm644 license.txt "$pkgdir/usr/share/licenses/lua5.4-lsqlite3/license.txt"
+'''

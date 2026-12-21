@@ -1,0 +1,47 @@
+# Botan 2: the previous major version of the Botan C++ crypto and TLS library, next to botan 3. New for biboumi 9.0
+# (its TLS to IRC servers uses the Botan 2 API; Botan 3 is not source compatible, and biboumi's Botan 3 support is
+# only in its unreleased development branch). Written 2026-12-21 for the user; not built.
+# Botan 2 and 3 are made to be installed together: libbotan-2.so, include/botan-2/ and botan-2.pc are all
+# separate from Botan 3's. The command line tool (/usr/bin/botan) and its man page belong to botan 3, so the tool is
+# not built here (--build-targets=shared,static); the Python module is not installed either.
+# Same features as the botan recipe: boost, bzip2, lzma, sqlite3, zlib, the getrandom() entropy source. 2.19.5 is the
+# last release of the 2.x series (security fixes only from upstream).
+name = "botan2"
+version = "2.19.5"
+release = 1
+summary = "Crypto and TLS for C++ (version 2.x)"
+license = "BSD-2-Clause"
+homepage = "https://botan.randombit.net"
+hostdeps = ["pkgconf", "python"]
+builddeps = ["boost-devel", "bzip2-devel", "sqlite-devel", "xz-devel", "zlib-ng-compat-devel"]
+options = ["!check"]
+
+source = [
+    { url = "https://botan.randombit.net/releases/Botan-2.19.5.tar.xz", sha256 = "dfeea0e0a6f26d6724c4af01da9a7b88487adb2d81ba7c72fcaf52db522c9ad4" },
+]
+
+setup = '''
+# its configure is a Python script
+./configure.py \
+    --prefix=/usr \
+    --build-targets=shared,static \
+    --no-install-python-module \
+    --without-documentation \
+    --with-boost \
+    --with-bzip2 \
+    --with-lzma \
+    --with-os-feature=getrandom \
+    --with-sqlite3 \
+    --with-zlib
+'''
+build = '''
+%make
+'''
+install = '''
+%make_install
+# only botan 3 owns these names
+test ! -e "$pkgdir/usr/bin/botan" || rm -f "$pkgdir/usr/bin/botan"
+test -d "$pkgdir/usr/include/botan-2"
+test -f "$pkgdir/usr/lib/pkgconfig/botan-2.pc"
+install -Dm644 license.txt "$pkgdir/usr/share/licenses/botan2/license.txt"
+'''

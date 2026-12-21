@@ -1,0 +1,122 @@
+# ejabberd: a robust, scalable XMPP server in Erlang (clustering, MUC, MIX, PubSub, MQTT, SIP, STUN/TURN, an HTTP API
+# and web admin). Written 2026-12-21 for the user; not built or run (nothing of it has been compiled in this tree).
+# Built from upstream's source release with rebar3 (the new rebar3 package) on the system Erlang/OTP, offline:
+# upstream fetches its Erlang dependencies from hex.pm; they are listed here instead. The 25 `hex-*.tar` sources are
+# exactly the packages that upstream's rebar.lock names (cache_tab, eimp, epam, eredis, erlydtl, esip, ezlib, fast_tls,
+# fast_xml, fast_yaml, idna, jose, luerl, mqtree, p1_acme, p1_mysql, p1_oauth2, p1_pgsql, p1_utils, pkix, sqlite3,
+# stringprep, stun, xmpp, yconf), each with the sha256 that rebar.lock records as its outer checksum (checked when this
+# recipe was written). setup unpacks every one into _build/default/lib/NAME, where rebar3 looks for fetched
+# dependencies, and the build runs with REBAR_OFFLINE=1 so that rebar3 never tries the network. The mod_invites landing
+# page needs Bootstrap's dist zip, which upstream's Makefile downloads (tools/dl_invites_page_deps.sh, with this sha256):
+# it is a source here, unpacked where the makefile looks for it, so the download rule never runs.
+# Features: everything upstream's configure offers, except Elixir and the developer tools: --enable-mysql --enable-pgsql
+# --enable-sqlite --enable-odbc --enable-mssql --enable-pam --enable-zlib --enable-redis --enable-stun --enable-sip
+# --enable-lua. (MySQL, PostgreSQL and Redis are pure Erlang clients; SQLite uses the system libsqlite3; ODBC uses
+# unixODBC; PAM and the image library eimp (png, jpeg, webp, gd) use the system libraries.) Stated reasons for the
+# two left out: --enable-elixir makes rebar3 fetch an unreleased git branch of the rebar_mix plugin (a branch has no
+# fixed content to checksum), and --enable-tools needs the rebar3_format and rebar3_lint plugins from hex, which only
+# serve the maintainers' formatting checks.
+# Source edits: none. The build makes upstream's `make`, then `make install` with DESTDIR. After install, the example
+# configuration upstream installs as /etc/ejabberd/ejabberd.yml (it defines the active host "localhost" and an admin
+# account ACL entry) and ejabberdctl.cfg are moved to /usr/share/ejabberd/ (the inert-server policy, docs/requests.md);
+# /etc/ejabberd keeps only upstream's inetrc, which ejabberdctl hands to the Erlang VM. /var/lib/ejabberd and
+# /var/log/ejabberd are made by tmpfiles with the service account's ownership, not by the install.
+# Installed inert: the dinit service is shipped, not enabled; no configuration, no hosts, no accounts, no certificates.
+# Setup: README.FenrirOS.
+# Tests: upstream's suite (common test) needs running servers and databases: not run.
+name = "ejabberd"
+version = "26.09"
+release = 1
+summary = "Scalable XMPP (Jabber) server written in Erlang"
+license = "GPL-2.0-or-later WITH OpenSSL-exception"
+homepage = "https://www.ejabberd.im"
+hostdeps = ["erlang", "rebar3", "make", "autoconf", "automake", "unzip", "pkgconf", "perl"]
+builddeps = ["openssl-devel", "libyaml-devel", "libexpat-devel", "zlib-ng-compat-devel", "linux-pam-devel", "unixodbc-devel", "sqlite-devel", "libgd-devel", "libwebp-devel", "libpng-devel", "libjpeg-turbo-devel", "giflib-devel"]
+rundeps = ["erlang", "shadow"]
+options = ["!check", "!strip"]
+
+source = [
+    { url = "https://github.com/processone/ejabberd/archive/refs/tags/26.09.tar.gz", sha256 = "2853a0ccafc0343ba47a3a848267fd9971c521d594a29c4caa8114bc511f10ab" },
+    { url = "https://repo.hex.pm/tarballs/cache_tab-1.0.34.tar", sha256 = "0db9f317f3941c17c9f8ea8125e25efa27bbed4cbf24a42c426fada74c82b692", unpack = false, name = "hex-cache_tab-1.0.34.tar" },
+    { url = "https://repo.hex.pm/tarballs/eimp-1.0.27.tar", sha256 = "3c7e83e293bcfaf50a1bf054fc4b62b7b8c484a6e4218e397709a4d0d857f3fc", unpack = false, name = "hex-eimp-1.0.27.tar" },
+    { url = "https://repo.hex.pm/tarballs/epam-1.0.14.tar", sha256 = "2f3449e72885a72a6c2a843f561add0fc2f70d7a21f61456930a547473d4d989", unpack = false, name = "hex-epam-1.0.14.tar" },
+    { url = "https://repo.hex.pm/tarballs/eredis-1.7.1.tar", sha256 = "7c2b54c566fed55feef3341ca79b0100a6348fd3f162184b7ed5118d258c3cc1", unpack = false, name = "hex-eredis-1.7.1.tar" },
+    { url = "https://repo.hex.pm/tarballs/erlydtl-0.14.0.tar", sha256 = "d80ec044cd8f58809c19d29ac5605be09e955040911b644505e31e9dd8143431", unpack = false, name = "hex-erlydtl-0.14.0.tar" },
+    { url = "https://repo.hex.pm/tarballs/esip-1.0.61.tar", sha256 = "f520595a287209434361018bf430440fa140318d28d9a0bb255a25d8d26bf3b9", unpack = false, name = "hex-esip-1.0.61.tar" },
+    { url = "https://repo.hex.pm/tarballs/ezlib-1.0.16.tar", sha256 = "b4819540403d1ecb7eae645fdff142a8db2b476d893288d39babb92922250405", unpack = false, name = "hex-ezlib-1.0.16.tar" },
+    { url = "https://repo.hex.pm/tarballs/fast_tls-1.1.26.tar", sha256 = "6b0d4dd2309037565ebaa9acf39f02808f5f8215a39101a1da33c2a5b1b59b3f", unpack = false, name = "hex-fast_tls-1.1.26.tar" },
+    { url = "https://repo.hex.pm/tarballs/fast_xml-1.1.61.tar", sha256 = "0bd18550fd1d25160596424d9c01c033ace7495be259967910bc5336222b5499", unpack = false, name = "hex-fast_xml-1.1.61.tar" },
+    { url = "https://repo.hex.pm/tarballs/fast_yaml-1.0.40.tar", sha256 = "27705c29902c1c6f3268ba9bf387d5fa928b2e655b53110fa47b8e476d32b386", unpack = false, name = "hex-fast_yaml-1.0.40.tar" },
+    { url = "https://repo.hex.pm/tarballs/idna-7.1.0.tar", sha256 = "6ae959a025bf36df61a8cab8508d9654891b5426a84c44d82deaffd6ddf8c71f", unpack = false, name = "hex-idna-7.1.0.tar" },
+    { url = "https://repo.hex.pm/tarballs/jose-1.11.12.tar", sha256 = "31e92b653e9210b696765cdd885437457de1add2a9011d92f8cf63e4641bab7b", unpack = false, name = "hex-jose-1.11.12.tar" },
+    { url = "https://repo.hex.pm/tarballs/luerl-1.2.3.tar", sha256 = "1b4b9d0ca5d7d280d1d2787a6a5ee9f5a212641b62bff91556baa53805df3aed", unpack = false, name = "hex-luerl-1.2.3.tar" },
+    { url = "https://repo.hex.pm/tarballs/mqtree-1.0.20.tar", sha256 = "5ec0e07b9c48a7840649600bf96e140b4fbe9e5017e1ddd3e898e15c0a383ed0", unpack = false, name = "hex-mqtree-1.0.20.tar" },
+    { url = "https://repo.hex.pm/tarballs/p1_acme-1.0.31.tar", sha256 = "9b5922a90ab94da5889e64de5ccad3adc6e68a6d3c3fb708dd503757b232db1c", unpack = false, name = "hex-p1_acme-1.0.31.tar" },
+    { url = "https://repo.hex.pm/tarballs/p1_mysql-1.0.28.tar", sha256 = "6e4d00e8ece505ba5091c8dab3aefe415cf2d836ff39508344c3527b366d9919", unpack = false, name = "hex-p1_mysql-1.0.28.tar" },
+    { url = "https://repo.hex.pm/tarballs/p1_oauth2-0.6.14.tar", sha256 = "1fd3ac474e43722d9d5a87c6df8d36f698ed87af7bb81cbbb66361451d99ae8f", unpack = false, name = "hex-p1_oauth2-0.6.14.tar" },
+    { url = "https://repo.hex.pm/tarballs/p1_pgsql-1.1.41.tar", sha256 = "26ee2aba3d450464edd4b3ff9dab2c6a53fc20bbfd330a6973982b906504a172", unpack = false, name = "hex-p1_pgsql-1.1.41.tar" },
+    { url = "https://repo.hex.pm/tarballs/p1_utils-1.0.29.tar", sha256 = "2071421cadb5b8fff114e91d4d944f14851c332391f6e93fc5011aad64abe1b9", unpack = false, name = "hex-p1_utils-1.0.29.tar" },
+    { url = "https://repo.hex.pm/tarballs/pkix-1.0.10.tar", sha256 = "e02164f83094cb124c41b1ab28988a615d54b9adc38575f00f19a597a3ac5d0e", unpack = false, name = "hex-pkix-1.0.10.tar" },
+    { url = "https://repo.hex.pm/tarballs/sqlite3-1.1.15.tar", sha256 = "3c0ba4e13322c2ad49de4e2ddd28311366adde54beae8dba9d9e3888f69d2857", unpack = false, name = "hex-sqlite3-1.1.15.tar" },
+    { url = "https://repo.hex.pm/tarballs/stringprep-1.0.34.tar", sha256 = "27e78ea371881764e056fbe845d3ad304740ff5e3131bc1f38a66f0baa8c9b47", unpack = false, name = "hex-stringprep-1.0.34.tar" },
+    { url = "https://repo.hex.pm/tarballs/stun-1.2.23.tar", sha256 = "d8a1a9f3f654bc5130468403b66caa5dc249ea8584881dc54042ebc226fce249", unpack = false, name = "hex-stun-1.2.23.tar" },
+    { url = "https://repo.hex.pm/tarballs/xmpp-1.13.5.tar", sha256 = "aa963277baa96b7759e0952dd937f10bc2d44fe1043ca033de801314cafabc5d", unpack = false, name = "hex-xmpp-1.13.5.tar" },
+    { url = "https://repo.hex.pm/tarballs/yconf-1.0.23.tar", sha256 = "25b4dfb75328026acaa774cf5c6fb87d48b55eebce630ddaa3362441dac31437", unpack = false, name = "hex-yconf-1.0.23.tar" },
+    { url = "https://github.com/twbs/bootstrap/releases/download/v5.3.8/bootstrap-5.3.8-dist.zip", sha256 = "3258c873cbcb1e2d81f4374afea2ea6437d9eee9077041073fd81dd579c5ba6b", unpack = false, name = "bootstrap-5.3.8-dist.zip" },
+]
+
+environment = '''
+export HOME=/tmp/home LANG=C.UTF-8 LC_ALL=C.UTF-8
+# rebar3 must find the dependencies below _build/default/lib and never reach for hex.pm or git (header comment)
+export REBAR_OFFLINE=1
+'''
+setup = '''
+mkdir -p "$HOME"
+# 1. the hex dependencies, as rebar3 would unpack them (contents.tar.gz, plus hex_metadata.config from metadata.config)
+mkdir -p _build/default/lib
+for t in /build/sources/hex-*.tar; do
+    b=$(basename "$t" .tar)
+    b=${b#hex-}
+    name=${b%-*}
+    tmp=$(mktemp -d)
+    tar -xf "$t" -C "$tmp"
+    mkdir -p "_build/default/lib/$name"
+    tar -xzf "$tmp/contents.tar.gz" -C "_build/default/lib/$name"
+    cp "$tmp/metadata.config" "_build/default/lib/$name/hex_metadata.config"
+    rm -rf "$tmp"
+done
+test -d _build/default/lib/xmpp/src
+test -f _build/default/lib/fast_tls/configure
+test "$(ls -d _build/default/lib/*/ | wc -l)" -eq 25
+# 2. Bootstrap for the mod_invites page, where upstream's makefile expects it (see the header comment)
+mkdir -p priv/mod_invites/static
+unzip -q -d priv/mod_invites/static /build/sources/bootstrap-5.3.8-dist.zip
+mv priv/mod_invites/static/bootstrap-5.3.8-dist priv/mod_invites/static/bootstrap
+test -d priv/mod_invites/static/bootstrap/css
+# 3. upstream ships configure.ac only
+./autogen.sh
+./configure --prefix=/usr --sysconfdir=/etc --localstatedir=/var --with-rebar=rebar3 \
+    --enable-mysql --enable-pgsql --enable-sqlite --enable-odbc --enable-mssql --enable-pam --enable-zlib \
+    --enable-redis --enable-stun --enable-sip --enable-lua
+'''
+build = '''
+make -j$jobs
+'''
+install = '''
+make install DESTDIR="$pkgdir"
+test -x "$pkgdir/usr/sbin/ejabberdctl"
+# see the header: the example configuration is documentation, not /etc
+install -d "$pkgdir/usr/share/ejabberd"
+mv "$pkgdir/etc/ejabberd/ejabberd.yml" "$pkgdir/usr/share/ejabberd/ejabberd.yml.example"
+mv "$pkgdir/etc/ejabberd/ejabberdctl.cfg" "$pkgdir/usr/share/ejabberd/ejabberdctl.cfg.example"
+rm -f "$pkgdir"/etc/ejabberd/*-new
+test -f "$pkgdir/etc/ejabberd/inetrc"
+test -f "$pkgdir/usr/share/ejabberd/ejabberd.yml.example"
+# made by tmpfiles, with the service account as owner
+rm -rf "$pkgdir/var/lib/ejabberd" "$pkgdir/var/log/ejabberd"
+install -Dm644 $pkgfiles/ejabberd "$pkgdir/usr/lib/dinit.d/ejabberd"
+install -Dm644 $pkgfiles/sysusers.conf "$pkgdir/usr/lib/sysusers.d/ejabberd.conf"
+install -Dm644 $pkgfiles/tmpfiles.conf "$pkgdir/usr/lib/tmpfiles.d/ejabberd.conf"
+install -Dm644 $pkgfiles/README.FenrirOS "$pkgdir/usr/share/doc/ejabberd/README.FenrirOS"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/ejabberd/COPYING"
+'''

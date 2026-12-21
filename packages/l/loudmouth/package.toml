@@ -1,0 +1,34 @@
+# loudmouth 1.5.4, the mcabber fork: asynchronous XMPP (Jabber) library on GLib. Written 2026-12-20 for the XMPP ecosystem
+# batch, not built. The fork is the maintained one (GNOME's loudmouth stopped at 1.4.3) and is what mcabber needs
+# (loudmouth-1.0 >= 1.5.3 for SHA-256 SCRAM).
+# Options: TLS through GnuTLS (configure's own first choice; it can use only one of GnuTLS and OpenSSL), libidn for stringprep,
+# libasyncns for non-blocking DNS. The API reference needs gtk-doc, which the tree does not have, so it is not built.
+name = "loudmouth"
+version = "1.5.4"
+release = 1
+summary = "Asynchronous XMPP library on GLib (mcabber fork)"
+license = "LGPL-2.1-or-later"
+homepage = "https://github.com/mcabber/loudmouth"
+hostdeps = ["pkgconf"]
+builddeps = ["glib-devel", "gnutls-devel", "libidn-devel", "libasyncns-devel", "zlib-ng-compat-devel"]
+
+source = [
+    { url = "https://github.com/mcabber/loudmouth/releases/download/1.5.4/loudmouth-1.5.4.tar.bz2", sha256 = "31cbc91c1fddcc5346b3373b8fb45594e9ea9cc7fe36d0595e8912c47ad94d0d" },
+]
+
+# --enable-debug=no: the release tarball defaults it to "yes" (extra -g flags and debug messages).
+setup = '''
+%configure --with-ssl=gnutls --with-idn=auto --with-asyncns --enable-debug=no
+'''
+build = '''
+%make
+'''
+install = '''
+%make_install
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/loudmouth/COPYING"
+# the three options are the point of the package: fail the build if one of them was silently left out
+grep -q 'HAVE_ASYNCNS' config.h
+grep -q 'HAVE_GNUTLS' config.h
+grep -q 'define HAVE_IDN' config.h
+test -f "$pkgdir/usr/lib/pkgconfig/loudmouth-1.0.pc"
+'''

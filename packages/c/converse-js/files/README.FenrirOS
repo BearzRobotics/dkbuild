@@ -1,0 +1,28 @@
+Converse on FenrirOS
+====================
+
+Converse is an XMPP chat client that runs in the browser. This package only installs its files:
+
+    /usr/share/converse-js/                  the bundles (converse.min.js, converse.min.css), emoji, sounds, OMEMO module
+    /usr/share/doc/converse-js/index.html.example   a page that starts it
+
+Nothing is served and nothing is enabled. To use it:
+
+1. Put the files where your web server can serve them (a link works):
+
+       ln -s /usr/share/converse-js /srv/www/chat/converse
+
+   and copy index.html.example to /srv/www/chat/index.html. Edit every "example.org" value. The page loads
+   /converse/converse.min.js, so the link above must be reachable at that path.
+
+2. Your XMPP server must offer a WebSocket (or BOSH) endpoint the browser can reach. With Prosody (package prosody) this is
+   mod_websocket, which Prosody ships. Its address is https://HOST:5281/xmpp-websocket (port 5281, the HTTPS port of Prosody's
+   HTTP server; put a certificate on it). If the chat page and the XMPP server are on different host names, the server
+   must allow cross-origin requests: set cross_domain_websocket in its configuration (see Prosody's mod_websocket documentation).
+
+3. Serve the page over HTTPS. Browsers do not allow some of Converse's features (notifications, OMEMO's WebAssembly, the
+   clipboard) on plain HTTP.
+
+Documentation: https://conversejs.org/docs/html/ (configuration settings), and CHANGES.md in this directory.
+
+The files here are upstream's release build, not built on FenrirOS: it is JavaScript bundled by upstream's toolchain.

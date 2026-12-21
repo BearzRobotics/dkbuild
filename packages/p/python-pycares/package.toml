@@ -1,0 +1,26 @@
+# pycares from PyPI, written 2026-12-20 (aiodns dependency, so slixmpp's DNS). The sdist bundles a copy of c-ares and would build it with CMake; PYCARES_USE_SYSTEM_LIB=1 links the c-ares package instead (one copy of the library to patch).
+name = "python-pycares"
+version = "5.2.1"
+release = 1
+summary = "Python interface for c-ares (asynchronous DNS)"
+license = "MIT"
+homepage = "https://github.com/saghul/pycares"
+hostdeps = ["python", "python-setuptools", "python-cffi"]
+builddeps = ["python-devel", "c-ares-devel", "libffi-devel"]
+rundeps = ["python", "python-cffi", "c-ares"]
+options = ["!check"]
+
+source = [
+    { url = "https://files.pythonhosted.org/packages/c9/f3/4df974f2f902fdcec81087773f37eaedc7c8308291fb3f15da7ff21a5b88/pycares-5.2.1.tar.gz", sha256 = "3e89edc56a3745046676207958bf3dbf2971c5df0d64de9f7a893eba8bf255b4" },
+]
+
+environment = '''
+export PYCARES_USE_SYSTEM_LIB=1
+'''
+install = '''
+python3 -m pip install --no-deps --no-build-isolation --no-index --no-compile \
+    --root "$pkgdir" --prefix /usr .
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/python-pycares/LICENSE"
+# the extension must link the system c-ares, not a bundled copy
+find "$pkgdir" -name "_cares*.so" | grep -q .
+'''

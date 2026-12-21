@@ -1,0 +1,26 @@
+Movim on FenrirOS
+=================
+
+Code in /usr/share/movim (web root: public/). Its .env is /etc/movim/env; cache/, log/ and public/cache live in
+/var/lib/movim. PHP and the daemon run as _php. Nothing is enabled and there is no database: set it up in this order.
+Commands that touch Movim run as _php:
+  su -s /bin/sh _php -c 'php /usr/share/movim/daemon.php <command>'
+
+1. Create a PostgreSQL database and user (PostgreSQL is what upstream recommends; MariaDB with utf8mb4 and the utf8mb4_bin
+   collation also works; MySQL does not):
+     CREATE USER movim WITH PASSWORD '<password>';
+     CREATE DATABASE movim OWNER movim;
+2. cp /usr/share/movim/.env.example /etc/movim/env
+   chown _php:_php /etc/movim/env; chmod 0640 /etc/movim/env
+   Set DB_DRIVER, DB_* (the example has a placeholder password: put your own) and DAEMON_URL to the public address of your site.
+   Leave GALENER_* empty unless you run a Galene server for wide conference calls (not packaged).
+3. Create the tables (as _php, from /usr/share/movim):
+     cd /usr/share/movim && php vendor/bin/phinx migrate
+4. Make an administrator: after the first login of your account, as _php:
+     php /usr/share/movim/daemon.php setAdmin <your JID>
+5. Web server: /usr/share/doc/movim/nginx-movim.conf (it also proxies /ws/ to the daemon). Enable php-fpm and nginx.
+6. Start the daemon: dinitctl enable movim (service file: /usr/lib/dinit.d/movim; its log is /var/log/movim.log). The daemon
+   must be running before the site is useful.
+
+After an update of this package: run the migration (step 3) again and restart the daemon.
+Full upstream instructions: /usr/share/doc/movim/INSTALL.md.

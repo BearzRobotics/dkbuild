@@ -1,0 +1,34 @@
+# LuaEvent for Lua 5.4: a libevent binding. Prosody's optional high-connection
+# network backend (network_backend = "event"; its docs recommend 0.4.4 or later with
+# libevent 2). A Lua C module: no library for other programs to link, so no -static.
+# Source edits: none. Upstream's Makefile has the Lua include directory as
+# LUA_INC_DIR and the install directories for Lua 5.1; they are given on the
+# command line. Lua 5.4 compatibility: upstream's include/luaevent.h maps
+# lua_getfenv/lua_setfenv to lua_getuservalue/lua_setuservalue, which Lua 5.4's
+# lua.h defines as macros (lua_getiuservalue with index 1), so no patch is needed;
+# it is not run-tested here (r1: nothing was built).
+name = "lua5.4-event"
+version = "0.4.6"
+release = 1
+summary = "libevent binding for Lua 5.4 (Prosody's event network backend)"
+license = "MIT"
+homepage = "https://github.com/harningt/luaevent"
+builddeps = ["lua-devel", "libevent-devel"]
+rundeps = ["lua"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/harningt/luaevent/archive/refs/tags/v0.4.6.tar.gz", sha256 = "dd12babb252115895618c1243557534decde289bf0c255ffebf0dcd14a18705d" },
+]
+
+build = '''
+# the Makefile's CFLAGS/LDFLAGS are plain assignments (the environment's would be
+# ignored), so the build's own flags are added on the command line
+make CC="$CC" LUA_INC_DIR=/usr/include CFLAGS="-Wall -fPIC $CFLAGS" LDFLAGS="-shared $LDFLAGS"
+test -f core.so
+'''
+install = '''
+make install LUA_INC_DIR=/usr/include INSTALL_DIR_LUA=/usr/share/lua/5.4 INSTALL_DIR_BIN=/usr/lib/lua/5.4 DESTDIR="$pkgdir"
+test -f "$pkgdir/usr/lib/lua/5.4/luaevent/core.so"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/lua5.4-event/LICENSE"
+'''

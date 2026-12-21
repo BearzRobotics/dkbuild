@@ -1,0 +1,37 @@
+Openfire on FenrirOS
+====================
+
+Installed inert: the service is not enabled, and there is no admin account, no
+database and no domain yet. Openfire's first run is a setup wizard in its web
+admin console, where you choose the domain name, the database and make the
+administrator account (nothing is created for you, there is no default password).
+
+    dinitctl enable openfire        # also starts it: `dinitctl start openfire`
+
+Then open http://SERVER:9090/ (or https://SERVER:9091/) from another machine, or
+through an ssh tunnel (`ssh -L 9090:localhost:9090 SERVER`, then
+http://localhost:9090/), and finish the wizard straight away: until it is done
+anyone who can reach port 9090 can do it. The setup is finished when
+/etc/openfire/openfire.xml has `<setup>true</setup>`.
+
+Databases: the embedded one (HSQLDB, in /var/lib/openfire/embedded-db) is fine
+for a small server. For more, make a database in PostgreSQL (package
+postgresql) or MariaDB (package mariadb) first and give the wizard its
+connection; the JDBC drivers are inside Openfire. Schema scripts for them:
+/usr/share/openfire/resources/database.
+
+Ports: 5222 (clients, STARTTLS), 5223 (clients, direct TLS), 5269 (other
+servers), 7777 (file transfer proxy), 7070/7443 (HTTP binding/websocket),
+9090/9091 (admin console). Open the ones you use in the firewall. For voice and
+video through NAT, run coturn (package coturn).
+
+Layout: the program is /usr/share/openfire (read-only); your files are
+/etc/openfire (openfire.xml, security/ with the keystores; owner _openfire),
+/var/lib/openfire (plugins/, embedded-db/) and /var/log/openfire. The
+openfire-prepare service fills in what is missing from the package's skeleton
+at each start and never overwrites your files; it also refreshes the shipped
+plugins (admin console, Search). More plugins: put their .jar in
+/var/lib/openfire/plugins, or use the admin console's Plugins page.
+Options for Java (heap size...): /etc/openfire/openfire.env. It runs as the
+_openfire user and needs Java (openjdk21). Certificates: replace the
+self-signed ones through Server > Security > Certificate Management.
