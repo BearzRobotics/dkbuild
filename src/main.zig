@@ -218,7 +218,7 @@ pub fn main(init: std.process.Init) !void {
                     if (!is_first and src.tarball.unpack and contains(r.options, "cargodeps") and
                         fetch.hasTopCargoLock(arena, init.io, try fetch.cachePath(arena, cache, src.tarball.sha256)))
                     {
-                        if (fetch.fetchCargoDeps(arena, init.io, cache, src.tarball.sha256, "", &.{}, null, &msg)) |cst| {
+                        if (fetch.fetchCargoDeps(arena, init.io, cache, src.tarball.sha256, "", &.{}, null, &.{}, &msg)) |cst| {
                             std.debug.print("{s}: Rust crates of a further source {s}\n", .{ r.name, @tagName(cst) });
                         } else |cerr| {
                             failed = true;
@@ -226,7 +226,7 @@ pub fn main(init: std.process.Init) !void {
                         }
                     }
                     if (is_first and contains(r.options, "cargodeps")) {
-                        if (fetch.fetchCargoDeps(arena, init.io, cache, src.tarball.sha256, try std.fs.path.join(arena, &.{ try recipe.dirPath(arena, root, r.name), "patches" }), r.patches, try fetch.recipeCargoLock(arena, r.options, try recipe.dirPath(arena, root, r.name)), &msg)) |cst| {
+                        if (fetch.fetchCargoDeps(arena, init.io, cache, src.tarball.sha256, try std.fs.path.join(arena, &.{ try recipe.dirPath(arena, root, r.name), "patches" }), r.patches, try fetch.recipeCargoLock(arena, r.options, try recipe.dirPath(arena, root, r.name)), try fetch.recipeCargoPaths(arena, r.options), &msg)) |cst| {
                             std.debug.print("{s}: Rust crates {s}\n", .{ r.name, @tagName(cst) });
                         } else |cerr| {
                             failed = true;

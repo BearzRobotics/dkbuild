@@ -470,9 +470,11 @@ test "depsKey and adoptList: lists follow what decides them, and an old cache is
 }
 
 /// The crates' list name for a recipe's source: see depsKey.
-pub fn cargoDepsKey(arena: Allocator, io: std.Io, tarball_sha256: []const u8, patch_dir: []const u8, patches: []const []const u8, lock: ?CargoLock) ![]const u8 {
-    const extra: []const []const u8 = if (lock) |l| try arena.dupe([]const u8, &.{ "cargolock", l.dir, try std.Io.Dir.cwd().readFileAlloc(io, l.file, arena, .limited(1 << 24)) }) else &.{};
-    return depsKey(arena, io, tarball_sha256, patch_dir, patches, extra);
+pub fn cargoDepsKey(arena: Allocator, io: std.Io, tarball_sha256: []const u8, patch_dir: []const u8, patches: []const []const u8, lock: ?CargoLock, paths: []const CargoPath) ![]const u8 {
+    var extra: std.ArrayList([]const u8) = .empty;
+    if (lock) |l| try extra.appendSlice(arena, &.{ "cargolock", l.dir, try std.Io.Dir.cwd().readFileAlloc(io, l.file, arena, .limited(1 << 24)) });
+    for (paths) |p| try extra.appendSlice(arena, &.{ "cargopath", p.dir, p.sha256 });
+    return depsKey(arena, io, tarball_sha256, patch_dir, patches, extra.items);
 }
 
 /// The list of a source tarball's Go modules (`module@version` lines).
@@ -567,6 +569,39 @@ pub fn fetchGoDeps(arena: Allocator, io: std.Io, cache: []const u8, tarball_sha2
 /// A Cargo.lock a recipe keeps in files/ (option `cargolock=<dir>`), for a
 /// Rust project at <dir> of the source whose release ships no lockfile.
 pub const CargoLock = struct { dir: []const u8, file: []const u8 };
+
+/// A path dependency the project's build downloads into `vendor/<name>` before cargo runs (so the release tarball has
+/// no such directory): the recipe's `cargopath=vendor/<name>=<sha256>` option names a source of the recipe, whose
+/// archive (one top directory, stripped) is unpacked there before `cargo vendor`.
+pub const CargoPath = struct { dir: []const u8, sha256: []const u8 };
+
+/// The recipe's CargoPaths, from its `cargopath=<dir>=<sha256>` options (recipe.zig has checked their form).
+pub fn recipeCargoPaths(arena: Allocator, options: []const []const u8) ![]const CargoPath {
+    var out: std.ArrayList(CargoPath) = .empty;
+    for (options) |o| if (std.mem.startsWith(u8, o, "cargopath=")) {
+        const v = o["cargopath=".len..];
+        const eq = std.mem.lastIndexOfScalar(u8, v, '=') orelse continue;
+        try out.append(arena, .{ .dir = v[0..eq], .sha256 = v[eq + 1 ..] });
+    };
+    return out.items;
+}
+
+/// The shell that puts each CargoPath into the project ($top, $t as in the fetch script). The directory must really be
+/// inside the work directory (the source could have made `vendor` a link), and holds only the archive's contents.
+pub fn cargoPathScript(arena: Allocator, cache: []const u8, paths: []const CargoPath) ![]const u8 {
+    var s: std.ArrayList(u8) = .empty;
+    if (paths.len == 0) return s.items;
+    // `cargo vendor` deletes what it did not vendor from vendor/ unless told not to: these directories are not crates of the lock
+    try s.appendSlice(arena, "    nodel=--no-delete\n");
+    for (paths) |p| {
+        try s.appendSlice(arena, try std.fmt.allocPrint(arena,
+            "    d=\"$top/{0s}\"; rm -rf -- \"$d\"; mkdir -p -- \"$d\"\n" ++
+                "    case $(cd \"$d\" && pwd -P)/ in \"$(cd \"$t\" && pwd -P)\"/src/*) ;; *) echo \"cargopath {0s} is outside the source\" >&2; exit 1 ;; esac\n" ++
+                "    tar -xf '{1s}/sources/{2s}' -C \"$d\" --strip-components=1 --no-same-owner\n",
+            .{ p.dir, cache, p.sha256 }));
+    }
+    return s.items;
+}
 
 /// The recipe's CargoLock, from its `cargolock=<dir>` option and files/Cargo.lock.
 pub fn recipeCargoLock(arena: Allocator, options: []const []const u8, recipe_dir: []const u8) !?CargoLock {
@@ -744,10 +779,10 @@ const cargo_guard =
     \\
 ;
 
-pub fn fetchCargoDeps(arena: Allocator, io: std.Io, cache: []const u8, tarball_sha256: []const u8, patch_dir: []const u8, patches: []const []const u8, lock: ?CargoLock, message: *[]const u8) Error!Status {
+pub fn fetchCargoDeps(arena: Allocator, io: std.Io, cache: []const u8, tarball_sha256: []const u8, patch_dir: []const u8, patches: []const []const u8, lock: ?CargoLock, paths: []const CargoPath, message: *[]const u8) Error!Status {
     const held = keyLock(arena, io, cache, "cargo", tarball_sha256) catch return error.DownloadFailed;
     defer held.release(io);
-    const key = cargoDepsKey(arena, io, tarball_sha256, patch_dir, patches, lock) catch return error.DownloadFailed;
+    const key = cargoDepsKey(arena, io, tarball_sha256, patch_dir, patches, lock, paths) catch return error.DownloadFailed;
     adoptList(arena, io, cache, "cargodeps", tarball_sha256, key) catch return error.DownloadFailed;
     const out_path = try cargoDepsPath(arena, cache, key);
     if (std.Io.Dir.cwd().access(io, out_path, .{})) |_| return .cached else |_| {}
@@ -763,6 +798,8 @@ pub fn fetchCargoDeps(arena: Allocator, io: std.Io, cache: []const u8, tarball_s
     // a Cargo.lock the recipe keeps (the release has none): into its project
     // directory, which is where the crates are vendored from
     if (lock) |l| try apply.appendSlice(arena, try std.fmt.allocPrint(arena, "    top=\"$top/{s}\"; cp \"$(cd '{s}' && pwd)/{s}\" \"$top/Cargo.lock\"\n", .{ l.dir, std.fs.path.dirname(l.file) orelse ".", std.fs.path.basename(l.file) }));
+    // path dependencies the build downloads into vendor/ (option cargopath), before cargo looks for them
+    try apply.appendSlice(arena, try cargoPathScript(arena, cache, paths));
     const script = try std.fmt.allocPrint(arena, dep_prologue ++
         \\if [ -f '{4s}' ]; then
         \\    top="$t/src/old"; mkdir -p "$top"; tar -xf '{4s}' -C "$top"
@@ -776,7 +813,7 @@ pub fn fetchCargoDeps(arena: Allocator, io: std.Io, cache: []const u8, tarball_s
         \\    # cargo finds them from any directory under it
         \\    m=Cargo.toml
         \\    [ -f "$top/Cargo.lock" ] || m=$(cd "$top" && find . -name Cargo.lock -not -path './vendor/*' | sort | head -n1 | sed 's|Cargo.lock$|Cargo.toml|')
-        \\    ( cd "$top" && RUSTC_BOOTSTRAP=1 timeout 1800 cargo vendor --locked --manifest-path "${{m:-Cargo.toml}}" vendor > "$t/vendor.toml" )
+        \\    ( cd "$top" && RUSTC_BOOTSTRAP=1 timeout 1800 cargo vendor $nodel --locked --manifest-path "${{m:-Cargo.toml}}" vendor > "$t/vendor.toml" )
         \\    {{ if [ -s "$t/orig-config.toml" ]; then cat "$t/orig-config.toml"; printf '\n'; fi; cat "$t/vendor.toml"; }} > "$t/config.toml"
         \\fi
         \\store="$cache/crates"; mkdir -p "$store"

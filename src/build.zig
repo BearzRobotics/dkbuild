@@ -1142,7 +1142,7 @@ fn buildPass(arena: Allocator, io: std.Io, r_in: recipe.Recipe, opts: Options, r
             if (first_tarball != null and src == .tarball and src.tarball.unpack and contains(r.options, "cargodeps") and
                 fetch.hasTopCargoLock(arena, io, try fetch.cachePath(arena, cache, src.tarball.sha256)))
             {
-                _ = fetch.fetchCargoDeps(arena, io, cache, src.tarball.sha256, "", &.{}, null, &msg) catch |err| {
+                _ = fetch.fetchCargoDeps(arena, io, cache, src.tarball.sha256, "", &.{}, null, &.{}, &msg) catch |err| {
                     out("error: {s}: {s}\n", .{ r.name, if (msg.len > 0) msg else @errorName(err) });
                     return error.PrepareFailed;
                 };
@@ -1162,12 +1162,12 @@ fn buildPass(arena: Allocator, io: std.Io, r_in: recipe.Recipe, opts: Options, r
                     zig_list = try fetch.zigDepsPath(arena, cache, src.tarball.sha256);
                 }
                 if (contains(r.options, "cargodeps")) {
-                    _ = fetch.fetchCargoDeps(arena, io, cache, src.tarball.sha256, try std.fs.path.join(arena, &.{ try recipe.dirPath(arena, opts.root, r.name), "patches" }), r.patches, try fetch.recipeCargoLock(arena, r.options, try recipe.dirPath(arena, opts.root, r.name)), &msg) catch |err| {
+                    _ = fetch.fetchCargoDeps(arena, io, cache, src.tarball.sha256, try std.fs.path.join(arena, &.{ try recipe.dirPath(arena, opts.root, r.name), "patches" }), r.patches, try fetch.recipeCargoLock(arena, r.options, try recipe.dirPath(arena, opts.root, r.name)), try fetch.recipeCargoPaths(arena, r.options), &msg) catch |err| {
                         out("error: {s}: {s}\n", .{ r.name, if (msg.len > 0) msg else @errorName(err) });
                         return error.PrepareFailed;
                     };
                     const rdir = try recipe.dirPath(arena, opts.root, r.name);
-                    const key = fetch.cargoDepsKey(arena, io, src.tarball.sha256, try std.fs.path.join(arena, &.{ rdir, "patches" }), r.patches, try fetch.recipeCargoLock(arena, r.options, rdir)) catch return error.PrepareFailed;
+                    const key = fetch.cargoDepsKey(arena, io, src.tarball.sha256, try std.fs.path.join(arena, &.{ rdir, "patches" }), r.patches, try fetch.recipeCargoLock(arena, r.options, rdir), try fetch.recipeCargoPaths(arena, r.options)) catch return error.PrepareFailed;
                     cargo_list = try fetch.cargoDepsPath(arena, cache, key);
                     cargo_config = try std.fmt.allocPrint(arena, "{s}/cargodeps/{s}.config.toml", .{ cache, key });
                 }
