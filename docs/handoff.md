@@ -1,8 +1,5 @@
 # Handoff (2026-12-12): dkde-devel ISO run, then daily drivers (brave first), then a monitored world run
 
-**World watchdog (2026-12-21):** `contrib/worldwatch.sh` run every 5 minutes by the user timer `worldwatch.timer` (copies of the units: `contrib/worldwatch.service`, `.timer`; installed in `~/.config/systemd/user`). It starts the `dkworld` unit again, with the same memory limits, when it is not running. It stays out of the way when `work/world.hold` exists (`touch work/world.hold` before a deliberate `systemctl --user stop dkworld`; remove it to resume), when something else holds `work/dkbuild.lock`, and after the loop ended by itself. Its actions are in `work/worldwatch.log`. Stop watching: `systemctl --user disable --now worldwatch.timer`. The kernel OOM killer ended world pass 51 at 09:17 on 2026-12-21 (a brave build, `MemoryMax=26G`); the loop starts the next pass by itself, so that needs no restart, only the unit dying does. The restart path itself is untested.
-
-
 ## 2026-12-19 23:45: server ISO made; Fable tested; John's ISO not ready (read this first)
 
 Committed on `new-build-machine`, nothing pushed (about 160 commits ahead). `dkworld` is running pass 49 (`work/world49.log`), compiling brave; queued packages wait for it.
