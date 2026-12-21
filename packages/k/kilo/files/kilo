@@ -1,0 +1,14 @@
+#!/bin/sh
+# Kilo Code's command line, started through this script (the program is /usr/lib/kilo/kilo).
+# - The program is linked to libstdc++.so.6, which on this system is GCC's (/usr/lib/gcc16/lib, not on the
+#   loader's search path); /usr/lib/kilo/lib has links to just the two GCC runtime libraries it needs.
+# - Its own updater is off (apk updates it), and product telemetry is off unless the caller says otherwise:
+#   KILO_TELEMETRY_LEVEL=all in the environment, or `experimental.openTelemetry: true` in kilo.jsonc, turns it back on
+#   (see /usr/share/doc/kilo/README.FenrirOS).
+: "${KILO_TELEMETRY_LEVEL:=off}"
+export KILO_TELEMETRY_LEVEL
+export KILO_DISABLE_AUTOUPDATE=1
+export KILO_TREE_SITTER_WASM_DIR=/usr/lib/kilo/tree-sitter
+LD_LIBRARY_PATH=/usr/lib/kilo/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
+export LD_LIBRARY_PATH
+exec /usr/lib/kilo/kilo "$@"

@@ -1,0 +1,33 @@
+Kilo Code (kilo)
+================
+
+An open-source AI coding agent for the terminal: `kilo` (also `kilocode`). It is the CLI of Kilo Code, the
+same program the Kilo Code extension for Code - OSS (package code-oss-kilo) runs as its backend.
+
+This package is upstream's own build for musl (a Bun-compiled program with its web console, tree-sitter
+grammars and the bwrap sandbox helper), not compiled here: Kilo builds with Bun, which this system does not
+have. The source is MIT licensed: https://github.com/Kilo-Org/kilocode
+
+Nothing is configured. There is no account, no API key and no model chosen. Run `kilo` and use `/connect`
+(or `kilo auth login`) to pick a provider; keys are kept in ~/.local/share/kilo.
+
+What the program talks to
+-------------------------
+- The AI provider you choose (any of many, or a local one such as ollama or llama.cpp).
+- api.kilo.ai, app.kilo.ai and kilo.ai: Kilo's own gateway, account, model list and documentation, used only
+  if you log in to Kilo or open those pages. staging-* hosts are for Kilo's developers.
+- models.dev: the list of models and their prices, fetched in the background. Switch off with
+  KILO_DISABLE_MODELS_FETCH=1.
+- us.i.posthog.com: PostHog, Kilo's product telemetry and crash reports (feature use, performance, errors).
+  Off here: the `kilo` command sets KILO_TELEMETRY_LEVEL=off unless you set it yourself. To share it, run
+  `KILO_TELEMETRY_LEVEL=all kilo`. The program in /usr/lib/kilo/kilo, started directly, would have it on.
+- Its own updater is off (KILO_DISABLE_AUTOUPDATE=1): apk updates it.
+
+Notes
+-----
+- libstdc++: the program needs GCC's libstdc++.so.6 (this system's C++ runtime is LLVM's libc++). The
+  `gcc` package has it, and /usr/lib/kilo/lib holds links to it and libgcc_s; the `kilo` command puts that
+  directory on LD_LIBRARY_PATH for the program (and what it starts).
+- The sandbox (bwrap and kilo-sandbox-seccomp, in /usr/lib/kilo) needs unprivileged user namespaces
+  (kernel.unprivileged_userns_clone / user.max_user_namespaces not 0).
+- Data: ~/.local/share/kilo, config: ~/.config/kilo/kilo.jsonc.

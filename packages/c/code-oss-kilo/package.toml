@@ -1,0 +1,49 @@
+# Kilo Code's extension, built into Code - OSS (like code-oss-dksh): the sidebar agent, Agent Manager and inline actions. Requested by
+# the user 2026-12-21. Companion of kilo (the CLI): the extension starts `<extension>/bin/kilo serve` as its backend.
+# Repackaged, not built (see kilo's recipe: Kilo builds with Bun, which the tree lacks, and the extension build bundles the Bun-compiled
+# CLI): upstream's alpine-x64 VSIX (Kilo's CI, musl) unpacked into /usr/lib/code-oss/app/extensions/kilo-code. Its `bin/` is replaced by
+# links into the kilo package, so the 275 MB program and its tools are installed once; bin/kilo goes through /usr/bin/kilo (the script
+# that sets the libstdc++ path, telemetry off and the updater off; the extension spawns bin/kilo directly, and a link to a script is
+# followed). The build checks that the VSIX's program is the very file kilo installs (sha256 of the program below, from the 7.10.0
+# release: the same as inside kilo-linux-x64-musl.tar.gz), so the two packages must stay at one version. ffmpeg (68 MB static, for the
+# extension's audio features, unverified) is replaced by the system's.
+# Untested: needs a working kilo, and a Code - OSS to load it (engine vscode ^1.105.1; Code - OSS here is 1.138).
+name = "code-oss-kilo"
+version = "7.10.0"
+release = 1
+summary = "Kilo Code AI coding agent extension, built into Code - OSS"
+license = "MIT"
+homepage = "https://kilo.ai"
+archs = ["x86_64"]
+hostdeps = ["libarchive"]
+rundeps = ["code-oss", "kilo", "ffmpeg"]
+options = ["!check", "!strip"]
+
+source = [
+    { url = "https://github.com/Kilo-Org/kilocode/releases/download/v7.10.0/kilo-vscode-alpine-x64.vsix", sha256 = "5cd6a1ca3798c05efb3df686e843be0c19aade5905c266bc452927112f392933", unpack = false },
+]
+
+install = '''
+ext="$pkgdir/usr/lib/code-oss/app/extensions/kilo-code"
+tmp=/tmp/kilo-vsix
+rm -rf "$tmp"
+mkdir -p "$tmp" "$ext"
+bsdtar -xf /build/sources/kilo-vscode-alpine-x64.vsix -C "$tmp"
+test -f "$tmp/extension/package.json"
+# the program inside is the one kilo installs (same release, same build)
+echo "77d2ddac04c02057daaf857f52c735d352cb05b386960a4122d4f01f1ddc3fbc  $tmp/extension/bin/kilo" | sha256sum -c -
+cp -r "$tmp/extension/." "$ext/"
+rm -rf "$ext/bin" "$ext/tests"
+mkdir -p "$ext/bin"
+ln -s /usr/bin/kilo "$ext/bin/kilo"
+for f in bwrap kilo-sandbox-seccomp kilo-sandbox-mutation-worker.js kilo-sandbox-network-relay.js tree-sitter licenses; do
+    test -e "$tmp/extension/bin/$f"
+    ln -s "/usr/lib/kilo/$f" "$ext/bin/$f"
+done
+ln -s /usr/bin/ffmpeg "$ext/bin/ffmpeg"
+test -f "$ext/dist/extension.js"
+find "$ext" -name '*.map' -delete
+install -Dm644 "$tmp/extension/LICENSE.txt" "$pkgdir/usr/share/licenses/code-oss-kilo/LICENSE"
+install -Dm644 $pkgfiles/README.FenrirOS "$pkgdir/usr/share/doc/code-oss-kilo/README.FenrirOS"
+rm -rf "$tmp"
+'''

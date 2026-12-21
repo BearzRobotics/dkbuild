@@ -1,0 +1,50 @@
+# Kilo Code's command line (`kilo`, `kilocode`): an open-source AI coding agent (MIT) for the terminal, and the backend the Kilo Code
+# extension (code-oss-kilo) starts. Requested by the user 2026-12-21 (needed for work).
+# Repackaged, not built from source (decided 2026-12-21, flag for the maintainer): Kilo is a Bun/TypeScript monorepo (an opencode
+# fork): its build is `bun build --compile` (script/build.ts), 55 source files use Bun's own APIs (bun:sqlite, Bun.file, ...) and the
+# terminal UI loads @opentui's native library through Bun's FFI, so Node cannot run or build it; the tree has no Bun, and Bun itself
+# (Zig plus a WebKit fork) is a large source build of its own; its workspace/catalog bun.lock (6500 lines, native optionalDependencies
+# for every platform) cannot be turned into the package-lock.json `npmdeps` needs. So this is upstream's release build for musl
+# (kilo-linux-x64-musl.tar.gz in the GitHub release, built by Kilo's CI with its SBOM next to it; the same binary as
+# @kilocode/cli-linux-x64-musl on npm), like claude-code. It links only musl and libstdc++ (below). The program carries its code
+# after the ELF, so it must not be stripped. To build from source later: package Bun (oven-sh/bun, musl), then vendor bun.lock.
+# libstdc++.so.6 (GCC's) is the one library it needs besides musl; it is GCC 16's, in /usr/lib/gcc16/lib, which is not on the loader's
+# search path: /usr/lib/kilo/lib has links to it and libgcc_s.so.1, and the `kilo` script puts that directory on LD_LIBRARY_PATH.
+# The x86_64 build needs AVX2; there is a -baseline-musl archive for CPUs without it (not packaged: none known here).
+# Not run on this system's libc when written (the build host is glibc): untested.
+# Product telemetry is on by default upstream; the `kilo` script turns it off (KILO_TELEMETRY_LEVEL=off unless set); updater off.
+name = "kilo"
+version = "7.10.0"
+release = 1
+summary = "Kilo Code, an open-source AI coding agent for the terminal"
+license = "MIT"
+homepage = "https://kilo.ai"
+archs = ["x86_64"]
+hostdeps = []
+# ripgrep: the agent's file search uses rg, which opencode downloads when it finds none (no network use at runtime wanted)
+rundeps = ["gcc", "git", "ripgrep"]
+options = ["!check", "!strip"]
+
+source = [
+    { url = "https://github.com/Kilo-Org/kilocode/releases/download/v7.10.0/kilo-linux-x64-musl.tar.gz", sha256 = "251f6442d1e1db2e0ffd120c952c81a13e8dfeb3e9f2ddde08bfc13c2c5e37a9", unpack = false },
+    { url = "https://raw.githubusercontent.com/Kilo-Org/kilocode/v7.10.0/LICENSE", sha256 = "8a088af74e19c37e62906321b1072f593113058ed9eae507d899d41e6e5e5bb4", unpack = false },
+]
+
+install = '''
+d="$pkgdir/usr/lib/kilo"
+mkdir -p "$d"
+tar -xzf /build/sources/kilo-linux-x64-musl.tar.gz -C "$d"
+test -x "$d/kilo"
+# the program is musl-linked (the Kilo release for glibc would not start here)
+test "$(od -An -tx1 -N4 "$d/kilo" | tr -d ' ')" = 7f454c46
+grep -q 'ld-musl-x86_64' "$d/kilo"
+test -d "$d/tree-sitter" && test -f "$d/tree-sitter/tree-sitter.wasm"
+# GCC's runtime libraries for libstdc++.so.6, in a directory of their own (see the header)
+mkdir -p "$d/lib"
+ln -s /usr/lib/gcc16/lib/libstdc++.so.6 "$d/lib/libstdc++.so.6"
+ln -s /usr/lib/gcc16/lib/libgcc_s.so.1 "$d/lib/libgcc_s.so.1"
+install -Dm755 $pkgfiles/kilo "$pkgdir/usr/bin/kilo"
+ln -s kilo "$pkgdir/usr/bin/kilocode"
+install -Dm644 /build/sources/LICENSE "$pkgdir/usr/share/licenses/kilo/LICENSE"
+install -Dm644 $pkgfiles/README.FenrirOS "$pkgdir/usr/share/doc/kilo/README.FenrirOS"
+'''
