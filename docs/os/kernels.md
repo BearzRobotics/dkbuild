@@ -37,6 +37,9 @@ What still touches your kernel:
 
 - `/boot/vmlinuz-<series>-FenrirOS`, `/boot/System.map-<series>-FenrirOS` and `/boot/config-<series>-FenrirOS`, where `<series>` is the version without its last part:
   kernel 7.3.8 installs `vmlinuz-7.3-FenrirOS`. The modules go to `/usr/lib/modules/<full release>/` (here `7.3.8-FenrirOS`).
+- **The file names show the series only (7.3), on purpose; the full version (7.3.8) is kept elsewhere.** It is what lets a patch update replace the file in
+  place, so the boot entry never needs to change. To see exactly which kernel you have: `uname -r` (running: `7.3.8-FenrirOS`), `ls /usr/lib/modules`
+  (installed: one directory per full release), `apk info linux` (the package version), or `file /boot/vmlinuz-7.3-FenrirOS` (the version string inside the image).
 - So **a new release in the same series (7.3.8 to 7.3.7) replaces the same file**, and the boot entries that already name `vmlinuz-7.3-FenrirOS` start the new
   kernel with no configuration change. Nothing is kept of the old kernel's image, so there is no older kernel to fall back to unless another one is installed
   (`linux-lts` has its own series name and can sit beside it: today the `linux` package is 7.3 and `linux-lts` is 6.18).
