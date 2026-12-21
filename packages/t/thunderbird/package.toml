@@ -17,6 +17,10 @@ source = [
     { url = "https://ftp.mozilla.org/pub/thunderbird/releases/161.0/source/thunderbird-161.0.source.tar.xz", sha256 = "8b5c3b7757dd4ca60d1df67b7c3c047d8e171d6756a46c8bb7826aecd2429709" },
 ]
 environment = '''
+# 2026-12-21 (the user's report: "Error loading shared library libmozsandbox.so ... Couldn't load XPCOM"): the libraries are in
+# /usr/lib/thunderbird, which is not on musl's loader search path, and libxul.so needs libmozsandbox.so from there. Same cause and same
+# fix as firefox's recipe: every binary gets the directory as its run path.
+export LDFLAGS="$LDFLAGS -Wl,-rpath,/usr/lib/thunderbird"
 export MOZBUILD_STATE_PATH="$PWD/.mozbuild" MOZ_MAKE_FLAGS="-j$jobs" AS="$CC"
 export CARGO_HOME=/tmp/cargo-home CARGO_NET_OFFLINE=true
 export RUST_TARGET=x86_64-unknown-linux-musl RUSTFLAGS="-C target-feature=-crt-static"
@@ -70,4 +74,6 @@ for sz in 16 22 24 32 48 128 256; do
 done
 rm -f "$pkgdir/usr/lib/thunderbird/thunderbird-bin"
 ln -s thunderbird "$pkgdir/usr/lib/thunderbird/thunderbird-bin"
+# the run path took effect: libxul.so finds libmozsandbox.so next to itself (proof of the LDFLAGS line above)
+readelf -d "$pkgdir/usr/lib/thunderbird/libxul.so" | grep -E 'RPATH|RUNPATH' | grep -q '/usr/lib/thunderbird'
 '''
