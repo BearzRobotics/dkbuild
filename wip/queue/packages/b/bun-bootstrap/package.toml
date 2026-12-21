@@ -1,0 +1,35 @@
+# The seed for building Bun from source (`bun`, selfhost): upstream's Bun 1.4.4 for x86_64 musl, repackaged.
+# Why a seed: Bun's build runs its code generators and bundler with a Bun (`bun install`, `bun build`, scripts that
+# use Bun's own APIs; scripts/build/tools.ts findBun says so, and CI pins 1.4.4 for the 1.5.0 build:
+# scripts/build/ci-images/spec.ts `pins.bun`). Node cannot stand in for them. Only the first build of `bun` uses this
+# one (stage0deps); every later build runs on the previous `bun` package, as `rust` does on rust-bootstrap. It
+# installs under /usr/lib/bun-bootstrap, so it never conflicts with `bun`, and nothing depends on it at run time:
+# leave it out of images. A prebuilt binary, accepted by the maintainer only as a seed of this kind (2026-12-21).
+# It is dynamically linked to GCC's libstdc++ and libgcc_s (upstream's musl build): the `bun` wrapper in
+# /usr/lib/bun-bootstrap/bin puts /usr/lib/gcc16/lib on the library path for it (the path of the `gcc` package's
+# C++ runtime, see gcc's recipe notes, r5) and runs the real binary. The build of `bun` puts that bin/ on its PATH.
+name = "bun-bootstrap"
+version = "1.4.4"
+release = 1
+summary = "Bun 1.4.4, the seed for building bun from source"
+license = "MIT AND LGPL-2.1-only"
+homepage = "https://bun.com"
+archs = ["x86_64"]
+rundeps = ["gcc"]
+hostdeps = ["unzip", "gcc"]
+options = ["!check", "!strip"]
+
+source = [
+    { url = "https://github.com/oven-sh/bun/releases/download/bun-v1.4.4/bun-linux-x64-musl.zip", sha256 = "a5a8ccc5e74dcb883fe974f125a7bdb3b41e5195ed1b870e73f17effd3eb2b2d", unpack = false },
+    { url = "https://raw.githubusercontent.com/oven-sh/bun/bun-v1.4.4/LICENSE.md", sha256 = "362fe32c954ec829240bd7429c53d705eef08c6bfa45ffc2d02005f857cba4dd", unpack = false, name = "LICENSE.md" },
+]
+
+install = '''
+mkdir -p /tmp/bunzip
+unzip -q /build/sources/bun-linux-x64-musl.zip -d /tmp/bunzip
+install -Dm755 /tmp/bunzip/bun-linux-x64-musl/bun "$pkgdir/usr/lib/bun-bootstrap/libexec/bun"
+install -Dm755 $pkgfiles/bun "$pkgdir/usr/lib/bun-bootstrap/bin/bun"
+# the seed starts at all (its musl loader and libstdc++ are found), and is the version this package says
+"$pkgdir/usr/lib/bun-bootstrap/bin/bun" --version | grep -qx '1\.4\.4'
+install -Dm644 /build/sources/LICENSE.md "$pkgdir/usr/share/licenses/bun-bootstrap/LICENSE.md"
+'''

@@ -205,7 +205,32 @@ fn digestOf(algo: []const u8, data: []const u8, buf: []u8) []const u8 {
 /// sources, only one of them needs one).
 pub const no_lockfile = "npm: the source has no package-lock.json or pnpm-lock.yaml";
 
-pub fn fetchNpmDeps(arena: Allocator, io: std.Io, cache: []const u8, tarball_sha256: []const u8, message: *[]const u8) fetch.Error!fetch.Status {
+/// The recipe's `npmskip=<glob>` options: paths (patterns for `find -path`, as `*/test/*`) of lockfiles to leave out.
+pub fn recipeSkips(arena: Allocator, options: []const []const u8) ![]const []const u8 {
+    var out: std.ArrayList([]const u8) = .empty;
+    for (options) |o| if (std.mem.startsWith(u8, o, "npmskip=")) try out.append(arena, o["npmskip=".len..]);
+    return out.items;
+}
+
+/// The shell that unpacks a source into `tmp`/src and lists its lockfiles in `tmp`/locks (without those in node_modules
+/// and those whose path matches one of `skip`; recipe.zig has checked that a pattern has only safe characters).
+pub fn findLocksCommand(arena: Allocator, tmp: []const u8, tarball: []const u8, skip: []const []const u8) ![]const u8 {
+    var excl: std.ArrayList(u8) = .empty;
+    for (skip) |g| try excl.appendSlice(arena, try std.fmt.allocPrint(arena, " -not -path '{s}'", .{g}));
+    return std.fmt.allocPrint(arena, "set -e; mkdir -p '{0s}/src'; tar -xf '{1s}' -C '{0s}/src'; " ++
+        "find '{0s}/src' \\( -name package-lock.json -o -name pnpm-lock.yaml \\) -not -path '*/node_modules/*'{2s} > '{0s}/locks'", .{ tmp, tarball, excl.items });
+}
+
+test "findLocksCommand: skipped lockfile paths are left out of the search" {
+    var st = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer st.deinit();
+    const a = st.allocator();
+    try std.testing.expect(std.mem.indexOf(u8, try findLocksCommand(a, "/t", "/s.tgz", &.{}), "-not -path '*/node_modules/*' > '/t/locks'") != null);
+    const cmd = try findLocksCommand(a, "/t", "/s.tgz", &.{ "*/test/*", "*/fixtures/*" });
+    try std.testing.expect(std.mem.indexOf(u8, cmd, "-not -path '*/node_modules/*' -not -path '*/test/*' -not -path '*/fixtures/*' > '/t/locks'") != null);
+}
+
+pub fn fetchNpmDeps(arena: Allocator, io: std.Io, cache: []const u8, tarball_sha256: []const u8, skip: []const []const u8, message: *[]const u8) fetch.Error!fetch.Status {
     const held = fetch.keyLock(arena, io, cache, "npm", tarball_sha256) catch return error.DownloadFailed;
     defer held.release(io);
     const out_path = try listPath(arena, cache, tarball_sha256);
@@ -219,8 +244,7 @@ pub fn fetchNpmDeps(arena: Allocator, io: std.Io, cache: []const u8, tarball_sha
     defer std.Io.Dir.cwd().deleteTree(io, tmp) catch {};
     // 1. Unpack and find the lockfiles (shell: tar and find only).
     const tarball = try fetch.cachePath(arena, cache, tarball_sha256);
-    const find = try std.fmt.allocPrint(arena, "set -e; mkdir -p '{0s}/src'; tar -xf '{1s}' -C '{0s}/src'; " ++
-        "find '{0s}/src' \\( -name package-lock.json -o -name pnpm-lock.yaml \\) -not -path '*/node_modules/*' > '{0s}/locks'", .{ tmp, tarball });
+    const find = try findLocksCommand(arena, tmp, tarball, skip);
     const r1 = std.process.run(arena, io, .{ .argv = &.{ "sh", "-c", find } }) catch return error.DownloadFailed;
     if (!(r1.term == .exited and r1.term.exited == 0)) {
         message.* = try std.fmt.allocPrint(arena, "npm: cannot unpack the source: {s}", .{std.mem.trim(u8, r1.stderr, "\n ")});

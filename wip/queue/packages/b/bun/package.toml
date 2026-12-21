@@ -1,0 +1,149 @@
+# Bun 1.5.0 (the JavaScript runtime, bundler, test runner and package manager) from source. Written 2026-12-21; nothing in
+# this recipe has been built (the first build will say what is wrong).
+# 1.5.0 (2026-12-18) is the newest stable release; since 1.5 Bun is written in Rust (earlier ones in Zig, with their own
+# Zig fork), with C/C++ for JavaScriptCore and the bundled libraries.
+#
+# What the build needs, and where it comes from (offline rule: every download is a `source` entry with a sha256):
+#  - A Bun, to run its code generators and bundler (scripts/build/tools.ts findBun). The first build uses the seed
+#    `bun-bootstrap` (upstream's 1.4.4 musl binary, the version CI pins; `stage0deps`); once a `bun` package is in
+#    repo/ the build runs on that (`selfhost`), as `rust` does on rust-bootstrap. Configure itself runs under node.
+#  - Rust nightly-2026-11-14 with -Zbuild-std (rust-toolchain.toml; its crates use `allocator_ext`, which the stable
+#    rust of this tree lacks): the package `rust-nightly` (a seed, for this purpose only). std's own crates come from
+#    rust-nightly's std-vendor/ and are put into the same vendored directory as Bun's crates (Cargo.lock, `cargodeps`).
+#  - JavaScriptCore: Bun's fork oven-sh/WebKit at the commit its WEBKIT_VERSION pins (scripts/build/deps/webkit.ts),
+#    built from source in Bun's own build graph (`release-local` profile, `BUN_WEBKIT_PATH`), not the prebuilt
+#    tarball from Bun's releases. GitHub refuses to make archives of that repository ("422: Content creation is
+#    blocked"), so the source is a dkbuild git snapshot of the commit.
+#  - The seven dependencies Bun fetches by commit (boringssl, highway, lol-html, ls-qpack, lsquic, rust-argon2,
+#    tinycc: scripts/build/deps/*.ts) and the Node.js headers (26.12.1, the pin; ABI 147): given to the build through
+#    its prefetch cache (BUN_BUILD_PREFETCH_DIR, by-url/<first 32 hex of sha256(url)>), which it checks against the
+#    sha256 it pins before using.
+#  - npm packages of the build scripts (esbuild, typescript, ...: 43 in bun.lock): `npmdeps` with files/package-lock.json,
+#    which is bun.lock translated by files/bunlock2npm.py (a port of Bun's own scripts/build/npm-ci.ts translation;
+#    `bunlock2npm.py <bun source dir> > package-lock.json`; redo it when bun.lock changes). The build runs with
+#    --package-manager=npm, so it runs `npm ci` itself, here offline.
+#  - ICU: the system's (icu-static); Bun links its own code for any ICU version when JSC is built locally.
+#
+# Source edits (each followed by a grep):
+#  - scripts/build/flags.ts: on musl Bun links `-lstdc++ -lgcc` (GCC's C++ runtime, dynamically: upstream's musl build
+#    is built with GCC's headers). This system's C++ runtime is libc++ and clang defaults to it, so the objects are
+#    libc++ ones: link libc++, libc++abi and libunwind instead.
+#  - the Cargo configuration: Bun writes its own .cargo/config.toml (the linker per target) over the one the engine makes, so
+#    the source replacement for crates-io is kept in $CARGO_HOME/config.toml, pointing at a directory that holds Bun's
+#    crates and std's (cargo wants one `directory`; vendor/ is also where Bun puts the path dependencies lol-html and
+#    rust-argon2, which have no .cargo-checksum.json).
+# Not LTO (profile release-local sets lto off; Rust's ThinLTO in the link is turned off too: the link of the whole
+# program in one LTO step needs more memory than the build machine has to give). The binary is bigger and somewhat
+# slower than upstream's for that; turn them on (--lto=on --rust-lto=on) once a first build works.
+# The git revision (shown by `bun --revision`) is the tag's commit, given as GIT_SHA (no .git in a tarball). canary=off:
+# a release, not a canary.
+name = "bun"
+version = "1.5.0"
+release = 1
+summary = "JavaScript runtime, bundler, test runner and package manager"
+license = "MIT AND LGPL-2.0-or-later AND BSD-3-Clause AND BSD-2-Clause AND Apache-2.0"
+homepage = "https://bun.com"
+archs = ["x86_64"]
+hostdeps = ["nodejs", "rust-nightly", "cmake", "ninja", "llvm", "llvm-clang", "llvm-lld", "llvm-libunwind", "llvm-libcxx-devel", "python", "perl", "ruby", "gperf", "pkgconf", "tar", "xz"]
+builddeps = ["icu-devel", "icu-static", "llvm-libcxx-static", "zlib-ng-compat-devel", "openssl-devel", "libatomic-devel"]
+rundeps = ["llvm-libcxx", "llvm-libunwind", "icu-libs"]
+stage0deps = ["bun-bootstrap"]
+# cargopath: Cargo.toml's path dependencies vendor/lolhtml and vendor/rust-argon2 are fetched into place by Bun's own build
+# (scripts/build/deps), so the release tarball lacks them and `cargo vendor` cannot resolve Cargo.lock: the fetch unpacks the
+# two archives (below, the same ones the prefetch cache gets) there first. npmskip: the tarball's tests carry lockfiles of their
+# own (test/cli/install/migration/pnpm/.../pnpm-lock.yaml, which is not a lockfile dkbuild reads), and so does the WebKit snapshot
+# (LayoutTests, PerformanceTests: some name registries of the WebKit developers that we cannot reach); only the lock in files/ counts.
+options = ["!check", "!strip", "selfhost", "cargodeps", "npmdeps", "jobs:8",
+    "cargopath=vendor/lolhtml=afd83edbe1a2d4accb72e869cd4218bb8665fda2b7cb2c5106fc4be80001a748",
+    "cargopath=vendor/rust-argon2=e77c797444f191faf488d49c76c4f45c10b3d9275e0364ee10b6d05cfbe57baf",
+    "npmskip=*/test/*", "npmskip=*/WebKit-*/*"]
+
+source = [
+    { url = "https://github.com/oven-sh/bun/archive/refs/tags/bun-v1.5.0.tar.gz", sha256 = "be9dd039f54e742b026598a6e2a7de29cdf6760505301261b61b94edd3f07355" },
+    { url = "snapshot:git https://github.com/oven-sh/WebKit.git 98ba5155977261a0fdb17431816ab17b7fff031b", sha256 = "160f34802d0d41705203f54437a66080f7e11c6af1af3e978b2586f7f429c4a1" },
+    { url = "https://github.com/oven-sh/boringssl/archive/3b0ec9f1c48faf732ff266a876053a503da3cb2d.tar.gz", sha256 = "f46eb2ffbe23795d11b811ec870c0d440a9bd220f478359426a2f71d378b264d", unpack = false, name = "boringssl.tar.gz" },
+    { url = "https://github.com/google/highway/archive/2607d3b5b0113992fe84d3848859eae13b3b52c1.tar.gz", sha256 = "741d705781e0b3e406beda8f1f994fbae01321237ce8023a1ad90fbaf7940c25", unpack = false, name = "highway.tar.gz" },
+    { url = "https://github.com/oven-sh/lol-html/archive/725ce499aa9b71e38b7a2d0a9fbb6d7294a4079e.tar.gz", sha256 = "afd83edbe1a2d4accb72e869cd4218bb8665fda2b7cb2c5106fc4be80001a748", unpack = false, name = "lolhtml.tar.gz" },
+    { url = "https://github.com/litespeedtech/ls-qpack/archive/91567706c41c0d97ab8dc576873ecd472d7869fa.tar.gz", sha256 = "1e8f7a69a9aee3970cb3fa8fbc22e2df00b7daf8f2b51daf35f50001e6c6943c", unpack = false, name = "lsqpack.tar.gz" },
+    { url = "https://github.com/litespeedtech/lsquic/archive/f52c00172e04f9b889ab9e28d21e5d1805133cfb.tar.gz", sha256 = "c569b3c48b59f3dfa0b8e8efde181c599317b7b969e9818ad7b7c37931e3b514", unpack = false, name = "lsquic.tar.gz" },
+    { url = "https://github.com/sru-systems/rust-argon2/archive/ed81866f163f0c7026aa6fd8388adf37242eb32a.tar.gz", sha256 = "e77c797444f191faf488d49c76c4f45c10b3d9275e0364ee10b6d05cfbe57baf", unpack = false, name = "rust-argon2.tar.gz" },
+    { url = "https://github.com/oven-sh/tinycc/archive/05f0fafaa3be31e31d7b4b5c17dc60f62c991171.tar.gz", sha256 = "50750680312923a59fdd36ae41f7091d8e35e51909d0e0b25b0b33ea9534bc08", unpack = false, name = "tinycc.tar.gz" },
+    { url = "https://nodejs.org/dist/v26.12.1/node-v26.12.1-headers.tar.gz", sha256 = "a983cdcea96e85d137b9b807cc776bb5564fc9e3e1c9185d59bbfaa781efd08f", unpack = false, name = "node-headers.tar.gz" },
+]
+
+environment = '''
+# the pinned nightly first; the seed bun (stage 0 only: after that the `bun` package is in /usr/bin)
+export PATH="/usr/lib/rust-nightly/bin:$PATH"
+[ ! -d /usr/lib/bun-bootstrap/bin ] || export PATH="/usr/lib/bun-bootstrap/bin:$PATH"
+export CARGO_HOME=/tmp/cargo-home CARGO_NET_OFFLINE=true
+# the revision `bun --revision` reports: the commit of the tag bun-v1.5.0
+export GIT_SHA=9749a871ac9f4fec0bc51eea60116890314e5e37
+export BUN_BUILD_PREFETCH_DIR=/tmp/bun-prefetch
+'''
+
+setup = '''
+webkit=$(cd ../WebKit-98ba5155977261a0fdb17431816ab17b7fff031b && pwd)
+test -f "$webkit/Source/JavaScriptCore/Sources.txt"
+
+# The downloads of the build, from the sources above, in the build's prefetch cache: by-url/<sha256(url)[:32]>.
+mkdir -p "$BUN_BUILD_PREFETCH_DIR/by-url"
+prefetch() {
+    key=$(printf '%s' "$1" | sha256sum | cut -c1-32)
+    cp "/build/sources/$2" "$BUN_BUILD_PREFETCH_DIR/by-url/$key"
+}
+prefetch https://github.com/oven-sh/boringssl/archive/3b0ec9f1c48faf732ff266a876053a503da3cb2d.tar.gz boringssl.tar.gz
+prefetch https://github.com/google/highway/archive/2607d3b5b0113992fe84d3848859eae13b3b52c1.tar.gz highway.tar.gz
+prefetch https://github.com/oven-sh/lol-html/archive/725ce499aa9b71e38b7a2d0a9fbb6d7294a4079e.tar.gz lolhtml.tar.gz
+prefetch https://github.com/litespeedtech/ls-qpack/archive/91567706c41c0d97ab8dc576873ecd472d7869fa.tar.gz lsqpack.tar.gz
+prefetch https://github.com/litespeedtech/lsquic/archive/f52c00172e04f9b889ab9e28d21e5d1805133cfb.tar.gz lsquic.tar.gz
+prefetch https://github.com/sru-systems/rust-argon2/archive/ed81866f163f0c7026aa6fd8388adf37242eb32a.tar.gz rust-argon2.tar.gz
+prefetch https://github.com/oven-sh/tinycc/archive/05f0fafaa3be31e31d7b4b5c17dc60f62c991171.tar.gz tinycc.tar.gz
+prefetch https://nodejs.org/dist/v26.12.1/node-v26.12.1-headers.tar.gz node-headers.tar.gz
+test "$(ls "$BUN_BUILD_PREFETCH_DIR/by-url" | wc -l)" -eq 8
+
+# musl: link the C++ runtime this system has (libc++), not GCC's libstdc++ (see the header).
+sed -i 's|flag: \["-lstdc++", "-lgcc"\],|flag: ["-lc++", "-lc++abi", "-lunwind"],|' scripts/build/flags.ts
+grep -q 'flag: \["-lc++", "-lc++abi", "-lunwind"\],' scripts/build/flags.ts
+
+# Cargo: one vendored directory with Bun's crates and std's (see the header). vendor/ holds links to the crates
+# (cargodeps); only the ones with a .cargo-checksum.json are crates of the registry.
+all=/tmp/vendor-all
+mkdir -p "$all"
+for d in vendor/*; do
+    [ -f "$d/.cargo-checksum.json" ] || continue
+    ln -s "$(readlink -f "$d")" "$all/$(basename "$d")"
+done
+crate() { printf '%s %s\n' "$(sed -n 's/^name = "\(.*\)"$/\1/p' "$1/Cargo.toml" | head -n 1)" "$(sed -n 's/^version = "\(.*\)"$/\1/p' "$1/Cargo.toml" | head -n 1)"; }
+for d in "$all"/*; do crate "$d"; done > /tmp/vendor-index
+# std's crates: the ones Bun's lock does not already have at that version
+for d in /usr/lib/rust-nightly/lib/rustlib/std-vendor/*; do
+    grep -qx "$(crate "$d")" /tmp/vendor-index || ln -s "$d" "$all/$(basename "$d")"
+done
+ls "$all" | grep -q '^compiler_builtins'
+mkdir -p "$CARGO_HOME"
+cat > "$CARGO_HOME/config.toml" <<EOF2
+[source.crates-io]
+replace-with = "vendored-sources"
+
+[source.vendored-sources]
+directory = "$all"
+EOF2
+# the engine's .cargo/config.toml (a source replacement of vendor/) would be read before this one
+rm -f .cargo/config.toml
+'''
+
+build = '''
+export BUN_WEBKIT_PATH=$(cd ../WebKit-98ba5155977261a0fdb17431816ab17b7fff031b && pwd)
+node scripts/build.ts --profile=release-local --canary=off --rust-lto=off --package-manager=npm -j$jobs
+test -x build/release-local/bun
+build/release-local/bun --version | grep -qx '1\.5\.0'
+'''
+
+install = '''
+install -Dm755 build/release-local/bun "$pkgdir/usr/bin/bun"
+ln -s bun "$pkgdir/usr/bin/bunx"
+install -Dm644 completions/bun.bash "$pkgdir/usr/share/bash-completion/completions/bun"
+install -Dm644 completions/bun.zsh "$pkgdir/usr/share/zsh/site-functions/_bun"
+install -Dm644 completions/bun.fish "$pkgdir/usr/share/fish/vendor_completions.d/bun.fish"
+install -Dm644 LICENSE.md "$pkgdir/usr/share/licenses/bun/LICENSE.md"
+'''

@@ -343,6 +343,30 @@ fn parseChecked(arena: Allocator, text: []const u8, arch: []const u8, diag: *Dia
                 return cfg.fail(arena, diag, "option '{s}': cargolock=<dir> needs a directory and the cargodeps option", .{o});
             continue;
         }
+        // cargopath=vendor/<name>=<sha256>: a path dependency the build downloads into vendor/<name> before cargo runs;
+        // the sha256 is that of one of the recipe's sources (an archive with one top directory)
+        if (std.mem.startsWith(u8, bare, "cargopath=")) {
+            const v = bare["cargopath=".len..];
+            const eq = std.mem.lastIndexOfScalar(u8, v, '=') orelse
+                return cfg.fail(arena, diag, "option '{s}': cargopath=vendor/<name>=<sha256 of one of the sources>", .{o});
+            const dir = v[0..eq];
+            const want = v[eq + 1 ..];
+            if (!std.mem.startsWith(u8, dir, "vendor/") or std.mem.indexOfScalarPos(u8, dir, "vendor/".len, '/') != null or !safeRelativeDir(dir) or dir.len == "vendor/".len)
+                return cfg.fail(arena, diag, "option '{s}': cargopath wants a directory vendor/<name> (one level, only letters, digits, '-', '_', '+', '.')", .{o});
+            if (!contains(r.options, "cargodeps"))
+                return cfg.fail(arena, diag, "option '{s}': cargopath needs the cargodeps option", .{o});
+            if (!validSha256(want)) return cfg.fail(arena, diag, "option '{s}': cargopath wants the sha256 of one of the sources after the second '='", .{o});
+            continue;
+        }
+        // npmskip=<glob>: a lockfile whose path matches is not read by npmdeps (test fixtures)
+        if (std.mem.startsWith(u8, bare, "npmskip=")) {
+            const g = bare["npmskip=".len..];
+            if (g.len == 0 or !contains(r.options, "npmdeps"))
+                return cfg.fail(arena, diag, "option '{s}': npmskip=<glob> needs a pattern and the npmdeps option", .{o});
+            for (g) |c| if (!(std.ascii.isAlphanumeric(c) or c == '.' or c == '_' or c == '-' or c == '+' or c == '/' or c == '*'))
+                return cfg.fail(arena, diag, "option '{s}': npmskip=<glob> takes only letters, digits, '.', '_', '-', '+', '/' and '*'", .{o});
+            continue;
+        }
         if (!std.mem.eql(u8, key, "jobs") and !contains(&known_options, key))
             return cfg.fail(arena, diag, "unknown option '{s}'", .{o});
         if (std.mem.eql(u8, key, "jobs") and
@@ -377,6 +401,15 @@ fn parseChecked(arena: Allocator, text: []const u8, arch: []const u8, diag: *Dia
     if (!safeVersion(r.version)) return cfg.fail(arena, diag, "version '{s}': a letter or digit first, then letters, digits, '.', '_', '+', '~'", .{r.version});
     for (r.subpackages) |sp| if (!safeFileName(sp.name))
         return cfg.fail(arena, diag, "subpackage '{s}': only letters, digits, '-', '_', '+', '.', and not starting with '.' or '-'", .{sp.name});
+    // cargopath=<dir>=<sha256>: the sha256 is one of the sources (read above, before the sources were)
+    for (r.options) |o| if (std.mem.startsWith(u8, o, "cargopath=")) {
+        const want = o[std.mem.lastIndexOfScalar(u8, o, '=').? + 1 ..];
+        var found = false;
+        for (r.source) |src| if (src == .tarball and std.mem.eql(u8, src.tarball.sha256, want)) {
+            found = true;
+        };
+        if (!found) return cfg.fail(arena, diag, "option '{s}': no source of the recipe has that sha256", .{o});
+    };
     for (r.source) |src| if (src == .tarball) if (src.tarball.name) |n| if (!safeFileName(n))
         return cfg.fail(arena, diag, "source name '{s}' must be a plain file name", .{n});
     for (r.patches) |pt| if (!safeFileName(pt))
@@ -651,6 +684,27 @@ test "names that become paths or shell words are checked (SS-06, BC-20)" {
     try std.testing.expectError(error.InvalidRecipe, parse(arena_state.allocator(), v1 ++ "options = [\"cargodeps\", \"cargolock=../x\"]\n", &diag));
     try std.testing.expectError(error.InvalidRecipe, parse(arena_state.allocator(), v1 ++ "options = [\"cargodeps\", \"cargolock=$(x)\"]\n", &diag));
     _ = try parse(arena_state.allocator(), v1 ++ "options = [\"cargodeps\", \"cargolock=tools/crates/gnrt\"]\n[subpackages.gtk_4-dev]\nsummary = \"s\"\n", &diag);
+}
+
+test "cargopath and npmskip: a vendor/<name> filled from one of the sources; a pattern of safe characters" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var diag: Diagnostic = .{};
+    const other = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+    const head = "name = \"a\"\nversion = \"1\"\nrelease = 1\nsummary = \"s\"\nlicense = \"MIT\"\ninstall = \"x\"\n" ++
+        "source = [{ url = \"u\", sha256 = \"" ++ sha ++ "\" }, { url = \"https://example.org/lib.tar.gz\", sha256 = \"" ++ other ++ "\", unpack = false }]\n";
+    const ok = "cargopath=vendor/lib=" ++ other;
+    const r = try parse(arena, head ++ "options = [\"cargodeps\", \"" ++ ok ++ "\"]\n", &diag);
+    try std.testing.expectEqualStrings(ok, r.options[1]);
+    // not under vendor/, deeper than one level, a link out, no cargodeps, a sha256 no source has
+    for ([_][]const u8{ "cargopath=src/lib=" ++ other, "cargopath=vendor/a/b=" ++ other, "cargopath=vendor/../x=" ++ other, "cargopath=vendor/=" ++ other, "cargopath=vendor/lib", "cargopath=vendor/lib=" ++ "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc" }) |o|
+        try std.testing.expectError(error.InvalidRecipe, parse(arena, try std.fmt.allocPrint(arena, "{s}options = [\"cargodeps\", \"{s}\"]\n", .{ head, o }), &diag));
+    try std.testing.expectError(error.InvalidRecipe, parse(arena, head ++ "options = [\"" ++ ok ++ "\"]\n", &diag));
+    _ = try parse(arena, head ++ "options = [\"npmdeps\", \"npmskip=*/test/*\"]\n", &diag);
+    for ([_][]const u8{ "npmskip=", "npmskip=a'b", "npmskip=$(x)", "npmskip=a b" }) |o|
+        try std.testing.expectError(error.InvalidRecipe, parse(arena, try std.fmt.allocPrint(arena, "{s}options = [\"npmdeps\", \"{s}\"]\n", .{ head, o }), &diag));
+    try std.testing.expectError(error.InvalidRecipe, parse(arena, head ++ "options = [\"npmskip=*/test/*\"]\n", &diag));
 }
 
 test "meta packages have no source or steps; subpackages take depends, install_if, empty" {

@@ -1,0 +1,75 @@
+# The Rust nightly of 2026-11-14 (1.102.0-nightly, 5f4effd57), repackaged from upstream's x86_64-unknown-linux-musl
+# components, for ONE purpose: building Bun. Bun 1.5.0 pins exactly this nightly (rust-toolchain.toml,
+# `channel = "nightly-2026-11-14"`), builds with -Zbuild-std, and its crates use unstable library features the stable
+# rust 1.99.1 of this tree does not have: checked 2026-12-21 against the 1.99.1 source, `#![feature(allocator_ext)]`
+# (src/bun_core/lib.rs, src/jsc/lib.rs) names no feature there, so rustc stops with E0635 even with RUSTC_BOOTSTRAP=1.
+# A nightly is a pre-release: this is the maintainer's opt-in for a build tool (2026-12-21: "lets try to build it
+# ourselves"), not a package for images. It installs under /usr/lib/rust-nightly, never conflicts with `rust` or
+# `rust-bootstrap`, and nothing depends on it at run time. Same shape as rust-bootstrap (upstream's prebuilt
+# toolchain, a seed), not built from source: a nightly source build would need the stage0 compilers of its own date
+# and the tree's 11 patches for 1.99.1 (they were not tried against this source).
+# Components: rustc, cargo, rust-std (musl), rust-src (-Zbuild-std rebuilds std from it). rust-src ships no crates:
+# std's registry dependencies (library/Cargo.lock) are taken from the vendor/ directory of upstream's source tarball
+# of the same nightly (rustc-nightly-src.tar.xz, not unpacked here as a whole) and kept in
+# /usr/lib/rust-nightly/lib/rustlib/std-vendor/<crate>-<version>, each with its .cargo-checksum.json, so that an
+# offline build can link them into its own vendor/ directory (see packages/b/bun). The install step fails if one is
+# missing.
+# As rust-bootstrap: rustc loads libgcc_s.so.1 for unwinding; here that is a link to LLVM's libunwind, placed in the
+# toolchain's own lib/, which rustc finds through its $ORIGIN/../lib run path.
+name = "rust-nightly"
+version = "1.102.0_git20261114"
+release = 1
+summary = "Rust nightly of 2026-11-14 (the one Bun pins), for building Bun"
+license = "MIT OR Apache-2.0"
+homepage = "https://www.rust-lang.org"
+archs = ["x86_64"]
+rundeps = ["llvm-libunwind"]
+provides = ["so:libgcc_s.so.1"]
+options = ["!check", "!strip"]
+
+source = [
+    { url = "https://static.rust-lang.org/dist/2026-11-14/rustc-nightly-x86_64-unknown-linux-musl.tar.xz", sha256 = "510fffc1c8dc443ec02de18a725b12bfcf264bb0568ae932c7f5c07d376dcdd7" },
+    { url = "https://static.rust-lang.org/dist/2026-11-14/cargo-nightly-x86_64-unknown-linux-musl.tar.xz", sha256 = "c60a78c17545a1575819e6c9fe5581d4fbb1654103203d24cb6f615704471778" },
+    { url = "https://static.rust-lang.org/dist/2026-11-14/rust-std-nightly-x86_64-unknown-linux-musl.tar.xz", sha256 = "cd3c45fad42064dceff2ca32514129dfb1189556642b317a163c7f58986b5b87" },
+    { url = "https://static.rust-lang.org/dist/2026-11-14/rust-src-nightly.tar.xz", sha256 = "fdea57eb2f0013de6e133ba2599903d9231036f4e3f047e6e5990f86f667c164" },
+    { url = "https://static.rust-lang.org/dist/2026-11-14/rustc-nightly-src.tar.xz", sha256 = "e19ef08c797abfc66a3aaac9e6ab80a98115996cf4b0b7521b1e51cbd1286d1c", unpack = false, name = "rustc-src.tar.xz" },
+]
+
+install = '''
+prefix=/usr/lib/rust-nightly
+sh install.sh --prefix=$prefix --destdir="$pkgdir" --disable-ldconfig
+for c in cargo-nightly-x86_64-unknown-linux-musl rust-std-nightly-x86_64-unknown-linux-musl rust-src-nightly; do
+    (cd "../$c" && sh install.sh --prefix=$prefix --destdir="$pkgdir" --disable-ldconfig)
+done
+ln -s ../../libunwind.so.1 "$pkgdir$prefix/lib/libgcc_s.so.1"
+rm -rf "$pkgdir$prefix/share/doc" "$pkgdir$prefix/lib/rustlib/uninstall.sh" "$pkgdir$prefix/lib/rustlib/install.log"
+
+# the rust-src component is there, with std's lock file
+lib="$pkgdir$prefix/lib/rustlib/src/rust/library"
+test -f "$lib/Cargo.lock"
+test -f "$lib/std/Cargo.toml"
+
+# std's registry crates, from the vendor/ of the source tarball of the same nightly
+mkdir -p /tmp/rsv
+tar -xJf /build/sources/rustc-src.tar.xz -C /tmp/rsv --strip-components=1 --wildcards '*/vendor'
+dest="$pkgdir$prefix/lib/rustlib/std-vendor"
+mkdir -p "$dest"
+awk '/^\[\[package\]\]/ {n=""; v=""; next} /^name = / {gsub(/"/, "", $3); n=$3} /^version = / {gsub(/"/, "", $3); v=$3} /^source = "registry\+/ {print n, v}' "$lib/Cargo.lock" | sort -u > /tmp/std-crates
+test -s /tmp/std-crates
+while read -r n v; do
+    d=
+    for c in "/tmp/rsv/vendor/$n-$v" "/tmp/rsv/vendor/$n"; do
+        [ -f "$c/Cargo.toml" ] || continue
+        [ "$(sed -n 's/^version = "\(.*\)"$/\1/p' "$c/Cargo.toml" | head -n 1)" = "$v" ] || continue
+        d=$c
+        break
+    done
+    [ -n "$d" ] || { echo "std crate $n $v is not in the source tarball's vendor/" >&2; exit 1; }
+    cp -a "$d" "$dest/$n-$v"
+    test -f "$dest/$n-$v/.cargo-checksum.json"
+done < /tmp/std-crates
+rm -rf /tmp/rsv
+
+install -Dm644 LICENSE-MIT "$pkgdir/usr/share/licenses/rust-nightly/LICENSE-MIT" 2>/dev/null || install -Dm644 ../rust-src-nightly/LICENSE-MIT "$pkgdir/usr/share/licenses/rust-nightly/LICENSE-MIT"
+install -Dm644 LICENSE-APACHE "$pkgdir/usr/share/licenses/rust-nightly/LICENSE-APACHE" 2>/dev/null || install -Dm644 ../rust-src-nightly/LICENSE-APACHE "$pkgdir/usr/share/licenses/rust-nightly/LICENSE-APACHE"
+'''

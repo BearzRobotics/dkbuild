@@ -325,14 +325,16 @@ release, or a `snapshot:git` source (below), which is a checksummed tarball.
 | `!libs-main` | Do not make `-libs` depend on the main package (5.7): for a library that works without the files left there |
 | `!repo-iso` | Keep the package off the repository discs of `dkbuild discs` (8): for packages whose licence or size forbids shipping them. A package on the disc may not depend on one left out |
 | `cargolock=<dir>` | With `cargodeps`: the Rust project at `<dir>` of the source ships no `Cargo.lock`, so the recipe keeps one in `files/Cargo.lock` and the fetch vendors with it (a directory and `cargodeps` are required). The build copies the lock into `<dir>` and puts `vendor/` and `.cargo/` there instead of at the top |
+| `cargopath=vendor/<name>=<sha256>` | With `cargodeps`: the project's `Cargo.toml` has a path dependency `vendor/<name>` that its own build downloads into place before cargo runs, so the release tarball has no such directory. The sha256 is that of one of the recipe's `source` entries (an archive with one top directory, usually `unpack = false`); the fetch unpacks it there (top directory stripped, refused if `vendor` is a link out of the source) and runs `cargo vendor --no-delete`, so the directory is kept and is stored and laid like a crate the project carries. The list's key follows the option. Only `vendor/<name>`, one level; may be given several times |
+| `npmskip=<glob>` | With `npmdeps`: a `package-lock.json` or `pnpm-lock.yaml` whose path matches the `find -path` pattern (`*/test/*`) is not read. For lockfiles that are test fixtures or belong to other projects in the source. Letters, digits, `.`, `_`, `-`, `+`, `/` and `*` only; may be given several times. The list is kept per source archive: after changing the skips, delete `cache/npmdeps/<sha256>.list` to fetch again |
 
 Options may be written with a `!` in front, and dkbuild strips it before
 looking the name up, for any option; the `!` is a convention for a switch that
 turns a default off. Only `!check`, `!strip` and `!libs-main` change what a build does, and
 `!repo-iso` what a disc holds; the build never reads `!cross` or `!lto`. An
-option that is not in this table, and not `jobs:N` or `cargolock=<dir>`, is an
+option that is not in this table, and not `jobs:N`, `cargolock=<dir>`, `cargopath=…` or `npmskip=…`, is an
 error. What a build actually reads is `!check`, `!strip`, `!libs-main`, `static`, `gcc`,
-`selfhost`, `jobs:N`, `meta`, `rootlayout`, `yarnberry`, `cargolock=<dir>` and
+`selfhost`, `jobs:N`, `meta`, `rootlayout`, `yarnberry`, `cargolock=<dir>`, `cargopath=…`, `npmskip=…` and
 the `*deps` options.
 
 **Policy checks.** After `install` and before packaging, a build fails if

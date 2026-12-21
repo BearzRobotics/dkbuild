@@ -1132,7 +1132,7 @@ fn buildPass(arena: Allocator, io: std.Io, r_in: recipe.Recipe, opts: Options, r
             }
             // npm lockfiles may be in any unpacked tarball (a web client as a second source)
             if (src == .tarball and src.tarball.unpack and contains(r.options, "npmdeps")) {
-                if (npmdeps.fetchNpmDeps(arena, io, cache, src.tarball.sha256, &msg)) |_| {
+                if (npmdeps.fetchNpmDeps(arena, io, cache, src.tarball.sha256, try npmdeps.recipeSkips(arena, r.options), &msg)) |_| {
                     uses_npm = true;
                 } else |err| if (!std.mem.eql(u8, msg, npmdeps.no_lockfile)) {
                     out("error: {s}: {s}\n", .{ r.name, if (msg.len > 0) msg else @errorName(err) });

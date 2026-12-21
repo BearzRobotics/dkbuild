@@ -257,7 +257,7 @@ pub fn main(init: std.process.Init) !void {
                     }
                     // every unpacked tarball may carry lockfiles (a web client as a second source)
                     if (src == .tarball and src.tarball.unpack and contains(r.options, "npmdeps")) {
-                        if (npmdeps.fetchNpmDeps(arena, init.io, cache, src.tarball.sha256, &msg)) |nst| {
+                        if (npmdeps.fetchNpmDeps(arena, init.io, cache, src.tarball.sha256, try npmdeps.recipeSkips(arena, r.options), &msg)) |nst| {
                             npm_found = true;
                             std.debug.print("{s}: npm packages {s}\n", .{ r.name, @tagName(nst) });
                         } else |nerr| {

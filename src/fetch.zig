@@ -588,7 +588,7 @@ pub fn recipeCargoPaths(arena: Allocator, options: []const []const u8) ![]const 
 
 /// The shell that puts each CargoPath into the project ($top, $t as in the fetch script). The directory must really be
 /// inside the work directory (the source could have made `vendor` a link), and holds only the archive's contents.
-pub fn cargoPathScript(arena: Allocator, cache: []const u8, paths: []const CargoPath) ![]const u8 {
+pub fn cargoPathScript(arena: Allocator, paths: []const CargoPath) ![]const u8 {
     var s: std.ArrayList(u8) = .empty;
     if (paths.len == 0) return s.items;
     // `cargo vendor` deletes what it did not vendor from vendor/ unless told not to: these directories are not crates of the lock
@@ -597,8 +597,8 @@ pub fn cargoPathScript(arena: Allocator, cache: []const u8, paths: []const Cargo
         try s.appendSlice(arena, try std.fmt.allocPrint(arena,
             "    d=\"$top/{0s}\"; rm -rf -- \"$d\"; mkdir -p -- \"$d\"\n" ++
                 "    case $(cd \"$d\" && pwd -P)/ in \"$(cd \"$t\" && pwd -P)\"/src/*) ;; *) echo \"cargopath {0s} is outside the source\" >&2; exit 1 ;; esac\n" ++
-                "    tar -xf '{1s}/sources/{2s}' -C \"$d\" --strip-components=1 --no-same-owner\n",
-            .{ p.dir, cache, p.sha256 }));
+                "    tar -xf \"$cache/sources/{1s}\" -C \"$d\" --strip-components=1 --no-same-owner\n",
+            .{ p.dir, p.sha256 }));
     }
     return s.items;
 }
@@ -722,6 +722,51 @@ test "crateKey: the list's hash only for a directory that agrees with its list" 
     try std.testing.expectEqualStrings(one, again);
 }
 
+test "cargopath: the options give the paths, their script unpacks into a checked directory, and the list key follows them" {
+    var st = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer st.deinit();
+    const a = st.allocator();
+    const io = std.testing.io;
+    const sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    const paths = try recipeCargoPaths(a, &.{ "cargodeps", "cargopath=vendor/lolhtml=" ++ sha, "cargolock=x" });
+    try std.testing.expectEqual(@as(usize, 1), paths.len);
+    try std.testing.expectEqualStrings("vendor/lolhtml", paths[0].dir);
+    try std.testing.expectEqualStrings(sha, paths[0].sha256);
+    const sh = try cargoPathScript(a, paths);
+    try std.testing.expect(std.mem.indexOf(u8, sh, "nodel=--no-delete") != null);
+    try std.testing.expect(std.mem.indexOf(u8, sh, "d=\"$top/vendor/lolhtml\"") != null);
+    try std.testing.expect(std.mem.indexOf(u8, sh, "tar -xf \"$cache/sources/" ++ sha ++ "\" -C \"$d\" --strip-components=1") != null);
+    try std.testing.expectEqual(@as(usize, 0), (try cargoPathScript(a, &.{})).len);
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const base = try tmp.dir.realPathFileAlloc(io, ".", a);
+    const without = try cargoDepsKey(a, io, sha, base, &.{}, null, &.{});
+    const with = try cargoDepsKey(a, io, sha, base, &.{}, null, paths);
+    try std.testing.expectEqualStrings(sha, without[0..64]);
+    try std.testing.expect(!std.mem.eql(u8, without, with));
+    // and the script really does it: the archive's top directory is dropped, the files land in $top/vendor/lolhtml
+    try tmp.dir.createDirPath(io, "cache/sources");
+    try tmp.dir.createDirPath(io, "w/src/proj/vendor");
+    try tmp.dir.createDirPath(io, "mk/lol-html-1");
+    try tmp.dir.writeFile(io, .{ .sub_path = "mk/lol-html-1/Cargo.toml", .data = "[package]" });
+    const mk = try std.fmt.allocPrint(a, "tar -cf '{0s}/cache/sources/{1s}' -C '{0s}/mk' lol-html-1", .{ base, sha });
+    const run = struct {
+        fn ok(arena: Allocator, io_: std.Io, cmd: []const u8) !bool {
+            const r = try std.process.run(arena, io_, .{ .argv = &.{ "sh", "-c", cmd } });
+            return r.term == .exited and r.term.exited == 0;
+        }
+    }.ok;
+    try std.testing.expect(try run(a, io, mk));
+    const full = try std.fmt.allocPrint(a, "set -e; cache='{0s}/cache'; t='{0s}/w'; top='{0s}/w/src/proj'\n{1s}", .{ base, sh });
+    try std.testing.expect(try run(a, io, full));
+    try std.testing.expectEqualStrings("[package]", try tmp.dir.readFileAlloc(io, "w/src/proj/vendor/lolhtml/Cargo.toml", a, .limited(100)));
+    // a source that made vendor a link out of the work directory is refused
+    try tmp.dir.createDirPath(io, "elsewhere");
+    try tmp.dir.deleteTree(io, "w/src/proj/vendor");
+    try tmp.dir.symLink(io, try std.fmt.allocPrint(a, "{s}/elsewhere", .{base}), "w/src/proj/vendor", .{});
+    try std.testing.expect(!try run(a, io, full));
+}
+
 /// Run before cargo, which runs on the host: shell, in the fetch script ($t the work directory, $top the project).
 const cargo_guard =
     \\    # The source is untrusted and cargo runs on the host. First: the project's directory is really inside the work
@@ -799,7 +844,7 @@ pub fn fetchCargoDeps(arena: Allocator, io: std.Io, cache: []const u8, tarball_s
     // directory, which is where the crates are vendored from
     if (lock) |l| try apply.appendSlice(arena, try std.fmt.allocPrint(arena, "    top=\"$top/{s}\"; cp \"$(cd '{s}' && pwd)/{s}\" \"$top/Cargo.lock\"\n", .{ l.dir, std.fs.path.dirname(l.file) orelse ".", std.fs.path.basename(l.file) }));
     // path dependencies the build downloads into vendor/ (option cargopath), before cargo looks for them
-    try apply.appendSlice(arena, try cargoPathScript(arena, cache, paths));
+    try apply.appendSlice(arena, try cargoPathScript(arena, paths));
     const script = try std.fmt.allocPrint(arena, dep_prologue ++
         \\if [ -f '{4s}' ]; then
         \\    top="$t/src/old"; mkdir -p "$top"; tar -xf '{4s}' -C "$top"
