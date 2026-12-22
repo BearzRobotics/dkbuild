@@ -58,14 +58,26 @@ setup = '''
 cd webapp
 cp /dkbuild/files/package-lock.json package-lock.json
 node /dkbuild/npm-offline.js /tmp/npm-cache package-lock.json
-# the two git dependencies (see the header): their codeload tarballs into the cache, indexed by npm's request URL
+# the two git dependencies (see the header): their codeload tarballs into the cache, indexed by npm's request URL.
+# react-bootstrap's package.json has "postinstall": "patch-package", an install script, so npm "prepares" the git
+# dependency by running `npm install` inside it (all its devDependencies, from the registry: r3 failed with ENOTCACHED
+# for @babel/cli, "git dep preparation failed", although --ignore-scripts is given). Its built lib/ is in the tarball and
+# the script only patches development tools, so the script line is removed from the copy of the tarball that goes into the cache.
+mkdir -p /tmp/gitsrc /tmp/rb
+cp /build/sources/marked-git.tar.gz /tmp/gitsrc/
+tar -xzf /build/sources/react-bootstrap-git.tar.gz -C /tmp/rb
+rbdir=$(ls -d /tmp/rb/*/)
+sed -i '/^    "postinstall": "patch-package",$/d' "$rbdir/package.json"
+! grep -q patch-package "$rbdir/package.json"
+test -f "$rbdir/lib/index.js"
+tar -czf /tmp/gitsrc/react-bootstrap-git.tar.gz -C /tmp/rb "$(basename "$rbdir")"
 node -e '
 const fs = require("fs"), c = require("crypto"), path = require("path");
 const lock = { packages: {} };
 for (const [f, u] of [
   ["marked-git.tar.gz", "https://codeload.github.com/mattermost/marked/tar.gz/467bc9e99fc75d69424188dfbea7fe0409a9fc15"],
   ["react-bootstrap-git.tar.gz", "https://codeload.github.com/mattermost/react-bootstrap/tar.gz/d693ec8082954f0e6d3e826ca6161979b29001cd"]]) {
-  const b = fs.readFileSync("/build/sources/" + f), h = c.createHash("sha512").update(b).digest(), x = h.toString("hex");
+  const b = fs.readFileSync("/tmp/gitsrc/" + f), h = c.createHash("sha512").update(b).digest(), x = h.toString("hex");
   const d = path.join("/tmp/gitstore/content-v2/sha512", x.slice(0, 2), x.slice(2, 4));
   fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, x.slice(4)), b);
   lock.packages[u] = { resolved: u, integrity: "sha512-" + h.toString("base64") };
