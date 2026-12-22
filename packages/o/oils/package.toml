@@ -8,6 +8,7 @@ version = "0.38.0"
 # maps --cxx cxx to `c++`), and our $CC is two words ("clang --target=x86_64-fenriros-linux-musl"), so it is "not installed"; passing $CC/$CXX with --cxx also puts the whole string into the
 # _bin/ directory name. The sandbox has no cc/c++ commands, so one-word wrappers cc and c++ (and strip, which oils.sh runs on the result, if missing) go first in PATH and run the real
 # compiler: configure and oils.sh then run with their defaults, the binary ends in _bin/cxx-opt-sh/ where ./install looks for it.
+# r2 also (2026-12-22, same release, r2 never built): mycpp headers lacked <type_traits>/<algorithm> includes with libc++ (see setup).
 release = 2
 summary = "OSH (bash-compatible) and YSH shells"
 license = "Apache-2.0"
@@ -28,6 +29,12 @@ command -v strip >/dev/null || printf '#!/bin/sh\nexec llvm-strip "$@"\n' > "$PW
 chmod +x "$PWD"/cc-wrap/*
 export PATH="$PWD/cc-wrap:$PATH"
 grep -q '^exec clang' "$PWD/cc-wrap/cc"
+# libc++ 21 no longer pulls <type_traits> in through <utility> nor <algorithm> through <vector>; upstream's
+# mycpp headers use std::is_pointer (gc_slab.h) and std::fill (mark_sweep_heap.h) without including them.
+sed -i 's|^#include <utility>  // std::is_pointer|#include <type_traits>\n&|' mycpp/gc_slab.h
+sed -i 's|^#include <vector>|#include <algorithm>\n&|' mycpp/mark_sweep_heap.h
+grep -q '^#include <type_traits>' mycpp/gc_slab.h
+grep -q '^#include <algorithm>' mycpp/mark_sweep_heap.h
 ./configure --prefix=/usr --datarootdir=/usr/share --with-readline
 '''
 build = '''
