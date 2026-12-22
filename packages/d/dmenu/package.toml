@@ -15,8 +15,10 @@ source = [
     { url = "https://dl.suckless.org/tools/dmenu-5.4.tar.gz", sha256 = "8fbace2a0847aa80fe861066b118252dcc7b4ca0a0a8f3a93af02da8fb6cd453" },
 ]
 
+# r1 failed: dmenu.c:730 `puts("dmenu-"VERSION)` "expected ')'": the CFLAGS given on the make command line replaced config.mk's whole CFLAGS line, which is where -DVERSION
+# (in $(CPPFLAGS)) comes from. The command-line CFLAGS now keeps $(INCS) and $(CPPFLAGS) (config.mk's own, with VERSION, XINERAMA, _XOPEN_SOURCE=700 and the freetype include).
 build = '''
-make CC="$CC" CFLAGS="$CFLAGS -std=c99 -D_DEFAULT_SOURCE -D_XOPEN_SOURCE=700 -DXINERAMA -I/usr/include/freetype2" X11INC=/usr/include X11LIB=/usr/lib PREFIX=/usr
+make CC="$CC" CFLAGS="$CFLAGS -std=c99 \$(INCS) \$(CPPFLAGS)" X11INC=/usr/include X11LIB=/usr/lib PREFIX=/usr
 '''
 install = '''
 make install DESTDIR="$pkgdir" PREFIX=/usr MANPREFIX=/usr/share/man
