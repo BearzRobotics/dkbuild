@@ -42,6 +42,12 @@ done
 # std::back_inserter without <iterator>, which libstdc++ forgives through other headers and libc++ does not (as with <vector> above).
 sed -i '0,/^#include/s//#include <iterator>\n&/' extern/draco/draco/src/draco/compression/point_cloud/algorithms/float_points_tree_encoder.h
 grep -q '^#include <iterator>$' extern/draco/draco/src/draco/compression/point_cloud/algorithms/float_points_tree_encoder.h
+# r11, second try (2026-12-22): the build then stopped in modifiers/intern/MOD_grease_pencil_build.cc: its comparator takes `Pair &a, Pair &b`
+# (non-const), and the oneTBB here calls the comparator through a const object on const elements in parallel_sort (no matching function).
+# The comparator only reads, so the parameters become const references (the only one of the parallel_sort callers in 5.1.2 with
+# non-const parameters; the rest take values or const references).
+sed -i 's/\[\](Pair &a, Pair &b) { return a.value < b.value; }/[](const Pair \&a, const Pair \&b) { return a.value < b.value; }/' source/blender/modifiers/intern/MOD_grease_pencil_build.cc
+grep -q 'const Pair &a, const Pair &b' source/blender/modifiers/intern/MOD_grease_pencil_build.cc
 %cmake \
     -DPYTHON_VERSION=$(python3 -c 'import sys; print(f"{sys.version_info[0]}.{sys.version_info[1]}")') \
     -DCMAKE_BUILD_TYPE=Release \
