@@ -20,6 +20,10 @@
 # uses only standard wide-character stdio (getwchar/putwchar/wcwidth), nothing glibc-specific, so the check is forced
 # to yes in the generated configure. Not tested on musl yet: after the build, `printf 'a\bb\n' | col -b` must print ab,
 # and a UTF-8 line must pass through unchanged.
+# r8, also (2026-12-21): runuser and setpriv are built (--disable-* had no stated reason; they need linux-pam and libcap-ng,
+# both in the tree). runuser is setuid root like su and authenticates through files/pam.d/runuser and runuser-l (the same
+# stacks as shadow's su and su-l; /usr/lib/pam.d is the vendor directory). The man pages are built too: asciidoctor was missing
+# ("asciidoctor not found; not building man pages"), so the -doc package had none. po4a (translated man pages) is left out: --disable-nls.
 name = "util-linux"
 version = "2.42.4"
 release = 8
@@ -27,7 +31,7 @@ summary = "Miscellaneous system utilities"
 license = "GPL-2.0-or-later"
 homepage = "https://github.com/util-linux/util-linux"
 patches = ["agetty-issue-without-scandirat.patch"]
-builddeps = ["ncurses-devel", "zlib-ng-compat-devel", "linux-headers", "musl-devel", "musl-static", "ncurses-static", "readline-devel", "readline-static", "eudev-devel", "eudev-static", "file-devel"]
+builddeps = ["ncurses-devel", "zlib-ng-compat-devel", "linux-headers", "musl-devel", "musl-static", "ncurses-static", "readline-devel", "readline-static", "eudev-devel", "eudev-static", "file-devel", "linux-pam-devel", "libcap-ng-devel", "asciidoctor"]
 options = ["!check"]
 
 source = [
@@ -53,8 +57,6 @@ grep -q 'ul_haveprogram_col=yes ;;' configure
     --disable-login \
     --disable-nologin \
     --disable-su \
-    --disable-setpriv \
-    --disable-runuser \
     --disable-pylibmount \
     --disable-liblastlog2 \
     --disable-makeinstall-chown \
@@ -78,6 +80,11 @@ done
 install = '''
 %make_install
 test -x "$pkgdir/usr/bin/col"
-chmod 4755 "$pkgdir/usr/bin/mount" "$pkgdir/usr/bin/umount"
-rm -rf "$pkgdir/run"
+test -x "$pkgdir/usr/bin/runuser" && test -x "$pkgdir/usr/bin/setpriv"
+chmod 4755 "$pkgdir/usr/bin/mount" "$pkgdir/usr/bin/umount" "$pkgdir/usr/bin/runuser"
+for f in "$pkgfiles"/pam.d/*; do
+    install -Dm644 "$f" "$pkgdir/usr/lib/pam.d/$(basename "$f")"
+done
+# the man pages exist now (asciidoctor): fail the package if they are missing again
+test -f "$pkgdir/usr/share/man/man8/mount.8"
 '''
