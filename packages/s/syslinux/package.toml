@@ -8,13 +8,13 @@
 # makefiles assign it. (Known trouble with newer GCC that distributions patch: -fcf-protection, missing includes in the bundled gnu-efi; if the build fails on those, the fix goes here with its reason.)
 name = "syslinux"
 version = "6.04_pre1"
-release = 3
+release = 4
 summary = "Boot loaders for BIOS and UEFI: ISOLINUX, SYSLINUX, EXTLINUX, PXELINUX"
 license = "GPL-2.0-or-later"
 homepage = "https://www.syslinux.org"
 archs = ["x86_64"]
 hostdeps = ["nasm", "perl", "util-linux-devel"]
-builddeps = ["util-linux-devel"]
+builddeps = ["util-linux-devel", "python"]
 rundeps = ["mtools"]
 options = ["!check", "gcc", "!hardening", "!lto", "!strip"]
 
@@ -52,6 +52,9 @@ sed -i 's/\b__uint\(8\|16\|32\|64\)_t\b/uint\1_t/g' efi/wrapper.h efi/wrapper.c
 sed -i '0,/^#define EFI_WRAPPER_H$/s//#define EFI_WRAPPER_H\n\n#include <stdint.h>\n#include <stddef.h>/' efi/wrapper.h
 if grep -q '__uint' efi/wrapper.h efi/wrapper.c; then echo "glibc type names are left in efi/wrapper" >&2; exit 1; fi
 grep -q '^#include <stdint.h>$' efi/wrapper.h
+# ninth try: with the shipped build products gone, com32/cmenu/Makefile has to generate test.c with `python menugen.py` ("make: python: No such file", exit 127;
+# the Makefile's default is the name `python`, this tree has python3 only). menugen.py is plain Python 3 code (py_compile passes), so the make calls get PYTHON=python3
+# and python is a builddep.
 # eighth try: r2 was byte for byte the same as r1 and still crashed: the upstream tarball ships build products (efi32/ and efi64/ with libgnuefi.a, crt0-efi-x86_64.o
 # and the EFI objects, made in 2016), efi/check-gnu-efi.sh sees libgnuefi.a and prints "skip gnu-efi build/install", so the patched _relocate below was never
 # compiled and the 2016 one (which adds the load address to the in-place value) was linked. The shipped EFI build products are removed so that gnu-efi and
@@ -66,13 +69,13 @@ test ! -e efi64/lib/libgnuefi.a
 sed -i 's/^\(\t\t\t\t\)\*addr += ldbase;$/\1*addr = ldbase + ((Elf64_Rela *) rel)->r_addend;/' gnu-efi/gnu-efi-3.0/gnuefi/reloc_x86_64.c
 grep -q 'r_addend;$' gnu-efi/gnu-efi-3.0/gnuefi/reloc_x86_64.c
 if grep -q 'addr += ldbase' gnu-efi/gnu-efi-3.0/gnuefi/reloc_x86_64.c; then echo "_relocate still ignores the addend" >&2; exit 1; fi
-make -j1 CC="$CC -fcommon -fcf-protection=none $oldc" bios
-make -j1 CC="$CC -fcommon -fcf-protection=none $oldc" efi64
+make -j1 PYTHON=python3 CC="$CC -fcommon -fcf-protection=none $oldc" bios
+make -j1 PYTHON=python3 CC="$CC -fcommon -fcf-protection=none $oldc" efi64
 '''
 # sixth try: the build is done and the package policy refused the result: "installs /sbin, outside /usr /etc /var /opt /boot". mk/syslinux.mk sets SBINDIR = /sbin
 # (extlinux) and MANDIR = /usr/man; both are given on the command line, to /usr/sbin and /usr/share/man.
 install = '''
-make -j1 CC="$CC -fcommon -fcf-protection=none $oldc" prefix=/usr SBINDIR=/usr/sbin MANDIR=/usr/share/man INSTALLROOT="$pkgdir" bios install
-make -j1 CC="$CC -fcommon -fcf-protection=none $oldc" prefix=/usr SBINDIR=/usr/sbin MANDIR=/usr/share/man INSTALLROOT="$pkgdir" efi64 install
+make -j1 PYTHON=python3 CC="$CC -fcommon -fcf-protection=none $oldc" prefix=/usr SBINDIR=/usr/sbin MANDIR=/usr/share/man INSTALLROOT="$pkgdir" bios install
+make -j1 PYTHON=python3 CC="$CC -fcommon -fcf-protection=none $oldc" prefix=/usr SBINDIR=/usr/sbin MANDIR=/usr/share/man INSTALLROOT="$pkgdir" efi64 install
 install -Dm644 COPYING "$pkgdir/usr/share/licenses/syslinux/COPYING"
 '''
