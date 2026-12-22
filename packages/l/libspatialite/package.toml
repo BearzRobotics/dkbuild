@@ -18,7 +18,11 @@ source = [
     { url = "https://www.gaia-gis.it/gaia-sins/libspatialite-sources/libspatialite-5.1.0.tar.gz", sha256 = "43be2dd349daffe016dd1400c5d11285828c22fea35ca5109f21f3ed50605080" },
 ]
 
+# Source edit (sed): libxml2 2.15 removed its built-in HTTP client, so xmlNanoHTTPCleanup() is no longer declared (wfs_in.c: implicit declaration error).
+# reset_wfs_http_connection() only reset that client when proxy settings changed; with no client there is nothing to reset, so the call becomes a no-op.
 setup = '''
+sed -i 's|^    xmlNanoHTTPCleanup ();|    /* libxml2 2.15 has no nano HTTP client: nothing to reset */|' src/wfs/wfs_in.c
+! grep -q 'xmlNanoHTTPCleanup ();' src/wfs/wfs_in.c
 %configure \
     --enable-shared \
     --enable-static \
