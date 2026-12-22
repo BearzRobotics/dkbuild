@@ -35,7 +35,9 @@ version = "7.3.9"
 # r9 (2026-12-07, the user): the old ext2 driver is dropped again (it was for the user's uncle, who builds their own kernel); the ext4 driver mounts ext2 (CONFIG_EXT4_USE_FOR_EXT2=y), built in as before.
 # Also r9: the connection helpers that were off (general.config); firewalld failed without netbios-ns.
 # r10 (2026-12-07, the user): CONFIG_LOGO, the boot logo for boots without a splash screen; BLK_DEV_RAM.
-release = 2
+# r3 (2026-12-22, the user's laptop with an AMD Renoir has no HDMI audio device): CONFIG_SND_HDA_INTEL=m (general.config; it was built in and probed before amdgpu, which
+# is a module) and files/modprobe-snd-hda-intel.conf (softdep snd_hda_intel pre: amdgpu) installed to /usr/lib/modprobe.d. Not built or tried on the laptop.
+release = 3
 summary = "The Linux kernel and its modules"
 license = "GPL-2.0-only WITH Linux-syscall-note"
 homepage = "https://kernel.org"
@@ -72,6 +74,8 @@ for o in $(sed -n 's/^CONFIG_\([A-Za-z0-9_]*\)=[ym]$/\1/p' $pkgfiles/general.con
     grep -Eq "^CONFIG_$o=[ym]$" .config || miss="$miss $o"
 done
 [ -z "$miss" ] || { echo "kernel config: not enabled after olddefconfig (general.config):$miss"; exit 1; }
+# the HDA driver has to be a module (the =[ym] test above would also take a built-in one)
+grep -q '^CONFIG_SND_HDA_INTEL=m$' .config || { echo "kernel config: CONFIG_SND_HDA_INTEL is not a module"; exit 1; }
 for o in I2C_CHARDEV I2C_DESIGNWARE_PLATFORM PINCTRL_AMD PINCTRL_ALDERLAKE I2C_HID_ACPI HID_MULTITOUCH HID_ASUS MFD_INTEL_LPSS_PCI BT_HCIBTUSB SND_HDA_CODEC_REALTEK ASUS_WMI USB_VIDEO_CLASS MICROCODE DRM_AMDGPU HSA_AMD X86_AMD_PSTATE SENSORS_K10TEMP AMD_PMC DRM_NOUVEAU DRM_I915 DRM_XE HID_LOGITECH HID_PLAYSTATION ZRAM WIREGUARD USB4 NFT_LOG NFT_LIMIT NFT_REDIR NFT_QUOTA NFT_FLOW_OFFLOAD; do
     grep -Eq "^CONFIG_$o=[ym]$" .config || { echo "kernel config: CONFIG_$o was not enabled (hardware.config)"; exit 1; }
 done
@@ -95,6 +99,7 @@ test -n "$lv" || { echo "kernel config: CONFIG_LOCALVERSION is empty"; exit 1; }
 install -Dm644 arch/x86/boot/bzImage "$pkgdir/boot/vmlinuz-$kv$lv"
 install -Dm644 System.map "$pkgdir/boot/System.map-$kv$lv"
 install -Dm644 .config "$pkgdir/boot/config-$kv$lv"
+install -Dm644 $pkgfiles/modprobe-snd-hda-intel.conf "$pkgdir/usr/lib/modprobe.d/snd-hda-intel.conf"
 # build and source links point into the build tree
 rm -f "$pkgdir"/usr/lib/modules/*/build "$pkgdir"/usr/lib/modules/*/source
 # the build tree for out-of-tree modules (linux-devel): what `make -C <it>
