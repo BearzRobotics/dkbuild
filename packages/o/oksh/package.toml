@@ -21,7 +21,10 @@ source = [
 
 setup = '''
 ./configure --prefix=/usr --mandir=/usr/share/man
-grep -q "^#define HAVE_NCURSES" pconfig.h
+# configure defines HAVE_CURSES (libcurses, the name our ncurses gives its wide library), HAVE_NCURSES or NO_CURSES: the
+# check wanted HAVE_NCURSES and stopped the r2 build after configure although curses.h was found
+grep -Eq "^#define HAVE_(NCURSES|CURSES|NCURSESNCURSES)$" pconfig.h
+! grep -q NO_CURSES pconfig.h
 '''
 build = '''
 make -j$jobs
