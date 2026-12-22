@@ -55,8 +55,10 @@ grep -q '^#include <stdint.h>$' efi/wrapper.h
 make -j1 CC="$CC -fcommon -fcf-protection=none $oldc" bios
 make -j1 CC="$CC -fcommon -fcf-protection=none $oldc" efi64
 '''
+# sixth try: the build is done and the package policy refused the result: "installs /sbin, outside /usr /etc /var /opt /boot". mk/syslinux.mk sets SBINDIR = /sbin
+# (extlinux) and MANDIR = /usr/man; both are given on the command line, to /usr/sbin and /usr/share/man.
 install = '''
-make -j1 CC="$CC -fcommon -fcf-protection=none $oldc" prefix=/usr INSTALLROOT="$pkgdir" bios install
-make -j1 CC="$CC -fcommon -fcf-protection=none $oldc" prefix=/usr INSTALLROOT="$pkgdir" efi64 install
+make -j1 CC="$CC -fcommon -fcf-protection=none $oldc" prefix=/usr SBINDIR=/usr/sbin MANDIR=/usr/share/man INSTALLROOT="$pkgdir" bios install
+make -j1 CC="$CC -fcommon -fcf-protection=none $oldc" prefix=/usr SBINDIR=/usr/sbin MANDIR=/usr/share/man INSTALLROOT="$pkgdir" efi64 install
 install -Dm644 COPYING "$pkgdir/usr/share/licenses/syslinux/COPYING"
 '''
