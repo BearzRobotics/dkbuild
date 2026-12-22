@@ -2,11 +2,11 @@
 # cports is BSD-2-Clause, Copyright (c) Chimera Linux contributors.
 name = "python-zstandard"
 version = "0.25.0"
-release = 2
+release = 3
 summary = "Python bindings to the Zstandard compression library"
 license = "BSD-3-Clause"
 homepage = "https://github.com/indygreg/python-zstandard"
-hostdeps = ["python-cffi", "python-setuptools"]
+hostdeps = ["python", "python-cffi", "python-setuptools", "python-packaging"]
 builddeps = ["python-devel"]
 checkdeps = []
 rundeps = ["python"]
@@ -17,5 +17,10 @@ source = [
 ]
 
 install = '''
+# r3: r2 only installed the licence (the apk held 1.8 KB, no module; pip then found no zstandard for langchain and
+# others): the imported recipe lacked the pip step. Bundled zstd, as upstream builds it (C and cffi backends).
+python3 -m pip install --no-deps --no-build-isolation --no-index --no-compile \
+    --root "$pkgdir" --prefix /usr .
+test -d "$pkgdir"/usr/lib/python3*/site-packages/zstandard
 install -Dm644 LICENSE "$pkgdir/usr/share/licenses/python-zstandard/LICENSE"
 '''
