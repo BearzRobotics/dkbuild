@@ -18,7 +18,12 @@ source = [
     { url = "https://downloads.sourceforge.net/project/presage/presage/0.9.1/presage-0.9.1.tar.gz", sha256 = "5ed567e350402a1d72c9053c78ecec3be710b7e72153a0223c6d19a7fe58a366" },
 ]
 
+# 2026-12-22 (r2 again, never built): configure.ac tests the optional Python modules (dbus, gtk, Xlib, wx...) with `$PYTHON -c "import X" 2&>/dev/null`; in sh that backgrounds the
+# command, so $? is always 0 and every test says "yes". The D-Bus service and demo (Python 2 sources: `print "..."`) were then built and help2man failed running them (no `python`).
+# The redirection is corrected so the tests are real: the Python 2 programs are skipped, as their modules are not in the tree (and they cannot run under Python 3).
 setup = '''
+sed -i 's|2&>/dev/null|>/dev/null 2>\&1|' configure.ac
+! grep -q '2&>' configure.ac
 sed -i 's|^#include <algorithm>$|#include <algorithm>\n#include <iterator>|' src/lib/core/predictorRegistry.cpp
 grep -q '^#include <iterator>$' src/lib/core/predictorRegistry.cpp
 autoreconf -fi
