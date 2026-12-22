@@ -14,6 +14,7 @@
 # registry; and files/package-lock.json is copied into the tree only in setup, after the preamble indexed the store
 # for the lockfiles in /build (none: the source has yarn.lock), so the npm cache was empty ("0 tarball(s)").
 # setup now indexes the copied lockfile and every npm call uses --legacy-peer-deps (npm_config_legacy_peer_deps).
+# 2026-12-22 (r2): the build stopped in rollup (libgcc_s.so.1 missing for its musl addon): the shim below.
 # Unsure: the build's rollup/TypeScript against the Electron types of the npm `electron` devDependency
 # (43.8.1, only types; the tree has 42); servers.json (extraResources) is optional, the app falls back to userData.
 name = "rocketchat-electron"
@@ -23,7 +24,7 @@ summary = "Rocket.Chat desktop client"
 license = "MIT"
 homepage = "https://rocket.chat"
 archs = ["x86_64", "aarch64"]
-hostdeps = ["nodejs", "python", "patch"]
+hostdeps = ["nodejs", "python", "patch", "llvm-libunwind"]
 rundeps = ["electron", "hicolor-icon-theme"]
 options = ["!check", "npmdeps"]
 
@@ -36,6 +37,12 @@ export HOME=/tmp/home npm_config_audit=false npm_config_fund=false npm_config_up
 export ELECTRON_SKIP_BINARY_DOWNLOAD=1 CI=true
 export NODE_OPTIONS=--max-old-space-size=6144
 export npm_config_legacy_peer_deps=true
+# rollup's musl addon (@rollup/rollup-linux-x64-musl) links libgcc_s.so.1, which this system does not have ("Error loading shared
+# library libgcc_s.so.1", reported as "Cannot find module @rollup/rollup-linux-x64-musl"): LLVM's libunwind has the same
+# _Unwind_* functions. A private link for this build only, as in authelia and jitsi-meet.
+mkdir -p /tmp/gccshim
+ln -sf /usr/lib/libunwind.so.1 /tmp/gccshim/libgcc_s.so.1
+export LD_LIBRARY_PATH="/tmp/gccshim${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 '''
 setup = '''
 node $pkgfiles/transform-package.js
