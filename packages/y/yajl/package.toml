@@ -4,6 +4,7 @@
 # removed"); -DCMAKE_POLICY_VERSION_MINIMUM=3.5 is the convention used by the other old-CMake recipes (cjson, clucene, chromaprint).
 name = "yajl"
 version = "2.1.0"
+# r2 (same release, never built): LOCATION fix, see setup.
 release = 2
 summary = "Yet Another JSON Library"
 license = "ISC"
@@ -17,7 +18,13 @@ source = [
 
 # 2.1.0 builds a static library as well as the shared one by itself (its CMakeLists), and wants a lib/ and a share/ prefix of its own; the
 # generic %cmake gives it /usr. Its tests (test/) need a download, so they are off.
+# Source edit (sed): reformatter/ and verify/ read the LOCATION property of their targets, which cmake 3.x+ (policy CMP0026) rejects as
+# an error; the generator expression $<TARGET_FILE:...> is the replacement cmake names, and yields the same path.
 setup = '''
+sed -i 's|GET_TARGET_PROPERTY(binPath json_reformat LOCATION)|SET(binPath $<TARGET_FILE:json_reformat>)|' reformatter/CMakeLists.txt
+sed -i 's|GET_TARGET_PROPERTY(binPath json_verify LOCATION)|SET(binPath $<TARGET_FILE:json_verify>)|' verify/CMakeLists.txt
+grep -q 'TARGET_FILE:json_reformat' reformatter/CMakeLists.txt
+grep -q 'TARGET_FILE:json_verify' verify/CMakeLists.txt
 %cmake -DCMAKE_POLICY_VERSION_MINIMUM=3.5
 '''
 build = '''
