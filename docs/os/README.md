@@ -27,6 +27,7 @@ These pages are about the system you run. On an installed system they are in `/u
 | [mox.md](mox.md) | a mail server: mox (SMTP, IMAP, webmail), and the DNS it needs |
 | [prosody.md](prosody.md) | a chat server: Prosody (XMPP) |
 | [vaultwarden.md](vaultwarden.md) | a password vault: Vaultwarden (Bitwarden-compatible) |
+| [vpn.md](vpn.md) | reaching your network from outside: WireGuard, OpenVPN, headscale |
 | [console.md](console.md) | text consoles |
 | [kernels.md](kernels.md) | new kernels, and building your own |
 | [tools.md](tools.md) | the GNU tools or the Zig tools |
