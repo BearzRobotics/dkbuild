@@ -17,6 +17,26 @@ source = [
 
 environment = '''
 export CARGO_HOME=/tmp/cargo-home CARGO_NET_OFFLINE=true
+export RUSTC_WRAPPER=/tmp/rustc-proc-macro-dynamic
+'''
+setup = '''
+# crt-static (the static option) cannot build proc-macro crates ("cannot produce proc-macro for ... the target
+# x86_64-unknown-linux-musl does not support these crate types"): this rustc wrapper builds only the proc-macros
+# dynamic; everything else stays static.
+printf '#!/bin/sh\ncase " $* " in *" proc-macro "*) exec "$@" -C target-feature=-crt-static;; esac\nexec "$@"\n' > /tmp/rustc-proc-macro-dynamic
+chmod 755 /tmp/rustc-proc-macro-dynamic
+# liner 0.4.0 (vendored) fails on current rustc, E0503: read_line passes `self` to Editor::new, then reads
+# self.key_bindings while the editor still borrows it. KeyBindings is Copy: read it first. The vendored crate is a link
+# into the read-only crate store: patch a copy and empty its file checksums so cargo accepts the change.
+src=$(readlink -f vendor/liner)
+rm vendor/liner
+cp -r "$src" vendor/liner
+chmod -R u+w vendor/liner
+sed -i -e 's/^\( *\)let ed = try!(Editor::new(stdout, prompt.into(), self));/\1let key_bindings = self.key_bindings;\n&/' \
+    -e 's/match self\.key_bindings {/match key_bindings {/' vendor/liner/src/context.rs
+grep -q 'let key_bindings = self.key_bindings;' vendor/liner/src/context.rs
+grep -q 'match key_bindings {' vendor/liner/src/context.rs
+sed -i 's/"files":{[^}]*}/"files":{}/' vendor/liner/.cargo-checksum.json
 '''
 build = '''
 cargo build --release --frozen --offline -j $jobs
