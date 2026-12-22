@@ -32,8 +32,18 @@ autoreconf -if -W none
 build = '''
 %make
 '''
+# r5 again (2026-12-22, never built): `make check` failed only in server/tests/test-listen (it connects its fake client to "localhost" and to a unix socket; the sandbox has an
+# IPv4-only loopback), but the build log keeps the single FAIL line, so the reason is unknown. Check now prints the test's log (and /etc/hosts) before failing, so the next
+# run shows it. The check stays on: no exception is made without knowing the cause.
 check = '''
-%make check
+%make check || {
+    echo "=== spice test logs"
+    for f in server/tests/test-listen.log server/tests/test-suite.log; do
+        if test -f "$f"; then echo "--- $f"; tail -60 "$f"; fi
+    done
+    echo "--- /etc/hosts"; cat /etc/hosts 2>&1
+    exit 1
+}
 '''
 install = '''
 %make_install
