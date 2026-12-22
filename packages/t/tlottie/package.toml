@@ -3,7 +3,9 @@
 # releases). 1.0.6 is what Alpine ships with tdesktop 7.4.4; tdesktop's own build
 # script pins a commit (92df98dc20) just past it.
 # The crate has no dependencies in the default features (hashbrown/dlmalloc are
-# optional, for no-std and wasm), so there is nothing to vendor: no cargodeps.
+# optional, for no-std and wasm), but cargo still resolves the optional ones from
+# Cargo.lock and `--frozen --offline` stopped on "no matching package named
+# `hashbrown`" (r1 log, 2026-12-22): they are vendored (cargodeps).
 # -crt-static: Rust's musl target links statically by default and then cannot
 # produce a cdylib (see libpathrs). The crate builds only the shared library
 # (crate-type rlib + cdylib), which tdesktop links, so there is no -static package.
@@ -14,7 +16,7 @@ summary = "Rust Lottie animation renderer with a C API"
 license = "MIT"
 homepage = "https://github.com/dkaraush/tlottie"
 hostdeps = ["rust"]
-options = ["!check"]
+options = ["!check", "cargodeps"]
 
 source = [
     { url = "https://github.com/dkaraush/tlottie/archive/refs/tags/v1.0.6.tar.gz", sha256 = "a85dd1a8f62ca85248af380d5eee6f32e84b29c45134615b23355207ccb90359" },
