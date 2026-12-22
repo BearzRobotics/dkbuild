@@ -46,6 +46,15 @@ cp $pkgfiles/stab.h toolkit/crashreporter/google-breakpad/src/
 # version it knows). The check only compares installed packages with mach's requirements, so it is skipped: `return` as the first statement of _assert_pip_check.
 sed -i 's/^def _assert_pip_check(pthfile_lines, virtualenv_name, requirements):$/&\n    return  # FenrirOS: skipped, see the recipe/' python/mach/mach/site.py
 grep -q '^    return  # FenrirOS: skipped' python/mach/mach/site.py
+# 2026-12-22 (r5 stopped in ipc/ipdl/ipdl.py, `manager.Pool(...)`: "RecursionError: Stack overflow (used 90 kB) while pickling an object", when
+# serializing ipdl.ast / ipdl.type objects). The ipdl syntax trees are deeply nested; Python 3.15 measures the C stack it may use, and a
+# thread of musl's default 128 kB stack allows far less than glibc's 8 MB. The pickling runs in the multiprocessing manager's server threads,
+# in a process started by the default "forkserver" method (a new interpreter that does not see any stack size set here). So the manager is
+# started with the "fork" method after threading.stack_size() is raised, and the child inherits the setting: 64 MiB per thread (memory is
+# only touched when used). Not tried outside this build.
+sed -i 's/^    manager = Manager()$/    import multiprocessing, threading  # FenrirOS: see the recipe\n    threading.stack_size(64 * 1024 * 1024)\n    manager = multiprocessing.get_context("fork").Manager()/' ipc/ipdl/ipdl.py
+grep -q 'get_context("fork").Manager()' ipc/ipdl/ipdl.py
+grep -q 'threading.stack_size(64' ipc/ipdl/ipdl.py
 ./mach configure --enable-application=comm/mail --prefix=/usr --libdir=/usr/lib \
     --host=$target --target=$target \
     --disable-bootstrap \
