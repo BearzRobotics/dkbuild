@@ -8,7 +8,7 @@
 # makefiles assign it. (Known trouble with newer GCC that distributions patch: -fcf-protection, missing includes in the bundled gnu-efi; if the build fails on those, the fix goes here with its reason.)
 name = "syslinux"
 version = "6.04_pre1"
-release = 6
+release = 7
 summary = "Boot loaders for BIOS and UEFI: ISOLINUX, SYSLINUX, EXTLINUX, PXELINUX"
 license = "GPL-2.0-or-later"
 homepage = "https://www.syslinux.org"
@@ -52,6 +52,12 @@ sed -i 's/\b__uint\(8\|16\|32\|64\)_t\b/uint\1_t/g' efi/wrapper.h efi/wrapper.c
 sed -i '0,/^#define EFI_WRAPPER_H$/s//#define EFI_WRAPPER_H\n\n#include <stdint.h>\n#include <stddef.h>/' efi/wrapper.h
 if grep -q '__uint' efi/wrapper.h efi/wrapper.c; then echo "glibc type names are left in efi/wrapper" >&2; exit 1; fi
 grep -q '^#include <stdint.h>$' efi/wrapper.h
+# twelfth try: gnu-efi is built now and the loader gets further, but still crashes under OVMF (#GP at the first call through a pointer in the data: the address is
+# beyond the PE's SizeOfImage). efi/wrapper.c builds the PE from the FIRST PT_LOAD segment of the ELF only (2016's linker made one); today's ld makes several (read-only,
+# code, data), so the data and bss never reached the image. files/wrapper-all-load-segments.patch makes it take every PT_LOAD (file offset has to equal the virtual
+# address, which the wrapper checks, because it copies the image as it is).
+patch -p1 -i "$pkgfiles/wrapper-all-load-segments.patch"
+grep -q 'is not at its file offset' efi/wrapper.c
 # eleventh try: gnu-efi is now built from source and its Make.defaults hardcodes `CC := /usr/bin/gcc` ("/usr/bin/gcc: not found": the compiler of this build is
 # $CC in /usr/lib/gcc16/bin, and efi/build-gnu-efi.sh takes no compiler argument). The CC line takes the compiler from GNUEFI_CC, set here to the same compiler and
 # flags as the other make calls (gnu-efi 3.0 is old C as well).

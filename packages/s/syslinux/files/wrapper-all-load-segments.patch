@@ -1,0 +1,39 @@
+--- a/efi/wrapper.c	2026-12-22 17:28:44.981028027 -0500
++++ b/efi/wrapper.c	2026-12-22 17:28:44.987966985 -0500
+@@ -256,17 +256,30 @@
+ 		Elf64_Phdr phdr;
+ 		int i;
+ 
+-		/* Find the first LOAD program header */
++		/*
++		 * All LOAD program headers, not only the first: today's linkers
++		 * make a separate segment for read-only data, code and data, and
++		 * the image is the file from offset 0 to the end of the last one.
++		 * The file offset has to be the virtual address (the image is
++		 * copied as it is).
++		 */
++		datasz = 0;
++		memsz = 0;
+ 		for (i = 0; i < phnum; i++) {
+ 			fseek(f_in, phoff + i * phentsize, SEEK_SET);
+ 			fread(&phdr, sizeof(phdr), 1, f_in);
+ 
+-			if (phdr.p_type == PT_LOAD)
+-				break;
++			if (phdr.p_type != PT_LOAD)
++				continue;
++			if (phdr.p_offset != phdr.p_vaddr) {
++				fprintf(stderr, "LOAD segment %d is not at its file offset\n", i);
++				exit(EXIT_FAILURE);
++			}
++			if (phdr.p_offset + phdr.p_filesz > datasz)
++				datasz = phdr.p_offset + phdr.p_filesz;
++			if (phdr.p_vaddr + phdr.p_memsz > memsz)
++				memsz = phdr.p_vaddr + phdr.p_memsz;
+ 		}
+-
+-		datasz = phdr.p_filesz;
+-		memsz = phdr.p_memsz;
+ 	}
+ 
+ 	buf = malloc(datasz);
