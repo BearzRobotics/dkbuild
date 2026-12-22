@@ -36,6 +36,18 @@ export CRAFT_I18N_DIR=/build/craft-i18n-575cfdef63227b14daf173b8cc87928bfdfa325e
 export CRAFT_FONTS_DIR=/build/craft-fonts-b076417b5880bd4154bd22f00695b1d28c6bea83
 '''
 build = '''
+# Upstream keeps real copies in vendor/: the [patch] path crates (vello_common, vello_cpu 0.0.8, beside the registry 0.2.0)
+# and an unused provenance copy of egui-wgpu 0.36.2 (the app uses the fork's 0.37.0). Their versions differ from the
+# vendored crates', so the layout leaves them as real directories (the vendored ones are linked as vendor/NAME-dkdeps),
+# and cargo's directory source ("vendor") needs a .cargo-checksum.json in each: "failed to load checksum
+# `.cargo-checksum.json` of egui-wgpu v0.36.2". Write the empty one `cargo vendor` itself writes for such crates (as the
+# fetch does for the stored copies).
+for d in vendor/*/; do
+    [ -L "${d%/}" ] && continue
+    [ -f "$d.cargo-checksum.json" ] || printf '{"files":{},"package":null}' > "$d.cargo-checksum.json"
+done
+test -f vendor/egui-wgpu/.cargo-checksum.json
+grep -q '^version = "0.37.0"' vendor/egui-wgpu-dkdeps/Cargo.toml
 test -d "$CRAFT_I18N_DIR/language-data"
 test -d "$CRAFT_FONTS_DIR/fonts"
 cargo build --release --frozen --offline --locked -j $jobs -p pdfcraft -p pdfcraft-cli -p pdfcraft-ocr-worker
