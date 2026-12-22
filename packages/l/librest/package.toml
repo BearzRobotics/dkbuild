@@ -3,7 +3,10 @@
 # system bundle.
 name = "librest"
 version = "0.10.2"
-release = 3
+# r4 (2026-12-22): the check failed on one run (threaded: "GLib-GIO-FATAL-WARNING: Failed to create file monitor for /root/.config/glib-2.0/settings/keyfile: Unable to find
+# default local file monitor type") and passed 8/8 on the run before, with the same inputs: GSettings fell back to its keyfile backend, which watches a file, and the lookup of the
+# file-monitor implementation failed in the test's threads. GSETTINGS_BACKEND=memory (the usual setting for test runs) keeps the check from touching ~/.config and the monitor.
+release = 4
 summary = "GNOME RESTful web services library"
 license = "LGPL-2.1-or-later"
 homepage = "https://gitlab.gnome.org/GNOME/librest"
@@ -32,6 +35,7 @@ build = '''
 '''
 check = '''
 glib-compile-schemas /usr/share/glib-2.0/schemas
+export GSETTINGS_BACKEND=memory
 meson test -C build --print-errorlogs
 '''
 install = '''
