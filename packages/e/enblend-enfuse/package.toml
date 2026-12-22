@@ -12,6 +12,7 @@ version = "4.2"
 # r2 (2026-12-17): r1 stopped in configure with "Unable to find a LaTeX application": m4/ac_prog_latex.m4 (AC_PROG_LATEX, pulled in by AC_LATEX_CLASS) makes a missing latex a hard error, although
 # configure.ac itself only wants LaTeX for the documentation and sets can_build_doc=no without it. The documentation is not built (needs LaTeX, hevea, gnuplot, dot, rsvg-convert; texlive-bin
 # is not in the repo yet), so the error is turned into a warning, which gives the behaviour the header describes. The man pages still come from help2man.
+# 2026-12-22 (r2 again, never built): the std::unary_function/binary_function switch no longer works, see environment below.
 release = 2
 summary = "Tools to blend overlapping images and to fuse exposure brackets"
 license = "GPL-2.0-or-later"
@@ -24,13 +25,24 @@ source = [
     { url = "https://downloads.sourceforge.net/project/enblend/enblend-enfuse/enblend-enfuse-4.2/enblend-enfuse-4.2.tar.gz", sha256 = "8703e324939ebd70d76afd350e56800f5ea2c053a040a5f5218b2a1a4300bd48" },
 ]
 
-# 2016 code written for C++11 libraries: it derives its functors from std::unary_function and std::binary_function, which
-# libc++ hides in C++17 and later; the macro brings back every feature C++17 removed (unary/binary_function, auto_ptr,
-# random_shuffle) without touching the sources
+# 2016 code written for C++11 libraries: it derives its functors from std::unary_function and std::binary_function, which libc++ removed in C++17 mode. The old switch
+# (-D_LIBCPP_ENABLE_CXX17_REMOVED_FEATURES) no longer brings them back with the libc++ of LLVM 23 (r2 log: "no template named 'binary_function' in namespace 'std'"), so a small
+# header that defines the two (as the standard did, with the typedefs) is force-included instead (-include); the sources are not touched.
 environment = '''
-export CXXFLAGS="$CXXFLAGS -D_LIBCPP_ENABLE_CXX17_REMOVED_FEATURES"
+export CXXFLAGS="$CXXFLAGS -include $srcdir/dk-functional-compat.h"
 '''
 setup = '''
+cat > "$srcdir/dk-functional-compat.h" <<'EOF'
+#ifndef DK_FUNCTIONAL_COMPAT_H
+#define DK_FUNCTIONAL_COMPAT_H
+#include <functional>
+namespace std {
+template <class Arg, class Result> struct unary_function { typedef Arg argument_type; typedef Result result_type; };
+template <class Arg1, class Arg2, class Result> struct binary_function { typedef Arg1 first_argument_type; typedef Arg2 second_argument_type; typedef Result result_type; };
+}
+#endif
+EOF
+grep -q 'struct binary_function' "$srcdir/dk-functional-compat.h"
 # musl's <glob.h> has no GLOB_BRACE and no GLOB_TILDE (glibc extensions): src/filespec.cc's "shell" globbing algorithm
 # ORs them into its flags. Defined as 0 after the include, that algorithm then behaves like the "wildcard" one (no {a,b}
 # or ~ expansion in file names given on the command line; the shell does both before enblend sees them)
