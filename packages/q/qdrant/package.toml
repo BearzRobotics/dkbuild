@@ -30,6 +30,13 @@ source = [
 environment = '''
 export CARGO_HOME=/tmp/cargo-home CARGO_NET_OFFLINE=true
 export PROTOC=/usr/bin/protoc
+# aws-lc-sys compiles jitterentropy with -O0 (the library errors out when optimised), but cc-rs puts the environment's
+# CFLAGS after that, so our -O2 won and "must not be compiled with optimizations" stopped the build. Without an -O in
+# CFLAGS cc-rs's own -O3 comes first and jitterentropy's -O0 stays last; the other C code keeps cc-rs's optimisation.
+CFLAGS=$(printf '%s' "$CFLAGS" | sed 's/-O[0-9sz]* *//g')
+CFLAGS_x86_64_unknown_linux_musl=$CFLAGS
+export CFLAGS CFLAGS_x86_64_unknown_linux_musl
+test -n "${CFLAGS##*-O2*}"
 '''
 build = '''
 cargo build --release --frozen --offline -j $jobs --bin qdrant
