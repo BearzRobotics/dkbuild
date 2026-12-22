@@ -45,6 +45,13 @@ grep -q '^#include <stdio.h>$' com32/lib/syslinux/debug.c
 # the macros in, musl keeps them in <sys/sysmacros.h>, which extlinux/mountinfo.c already includes. main.c is the only other file that uses them.
 sed -i '0,/^#include <inttypes.h>$/s//#include <inttypes.h>\n#include <sys\/sysmacros.h>/' extlinux/main.c
 grep -q '^#include <sys/sysmacros.h>$' extlinux/main.c
+# fifth try: the BIOS half built; the EFI half stopped in efi/wrapper.h: "unknown type name '__uint16_t'". Those are glibc's internal spellings of the <stdint.h>
+# types (efi/wrapper.c builds the PE header of the loader and uses them 109 times); musl only has the standard names. They are renamed in both files, and
+# wrapper.h includes <stdint.h> and <stddef.h> for them and for size_t.
+sed -i 's/\b__uint\(8\|16\|32\|64\)_t\b/uint\1_t/g' efi/wrapper.h efi/wrapper.c
+sed -i '0,/^#define EFI_WRAPPER_H$/s//#define EFI_WRAPPER_H\n\n#include <stdint.h>\n#include <stddef.h>/' efi/wrapper.h
+if grep -q '__uint' efi/wrapper.h efi/wrapper.c; then echo "glibc type names are left in efi/wrapper" >&2; exit 1; fi
+grep -q '^#include <stdint.h>$' efi/wrapper.h
 make -j1 CC="$CC -fcommon -fcf-protection=none $oldc" bios
 make -j1 CC="$CC -fcommon -fcf-protection=none $oldc" efi64
 '''
