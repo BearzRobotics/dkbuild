@@ -50,6 +50,12 @@ export RUNTIME_JAVA_HOME=/usr/lib/jvm/java-21-openjdk
 export GRADLE_OPTS="-Dorg.gradle.java.installations.paths=/usr/lib/jvm/java-21-openjdk -Dorg.gradle.java.installations.auto-download=false"
 '''
 build = '''
+# Source edit: gradle/gradle-daemon-jvm.properties asks for a Gradle daemon on an Eclipse Temurin (ADOPTIUM) 21 JDK, to be
+# downloaded from api.adoptium.net; the system JDK is OpenJDK 21 from another vendor, so Gradle stopped with "Cannot find a Java
+# installation ... matching {languageVersion=21, vendor=Eclipse Temurin ...}. Toolchain auto-provisioning is not enabled".
+# Without the file the daemon runs on JAVA_HOME (the system OpenJDK 21), as the build's own JDK too.
+rm gradle/gradle-daemon-jvm.properties
+test ! -e gradle/gradle-daemon-jvm.properties
 gradle --no-daemon -Dbuild.snapshot=false :distribution:archives:linux-tar:assemble
 '''
 install = '''
