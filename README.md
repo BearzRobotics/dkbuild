@@ -108,8 +108,7 @@ As of 2026-12-15. x86_64 only: 3573 recipes in `packages/`; `repo/x86_64` holds 
 Hyprland, Firefox, Brave, Electron and many desktop applications are built; the world run (`contrib/worldloop.dksh`, `docs/handoff.md`) is on its nineteenth pass over the tree and the
 failures of each pass are fixed in the recipes for the next. Many recipes written recently (Octave, QGIS, GNU Radio, Natron, Signal Desktop and the other Signal clients, remote desktop
 servers) have **never been built**: their header says so. Live ISOs (`images/*.toml`) boot in QEMU (BIOS and UEFI) and on real hardware; installing is done with `dkinstaller`.
-aarch64 and riscv64 are profiles only (paused). Current state: `docs/handoff.md`; plan: `docs/roadmap.md`; failures: `docs/unbuildable.md`; moving the build to its own server:
-`docs/migration.md`.
+aarch64 and riscv64 are profiles only (paused). Current state: `docs/handoff.md`; plan: `docs/roadmap.md`; failures: `docs/unbuildable.md`; the dedicated build server: `docs/build-server.md`.
 
 ## Scripts in `contrib/`
 

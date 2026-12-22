@@ -5,7 +5,7 @@ package repository and the site on 80 and 443 (below). Nothing here has been bui
 (`packages/b/buildserver-config`) are written from the sources and the existing recipes; the first install will find mistakes, and this page says what
 was checked and what was not (the end). The existing `images/buildpc.toml` is the system of the development PC (Ryzen, desktop); this is a different machine.
 
-**Update 2026-12-15:** the plan is now to keep the build server private (no public ports, reached over ssh and the VPN) and to serve the repository and the site from a separate web server; `docs/migration.md` has the whole plan, and says which parts of this page change.
+**Update 2026-12-15:** the plan is now to keep the build server private (no public ports, reached over ssh and the VPN) and to serve the repository and the site from a separate web server. The maintainer's private plan for the move says which parts of this page change.
 
 ## The machine
 
@@ -183,7 +183,7 @@ holds the build tree, the services and the logs, and is reached with a shell. Wh
   the server's `sshd_config.d/00-buildserver.conf` already says `PermitRootLogin no` and keys only (`PasswordAuthentication no`).
 - **A key per machine you log in from.** On each: `ssh-keygen -t ed25519`, then put the public key in `~dakota/.ssh/authorized_keys` on the server (`ssh-copy-id`, or paste it once at the install's
   SSH screen). Each key is revocable by deleting its line. Keep the private keys on the machines, in `ssh-agent`, with a passphrase.
-- **Only through the tunnel.** Once WireGuard is up (`docs/wireguard.md`), ssh is not forwarded on the router at all: close it to everything but the home network and the tunnel with
+- **Only through the tunnel.** Once a WireGuard tunnel is up (`contrib/wireguard-setup.dksh`), ssh is not forwarded on the router at all: close it to everything but the home network and the tunnel with
   `sudo contrib/build-server-firewall.dksh --ssh-from 192.168.1.0/24 --apply` (`--ssh-from` takes one network; tunnel traffic is masqueraded onto the LAN by the gateway, so it arrives from a LAN address and the same rule covers it). Both the LAN and the tunnel ranges are on fail2ban's never-ban list, so a mistyped key from you cannot lock you out; a stranger cannot even reach the port.
 - **`~/.ssh/config` on the laptop:**
 
@@ -199,7 +199,7 @@ Host buildserver
 - **Everyday commands** (all over `ssh buildserver '...'`):
   `dinitctl list`, `dinitctl start|stop dkbuild-world` (the build loop, started by hand), `tail -f /srv/dkbuild/work/world.log`, `less -R` on the same file,
   `dkbuild` (the TUI, `contrib/dkbuild-tui.dksh`, inside `tmux` so it survives the connection), `fail2ban-client status`, `smartctl -a /dev/sda`, `sensors`, `df -h /srv/dkbuild`.
-- **Copying results out:** `rsync -aHAX buildserver:/srv/dkbuild/out/archive/ ~/isos/` (ISOs), and the repository goes to the web server (see `docs/migration.md`).
+- **Copying results out:** `rsync -aHAX buildserver:/srv/dkbuild/out/archive/ ~/isos/` (ISOs), and the repository goes to the web server.
 
 ## Not checked
 

@@ -6,7 +6,7 @@ lives on **its own machine**, not next to the web server. The official Bitwarden
 ## Why its own machine, and which
 
 The web server is the one machine that faces the internet (80/443, scanned every few minutes: `docs/build-server.md`, "Attacks and logs"). The vault holds every other password, so it should share nothing with it:
-no common disk, no common accounts, and **no port on the router**. Reached only from the house and over the WireGuard tunnel (`docs/wireguard.md`).
+no common disk, no common accounts, and **no port on the router**. Reached only from the house and over the WireGuard tunnel.
 
 | Machine | Fit |
 |---|---|
@@ -33,7 +33,7 @@ write, and runs again without changing anything already done. `status` shows the
 
 ## The name and the certificate
 
-- **No public DNS record, no router forward.** `vault.fenriros.dev` exists only in the home DNS (the split DNS of `docs/migration.md`: a host override on the router, or Unbound) pointing at the vault machine's
+- **No public DNS record, no router forward.** `vault.fenriros.dev` exists only in the home DNS (split DNS: a host override on the router, or Unbound) pointing at the vault machine's
   LAN address. From away, connect the WireGuard tunnel first; its DNS (`DNS = 10.44.0.1`) must give the same answer.
 - Let's Encrypt cannot certify a name that nothing public answers for, so Caddy makes its own authority (`tls internal`). **Each device trusts its root certificate once**: copy `root.crt` from Caddy's data folder
   (`find / -path '*pki/authorities/local/root.crt'` on the vault machine, usually under Caddy's home) to the device and install it as a trusted certificate authority (Linux: the browser's own certificate
