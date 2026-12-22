@@ -32,6 +32,9 @@ test -f rx/packages.scm
 # the VM lives in lib/scheme48-<version>/ and our Scheme 48 is 1.9.3, not the 1.9.2 the Makefile names
 sed -i 's/^SCHEME48VERSION = .*/SCHEME48VERSION = 1.9.3/' Makefile.in
 grep -q '^SCHEME48VERSION = 1.9.3$' Makefile.in
+# c/syscalls.c calls time() without <time.h> (an implicit declaration, an error in clang's C99+ mode): add the include
+sed -i 's/^#include <stdlib.h>$/&\n#include <time.h>/' c/syscalls.c
+grep -q '^#include <time.h>$' c/syscalls.c
 autoheader
 autoconf
 %configure --with-scheme48=/usr
