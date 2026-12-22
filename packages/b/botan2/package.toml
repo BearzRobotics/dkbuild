@@ -4,8 +4,13 @@
 # Botan 2 and 3 are made to be installed together: libbotan-2.so, include/botan-2/ and botan-2.pc are all
 # separate from Botan 3's. The command line tool (/usr/bin/botan) and its man page belong to botan 3, so the tool is
 # not built here (--build-targets=shared,static); the Python module is not installed either.
-# Same features as the botan recipe: boost, bzip2, lzma, sqlite3, zlib, the getrandom() entropy source. 2.19.5 is the
+# Same features as the botan recipe: bzip2, lzma, sqlite3, zlib, the getrandom() entropy source. 2.19.5 is the
 # last release of the 2.x series (security fixes only from upstream).
+# r2, second try (2026-12-22): r2 failed in two places, both Botan 2 against newer toolchain headers. (1) --with-boost: the Boost module of
+# 2.19 is only its asio-based socket code (utils/socket/socket.cpp, socket_udp.cpp), written for the Boost.Asio of 2020 (io_service,
+# expires_from_now, resolver::query), which the Boost here has removed. Botan has its own BSD-sockets implementation of the same
+# OS::Socket classes, used when Boost is not selected, so Boost is left out (stated reason: removed Asio API); boost-devel is not needed.
+# (2) mem_pool.cpp calls std::terminate without <exception>, which libc++ does not pull in by itself: the include is added.
 name = "botan2"
 version = "2.19.5"
 release = 2
@@ -13,7 +18,7 @@ summary = "Crypto and TLS for C++ (version 2.x)"
 license = "BSD-2-Clause"
 homepage = "https://botan.randombit.net"
 hostdeps = ["pkgconf", "python"]
-builddeps = ["boost-devel", "bzip2-devel", "sqlite-devel", "xz-devel", "zlib-ng-compat-devel"]
+builddeps = ["bzip2-devel", "sqlite-devel", "xz-devel", "zlib-ng-compat-devel"]
 options = ["!check"]
 
 source = [
@@ -23,12 +28,13 @@ source = [
 setup = '''
 # its configure is a Python script; 2.19's starts with `#!/usr/bin/env python`, and only python3 exists here (r2: the r1 build
 # stopped at "env: 'python': No such file or directory"), so python3 runs it
+sed -i '0,/^#include /s//#include <exception>\n#include /' src/lib/utils/mem_pool/mem_pool.cpp
+grep -q '^#include <exception>' src/lib/utils/mem_pool/mem_pool.cpp
 python3 ./configure.py \
     --prefix=/usr \
     --build-targets=shared,static \
     --no-install-python-module \
     --without-documentation \
-    --with-boost \
     --with-bzip2 \
     --with-lzma \
     --with-os-feature=getrandom \
@@ -36,6 +42,9 @@ python3 ./configure.py \
     --with-zlib
 '''
 build = '''
+# the socket code is the native one, not Boost.Asio (see the header)
+grep -q 'define BOTAN_TARGET_OS_HAS_SOCKETS' build/build.h
+if grep -q 'BOTAN_HAS_BOOST_ASIO' build/build.h; then echo "Boost.Asio is on" >&2; exit 1; fi
 %make
 '''
 install = '''
