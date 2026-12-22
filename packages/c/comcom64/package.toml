@@ -6,6 +6,7 @@
 # UNVERIFIED: the top-level configure and makefile targets (`64`, install_64) are read, not run.
 name = "comcom64"
 version = "0.5"
+# r2 (same release, never built): see build.
 release = 2
 summary = "64-bit DOS command interpreter for dosemu2"
 license = "GPL-3.0-or-later"
@@ -22,8 +23,10 @@ sed -i 's|^REVISIONID := \$(shell git describe --dirty=+)|REVISIONID := 0.5|' dj
 ./configure --prefix=/usr
 '''
 build = '''
-%make 64
+# dkbuild exports srcdir (/build/comcom64-0.5) into the environment; the makefiles use `srcdir ?= $(CURDIR)` and build in the
+# directory they are in (src/), so the environment value made them look for asm.h and ae0x.h one level up. Unset it for make.
+(unset srcdir; %make 64)
 '''
 install = '''
-%make_install install_64
+(unset srcdir; %make_install install_64)
 '''
