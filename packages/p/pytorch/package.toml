@@ -47,6 +47,11 @@ export BUILD_TEST=0 BUILD_BINARY=0 USE_SYSTEM_PYBIND11=1
 # musl has no <execinfo.h>; clang 23 is stricter than the project's CI compilers
 export CXXFLAGS="$CXXFLAGS -DSUPPORTS_BACKTRACE=0 -Wno-error -Wno-deprecated-declarations -include atomic"
 export CFLAGS="$CFLAGS -Wno-error"
+# The bundled fmt (third_party/fmt) builds its C++ module target (fmt-module, FMT_MODULE defaults to ON when cmake and the compiler
+# can scan modules); PyTorch uses only the header-only fmt, and the module source starts with `module;`, which must be the first
+# thing in the file: the `-include atomic` above puts a line before it ("'module;' introducing a global module fragment can appear
+# only at the start of the translation unit", fmt.cc). Not building the module (setup.py passes CMAKE_ARGS on to cmake).
+export CMAKE_ARGS="${CMAKE_ARGS:+$CMAKE_ARGS }-DFMT_MODULE=OFF"
 '''
 setup = '''
 # musl (no __GLIBC__) takes the Emscripten branch: __assert_fail without noexcept, as in musl's assert.h
