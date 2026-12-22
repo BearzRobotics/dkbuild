@@ -41,6 +41,11 @@ sed -i '/^    "mmjstool": "github:/d' package.json
 cp $pkgfiles/package-lock.json package-lock.json
 ! grep -q 'git+ssh' package-lock.json
 npm ci --ignore-scripts
+# webpack.config.base.js takes the build hash from `git rev-parse --short HEAD`; the tarball has no git history and the call
+# aborts the build ("fatal: not a git repository", exit 128). The hash only labels the build in the app's about text.
+sed -i "s|childProcess.execSync('git rev-parse --short HEAD', {cwd: __dirname}).toString()|'fenriros'|" webpack.config.base.js
+! grep -q 'git rev-parse' webpack.config.base.js
+grep -q "^const VERSION = 'fenriros';" webpack.config.base.js
 node node_modules/patch-package/index.js
 '''
 build = '''
