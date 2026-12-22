@@ -8,7 +8,7 @@
 # makefiles assign it. (Known trouble with newer GCC that distributions patch: -fcf-protection, missing includes in the bundled gnu-efi; if the build fails on those, the fix goes here with its reason.)
 name = "syslinux"
 version = "6.04_pre1"
-release = 2
+release = 3
 summary = "Boot loaders for BIOS and UEFI: ISOLINUX, SYSLINUX, EXTLINUX, PXELINUX"
 license = "GPL-2.0-or-later"
 homepage = "https://www.syslinux.org"
@@ -52,6 +52,12 @@ sed -i 's/\b__uint\(8\|16\|32\|64\)_t\b/uint\1_t/g' efi/wrapper.h efi/wrapper.c
 sed -i '0,/^#define EFI_WRAPPER_H$/s//#define EFI_WRAPPER_H\n\n#include <stdint.h>\n#include <stddef.h>/' efi/wrapper.h
 if grep -q '__uint' efi/wrapper.h efi/wrapper.c; then echo "glibc type names are left in efi/wrapper" >&2; exit 1; fi
 grep -q '^#include <stdint.h>$' efi/wrapper.h
+# eighth try: r2 was byte for byte the same as r1 and still crashed: the upstream tarball ships build products (efi32/ and efi64/ with libgnuefi.a, crt0-efi-x86_64.o
+# and the EFI objects, made in 2016), efi/check-gnu-efi.sh sees libgnuefi.a and prints "skip gnu-efi build/install", so the patched _relocate below was never
+# compiled and the 2016 one (which adds the load address to the in-place value) was linked. The shipped EFI build products are removed so that gnu-efi and
+# the loader are built from source here.
+rm -rf efi32 efi64
+test ! -e efi64/lib/libgnuefi.a
 # seventh try: everything built and installed, but syslinux.efi crashed under OVMF (#GP, never reached the kernel). The loader relocates itself at start-up with
 # the bundled gnu-efi's _relocate() (gnuefi/reloc_x86_64.c), which reads the .rela.dyn entries as Elf64_Rel and does `*addr += ldbase`, relying on the addend being
 # stored in the section too. Current binutils leaves that in-place value 0, so every R_X86_64_RELATIVE pointer became the bare image base and the first call
