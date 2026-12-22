@@ -40,7 +40,13 @@ echo 'LABEL=dkbuild /srv/dkbuild btrfs noatime,compress=zstd,nofail 0 0' >> /etc
 mount /srv/dkbuild && chown dakota:dakota /srv/dkbuild
 ```
 
-To bring the build tree over from the development PC, keep hard links and extended attributes (`repo/` has hard links to `out/`):
+**Update 2026-12-22: the drive itself moves.** The 1.8 TB NVMe of the development PC (`/mnt/dkbuild`, ext4, about 730 GB used) goes into the build server, so there is nothing to copy:
+`repo/` and `out/` keep their hard links because they stay on one filesystem. Mount it by label or UUID with `nofail` at `/srv/dkbuild` (keep ext4; no `mkfs` on that disk), and
+check that `dakota`'s uid is the same on both machines, or `chown -R` once. The adapter holds two NVMe drives: **two drives on one PCIe slot need the board to split the slot
+(bifurcation), or an adapter with its own switch chip**; a board from the Windows 7 era usually cannot split, so the second drive may not show up at all. Look at `lsblk` and
+`nvme list` before relying on it. Neither drive can boot a board without NVMe boot support: the system stays on the SATA SSD.
+
+The rsync below is for the other case (copying the tree over a network, with the development PC kept as it is): keep hard links and extended attributes (`repo/` has hard links to `out/`):
 `rsync -aHAX --numeric-owner --info=progress2 /mnt/dkbuild/ build-server:/srv/dkbuild/` (stop any build first). Take the signing key (`keys/`) with
 it, and keep a backup of the private key that is offline and encrypted (as today).
 
@@ -148,6 +154,12 @@ The services (`contrib/build-server/dinit.d/`, installed to `/etc/dinit.d/`):
 | `dkbuild-world` | `contrib/worldloop.dksh` as the build account, inside that group: prune, then `world --keep-going`, repeated until a pass has no failures. **Start it by hand** (`dinitctl start dkbuild-world`); enable it only if it should come back after a reboot. Logs: `work/world<n>.log` in the tree, and `/var/log/dkbuild-world.log` |
 
 ## Setting up the build on it
+
+**The program comes from the checkout, not from the `dkbuild` package (2026-12-22).** The recipes are the git tree and `dkbuild` is built from the same tree with zig, so the two always
+agree (the engine gains recipe options now and then, e.g. `cargopath=` and `npmskip=`, and a recipe that uses one fails with an older program). The `dkbuild` package is a
+snapshot of GitHub's master pinned by hand, which lags the tree; it is useful on a machine that only runs the program, not on the one that builds. This needs everything committed **and pushed**: the server
+can only clone what is on GitHub. Fetch-time tools beyond the ones in the image (a JDK and Gradle for `gradledeps`, `dotnet`, `dart`, `node`, `ruby`) run inside the build sandbox from the repository's own
+packages; `dkbuild doctor` says if the host lacks one.
 
 As the build user (`dakota`), after the install:
 
