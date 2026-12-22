@@ -24,7 +24,12 @@ source = [
     { url = "https://github.com/gnuradio/volk/releases/download/v3.3.0/volk-3.3.0.tar.gz", sha256 = "89d11c8c8d4213b1b780354cfdbda1fed0c0b65c82847e710638eb3e21418628" },
 ]
 
+# r2 (second fix, 2026-12-22): with ENABLE_STATIC_LIBS apps/CMakeLists.txt links volk_profile with LINK_FLAGS "-static", which cannot take our shared libfmt
+# (ld.lld: attempted static link of dynamic object libfmt.so). fmt ships no static library, so the "-static" flag is removed from volk_profile (it then links
+# libvolk.a and the shared libfmt into a normal dynamic program).
 setup = '''
+sed -i '/set_target_properties(volk_profile PROPERTIES LINK_FLAGS "-static")/d' apps/CMakeLists.txt
+! grep -q 'volk_profile PROPERTIES LINK_FLAGS' apps/CMakeLists.txt
 sed -i '/^# fmt - required/,/^if(NOT fmt_FOUND)/ s/^if(NOT ENABLE_STATIC_LIBS)$/if(TRUE)/' CMakeLists.txt
 grep -q '^if(TRUE)$' CMakeLists.txt
 %cmake \
