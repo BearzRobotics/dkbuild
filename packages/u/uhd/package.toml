@@ -33,7 +33,12 @@ source = [
 environment = '''
 export CXXFLAGS="$CXXFLAGS -include cstdint -include cstdlib -include cstring -include memory -include algorithm -include vector -include string"
 '''
+# r2 (second fix, 2026-12-22): on Linux lib/usrp/common/CMakeLists.txt uses find_package(Protobuf) in module mode, which defines protobuf::libprotobuf etc. itself; gRPC's config
+# then loads protobuf's config and cmake stops ("Some (but not all) targets in this export set were already defined"). Upstream's Windows branch (CONFIG mode, protobuf_MODULE_COMPATIBLE
+# for Protobuf_PROTOC_EXECUTABLE) is the one that works with both, so the `if(WIN32)` that selects it is made `if(TRUE)`.
 setup = '''
+sed -i '/# Generate protobuf stubs for MPM server/,/find_package(gRPC REQUIRED)/ s/^    if(WIN32)$/    if(TRUE)/' host/lib/usrp/common/CMakeLists.txt
+grep -A3 'Generate protobuf stubs' host/lib/usrp/common/CMakeLists.txt | grep -q 'if(TRUE)'
 pyver=$(python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])')
 cd host
 %cmake \
