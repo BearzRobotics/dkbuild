@@ -3,7 +3,7 @@
 # user/sbcl and Alpine's community/sbcl.
 # Features (as Alpine's x86_64/aarch64 builds): --fancy (threads, core
 # compression, sb-futex and the other optional features), --with-sb-thread,
-# --with-sb-core-compression (zstd), --with-sb-linkable-runtime (the runtime
+# --with-sb-core-compression (zstd), --with%-sb-linkable-runtime (the runtime
 # is also installed as a linkable object, so a program can embed it).
 # sb-gmp and sb-mpfr contribs are built against the system GMP and MPFR.
 # Bootstrapping: SBCL's own cross-compiler needs a running Common Lisp. The
@@ -15,6 +15,7 @@
 # Patches: Alpine's musl-time64 is for 32-bit architectures only (this
 # recipe builds 64-bit ones), ppc-musl.patch is for POWER; neither is used.
 # 2026-12-17: 2.6.10 -> 2.6.11 (patch release)
+# 2026-12-22: 2.6.11's make.sh refuses unknown features in --with-X: --with%-sb-linkable-runtime (see the build script).
 name = "sbcl"
 version = "2.6.11"
 release = 1
@@ -50,8 +51,11 @@ export GNUMAKE=make
 export CC=clang
 '''
 build = '''
+# 2.6.11: make.sh stops on a feature that is not in src/cold/base-target-features.lisp-expr, and
+# :sb-linkable-runtime is not listed there (the runtime's Config files and shared.lisp still use it):
+# --with%-sb-linkable-runtime is the unchecked spelling, as the error message says.
 sh make.sh --prefix=/usr --xc-host="$XC_HOST" --fancy --with-sb-thread \
-    --with-sb-core-compression --with-sb-linkable-runtime
+    --with-sb-core-compression --with%-sb-linkable-runtime
 # save the core again without the debugger (Alpine)
 src/runtime/sbcl --core output/sbcl.core --no-sysinit --no-userinit --disable-debugger \
     --eval '(sb-ext:save-lisp-and-die "output/sbcl.core")'
