@@ -16,6 +16,9 @@
 # musl's Rust defaults to static linking, which cannot make a cdylib: -crt-static.
 # BoringSSL is C++: BORING_BSSL_RUST_CPPLIB=c++ makes boring-sys link libc++ instead of libstdc++, and
 # CXXSTDLIB=c++ does the same for the cc crate (as artcraft-native). bindgen needs libclang (LIBCLANG_PATH).
+# `-p libsignal-jni-impl` too: the feature log/release_max_level_info needs a selected package that depends on
+# `log`, and libsignal-jni itself does not (upstream's build_jni.sh gets it from -p libsignal-jni-testing, which
+# is not built here); the impl crate is already a dependency, so nothing extra is compiled.
 # A JNI module, not a link-time library: no -static or -devel subpackage.
 # Not sure: boring-sys' bindgen/cmake step on musl with libc++; whether the Java classes in the Maven
 # libsignal-client jar accept this library name (libsignal_jni.so) as the wiki says.
@@ -40,7 +43,7 @@ export RUSTFLAGS="--cfg tokio_unstable -C target-feature=-crt-static"
 export CARGO_PROFILE_RELEASE_LTO=thin
 '''
 build = '''
-cargo build --release --frozen --offline --locked -j $jobs -p libsignal-jni --features log/release_max_level_info
+cargo build --release --frozen --offline --locked -j $jobs -p libsignal-jni -p libsignal-jni-impl --features log/release_max_level_info
 test -f target/release/libsignal_jni.so
 '''
 install = '''
