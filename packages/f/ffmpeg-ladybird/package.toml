@@ -13,7 +13,8 @@ name = "ffmpeg-ladybird"
 version = "9.0.2"
 # r2 (2026-12-06): no /usr/share/ffmpeg: r1 installed the example sources at ffmpeg's own paths, so the two could not be
 # installed together (the devel images failed on it). The examples come with ffmpeg.
-release = 2
+# r3 (2026-12-22): r2 failed in libavutil/hwcontext_vulkan.c: vulkan-headers 1.4.371 no longer has VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME; same fix as the ffmpeg recipe (see setup).
+release = 3
 summary = "FFmpeg 9 with only the decoders Ladybird uses (libraries suffixed -ladybird)"
 license = "LGPL-2.1-or-later"
 homepage = "https://ffmpeg.org"
@@ -30,6 +31,9 @@ environment = '''
 export CFLAGS="${CFLAGS} -D_GNU_SOURCE"
 '''
 setup = '''
+# vulkan-headers 1.4.371 dropped VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME (the extension left vulkan_beta.h); define it ahead of the array that uses it (as the ffmpeg recipe does).
+sed -i '/^static const VulkanOptExtension optional_device_exts\[\] = {/i #ifndef VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME\n#define VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME "VK_KHR_portability_subset"\n#endif\n' libavutil/hwcontext_vulkan.c
+grep -q '^#define VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME "VK_KHR_portability_subset"' libavutil/hwcontext_vulkan.c
 # --disable-autodetect and then only what Ladybird's list names (it is Ladybird's list, with libvpx for the VP8 encoder: the vcpkg port
 # enables the "vpx" feature too). Shared and static libraries; the static ones go to the -static package.
 # Vulkan shaders are compiled at build time by glslc (shaderc) or glslangValidator, hence them in hostdeps.
