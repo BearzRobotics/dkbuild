@@ -1,4 +1,7 @@
 # libpass from PyPI.
+# 1.9.6: the libpass sdist is only an alias ("dependencies = passlib==1.9.6", no code) and builds with uv_build, which the tree
+# does not have. The code is now the passlib 1.9.6 release (same fork, module `passlib`); install its pure-Python wheel, as
+# python-bidict does. The libpass sdist stays the first source.
 # 2026-12-17: 1.9.4 -> 1.9.6 (patch release)
 name = "python-libpass"
 version = "1.9.6"
@@ -6,19 +9,16 @@ release = 1
 summary = "Fork of passlib, a comprehensive password hashing framework supporting over 30 schemes"
 license = "BSD"
 homepage = "https://github.com/notypecheck/passlib"
-hostdeps = ["python", "python-hatchling"]
+hostdeps = ["python"]
 rundeps = ["python"]
 options = ["!check"]
 
 source = [
     { url = "https://files.pythonhosted.org/packages/20/30/332dd5c9e9a010a361a34b64447f1244ba07993e46cd06f744326e5962c9/libpass-1.9.6.tar.gz", sha256 = "11e348b81699354b2bf04675d5e044682ead3fe0da50fa642abc141adce5493b" },
+    { url = "https://files.pythonhosted.org/packages/58/ad/cf298368ab5746a49777b1e398010302fd9f360cd542ac74f4ed7e7fedcd/passlib-1.9.6-py3-none-any.whl", sha256 = "6eb8d453f04020d45c0e3c8004e9a9d3ee3a95a20a4f228cd0ad4ef8f4f04084", unpack = false },
 ]
 
-environment = '''
-export SETUPTOOLS_SCM_PRETEND_VERSION=$version
-'''
 install = '''
-python3 -m pip install --no-deps --no-build-isolation --no-index --no-compile \
-    --root "$pkgdir" --prefix /usr .
-install -Dm644 LICENSE "$pkgdir/usr/share/licenses/python-libpass/LICENSE"
+python3 -m pip install --no-deps --no-index --no-compile --root "$pkgdir" --prefix /usr /build/sources/passlib-1.9.6-py3-none-any.whl
+test -f "$pkgdir"/usr/lib/python3*/site-packages/passlib/__init__.py
 '''
