@@ -8,7 +8,7 @@
 # makefiles assign it. (Known trouble with newer GCC that distributions patch: -fcf-protection, missing includes in the bundled gnu-efi; if the build fails on those, the fix goes here with its reason.)
 name = "syslinux"
 version = "6.04_pre1"
-release = 4
+release = 5
 summary = "Boot loaders for BIOS and UEFI: ISOLINUX, SYSLINUX, EXTLINUX, PXELINUX"
 license = "GPL-2.0-or-later"
 homepage = "https://www.syslinux.org"
@@ -52,6 +52,11 @@ sed -i 's/\b__uint\(8\|16\|32\|64\)_t\b/uint\1_t/g' efi/wrapper.h efi/wrapper.c
 sed -i '0,/^#define EFI_WRAPPER_H$/s//#define EFI_WRAPPER_H\n\n#include <stdint.h>\n#include <stddef.h>/' efi/wrapper.h
 if grep -q '__uint' efi/wrapper.h efi/wrapper.c; then echo "glibc type names are left in efi/wrapper" >&2; exit 1; fi
 grep -q '^#include <stdint.h>$' efi/wrapper.h
+# tenth try: with the shipped objects gone the EFI build also assembles mbr/ and stops: "mbr.bin: too big (472 > 440)" (checksize.pl; the 64-bit flags and today's
+# assembler make mbr.S 32 bytes larger than the MBR allows). Nothing in the EFI build uses it (INSTALLSUBDIRS for EFI is only efi/; the BIOS build makes and installs
+# the mbr/*.bin files, which are not the EFI ones), so mbr is dropped from the EFI list of sub-directories in the top Makefile (the line after `ifeq ($(FWCLASS),EFI)`).
+sed -i '/^ifeq (\$(FWCLASS),EFI)$/,/^INSTALLSUBDIRS = efi$/s/^BSUBDIRS = codepage com32 lzo core mbr sample efi txt$/BSUBDIRS = codepage com32 lzo core sample efi txt/' Makefile
+grep -q '^BSUBDIRS = codepage com32 lzo core sample efi txt$' Makefile
 # ninth try: with the shipped build products gone, com32/cmenu/Makefile has to generate test.c with `python menugen.py` ("make: python: No such file", exit 127;
 # the Makefile's default is the name `python`, this tree has python3 only). menugen.py is plain Python 3 code (py_compile passes), so the make calls get PYTHON=python3
 # and python is a builddep.
