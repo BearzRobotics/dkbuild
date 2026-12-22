@@ -1,14 +1,14 @@
 # syslinux 6.04-pre1 (2026-12-09, the user: "we need a syslinux package"). WRITTEN FROM THE SOURCE, NOT YET BUILT: expect the first build to need fixes (see below).
 # What it is: the BIOS boot loaders ISOLINUX (CD/ISO), SYSLINUX (FAT), EXTLINUX (ext2/3/4, btrfs, XFS), PXELINUX (network), the menu and other modules
 # (/usr/lib/syslinux/bios/*.c32, *.bin), the UEFI loader (efi64), and the installers `syslinux` and `extlinux`. It does not replace dklilo, which is the default loader here.
-# Upstream: the last release is 6.04-pre1 (2016, kernel.org, Testing/6.04); distributions carry later git snapshots with patches. This is the unpatched release.
+# Upstream: the last release is 6.04-pre1 (2016, kernel.org, Testing/6.04); distributions carry later git snapshots with patches. Our own fixes are build-time seds explained in the recipe.
 # Why GCC: it is built with the GNU toolchain only (GNU ld linker scripts, a bundled gnu-efi, 16-bit and 32-bit code); `gcc` pulls in GNU binutils (ld = ld.bfd). No hardening flags:
 # the boot code is freestanding (no stack protector, no PIE, no RELRO), and upstream's makefiles set what they need. `-fcommon`: GCC 10 and later refuse the duplicate
 # definitions the code relies on. -j1: upstream's makefiles race. No strip: the boot images are not ELF files. Make is given CC on the command line because the
 # makefiles assign it. (Known trouble with newer GCC that distributions patch: -fcf-protection, missing includes in the bundled gnu-efi; if the build fails on those, the fix goes here with its reason.)
 name = "syslinux"
 version = "6.04_pre1"
-release = 1
+release = 2
 summary = "Boot loaders for BIOS and UEFI: ISOLINUX, SYSLINUX, EXTLINUX, PXELINUX"
 license = "GPL-2.0-or-later"
 homepage = "https://www.syslinux.org"
@@ -52,6 +52,14 @@ sed -i 's/\b__uint\(8\|16\|32\|64\)_t\b/uint\1_t/g' efi/wrapper.h efi/wrapper.c
 sed -i '0,/^#define EFI_WRAPPER_H$/s//#define EFI_WRAPPER_H\n\n#include <stdint.h>\n#include <stddef.h>/' efi/wrapper.h
 if grep -q '__uint' efi/wrapper.h efi/wrapper.c; then echo "glibc type names are left in efi/wrapper" >&2; exit 1; fi
 grep -q '^#include <stdint.h>$' efi/wrapper.h
+# seventh try: everything built and installed, but syslinux.efi crashed under OVMF (#GP, never reached the kernel). The loader relocates itself at start-up with
+# the bundled gnu-efi's _relocate() (gnuefi/reloc_x86_64.c), which reads the .rela.dyn entries as Elf64_Rel and does `*addr += ldbase`, relying on the addend being
+# stored in the section too. Current binutils leaves that in-place value 0, so every R_X86_64_RELATIVE pointer became the bare image base and the first call
+# through one jumped into the PE header. The addend of the Rela entry is used instead (correct for old and new linkers). The file is copied into efi64/lib by
+# the efi64 target, so it is patched in the source tree before the build.
+sed -i 's/^\(\t\t\t\t\)\*addr += ldbase;$/\1*addr = ldbase + ((Elf64_Rela *) rel)->r_addend;/' gnu-efi/gnu-efi-3.0/gnuefi/reloc_x86_64.c
+grep -q 'r_addend;$' gnu-efi/gnu-efi-3.0/gnuefi/reloc_x86_64.c
+if grep -q 'addr += ldbase' gnu-efi/gnu-efi-3.0/gnuefi/reloc_x86_64.c; then echo "_relocate still ignores the addend" >&2; exit 1; fi
 make -j1 CC="$CC -fcommon -fcf-protection=none $oldc" bios
 make -j1 CC="$CC -fcommon -fcf-protection=none $oldc" efi64
 '''
