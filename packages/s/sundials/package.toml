@@ -18,6 +18,8 @@ version = "7.9.0"
 # OpenMP_Fortran_LIB_NAMES)" (C was found with -fopenmp=libomp). CMake's Fortran probe compiles a program with `use omp_lib` / `include 'omp_lib.h'`; our openmp package is built before flang
 # exists, so it ships no omp_lib.mod, and flang does not find a header either. Nothing in sundials uses omp_lib (its Fortran OpenMP vector module only uses iso_c_binding and the C library),
 # so the result of the probe is given to cmake directly: flag -fopenmp (flang's spelling) and library libomp. UNTESTED with flang.
+# r3 (second fix, 2026-12-22): the Fortran examples failed to compile (idaHeat2D_kry_omp_f2003: `use omp_lib`, omp_lib.mod not found: our openmp package ships no Fortran module). Examples
+# are not installed (EXAMPLES_INSTALL=OFF) and the C/C++ ones are off already, so they are not built; the Fortran interface library itself is still built.
 release = 3
 summary = "Suite of nonlinear and differential/algebraic equation solvers"
 license = "BSD-3-Clause"
@@ -57,6 +59,7 @@ export FC="$PWD/flang-musl"
     -DKLU_LIBRARY_DIR=/usr/lib \
     -DSUNDIALS_ENABLE_C_EXAMPLES=OFF \
     -DSUNDIALS_ENABLE_CXX_EXAMPLES=OFF \
+    -DSUNDIALS_ENABLE_FORTRAN_EXAMPLES=OFF \
     -DSUNDIALS_ENABLE_EXAMPLES_INSTALL=OFF
 '''
 build = '''
