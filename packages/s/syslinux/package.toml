@@ -22,16 +22,23 @@ source = [
     { url = "https://www.kernel.org/pub/linux/utils/boot/syslinux/Testing/6.04/syslinux-6.04-pre1.tar.xz", sha256 = "3f6d50a57f3ed47d8234fd0ab4492634eb7c9aaf7dd902f33d3ac33564fd631d" },
 ]
 
+# r1, second try (2026-12-22): the first build stopped at com32/lib/syslinux/debug.c:91, "implicit declaration of function 'printf'" - GCC 14 and later make that an
+# error, and this 2016 code relies on it in more places than one file. debug.c gets the <stdio.h> it lacks (sed + grep); and for what else of that kind
+# the old code has, the three classes GCC 14 turned into errors (implicit function declarations, incompatible pointer types, int/pointer conversions) are
+# warnings again in this build only (-Wno-error=...), through the CC given to make. The first log after this names anything else.
 environment = '''
 export CFLAGS="-fcommon -fno-pie -fcf-protection=none"
 unset CPPFLAGS LDFLAGS
+oldc="-Wno-error=implicit-function-declaration -Wno-error=incompatible-pointer-types -Wno-error=int-conversion"
 '''
 build = '''
-make -j1 CC="$CC -fcommon -fcf-protection=none" bios
-make -j1 CC="$CC -fcommon -fcf-protection=none" efi64
+sed -i '0,/^#include <stdbool.h>$/s//#include <stdbool.h>\n#include <stdio.h>/' com32/lib/syslinux/debug.c
+grep -q '^#include <stdio.h>$' com32/lib/syslinux/debug.c
+make -j1 CC="$CC -fcommon -fcf-protection=none $oldc" bios
+make -j1 CC="$CC -fcommon -fcf-protection=none $oldc" efi64
 '''
 install = '''
-make -j1 CC="$CC -fcommon -fcf-protection=none" prefix=/usr INSTALLROOT="$pkgdir" bios install
-make -j1 CC="$CC -fcommon -fcf-protection=none" prefix=/usr INSTALLROOT="$pkgdir" efi64 install
+make -j1 CC="$CC -fcommon -fcf-protection=none $oldc" prefix=/usr INSTALLROOT="$pkgdir" bios install
+make -j1 CC="$CC -fcommon -fcf-protection=none $oldc" prefix=/usr INSTALLROOT="$pkgdir" efi64 install
 install -Dm644 COPYING "$pkgdir/usr/share/licenses/syslinux/COPYING"
 '''
