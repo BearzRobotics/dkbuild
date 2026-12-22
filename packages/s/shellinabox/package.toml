@@ -3,6 +3,7 @@
 # dlopen() through a table of function pointers written for OpenSSL 1.x; with OpenSSL 3 those are real functions/macros the table does
 # not cover, and Makefile.am links shellinaboxd with -static, where dlopen cannot work on musl anyway. Fix: --disable-runtime-loading
 # (upstream's own switch: link -lssl -lcrypto -lpam directly) and drop the -static from shellinaboxd_LDFLAGS (sed, checked).
+# 2026-12-22: still failed to link (r2): the `==` fix below.
 # linux-pam-devel added to builddeps so that the PAM login support is built (it was silently left out: no security/pam_appl.h).
 name = "shellinabox"
 version = "2.21"
@@ -27,6 +28,10 @@ sed -i '/^static void childProcess(/i #undef utmp' shellinabox/launcher.c
 test "$(grep -c '^#undef utmp$' shellinabox/launcher.c)" = 1
 sed -i 's/^shellinaboxd_LDFLAGS = -static$/shellinaboxd_LDFLAGS =/' Makefile.am
 grep -q '^shellinaboxd_LDFLAGS =$' Makefile.am
+# configure.ac tests `test "x$enable_runtime_loading" == xno`: `==` is a bashism, dash's test fails ("xno: unexpected operator")
+# so --disable-runtime-loading never added -lssl -lcrypto -lpam and the link had undefined SSL_*/pam_* symbols. Use `=`.
+sed -i 's/"x\$enable_runtime_loading" == xno/"x$enable_runtime_loading" = xno/' configure.ac
+grep -q '"x$enable_runtime_loading" = xno' configure.ac
 autoreconf -fi
 %configure --disable-runtime-loading
 '''
