@@ -36,6 +36,14 @@ setup = '''
 cp "$pkgfiles/cabal.project.freeze" cabal.project.freeze
 '''
 build = '''
+# GHC's own loader (Template Haskell and vty-unix's build: "Error loading shared library -lncursesw") reads a
+# linker script's INPUT() as a file name and cannot take our libtinfo.so, libncurses.so and libcurses.so, which are
+# "INPUT(-lncursesw)" scripts. A directory searched first with plain links to the wide library fixes that
+# without changing ncurses.
+mkdir -p /tmp/ghc-ncurses
+for l in tinfo ncurses curses; do ln -sf /usr/lib/libncursesw.so /tmp/ghc-ncurses/lib$l.so; done
+test -e /usr/lib/libncursesw.so
+printf 'package *\n  extra-lib-dirs: /tmp/ghc-ncurses\n' > cabal.project.local
 cabal v2-build -j$jobs hledger:exe:hledger hledger-ui:exe:hledger-ui hledger-web:exe:hledger-web
 '''
 check = '''
