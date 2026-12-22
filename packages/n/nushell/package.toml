@@ -23,6 +23,15 @@ environment = '''
 export CARGO_HOME=/tmp/cargo-home CARGO_NET_OFFLINE=true
 export PKG_CONFIG_ALL_STATIC=1 OPENSSL_STATIC=1 LIBGIT2_STATIC=1
 export OPENSSL_NO_VENDOR=1 LIBGIT2_NO_VENDOR=1 LIBSQLITE3_SYS_USE_PKG_CONFIG=1 ZSTD_SYS_USE_PKG_CONFIG=1
+export RUSTC_WRAPPER=/tmp/rustc-proc-macro-dynamic
+'''
+setup = '''
+# crt-static (the static option) cannot build proc-macro crates ("cannot produce proc-macro for async-stream-impl ... the
+# target x86_64-unknown-linux-musl does not support these crate types"): this rustc wrapper builds only the proc-macros
+# dynamic; everything else stays static.
+printf '#!/bin/sh\ncase " $* " in *" proc-macro "*) exec "$@" -C target-feature=-crt-static;; esac\nexec "$@"\n' > /tmp/rustc-proc-macro-dynamic
+chmod 755 /tmp/rustc-proc-macro-dynamic
+test -x /tmp/rustc-proc-macro-dynamic
 '''
 build = '''
 cargo build --release --frozen --offline -j $jobs --workspace \
