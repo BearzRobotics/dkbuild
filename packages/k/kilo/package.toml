@@ -33,7 +33,8 @@ source = [
 install = '''
 d="$pkgdir/usr/lib/kilo"
 mkdir -p "$d"
-tar -xzf /build/sources/kilo-linux-x64-musl.tar.gz -C "$d"
+# --no-same-owner: the archive carries its maker's uid 1001, which the build root cannot set ("Cannot change ownership", tar exits 2)
+tar -xzf /build/sources/kilo-linux-x64-musl.tar.gz --no-same-owner -C "$d"
 test -x "$d/kilo"
 # the program is musl-linked (the Kilo release for glibc would not start here)
 test "$(od -An -tx1 -N4 "$d/kilo" | tr -d ' ')" = 7f454c46

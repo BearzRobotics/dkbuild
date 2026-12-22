@@ -130,9 +130,15 @@ grep -q "'PATCH': 15}" cef/tools/cef_version.py
 # r8 (2026-12-21): r7 stopped in ninja: "'../../third_party/test_fonts/test_fonts/Ahem.ttf', needed by 'test_fonts/Ahem.ttf', missing and no
 # known rule to make it". Chromium downloads that test font (used only by layout tests) with its own tool; we build offline and no
 # test runs, so an empty placeholder file satisfies the copy rule.
+# r8, second try (2026-12-22): the first r8 got past Ahem.ttf and stopped at the next one (Arimo-Bold.ttf): third_party/test_fonts/BUILD.gn copies about
+# ninety fonts, all downloaded. So every file its `sources` names gets the placeholder, taken from that list.
 mkdir -p third_party/test_fonts/test_fonts
-: > third_party/test_fonts/test_fonts/Ahem.ttf
+grep -o '"test_fonts/[^"]*"' third_party/test_fonts/BUILD.gn | tr -d '"' | while read -r f; do
+    : > "third_party/test_fonts/$f"
+done
 test -e third_party/test_fonts/test_fonts/Ahem.ttf
+test -e third_party/test_fonts/test_fonts/csstest-weights.ttf
+test -e third_party/test_fonts/test_fonts/NotoSansCJK-VF.otf.ttc
 # System tools where the build expects its downloaded ones (Chimera's post_patch).
 mkdir -p third_party/node/linux/node-linux-x64/bin third_party/gperf/cipd/bin \
          third_party/dawn/tools/golang/linux-unknown/bin buildtools/linux64-format

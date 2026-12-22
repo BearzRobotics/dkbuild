@@ -7,6 +7,10 @@
 # on the host (`godeps`). No MLX engine (CUDA/Metal only).
 # 2026-12-17: 0.40.15 -> 0.40.23 (patch release); its LLAMA_CPP_VERSION moved b12111 -> b13269 (second source and cmake path follow).
 # r2: rebuilt so its private ggml libraries (/usr/lib/ollama) are not provided system-wide.
+# r1, second try (2026-12-22): llama.cpp b13269's Vulkan backend builds its own Shaderc (ggml/src/ggml-vulkan/cmake/shaderc) and
+# downloaded Shaderc, glslang, SPIRV-Tools and SPIRV-Headers with CMake's FetchContent: no network in the build, so it stopped. They
+# are sources now (the revisions and hashes of that directory's sources.json) put together as the Shaderc checkout that
+# GGML_VULKAN_SHADERC_SOURCE_DIR names. The `shaderc` host package is not used by this: llama.cpp wants its pinned revisions linked in.
 name = "ollama"
 version = "0.40.23"
 release = 1
@@ -21,6 +25,10 @@ options = ["!check", "!strip", "godeps"]
 source = [
     { url = "https://github.com/ollama/ollama/archive/refs/tags/v0.40.23.tar.gz", sha256 = "07ad55469f99aa93b317091c945247d83548753b12bf070af94ef45a4c4cba48" },
     { url = "https://github.com/ggml-org/llama.cpp/archive/refs/tags/b13269.tar.gz", sha256 = "0da32fdfc51202ce86b6d6fdf26ae02289b19306f078e237780cc26c67716dd4" },
+    { url = "https://codeload.github.com/google/shaderc/tar.gz/b64fd42c4a2a9d501c47aca5d3571f7673a5e9cc", sha256 = "b0f73c2f50df5f24e78fae6d04f1e95131c65ea3ea13fd8998a317a5d632a51f", unpack = false },
+    { url = "https://codeload.github.com/KhronosGroup/glslang/tar.gz/e1b562a8bed273a02f30b59b66a5d499793cede5", sha256 = "907174a24713c6202c146f164bf81783f1fbc79c8cb821a30f18f159eb980312", unpack = false },
+    { url = "https://codeload.github.com/KhronosGroup/SPIRV-Tools/tar.gz/ef96ed763b43b59b33b31b362f09a02b729fa1c9", sha256 = "82c62146083fd558735a3171cf97cfc47903ca7d368482e87f94bd44883c0f00", unpack = false },
+    { url = "https://codeload.github.com/KhronosGroup/SPIRV-Headers/tar.gz/04fd3caa1e8267e4d95c806cad901181728e1006", sha256 = "392f4801409aad9c4f1b77745f179952fd6264e4c8bd0fc1bc45dfa6807bf6d0", unpack = false },
 ]
 
 environment = '''
@@ -28,7 +36,17 @@ export GOFLAGS="-mod=mod -trimpath -buildvcs=false" GOTOOLCHAIN=local GOPROXY=of
 export GOCACHE=/tmp/go-cache GOPATH=/tmp/go CGO_ENABLED=1
 '''
 setup = '''
+# the Shaderc checkout llama.cpp's Vulkan backend wants, with its three dependencies under third_party
+sc=/build/shaderc-src
+mkdir -p $sc/third_party/glslang $sc/third_party/spirv-tools $sc/third_party/spirv-headers
+tar -xzf /build/sources/b64fd42c4a2a9d501c47aca5d3571f7673a5e9cc --no-same-owner --strip-components=1 -C $sc
+tar -xzf /build/sources/e1b562a8bed273a02f30b59b66a5d499793cede5 --no-same-owner --strip-components=1 -C $sc/third_party/glslang
+tar -xzf /build/sources/ef96ed763b43b59b33b31b362f09a02b729fa1c9 --no-same-owner --strip-components=1 -C $sc/third_party/spirv-tools
+tar -xzf /build/sources/04fd3caa1e8267e4d95c806cad901181728e1006 --no-same-owner --strip-components=1 -C $sc/third_party/spirv-headers
+test -f $sc/CMakeLists.txt && test -f $sc/third_party/glslang/CMakeLists.txt
+test -f $sc/third_party/spirv-tools/CMakeLists.txt && test -f $sc/third_party/spirv-headers/CMakeLists.txt
 %cmake \
+    -DGGML_VULKAN_SHADERC_SOURCE_DIR=$sc \
     -DOLLAMA_LLAMA_BACKENDS=vulkan \
     -DOLLAMA_MLX_BACKENDS= \
     -DFETCHCONTENT_FULLY_DISCONNECTED=ON \
