@@ -41,6 +41,10 @@ sed -i 's/^\(\t   strntoumax\.o argv\.o printf\.o __divdi3\.o __udivmoddi4\.o\)$
 grep -q 'udivmoddi4\.o strlen\.o$' dos/Makefile
 sed -i '0,/^#include <stdbool.h>$/s//#include <stdbool.h>\n#include <stdio.h>/' com32/lib/syslinux/debug.c
 grep -q '^#include <stdio.h>$' com32/lib/syslinux/debug.c
+# fourth try: extlinux/main.c uses major() and minor() (lines 136, 1186, 1374) and "undefined reference to `major`" stopped the link. glibc's <sys/types.h> brings
+# the macros in, musl keeps them in <sys/sysmacros.h>, which extlinux/mountinfo.c already includes. main.c is the only other file that uses them.
+sed -i '0,/^#include <inttypes.h>$/s//#include <inttypes.h>\n#include <sys\/sysmacros.h>/' extlinux/main.c
+grep -q '^#include <sys/sysmacros.h>$' extlinux/main.c
 make -j1 CC="$CC -fcommon -fcf-protection=none $oldc" bios
 make -j1 CC="$CC -fcommon -fcf-protection=none $oldc" efi64
 '''
