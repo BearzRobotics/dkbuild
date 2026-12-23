@@ -25,16 +25,18 @@
 # the first user to sign up becomes the system admin. Setup: README.FenrirOS.
 # 2026-12-22 (r5): r4 got through npm ci and failed in the web app build: parcel (@mattermost/shared's `parcel build`) spawns `ps`
 # ("spawn ps ENOENT"), which the build root did not have; procps is a hostdep now.
+# 2026-12-22 (r6): r5's web app build stopped on @parcel/watcher: libstdc++.so.6 is not found (see environment; gcc is a builddep).
 # 2026-12-20 (the user): the dinit service files are installed in /usr/lib/dinit.d (they were in /etc/dinit.d, which is for the
 # administrator: overrides and the boot.d links that enable a service).
 name = "mattermost"
 version = "12.1.0"
-release = 5
+release = 6
 summary = "Open-source team chat and collaboration platform (Team Edition)"
 license = "MIT AND AGPL-3.0-only AND Apache-2.0"
 homepage = "https://mattermost.com"
 patches = ["root-go-mod.patch"]
 hostdeps = ["go", "nodejs", "llvm-libunwind", "make", "procps"]
+builddeps = ["gcc"]
 rundeps = ["postgresql"]
 options = ["!check", "godeps", "npmdeps", "jobs:8"]
 
@@ -54,6 +56,9 @@ export NODE_OPTIONS=--max-old-space-size=8192
 # does not have; LLVM's libunwind has the same _Unwind_* functions (private link, as vikunja)
 mkdir -p /tmp/gccshim
 ln -sf /usr/lib/libunwind.so.1 /tmp/gccshim/libgcc_s.so.1
+# r6: @parcel/watcher's musl addon (parcel build of @mattermost/shared) also needs GCC's libstdc++.so.6 ("Error loading shared library
+# libstdc++.so.6"); the `gcc` package keeps it in /usr/lib/gcc16/lib (as libera-suite does for sharp).
+ln -sf /usr/lib/gcc16/lib/libstdc++.so.6 /tmp/gccshim/libstdc++.so.6
 export LD_LIBRARY_PATH="/tmp/gccshim${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 '''
 setup = '''
