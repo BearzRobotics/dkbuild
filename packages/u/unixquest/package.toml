@@ -1,0 +1,44 @@
+# unixquest: a game that teaches Unix by doing it (the user's own project, /stuff/git/unixquest): lessons in a sandbox (bubblewrap) on the real tools, run by dksh.
+# Written 2026-12-23 from the release's docs/PACKAGING.md (the unixquest session's draft, committed in the tarball): DKSH scripts and lesson files, nothing compiled, so no
+# dependency can be found by scanning binaries and every one is listed in rundeps. The names were checked against this tree's recipes (llvm-clang, llvm-lld, musl-devel, musl-static
+# are subpackages of llvm and musl); the lessons have NOT been run end to end on FenrirOS, and nothing here has been built.
+# Layout: bin/, src/ and curriculum/ stay together in /usr/share/unixquest. /usr/bin/unixquest is a WRAPPER, not a link: the launcher finds src/ relative to the path it was
+# started by, and through a symlink it stops with "cannot find module". The man page is the Markdown source (dkman reads .md pages), as dksh's and dkalternatives' are.
+# dksh must be 0.16.0_alpha6 or newer, bubblewrap 0.8.0 or newer (the tree has 0.16.0_alpha6 and 0.13.1).
+# Optional, not a dependency: qemu-system-riscv (the qemu subpackage; the last, optional step of lesson bare-001).
+# Not needed at run time: `script` and `pgrep` (only upstream's terminal tests use them). The tests are not run here: they drive a pty.
+name = "unixquest"
+version = "0.2.0"
+release = 1
+summary = "A game that teaches Unix by doing it, in a sandbox"
+license = "GPL-2.0-only"
+homepage = "https://github.com/BearzRobotics/unixquest"
+rundeps = [
+    # the application and its sandbox
+    "dksh>=0.16.0_alpha6", "bubblewrap>=0.8.0", "bash", "dash", "coreutils", "util-linux",
+    # shell and text lessons
+    "gawk", "sed", "grep", "findutils", "file", "less", "dkman", "man-pages", "msedit", "nano", "vim",
+    # C, Make and systems lessons
+    "llvm", "llvm-clang", "llvm-lld", "lldb", "gdb", "make", "strace", "musl-devel", "musl-static", "musl-utils",
+]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/BearzRobotics/unixquest/releases/download/v0.2.0/unixquest-0.2.0.tar.gz", sha256 = "2c856e8c001eb2aa8dcc13dbf098c06d0ef10846fb6e92af4c11a60474abe5a6" },
+]
+
+install = '''
+install -dm755 "$pkgdir/usr/share/unixquest" "$pkgdir/usr/bin"
+cp -r bin src curriculum "$pkgdir/usr/share/unixquest/"
+printf '#!/bin/sh\nexec /usr/share/unixquest/bin/unixquest "$@"\n' > "$pkgdir/usr/bin/unixquest"
+chmod 755 "$pkgdir/usr/bin/unixquest"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/unixquest/LICENSE"
+install -Dm644 docs/manpages/unixquest.md "$pkgdir/usr/share/man/man1/unixquest.1.md"
+# proofs: the launcher and the folders it needs are together, the wrapper is a file (not a link) that starts it
+test -x "$pkgdir/usr/share/unixquest/bin/unixquest"
+test -d "$pkgdir/usr/share/unixquest/src"
+test -d "$pkgdir/usr/share/unixquest/curriculum"
+test -f "$pkgdir/usr/bin/unixquest" && test ! -L "$pkgdir/usr/bin/unixquest"
+grep -q '^exec /usr/share/unixquest/bin/unixquest "\$@"$' "$pkgdir/usr/bin/unixquest"
+test -s "$pkgdir/usr/share/man/man1/unixquest.1.md"
+'''
