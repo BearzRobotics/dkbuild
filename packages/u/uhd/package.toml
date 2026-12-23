@@ -16,7 +16,7 @@ name = "uhd"
 version = "4.11.0.0"
 # r2 (2026-12-17): r1 failed in configure: lib/usrp/common/CMakeLists.txt needs find_package(Protobuf) and gRPC for the MPM server stubs of the network USRPs (ENABLE_MPMD, default ON; N300/N320/
 # E3xx/X400 depend on it). protobuf and grpc (protoc, grpc_cpp_plugin) are in the tree: added as hostdeps and builddeps instead of turning MPMD off.
-release = 3
+release = 4
 summary = "USRP Hardware Driver for Ettus Research software-defined radios"
 license = "GPL-3.0-or-later"
 homepage = "https://github.com/EttusResearch/uhd"
@@ -45,6 +45,10 @@ grep -A3 'Generate protobuf stubs' host/lib/usrp/common/CMakeLists.txt | grep -q
 sed -i 's/^        UHD_LIB_ADD_RPCLIB(uhd_static)$/        target_link_libraries(uhd_static PRIVATE protobuf::libprotobuf gRPC::grpc++)/' host/lib/CMakeLists.txt
 grep -q 'target_link_libraries(uhd_static PRIVATE protobuf::libprotobuf gRPC::grpc++)' host/lib/CMakeLists.txt
 test -z "$(grep 'UHD_LIB_ADD_RPCLIB' host/lib/CMakeLists.txt)"
+# r4 (fourth fix, 2026-12-22): the static library also links Boost::system by name; boost 1.91 has no system library any more (it is header-only, found as
+# part of Boost::boost), so cmake stopped with 'Target "uhd_static" links to: Boost::system but the target was not found'. The shared library does not list it; the line is dropped.
+sed -i '/^        Boost::system$/d' host/lib/CMakeLists.txt
+test -z "$(grep '^        Boost::system$' host/lib/CMakeLists.txt)"
 pyver=$(python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])')
 cd host
 %cmake \
