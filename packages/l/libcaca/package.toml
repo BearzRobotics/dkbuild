@@ -4,7 +4,11 @@
 # dependency names (they are Chimera's) before building.
 name = "libcaca"
 version = "0.99_beta20"
-release = 9
+# r10 (2026-12-23, the user: remmina has been skipped every world pass because libcaca failed): --disable-ruby. configure builds the Ruby binding whenever
+# a ruby is in the build root, and upstream's binding (ruby/caca-*.c, last changed in 2018) does not compile against Ruby 4.0: it passes functions of the wrong arity to
+# rb_define_method and friends (anyargs.h: "incompatible function pointer types") and calls _caca_alloc2d undeclared. r9 had built without it only because no ruby was in
+# the build root then; the library, the tools and the Python binding are unchanged. Reason for turning a feature off (SPEC rule 3): the binding is unmaintained and does not build.
+release = 10
 summary = "Graphics library that outputs text instead of pixels"
 license = "WTFPL"
 homepage = "http://caca.zoy.org/wiki/libcaca"
@@ -18,7 +22,9 @@ source = [
 
 setup = '''
 autoreconf -if -W none
-%configure
+%configure --disable-ruby
+# proof: configure did not enable the Ruby binding (see r10)
+grep -q '^S\["USE_RUBY_TRUE"\]="#"$' config.status
 '''
 build = '''
 %make
