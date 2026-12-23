@@ -5,14 +5,14 @@
 # r5 (2026-12-17, the user: static libraries too, beside the shared ones): --disable-static -> --enable-shared --enable-static.
 name = "spice"
 version = "0.15.2"
-release = 5
+release = 6
 summary = "Simple Protocol for Independent Computing Environments"
 license = "LGPL-2.1-or-later"
 homepage = "https://www.spice-space.org"
 patches = ["int.patch"]
-hostdeps = ["autoconf-archive", "automake", "libtool", "pkgconf", "python"]
+hostdeps = ["autoconf-archive", "automake", "glib-devel", "libtool", "pkgconf", "python"]
 builddeps = ["gdk-pixbuf-devel", "gnutls-devel", "gst-plugins-base-devel", "gstreamer-devel", "libcacard-devel", "libjpeg-turbo-devel", "libsasl-devel", "lz4-devel", "openssl-devel", "opus-devel", "pixman-devel", "spice-protocol", "zlib-ng-compat-devel"]
-checkdeps = ["glib-networking"]
+checkdeps = ["glib-networking", "gsettings-desktop-schemas"]
 
 source = [
     { url = "https://www.spice-space.org/download/releases/spice-0.15.2.tar.bz2", sha256 = "6d9eb6117f03917471c4bc10004abecff48a79fb85eb85a1c45f023377015b81" },
@@ -32,10 +32,12 @@ autoreconf -if -W none
 build = '''
 %make
 '''
-# r5 again (2026-12-22, never built): `make check` failed only in server/tests/test-listen (it connects its fake client to "localhost" and to a unix socket; the sandbox has an
-# IPv4-only loopback), but the build log keeps the single FAIL line, so the reason is unknown. Check now prints the test's log (and /etc/hosts) before failing, so the next
-# run shows it. The check stays on: no exception is made without knowing the cause.
+# r6 (2026-12-23): `make check` failed only in server/tests/test-listen; the r5 log showed why: "GLib-GIO-FATAL-ERROR: No GSettings schemas are installed on the system". The test's client
+# connects through GIO, whose proxy lookup (glib-networking) reads GSettings, and the build root unpacks the packages without running apk's triggers, so no gschemas.compiled exists.
+# The check compiles the schemas first (as librest does) with gsettings-desktop-schemas present (checkdeps), and glib-devel (glib-compile-schemas) is a hostdep. The check stays on.
 check = '''
+glib-compile-schemas /usr/share/glib-2.0/schemas
+test -f /usr/share/glib-2.0/schemas/gschemas.compiled
 %make check || {
     echo "=== spice test logs"
     for f in server/tests/test-listen.log server/tests/test-suite.log; do

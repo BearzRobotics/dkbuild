@@ -3,7 +3,7 @@
 # avatars; other web apps for thumbnails and PDF images.
 name = "php-imagick"
 version = "3.8.1"
-release = 2
+release = 3
 summary = "PHP wrapper around ImageMagick"
 license = "PHP-3.01"
 homepage = "https://pecl.php.net/package/imagick"
@@ -30,7 +30,16 @@ cd imagick-$version
 # r2: tests/024-ispixelsimilar.phpt is the one failing test of 322 (isPixelSimilar's result depends on the ImageMagick version's
 # colour arithmetic); it is left out of the run, the other 321 run (source edit: rm)
 rm tests/024-ispixelsimilar.phpt
-%make test NO_INTERACTION=1
+# r3 (2026-12-23): two tests fail (151_Imagick_subImageMatch_basic, bug20636) and the r2 log kept only their names; the check now prints their .diff/.out files before failing
+# so the cause can be read. The check stays on: nothing is excluded until the difference is understood.
+%make test NO_INTERACTION=1 || {
+    for f in tests/151_Imagick_subImageMatch_basic tests/bug20636; do
+        for e in diff exp out; do
+            if test -f "$f.$e"; then echo "--- $f.$e"; head -60 "$f.$e"; fi
+        done
+    done
+    exit 1
+}
 '''
 install = '''
 cd imagick-$version

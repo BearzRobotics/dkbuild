@@ -1,3 +1,5 @@
+# r6 (2026-12-23): the apk hook (libexec/apk-commit-hook) tested for /usr/bin/dksysconf, but this package moves the program to /usr/sbin, so the hook exited 0 and never took a
+# snapshot. The hook now uses /usr/sbin/dksysconf (patch regenerated), and the install proves it with a grep.
 # r5 (2026-12-23, the user): `dksysconf snapshot` (spec 15.1, the packages backend: create, list, restore, delete, prune), and the apk commit hook that takes a snapshot before each
 # transaction: /usr/lib/apk/commit_hooks.d/dksysconf-snapshot (apk reads lib/apk/commit_hooks.d; /lib is a link to usr/lib). The patch now also carries src/ (src/snapshot.zig is new,
 # src/main.zig wires it in): it is `git diff v0.1.0-rc.7 HEAD -- src rules.d libexec` of the dksysconf repository, as before for rules.d and libexec. Tried by hand on the test machine
@@ -33,7 +35,7 @@
 # file, commit 7e90023) and cut a release; then the patch goes (rules.d/*.toml is installed by the glob below).
 name = "dksysconf"
 version = "0.1.0_rc7"
-release = 5
+release = 6
 summary = "System setup after package changes: caches, accounts, permissions"
 license = "GPL-2.0-or-later"
 homepage = "https://github.com/BearzRobotics/dksysconf"
@@ -71,6 +73,7 @@ test -f "$pkgdir/usr/lib/dksysconf/rules.d/55-selinux.toml"
 install -Dm755 libexec/apk-commit-hook "$pkgdir/usr/lib/apk/commit_hooks.d/dksysconf-snapshot"
 # the hook is a POSIX sh script that apk runs for every transaction: it must keep its interpreter line, and snapshot must be a command of the built program
 head -n 1 "$pkgdir/usr/lib/apk/commit_hooks.d/dksysconf-snapshot" | grep -qx '#!/bin/sh'
+grep -q '/usr/sbin/dksysconf snapshot hook' "$pkgdir/usr/lib/apk/commit_hooks.d/dksysconf-snapshot"
 "$pkgdir/usr/sbin/dksysconf" --root /nonexistent snapshot list | grep -q 'No snapshots'
 install -Dm644 docs/manpage/dksysconf.1.md "$pkgdir/usr/share/man/man1/dksysconf.1.md"
 install -Dm644 docs/manpage/dksysconf.rule.5.md "$pkgdir/usr/share/man/man5/dksysconf.rule.5.md"
