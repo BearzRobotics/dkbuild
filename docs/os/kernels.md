@@ -99,6 +99,19 @@ Until that exists you sign the kernel and enroll your key yourself, and the game
 modules built outside the kernel's own build do not load (**no NVIDIA proprietary driver, no ZFS, no VirtualBox**), and there is no hibernation, no kexec and no raw memory or MSR writes. AMD and Intel graphics
 with Mesa work as on the normal kernel.
 
+## A kernel with no binary blobs: linux-libre
+
+`linux-libre` is [GNU linux-libre](https://www.fsfla.org/ikiwiki/selibre/linux-libre/): the same kernel as `linux` (the same version and the same configuration) built from the source with every binary blob removed, the firmware names and the code
+that loads them included. It installs **next to** `linux` (its name ends in `-FenrirOS-libre`, and the release in `-gnu-FenrirOS-libre`), and nothing chooses it for you. **Status (2026-12-23): the recipe is written and not built, and I have not booted it.**
+
+```sh
+sudo apk add linux-libre          # then pick it in the boot menu
+```
+
+The point is that nothing non-free is loaded by it or can be. The price is that hardware which cannot start without firmware **does not work**: most AMD and NVIDIA graphics, most Wi-Fi and Bluetooth chips, many sound DSPs, and CPU microcode updates.
+A machine with Intel graphics and a Wi-Fi chip that needs no firmware (an Atheros one such as ath9k_htc, for one), or a virtual machine, is what it is for. It does not need the `firmware-linux` packages. If your screen stays black after choosing it,
+pick the other kernel in the menu. GNU publishes each release a few days after kernel.org does, so this kernel can trail `linux` by that long.
+
 ## dklilo and a new kernel
 
 - The loader reads `/boot/dklilo.conf` at every boot. **Changing the configuration, or adding and removing kernels, needs no loader reinstall** (dklilo's manual page).

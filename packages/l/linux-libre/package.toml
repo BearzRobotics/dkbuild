@@ -1,0 +1,102 @@
+# The LIBRE kernel (2026-12-23, the user): GNU linux-libre, the kernel with every binary blob removed (firmware names and the code that loads them, blob-only drivers'
+# parts), so that nothing non-free is loaded by it or can be. The configuration is linux's (files/config, hardware.config and general.config are copies of linux's, merged
+# the same way) plus files/libre.config, merged last; the merge was run on this source and on kernel.org's 7.3.9 with the same files, and the two .config files differ only in
+# CONFIG_LOCALVERSION. The libre tarball is kernel.org's source with the blobs deblobbed (its log, linux-libre-7.3.9-gnu.log, lists each removal); it is built the same way.
+# The price, which is the point: hardware that cannot start without firmware does not work with this kernel. That is most of AMD and NVIDIA graphics (amdgpu, nouveau),
+# most Wi-Fi and Bluetooth chips, many sound DSPs (Intel SOF), and CPU microcode updates. A machine with Intel graphics and free-firmware Wi-Fi (Atheros ath9k_htc, for one),
+# or a virtual machine, is what it is for. firmware-linux is not needed by it and is not a dependency.
+# The kernel's own name carries `-gnu` (EXTRAVERSION), so the release is 7.3.9-gnu-FenrirOS-libre, and the /boot files are named vmlinuz-7.3-FenrirOS-libre: it installs next to
+# `linux` and kernel-keep treats it as one more flavour (its manifest is linux-libre.manifest). The HDA softdep file has its own name (snd-hda-intel-libre.conf): linux owns snd-hda-intel.conf.
+# KEEP IN STEP with linux: the same version, as soon as GNU publishes that release (linux-libre.fsfla.org follows kernel.org by a few days); when linux's configuration files change, copy them here.
+# The tarball's signature (linux-libre-7.3.9-gnu.tar.xz.sign, key 474402C8C582DAFBE389C427BCB7CF877E7D47A7) was not checked: the key is not on this machine. The sha256 below is of the file as fetched.
+name = "linux-libre"
+version = "7.3.9"
+release = 1
+summary = "The Linux kernel without binary blobs (GNU linux-libre), and its modules"
+license = "GPL-2.0-only WITH Linux-syscall-note"
+homepage = "https://www.fsfla.org/ikiwiki/selibre/linux-libre/"
+archs = ["x86_64"]
+hostdeps = ["bc", "flex", "bison", "perl", "kmod", "pahole"]
+rundeps = ["kernel-keep"]
+builddeps = ["openssl-devel", "elfutils", "zlib-ng-compat-devel"]
+# The kernel compiles one small file per job, so it uses every core (-j limits
+# it); lower priority like llvm.
+options = ["!check", "!strip"]
+# out-of-tree modules in /usr/lib/modules/<release>/extra: depmod
+triggers = ["/usr/lib/modules/*/extra"]
+
+source = [
+    { url = "https://linux-libre.fsfla.org/pub/linux-libre/releases/7.3.9-gnu/linux-libre-7.3.9-gnu.tar.xz", sha256 = "01a36cca47b341f47014a9322bea20a3795ff38cb1672639603037252cc1bbd7" },
+]
+
+# The checks below are linux's (see its recipe for what each is for).
+setup = '''
+cp $pkgfiles/config .config
+sh scripts/kconfig/merge_config.sh -m .config $pkgfiles/hardware.config $pkgfiles/general.config $pkgfiles/libre.config > /tmp/merge-config.out 2>&1 || { cat /tmp/merge-config.out; exit 1; }
+make LLVM=1 olddefconfig
+# general.config (2026-12-02): every option it enables has to be on after olddefconfig (a dropped one means a dependency is missing)
+miss=''
+for o in $(sed -n 's/^CONFIG_\([A-Za-z0-9_]*\)=[ym]$/\1/p' $pkgfiles/general.config); do
+    grep -Eq "^CONFIG_$o=[ym]$" .config || miss="$miss $o"
+done
+[ -z "$miss" ] || { echo "kernel config: not enabled after olddefconfig (general.config):$miss"; exit 1; }
+# libre.config: the name that lets this kernel install next to `linux`
+grep -qx 'CONFIG_LOCALVERSION="-FenrirOS-libre"' .config || { echo "kernel config: CONFIG_LOCALVERSION is not -FenrirOS-libre"; exit 1; }
+# the source is the deblobbed one: GNU linux-libre's EXTRAVERSION, and a script it removes (the firmware extractor for DVB cards)
+grep -qx 'EXTRAVERSION = -gnu' Makefile || { echo "source: not a linux-libre tree (no EXTRAVERSION = -gnu)"; exit 1; }
+test ! -e scripts/get_dvb_firmware || { echo "source: scripts/get_dvb_firmware is present: not deblobbed"; exit 1; }
+# the HDA driver has to be a module (the =[ym] test above would also take a built-in one)
+grep -q '^CONFIG_SND_HDA_INTEL=m$' .config || { echo "kernel config: CONFIG_SND_HDA_INTEL is not a module"; exit 1; }
+for o in I2C_CHARDEV I2C_DESIGNWARE_PLATFORM PINCTRL_AMD PINCTRL_ALDERLAKE I2C_HID_ACPI HID_MULTITOUCH HID_ASUS MFD_INTEL_LPSS_PCI BT_HCIBTUSB SND_HDA_CODEC_REALTEK ASUS_WMI USB_VIDEO_CLASS MICROCODE DRM_AMDGPU HSA_AMD X86_AMD_PSTATE SENSORS_K10TEMP AMD_PMC DRM_NOUVEAU DRM_I915 DRM_XE HID_LOGITECH HID_PLAYSTATION ZRAM WIREGUARD USB4 NFT_LOG NFT_LIMIT NFT_REDIR NFT_QUOTA NFT_FLOW_OFFLOAD; do
+    grep -Eq "^CONFIG_$o=[ym]$" .config || { echo "kernel config: CONFIG_$o was not enabled (hardware.config)"; exit 1; }
+done
+# these have to be built in
+for o in RTC_HCTOSYS LP_CONSOLE PRINTER PARPORT PARPORT_PC CPU_FREQ_DEFAULT_GOV_SCHEDUTIL DETECT_HUNG_TASK \
+    SOFTLOCKUP_DETECTOR HARDLOCKUP_DETECTOR PSTORE EFI_VARS_PSTORE ACPI_APEI ACPI_APEI_GHES DYNAMIC_DEBUG \
+    FORTIFY_SOURCE HARDENED_USERCOPY SLAB_FREELIST_HARDENED SLAB_FREELIST_RANDOM; do
+    grep -qx "CONFIG_$o=y" .config || { echo "kernel config: CONFIG_$o is not built in (hardware.config)"; exit 1; }
+done
+'''
+build = '''
+nice -n 10 make LLVM=1 -j$jobs
+'''
+install = '''
+make LLVM=1 INSTALL_MOD_PATH=$pkgdir/usr INSTALL_MOD_STRIP=1 modules_install
+# /boot names carry the series (7.3 from 7.3.4), so two kernels coexist
+# and end in CONFIG_LOCALVERSION, which files/config sets: the one place for it
+kv=${version%.*}
+lv=$(sed -n 's/^CONFIG_LOCALVERSION="\(.*\)"$/\1/p' .config)
+test -n "$lv" || { echo "kernel config: CONFIG_LOCALVERSION is empty"; exit 1; }
+install -Dm644 arch/x86/boot/bzImage "$pkgdir/boot/vmlinuz-$kv$lv"
+install -Dm644 System.map "$pkgdir/boot/System.map-$kv$lv"
+install -Dm644 .config "$pkgdir/boot/config-$kv$lv"
+install -Dm644 $pkgfiles/modprobe-snd-hda-intel.conf "$pkgdir/usr/lib/modprobe.d/snd-hda-intel-libre.conf"
+# build and source links point into the build tree
+rm -f "$pkgdir"/usr/lib/modules/*/build "$pkgdir"/usr/lib/modules/*/source
+# the build tree for out-of-tree modules (linux-devel): what `make -C <it>
+# M=<module>` needs, as distributions ship it (configuration and symbol
+# versions, the built scripts/, headers, objtool, x86's Makefiles, Kconfig)
+krel=$(make -s kernelrelease)
+# kernel-keep (the next upgrade keeps this kernel): the package's kernel files, for it to read; asking apk from an install script waits for apk's own lock
+install -d "$pkgdir/usr/lib/kernel-keep"
+printf '%s\n' "boot/vmlinuz-$kv$lv" "boot/System.map-$kv$lv" "boot/config-$kv$lv" "usr/lib/modules/$krel/modules.dep" > "$pkgdir/usr/lib/kernel-keep/linux-libre.manifest"
+b="$pkgdir/usr/src/linux-$krel"
+install -Dt "$b" -m644 .config Makefile Module.symvers System.map
+install -Dt "$b/kernel" -m644 kernel/Makefile
+install -Dt "$b/arch/x86" -m644 arch/x86/Makefile arch/x86/Makefile_32.cpu
+install -Dt "$b/arch/x86/kernel" -m644 arch/x86/kernel/asm-offsets.s
+cp -a scripts include "$b/"
+cp -a arch/x86/include "$b/arch/x86/"
+install -Dt "$b/tools/objtool" tools/objtool/objtool
+find . -name 'Kconfig*' -not -path './debian/*' | while read -r k; do install -Dm644 "$k" "$b/$k"; done
+# object files and build leftovers in scripts/ are not needed
+find "$b/scripts" -name '*.o' -delete -o -name '.*.cmd' -delete
+ln -s "../../../src/linux-$krel" "$pkgdir/usr/lib/modules/$krel/build"
+test -x "$b/scripts/mod/modpost" && test -f "$b/Module.symvers"
+'''
+
+# the build tree out-of-tree modules are built against (ZFS's)
+[subpackages.devel]
+summary = "Build tree for out-of-tree kernel modules"
+paths   = ["/usr/src", "/usr/lib/modules/*/build"]
+depends = ["linux-libre"]
