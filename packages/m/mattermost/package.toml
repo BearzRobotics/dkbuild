@@ -26,11 +26,13 @@
 # 2026-12-22 (r5): r4 got through npm ci and failed in the web app build: parcel (@mattermost/shared's `parcel build`) spawns `ps`
 # ("spawn ps ENOENT"), which the build root did not have; procps is a hostdep now.
 # 2026-12-22 (r6): r5's web app build stopped on @parcel/watcher: libstdc++.so.6 is not found (see environment; gcc is a builddep).
+# 2026-12-23 (r7): r6's libstdc++ failed to load against LLVM's libunwind as libgcc_s ("__udivmodti4: symbol not found"): libgcc_s.so.1 is now
+# GCC's own, from the same gcc package, for every addon (it has the _Unwind_* functions too).
 # 2026-12-20 (the user): the dinit service files are installed in /usr/lib/dinit.d (they were in /etc/dinit.d, which is for the
 # administrator: overrides and the boot.d links that enable a service).
 name = "mattermost"
 version = "12.1.0"
-release = 6
+release = 7
 summary = "Open-source team chat and collaboration platform (Team Edition)"
 license = "MIT AND AGPL-3.0-only AND Apache-2.0"
 homepage = "https://mattermost.com"
@@ -53,9 +55,9 @@ export HOME=/tmp/home npm_config_cache=/tmp/npm-cache npm_config_offline=true \
     npm_config_audit=false npm_config_fund=false npm_config_update_notifier=false
 export NODE_OPTIONS=--max-old-space-size=8192
 # Rust-based npm addons (swc, lightningcss, rollup...) built for musl link libgcc_s.so.1, which this system
-# does not have; LLVM's libunwind has the same _Unwind_* functions (private link, as vikunja)
+# does not have; GCC 16 (the gcc builddep) has it in /usr/lib/gcc16/lib, linked privately here (r7; r1-r6 used LLVM's libunwind)
 mkdir -p /tmp/gccshim
-ln -sf /usr/lib/libunwind.so.1 /tmp/gccshim/libgcc_s.so.1
+ln -sf /usr/lib/gcc16/lib/libgcc_s.so.1 /tmp/gccshim/libgcc_s.so.1
 # r6: @parcel/watcher's musl addon (parcel build of @mattermost/shared) also needs GCC's libstdc++.so.6 ("Error loading shared library
 # libstdc++.so.6"); the `gcc` package keeps it in /usr/lib/gcc16/lib (as libera-suite does for sharp).
 ln -sf /usr/lib/gcc16/lib/libstdc++.so.6 /tmp/gccshim/libstdc++.so.6
