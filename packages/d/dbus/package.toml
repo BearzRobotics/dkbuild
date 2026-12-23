@@ -12,7 +12,10 @@ version = "1.16.6"
 # r7: scripts/post-install and post-upgrade make dbus-daemon-launch-helper root:dbus 4750. It shipped 0755, so the system bus
 # could not start any service on demand ("The permission of the setuid helper is not correct"). A script, because the recipe
 # cannot give a packaged file a group.
-release = 1
+# r2 (2026-12-23, the user): dbus-launch (the only program that links libX11, for X11 autolaunch) is the subpackage dbus-x11, installed
+# beside dbus whenever libx11 is installed (install_if). The base system had libx11, libxcb, libxau and libxdmcp only because of it
+# (found by tests/base-closure.sh). X11 autolaunch stays enabled; a system with no X11 library no longer carries the program.
+release = 2
 summary = "Message bus system"
 license = "GPL-2.0-or-later"
 homepage = "https://dbus.freedesktop.org"
@@ -56,6 +59,7 @@ build = '''
 install = '''
 %meson_install
 rm -rf "$pkgdir/run"
+test -x "$pkgdir/usr/bin/dbus-launch"
 # service file
 install -Dm755 $pkgfiles/dbus-session.wrapper "$pkgdir/usr/lib/dbus-session.wrapper"
 # x11 support
@@ -63,3 +67,11 @@ install -dm755 "$pkgdir/etc/X11/Xsession.d"
 install -Dm755 $pkgfiles/01dbus-env "$pkgdir/etc/X11/Xsession.d/01dbus-env"
 # sysuser and tmpfiles
 '''
+
+# dbus-launch starts a session bus for an X11 session that has none (libdbus runs it when DISPLAY is set and no bus address is). It is
+# the only program linked to libX11, so it is split off: a system without X11 libraries (the base) does not pull them in. install_if puts
+# it back on every system that has libx11.
+[subpackages.x11]
+summary = "X11 session bus launcher (dbus-launch)"
+paths   = ["/usr/bin/dbus-launch"]
+install_if = ["dbus", "libx11"]
