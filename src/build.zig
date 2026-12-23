@@ -2259,6 +2259,12 @@ fn updateCatalog(arena: Allocator, io: std.Io, opts: Options, repo_abs: []const 
     }
     const key_abs = absPath(arena, io, opts.key) catch return;
     catalog.publish(arena, io, repo_abs, key_abs) catch |err| out("warning: catalog: catalog.json not written: {s}\n", .{@errorName(err)});
+    // licenses.json is remade only when it is missing, older than licenses.toml, or lacks a package just published (it is a pass over every recipe)
+    var names: std.ArrayList([]const u8) = .empty;
+    for (pkgs) |pk| names.append(arena, pk.name) catch return;
+    if (!catalog.licensesCurrent(arena, io, opts.root, repo_abs, names.items)) {
+        catalog.publishLicenses(arena, io, opts.root, repo_abs, key_abs) catch |err| out("warning: catalog: licenses.json not written: {s}\n", .{@errorName(err)});
+    }
 }
 
 /// `apk mkndx` over every package in repo/<arch>/, signed: one build at a time
@@ -2499,6 +2505,11 @@ pub fn catalogCmd(arena: Allocator, io: std.Io, opts: Options, rebuild: bool) Bu
         return error.BuildFailed;
     };
     out("wrote {s}/{s} and {s}.sig\n", .{ repo_rel, catalog.catalog_name, catalog.catalog_name });
+    catalog.publishLicenses(arena, io, opts.root, repo_abs, key_abs) catch |err| {
+        out("error: cannot write {s}: {s}\n", .{ catalog.licenses_name, @errorName(err) });
+        return error.BuildFailed;
+    };
+    out("wrote {s}/{s} and {s}.sig\n", .{ repo_rel, catalog.licenses_name, catalog.licenses_name });
 }
 
 fn catalogBackfill(arena: Allocator, io: std.Io, opts: Options, repo_abs: []const u8, todo: []const []const u8) BuildError!void {

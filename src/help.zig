@@ -28,7 +28,7 @@ pub const top =
     \\    world                         build every recipe in the tree that is out of date
     \\    enqueue [NAME]...             ask a running pkg or world to build these next
     \\    prune                         remove superseded packages from repo/ and rebuild the index
-    \\    catalog                       write the signed catalog.json (the packages' desktop entries)
+    \\    catalog                       write the signed catalog.json (the packages' desktop entries) and licenses.json (free or not)
     \\  Images and discs
     \\    image FILE.toml               make a root filesystem, tarball, squashfs or live ISO from repo/
     \\    discs FILE.toml               write the repository or the sources as ISO images
@@ -239,7 +239,8 @@ const texts = [_]struct { name: []const u8, text: []const u8 }{
     \\    dkbuild [--tree DIR] catalog [--rebuild] [--key FILE]
     \\
     \\Writes catalog.json and its .sig next to the repository index in repo/ARCH/: the desktop entries of the packages,
-    \\for software stores. A build does this for what it publishes; use catalog after packages were added another way.
+    \\for software stores. Also licenses.json (and .sig): which packages are free software, for every recipe (`dkbuild licenses`).
+    \\A build does this for what it publishes; use catalog after packages were added another way.
     \\No tree lock: it may run beside a build.
     \\
     \\OPTIONS:

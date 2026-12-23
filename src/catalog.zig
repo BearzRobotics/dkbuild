@@ -266,10 +266,15 @@ pub fn unrecorded(arena: Allocator, io: std.Io, repo_dir: []const u8) ![]const [
 /// Writes the catalog (atomically) and its signature: `<repo>/catalog.json` and `.sig`. `key` is the
 /// repository's private key; openssl does the signing (the key is read by openssl only).
 pub fn publish(arena: Allocator, io: std.Io, repo_dir: []const u8, key: []const u8) !void {
-    const json = try assemble(arena, io, repo_dir);
-    const final = try std.fs.path.join(arena, &.{ repo_dir, catalog_name });
+    try publishBytes(arena, io, repo_dir, key, catalog_name, try assemble(arena, io, repo_dir));
+}
+
+/// `<repo>/<name>` and `<name>.sig` from `data`, signed like Packages.adb (RSA SHA-256, base64): written beside the final names and
+/// renamed, the signature first, so a reader that sees the new file finds a signature that matches it.
+pub fn publishBytes(arena: Allocator, io: std.Io, repo_dir: []const u8, key: []const u8, name: []const u8, data: []const u8) !void {
+    const final = try std.fs.path.join(arena, &.{ repo_dir, name });
     const part = try std.fmt.allocPrint(arena, "{s}.part", .{final});
-    try Dir.cwd().writeFile(io, .{ .sub_path = part, .data = json });
+    try Dir.cwd().writeFile(io, .{ .sub_path = part, .data = data });
     errdefer Dir.cwd().deleteFile(io, part) catch {};
     const sig_bin = try std.fmt.allocPrint(arena, "{s}.sigbin", .{final});
     defer Dir.cwd().deleteFile(io, sig_bin) catch {};
@@ -279,9 +284,42 @@ pub fn publish(arena: Allocator, io: std.Io, repo_dir: []const u8, key: []const 
     if (b64.term != .exited or b64.term.exited != 0 or b64.stdout.len == 0) return error.SigningFailed;
     const sig_part = try std.fmt.allocPrint(arena, "{s}.sig.part", .{final});
     try Dir.cwd().writeFile(io, .{ .sub_path = sig_part, .data = try std.fmt.allocPrint(arena, "{s}\n", .{std.mem.trim(u8, b64.stdout, " \r\n")}) });
-    // the signature first: a reader that sees the new catalog must find a signature that matches it
     try Dir.cwd().rename(sig_part, Dir.cwd(), try std.fmt.allocPrint(arena, "{s}.sig", .{final}), io);
     try Dir.cwd().rename(part, Dir.cwd(), final, io);
+}
+
+/// `licenses.json` next to the catalog: which packages are free software (`dkbuild licenses --json`; src/scripts/licenses.py),
+/// for every recipe and its declared subpackages, signed like the catalog. Unlike the catalog it also covers packages with no desktop entry.
+pub const licenses_name = "licenses.json";
+
+/// True when `<repo>/licenses.json` exists, is not older than the tree's licenses.toml, and names every package in `names`
+/// (a package published since it was written makes it stale).
+pub fn licensesCurrent(arena: Allocator, io: std.Io, root: []const u8, repo_dir: []const u8, names: []const []const u8) bool {
+    const path = std.fs.path.join(arena, &.{ repo_dir, licenses_name }) catch return false;
+    const st = Dir.cwd().statFile(io, path, .{}) catch return false;
+    const toml = std.fs.path.join(arena, &.{ root, "licenses.toml" }) catch return false;
+    if (Dir.cwd().statFile(io, toml, .{})) |t| {
+        if (t.mtime.nanoseconds > st.mtime.nanoseconds) return false;
+    } else |_| {}
+    const text = Dir.cwd().readFileAlloc(io, path, arena, .limited(64 << 20)) catch return false;
+    for (names) |n| {
+        const needle = std.fmt.allocPrint(arena, "\"package\": \"{s}\"", .{n}) catch return false;
+        if (std.mem.indexOf(u8, text, needle) == null) return false;
+    }
+    return true;
+}
+
+/// Runs the embedded licenses script over the tree's recipes and publishes its JSON (signed) in `repo_dir`.
+pub fn publishLicenses(arena: Allocator, io: std.Io, root: []const u8, repo_dir: []const u8, key: []const u8) !void {
+    const dir = try std.fs.path.join(arena, &.{ root, "work", "licenses" });
+    try Dir.cwd().createDirPath(io, dir);
+    const script = try std.fs.path.join(arena, &.{ dir, "licenses.py" });
+    const json_path = try std.fs.path.join(arena, &.{ dir, "licenses.json" });
+    try Dir.cwd().writeFile(io, .{ .sub_path = script, .data = @embedFile("scripts/licenses.py") });
+    const run = try std.process.run(arena, io, .{ .argv = &.{ "python3", "-I", script, root, "--json", json_path } });
+    if (run.term != .exited or run.term.exited != 0) return error.LicensesFailed;
+    const data = try Dir.cwd().readFileAlloc(io, json_path, arena, .limited(64 << 20));
+    try publishBytes(arena, io, repo_dir, key, licenses_name, data);
 }
 
 // ---- tests ---------------------------------------------------------------------------------------------------
@@ -441,4 +479,18 @@ test "a record is replaced, not appended to (a rebuilt package)" {
     const v = try std.json.parseFromSliceLeaky(std.json.Value, a, try assemble(a, io, repo), .{});
     try std.testing.expectEqual(@as(usize, 1), v.array.items.len);
     try std.testing.expectEqualStrings("New", v.array.items[0].object.get("name").?.string);
+}
+
+test "licensesCurrent: missing, stale (a package it lacks), and current" {
+    const io = std.testing.io;
+    var st = testArena();
+    defer st.deinit();
+    const a = st.allocator();
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const base = try tmp.dir.realPathFileAlloc(io, ".", a);
+    try std.testing.expect(!licensesCurrent(a, io, base, base, &.{"htop"}));
+    try tmp.dir.writeFile(io, .{ .sub_path = licenses_name, .data = "[\n {\n  \"package\": \"htop\",\n  \"status\": \"free\"\n }\n]\n" });
+    try std.testing.expect(licensesCurrent(a, io, base, base, &.{"htop"}));
+    try std.testing.expect(!licensesCurrent(a, io, base, base, &.{ "htop", "reticulum" }));
 }
