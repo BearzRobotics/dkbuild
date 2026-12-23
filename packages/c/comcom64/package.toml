@@ -7,7 +7,9 @@
 name = "comcom64"
 version = "0.5"
 # r2 (same release, never built): see build.
-release = 2
+# r3 (2026-12-22): r2 failed in install: the top-level `install` target is install_64 plus install_32, and src/32 (the comcom32 part, not built) stops with
+# "Build it first or run make fetch". Install only the 64-bit part, with prefix=/usr (the generated config left it at /usr/local, so command.com went to /usr/local/share).
+release = 3
 summary = "64-bit DOS command interpreter for dosemu2"
 license = "GPL-3.0-or-later"
 homepage = "https://github.com/dosemu2/comcom64"
@@ -28,5 +30,7 @@ build = '''
 (unset srcdir; %make 64)
 '''
 install = '''
-(unset srcdir; %make_install install_64)
+(unset srcdir; make -C src install DESTDIR="$pkgdir" prefix=/usr)
+test -f "$pkgdir/usr/share/comcom64/comcom64.exe"
+test -L "$pkgdir/usr/share/comcom64/command.com"
 '''

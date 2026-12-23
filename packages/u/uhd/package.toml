@@ -16,7 +16,7 @@ name = "uhd"
 version = "4.11.0.0"
 # r2 (2026-12-17): r1 failed in configure: lib/usrp/common/CMakeLists.txt needs find_package(Protobuf) and gRPC for the MPM server stubs of the network USRPs (ENABLE_MPMD, default ON; N300/N320/
 # E3xx/X400 depend on it). protobuf and grpc (protoc, grpc_cpp_plugin) are in the tree: added as hostdeps and builddeps instead of turning MPMD off.
-release = 2
+release = 3
 summary = "USRP Hardware Driver for Ettus Research software-defined radios"
 license = "GPL-3.0-or-later"
 homepage = "https://github.com/EttusResearch/uhd"
@@ -39,6 +39,12 @@ export CXXFLAGS="$CXXFLAGS -include cstdint -include cstdlib -include cstring -i
 setup = '''
 sed -i '/# Generate protobuf stubs for MPM server/,/find_package(gRPC REQUIRED)/ s/^    if(WIN32)$/    if(TRUE)/' host/lib/usrp/common/CMakeLists.txt
 grep -A3 'Generate protobuf stubs' host/lib/usrp/common/CMakeLists.txt | grep -q 'if(TRUE)'
+# r2 (third fix, 2026-12-22): upstream 4.11.0.0 dropped rpclib for gRPC but host/lib/CMakeLists.txt still calls UHD_LIB_ADD_RPCLIB(uhd_static) for the static
+# library (ENABLE_STATIC_LIBS with ENABLE_MPMD); the macro is defined nowhere ("Unknown CMake command"). The shared library links protobuf and gRPC itself a few lines
+# above, so the call becomes the same link for uhd_static.
+sed -i 's/^        UHD_LIB_ADD_RPCLIB(uhd_static)$/        target_link_libraries(uhd_static PRIVATE protobuf::libprotobuf gRPC::grpc++)/' host/lib/CMakeLists.txt
+grep -q 'target_link_libraries(uhd_static PRIVATE protobuf::libprotobuf gRPC::grpc++)' host/lib/CMakeLists.txt
+test -z "$(grep 'UHD_LIB_ADD_RPCLIB' host/lib/CMakeLists.txt)"
 pyver=$(python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])')
 cd host
 %cmake \

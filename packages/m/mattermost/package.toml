@@ -27,7 +27,7 @@
 # administrator: overrides and the boot.d links that enable a service).
 name = "mattermost"
 version = "12.1.0"
-release = 3
+release = 4
 summary = "Open-source team chat and collaboration platform (Team Edition)"
 license = "MIT AND AGPL-3.0-only AND Apache-2.0"
 homepage = "https://mattermost.com"
@@ -63,12 +63,16 @@ node /dkbuild/npm-offline.js /tmp/npm-cache package-lock.json
 # dependency by running `npm install` inside it (all its devDependencies, from the registry: r3 failed with ENOTCACHED
 # for @babel/cli, "git dep preparation failed", although --ignore-scripts is given). Its built lib/ is in the tarball and
 # the script only patches development tools, so the script line is removed from the copy of the tarball that goes into the cache.
+# r4 (2026-12-22): r3 failed the same way: pacote also prepares a git dependency that has a "build" script (postinstall,
+# build, preinstall, install, prepack, prepare are the ones it checks), and react-bootstrap's "build" (cross-env ... tools/build.js,
+# needs its devDependencies) is there too. That line is removed as well; lib/ is already built.
 mkdir -p /tmp/gitsrc /tmp/rb
 cp /build/sources/marked-git.tar.gz /tmp/gitsrc/
 tar -xzf /build/sources/react-bootstrap-git.tar.gz -C /tmp/rb
 rbdir=$(ls -d /tmp/rb/*/)
 sed -i '/^    "postinstall": "patch-package",$/d' "$rbdir/package.json"
-! grep -q patch-package "$rbdir/package.json"
+sed -i '/^    "build": "cross-env NODE_OPTIONS=--openssl-legacy-provider node tools\/build.js",$/d' "$rbdir/package.json"
+test -z "$(grep -E '^    "(postinstall|build)":' "$rbdir/package.json")"
 test -f "$rbdir/lib/index.js"
 tar -czf /tmp/gitsrc/react-bootstrap-git.tar.gz -C /tmp/rb "$(basename "$rbdir")"
 node -e '
