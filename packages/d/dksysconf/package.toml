@@ -1,3 +1,9 @@
+# r5 (2026-12-23, the user): `dksysconf snapshot` (spec 15.1, the packages backend: create, list, restore, delete, prune), and the apk commit hook that takes a snapshot before each
+# transaction: /usr/lib/apk/commit_hooks.d/dksysconf-snapshot (apk reads lib/apk/commit_hooks.d; /lib is a link to usr/lib). The patch now also carries src/ (src/snapshot.zig is new,
+# src/main.zig wires it in): it is `git diff v0.1.0-rc.7 HEAD -- src rules.d libexec` of the dksysconf repository, as before for rules.d and libexec. Tried by hand on the test machine
+# (restore --yes, both ways); the hook inside apk is NOT tried yet. apk's package cache (/etc/apk/cache) is NOT turned on by this package: a restore can only install a version that the cache
+# or a repository still has, and the unstable repository drops old versions; enabling the cache grows the disk without a cleanup that keeps what snapshots need, so that is a later step.
+# /etc/dksysconf/snapshots.toml (enabled, keep, on_failure) is read when it exists; without it the defaults are on, keep 5, warn. To turn it off: enabled = "no".
 # r4 (2026-12-22, the user: put the X server choice into dksysconf, and port its helper scripts to dksh): patches/rules-and-helpers.patch is `git diff v0.1.0-rc.7 HEAD -- rules.d libexec`
 # of the dksysconf repository (commit 7706159 and the commits before it): rules.d/55-selinux.toml (it was this recipe's own patch before), rules.d/65-xserver.toml (task
 # xserver-choice: XLibre or X.org, by the choice in /etc/dksysconf/xserver, never from a trigger; it has no `when`, so the `triggers` line below does not change),
@@ -27,7 +33,7 @@
 # file, commit 7e90023) and cut a release; then the patch goes (rules.d/*.toml is installed by the glob below).
 name = "dksysconf"
 version = "0.1.0_rc7"
-release = 4
+release = 5
 summary = "System setup after package changes: caches, accounts, permissions"
 license = "GPL-2.0-or-later"
 homepage = "https://github.com/BearzRobotics/dksysconf"
@@ -62,6 +68,10 @@ head -n 1 "$pkgdir/usr/libexec/dksysconf/pam-selinux" | grep -qx '#!/usr/bin/dks
 head -n 1 "$pkgdir/usr/libexec/dksysconf/xserver-select" | grep -qx '#!/usr/bin/dksh'
 test -f "$pkgdir/usr/lib/dksysconf/rules.d/65-xserver.toml"
 test -f "$pkgdir/usr/lib/dksysconf/rules.d/55-selinux.toml"
+install -Dm755 libexec/apk-commit-hook "$pkgdir/usr/lib/apk/commit_hooks.d/dksysconf-snapshot"
+# the hook is a POSIX sh script that apk runs for every transaction: it must keep its interpreter line, and snapshot must be a command of the built program
+head -n 1 "$pkgdir/usr/lib/apk/commit_hooks.d/dksysconf-snapshot" | grep -qx '#!/bin/sh'
+"$pkgdir/usr/sbin/dksysconf" --root /nonexistent snapshot list | grep -q 'No snapshots'
 install -Dm644 docs/manpage/dksysconf.1.md "$pkgdir/usr/share/man/man1/dksysconf.1.md"
 install -Dm644 docs/manpage/dksysconf.rule.5.md "$pkgdir/usr/share/man/man5/dksysconf.rule.5.md"
 install -Dm644 LICENSE "$pkgdir/usr/share/licenses/dksysconf/LICENSE"
