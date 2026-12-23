@@ -4,16 +4,16 @@
 # default.xex by `rexglue codegen` at build time (the repository's `generated/` is git-ignored; only generated/rexglue.cmake is
 # in it), so there is nothing to build here without the user's disc. What this package ships is therefore the pinned source
 # tree and two helpers:
-#   /usr/share/fable-2-recomp/src       the project, the ReXGlue SDK fork and the SDK's dependencies, all as source
+#   /usr/share/fable-2-recomp/src       the project's source (the ReXGlue SDK it links against is the package rexglue-sdk)
 #   /usr/bin/fable-2-build              copies that tree to ~/.local/share/fable-2-recomp/src, runs the recompiler on
-#                                       ~/.local/share/fable-2-recomp/game/default.xex and builds build/fable_2 (as build.sh does)
+#                                       ~/.local/share/fable-2-recomp/game/default.xex and builds build/fable_2 against the
+#                                       installed SDK (find_package(rexglue), CMAKE_PREFIX_PATH=/usr/lib/rexglue-sdk)
 #   /usr/bin/fable-2                    runs build/fable_2 --game_data_root=<game dir> (saves/logs/cache land in build/)
 # Upstream's Linux release tarball is not repackaged: it is a glibc build and contains game code recompiled from a disc.
-# The SDK's submodules (thirdparty/rexglue-sdk is himdo/rexglue-sdk at bc85af4, whose thirdparty/ holds more submodules) are
-# source entries at the commits that tree pins (taken from the SDK tree, not from the project's rexglue-sdk-submodule-pins.txt,
-# which differs for sdl3, vulkan-loader and moltenvk). Not fetched: moltenvk and vulkan-loader (Apple only), tracy (off:
-# -DREXGLUE_ENABLE_TRACY=OFF), catch2 (tests off), the FidelityFX SDK (REXGLUE_ENABLE_FIDELITYFX is off, its FetchContent is not
-# reached); libmspack is vendored in the SDK tree. Three small source edits for musl and libc++ are in install (r7).
+# r9 (2026-12-23, the user: the engine's source ships with the project, so prebuild it and the user only provides the iso): the SDK, its
+# submodule sources, the musl/libc++ source edits and the SDK's tests moved to the package rexglue-sdk, built once by the maintainer.
+# What the user still compiles is the game's own code (generated from the user's default.xex, so it cannot be shipped) and the project's
+# sources, a much smaller build than the whole SDK with SDL3, FFmpeg and glslang.
 # The build (done by the user, with this tree's clang 23 and libc++; upstream wants Clang 20 and says 22 is untested) is
 # UNVERIFIED: the first log will name the first error.
 # The launcher (cross-platform since 1.7.0) is its own package, fable-2-launcher (rundep, r6). The disc extractor, tools/x360extract of the same tree, is its own package,
@@ -21,124 +21,44 @@
 # 2026-12-17 release 2: rundeps gain x360extract; README.FenrirOS names it instead of "another tool".
 name = "fable-2-recomp"
 version = "1.7.0"
-release = 8
+release = 9
 summary = "Fable II, natively recompiled (ReXGlue SDK, Vulkan); build it from your own game disc"
 license = "MIT AND LGPL-2.1-or-later AND Zlib AND BSD-3-Clause"
 homepage = "https://github.com/himdo/fable-2-recomp"
 archs = ["x86_64"]
-# Needed by fable-2-build on the user's machine: the toolchain, the SDL3 dependencies (SDL is built from source inside the
-# SDK; it needs the X11/Wayland/audio headers and the build is offline), and the Vulkan loader the game loads at run time.
+# Needed by fable-2-build on the user's machine: the toolchain for the game's own code, the prebuilt SDK, and the Vulkan loader the game loads at run time.
 rundeps = [
-    "x360extract", "fable-2-launcher", "binutils-powerpc-none-elf", "llvm", "llvm-clang", "llvm-lld", "cmake", "ninja", "python", "pkgconf", "make",
-    "vulkan-loader", "mesa", "libglvnd-devel",
-    # r7: what compiling C++ needs (without them CMake's first test program fails to link), XTEST for SDL, libucontext for the SDK
-    "musl-devel", "linux-headers", "llvm-libcxx-devel", "libxtst-devel", "libucontext-devel",
-    "libx11-devel", "libxcb-devel", "libxext-devel", "libxrandr-devel", "libxcursor-devel", "libxi-devel", "libxfixes-devel",
-    "libxscrnsaver-devel", "libxkbcommon-devel", "wayland-devel", "wayland-protocols", "libdecor-devel", "libdrm-devel",
-    "alsa-lib-devel", "pipewire-devel", "dbus-devel", "eudev-devel",
+    "rexglue-sdk", "x360extract", "fable-2-launcher", "llvm", "llvm-clang", "llvm-lld", "cmake", "ninja", "python", "pkgconf", "make",
+    "vulkan-loader", "mesa",
+    # what compiling C++ needs (without them CMake's first test program fails to link); the SDK itself is prebuilt
+    "musl-devel", "linux-headers", "llvm-libcxx-devel", "libucontext-devel",
 ]
 options = ["!check", "!strip"]
 
 source = [
     { url = "https://github.com/himdo/Fable-2-Recomp/archive/5162170370008b38fc88c6dd71af532548e1476e.tar.gz", sha256 = "6098681d5ee10fdbe9e8d18228996f6762e57cc9a92e4bf31b87c40adceb865f" },
-    { url = "https://github.com/himdo/rexglue-sdk/archive/bc85af4a544709b3d87d12099332e4671c511224.tar.gz", sha256 = "284710f1a8fdb242399ab25874c020c256236120b6f5e403b7c7a437a65a7846" },
-    { url = "https://github.com/wmarti/FFmpeg/archive/0604b464c7cb4ebc94940cf1f324a3b26b87717c.tar.gz", sha256 = "cb05b8b2a0ea051150bd70bc98091cd1e27f92f5000b48bbfe3828b0e89d4991" },
-    { url = "https://github.com/CLIUtils/CLI11/archive/bfffd37e1f804ca4fae1caae106935791696b6a9.tar.gz", sha256 = "03c9b7921b8f99ca39ae660b03ebf9bd5a3f4280201f7d04bc5639b1e0496401" },
-    { url = "https://github.com/fmtlib/fmt/archive/407c905e45ad75fc29bf0f9bb7c5c2fd3475976f.tar.gz", sha256 = "2bc1fe4a5b6d5d6a614239b4ca1d520e66e152a02d3d262684d26dfd6ab3438a" },
-    { url = "https://github.com/KhronosGroup/glslang/archive/f4f1d8a352ca1908943aea2ad8c54b39b4879080.tar.gz", sha256 = "8732f10351cc68c50aea6820fbc50e5d86f44da39205728e18b6300a404068ea" },
-    { url = "https://github.com/ocornut/imgui/archive/6d910d5487d11ca567b61c7824b0c78c569d62f0.tar.gz", sha256 = "b715a3226320aaebaea79dc6af6405ae37cdcb479817fddaef12a17d8bd15a3a" },
-    { url = "https://github.com/pantor/inja/archive/7d1b4600b68595085a949743331c2e5673f511ea.tar.gz", sha256 = "e86aee0376a9ae726bff9d9309e1319bc6e9ddce3d3204df21953aa6f0d96899" },
-    { url = "https://github.com/pavel-kirienko/o1heap/archive/388a73fd9007300e5130c5fe352d9ce3288b6dde.tar.gz", sha256 = "b9c6c40d1eda938028c8a9e3d1de3a4e0762bd6253bcaef37169e8962e8a5ec9" },
-    { url = "https://github.com/libsdl-org/SDL/archive/147a8ee32dbf9ac02f3794964490687b6bbda1bc.tar.gz", sha256 = "29d9362282d347b8ae25c7f572a535e72de0749e60528abb1523daaf43d072fd" },
-    { url = "https://github.com/simd-everywhere/simde/archive/71fd833d9666141edcd1d3c109a80e228303d8d7.tar.gz", sha256 = "72b2c14a487560b7eb203795f2c2fead5c7499662e639944cca2a9bb19f09029" },
-    { url = "https://github.com/gabime/spdlog/archive/79524ddd08a4ec981b7fea76afd08ee05f83755d.tar.gz", sha256 = "c6dee844e35a54cc80e3ab76aae2310763e0b49c7397549dfa4d4657d9737138" },
-    { url = "https://github.com/KhronosGroup/SPIRV-Headers/archive/29981f65241605e08b0ede4cfeb999fe3b723c6a.tar.gz", sha256 = "232899f1ad4104fb5bc377b94596c7621575eee62ad9a9e8f929b63a7dd8a7ad" },
-    { url = "https://github.com/KhronosGroup/SPIRV-Tools/archive/9a49b0883b9b635689a85b5647dbfcb223268151.tar.gz", sha256 = "5cd1a935296c324e7bfa8f0e4c223742ac490d45d6af0577fa3c2cf7e1a7dd22" },
-    { url = "https://github.com/marzer/tomlplusplus/archive/30172438cee64926dc41fdd9c11fb3ba5b2ba9de.tar.gz", sha256 = "291254ffe7f2433f90deef878d0d9335534a350a958ea23ecf511b7b2277bf7f" },
-    { url = "https://github.com/nemtrif/utfcpp/archive/63d64de49fd6b829f7c8694df5ab2ee625cb7134.tar.gz", sha256 = "f11186e50579ba4404ad531be74f30b31fa8986abe54f4742cfef52009a4f614" },
-    { url = "https://github.com/KhronosGroup/Vulkan-Headers/archive/e3b1eec08173d6b825cd3ac88c885a63b621504a.tar.gz", sha256 = "f492279345cbc10708b64fcd432b3ff6c8246a5837c4db2b649abba00cf82208" },
-    { url = "https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator/archive/1d8f600fd424278486eade7ed3e877c99f0846b1.tar.gz", sha256 = "04b278f5a185ef75a7ea988e0e76ddd0b2f2186bf56dd90625159972a47dcb3b" },
-    { url = "https://github.com/Cyan4973/xxHash/archive/e626a72bc2321cd320e953a0ccf1584cad60f363.tar.gz", sha256 = "34e71c085636fbc1726482996d92719d0a16e6a6097970ecf2990a27b3821162" },
-    # Catch2, for the SDK's tests (fable-2-build --tests)
-    { url = "https://github.com/catchorg/Catch2/archive/88abf9bf325c798c33f54f6b9220ef885b267f4f.tar.gz", sha256 = "e56b842c60039f19462711721c1036cc7b11f0e22e96cf69e187c551794df720" },
     # zlib-ng, which the project's CMake would clone at configure time (src/core/hotfunc/zlib/native_inflate.cmake)
     { url = "https://github.com/zlib-ng/zlib-ng/archive/860e4cff7917d93f54f5d7f0bc1d0e8b1a3cb988.tar.gz", sha256 = "97f98a25fc3e27cda4f6972dbdac9db15175969e766e17c3db67d0dab897dcec" },
 ]
 
 install = '''
-sdk=../rexglue-sdk-bc85af4a544709b3d87d12099332e4671c511224
 dest="$pkgdir/usr/share/fable-2-recomp/src"
 mkdir -p "$dest"
 cp -a . "$dest"
-# The SDK goes where the project's .gitmodules puts it (the archive has an empty thirdparty/rexglue-sdk).
-rmdir "${dest:?}/thirdparty/rexglue-sdk"
-cp -a "$sdk" "$dest/thirdparty/rexglue-sdk"
-# r4 (2026-12-18): the SDK carries prebuilt PowerPC binutils (glibc and Windows programs), used only by its tests (REXGLUE_BUILD_TESTS is off).
-# They made the package ask for libc.so.6, which this system does not have, so it could not be installed.
-rm -rf "$dest/thirdparty/rexglue-sdk/tools/binutils"
-test ! -e "$dest/thirdparty/rexglue-sdk/tools/binutils"
-# The SDK's own submodules, at the commits its tree pins (each source is unpacked next to this one as NAME-COMMIT). The
-# archives of the SDK has empty directories there.
-tp="$dest/thirdparty/rexglue-sdk/thirdparty"
-place() {
-    # place <archive directory> <thirdparty directory> <a path that must exist in it>
-    rm -rf "${tp:?}/${2:?}"
-    cp -a "../$1" "$tp/$2"
-    test -e "$tp/$2/$3"
-}
-place FFmpeg-0604b464c7cb4ebc94940cf1f324a3b26b87717c FFmpeg libavcodec
-place CLI11-bfffd37e1f804ca4fae1caae106935791696b6a9 cli11 include
-place fmt-407c905e45ad75fc29bf0f9bb7c5c2fd3475976f fmt CMakeLists.txt
-place glslang-f4f1d8a352ca1908943aea2ad8c54b39b4879080 glslang CMakeLists.txt
-place imgui-6d910d5487d11ca567b61c7824b0c78c569d62f0 imgui imgui.h
-place inja-7d1b4600b68595085a949743331c2e5673f511ea inja single_include
-place o1heap-388a73fd9007300e5130c5fe352d9ce3288b6dde o1heap o1heap/o1heap.c
-place SDL-147a8ee32dbf9ac02f3794964490687b6bbda1bc sdl3 CMakeLists.txt
-place simde-71fd833d9666141edcd1d3c109a80e228303d8d7 simde simde
-place spdlog-79524ddd08a4ec981b7fea76afd08ee05f83755d spdlog CMakeLists.txt
-place SPIRV-Headers-29981f65241605e08b0ede4cfeb999fe3b723c6a spirv-headers CMakeLists.txt
-place SPIRV-Tools-9a49b0883b9b635689a85b5647dbfcb223268151 spirv-tools CMakeLists.txt
-place tomlplusplus-30172438cee64926dc41fdd9c11fb3ba5b2ba9de tomlplusplus include
-place utfcpp-63d64de49fd6b829f7c8694df5ab2ee625cb7134 utfcpp CMakeLists.txt
-place Vulkan-Headers-e3b1eec08173d6b825cd3ac88c885a63b621504a vulkan-headers CMakeLists.txt
-place VulkanMemoryAllocator-1d8f600fd424278486eade7ed3e877c99f0846b1 vulkan-memory-allocator CMakeLists.txt
-# (r3: the check was `cmake`, which xxHash does not have, and the install stopped silently there; xxhash.h is its header.)
-place xxHash-e626a72bc2321cd320e953a0ccf1584cad60f363 xxHash xxhash.h
-# r5 (2026-12-18, the user wants the SDK's tests too): Catch2, and in place of the removed prebuilt tools, links to this system's
-# binutils-powerpc-none-elf where the test pipeline looks for them.
-place Catch2-88abf9bf325c798c33f54f6b9220ef885b267f4f catch2 extras/Catch.cmake
-mkdir -p "$dest/thirdparty/rexglue-sdk/tools/binutils"
-for t in as ld nm; do
-    ln -s /usr/bin/powerpc-none-elf-$t "$dest/thirdparty/rexglue-sdk/tools/binutils/powerpc-none-elf-$t"
-done
-# r7 (2026-12-18): found by running fable-2-build on this system.
+# r9 (2026-12-23): the ReXGlue SDK is the package rexglue-sdk now (built once, in /usr/lib/rexglue-sdk), not a tree compiled on the
+# user's machine; the SDK copy, its submodule archives, the musl/libc++ edits and the PowerPC binutils links moved there. The project's
+# empty thirdparty/rexglue-sdk (a submodule path) is dropped: nothing may use it by accident.
+rm -rf "${dest:?}/thirdparty/rexglue-sdk"
+test ! -e "$dest/thirdparty/rexglue-sdk"
 cp -a ../zlib-ng-860e4cff7917d93f54f5d7f0bc1d0e8b1a3cb988 "$dest/thirdparty/zlib-ng"
 test -f "$dest/thirdparty/zlib-ng/CMakeLists.txt"
-sdkd="$dest/thirdparty/rexglue-sdk"
-# libc++ has no std::chrono::clock_cast; the SDK declares its own, but only for Apple's libc++
-f="$sdkd/include/rex/chrono/chrono.h"
-sed -i '/^namespace std::chrono {$/,/clock_cast(const/s/^#ifdef __APPLE__$/#if defined(__APPLE__) || defined(_LIBCPP_VERSION)/' "$f"
-grep -q '^#if defined(__APPLE__) || defined(_LIBCPP_VERSION)$' "$f"
-# musl has no pthread_sigqueue; the signal is only a wake-up (its handler ignores the value), so take the Apple path, pthread_kill
-f="$sdkd/src/core/threading_posix.cpp"
-sed -i '/^#if defined(__APPLE__)$/{N;/macOS has no sigqueue/s/^[^\n]*/#if defined(__APPLE__) || (!defined(__GLIBC__) \&\& !REX_PLATFORM_ANDROID)/}' "$f"
-grep -q '^#if defined(__APPLE__) || (!defined(__GLIBC__) && !REX_PLATFORM_ANDROID)$' "$f"
-# fd_set, FD_SET and timeval without <sys/select.h>: glibc brings it in on the way, musl does not
-f="$sdkd/src/kernel/xam/xam_net.cpp"
-sed -i '0,/^#include/s|^#include.*|#if !defined(_WIN32)\n#include <sys/select.h>\n#endif\n&|' "$f"
-grep -q '^#include <sys/select.h>$' "$f"
-# r8 (2026-12-19, the first full run of fable-2-build): sigevent's thread id by glibc's internal name; musl spells it sigev_notify_thread_id. With this the game built.
-f="$sdkd/src/graphics/command_processor.cpp"
-sed -i 's/^      sev\._sigev_un\._tid = tid;$/#ifdef __GLIBC__\n      sev._sigev_un._tid = tid;\n#else\n      sev.sigev_notify_thread_id = tid;\n#endif/' "$f"
-grep -q '^      sev.sigev_notify_thread_id = tid;$' "$f"
-# Proof that the SDK tree and the project's own files are where build.sh and CMakeLists.txt look for them.
-test -f "$dest/thirdparty/rexglue-sdk/CMakeLists.txt"
+# Proof that the project's own files are where build.sh and CMakeLists.txt look for them.
 test -f "$dest/CMakeLists.txt"
 test -f "$dest/fable_2_manifest.toml"
 test -f "$dest/generated/rexglue.cmake"
-test -d "$dest/thirdparty/rexglue-sdk/thirdparty/libmspack/cabextract"
+test -d "$dest/thirdparty/stb"
 # fable-2-build renews its private copy when this changes.
-echo "1.7.0-8" > "$dest/.fable2-package-id"
+echo "1.7.0-9" > "$dest/.fable2-package-id"
 
 install -Dm755 $pkgfiles/fable-2 "$pkgdir/usr/bin/fable-2"
 install -Dm755 $pkgfiles/fable-2-build "$pkgdir/usr/bin/fable-2-build"
@@ -148,6 +68,4 @@ install -Dm644 README.md "$pkgdir/usr/share/doc/fable-2-recomp/README.md"
 install -Dm644 Linux.md "$pkgdir/usr/share/doc/fable-2-recomp/Linux.md"
 install -Dm644 $pkgfiles/README.FenrirOS "$pkgdir/usr/share/doc/fable-2-recomp/README.FenrirOS"
 install -Dm644 LICENSE "$pkgdir/usr/share/licenses/fable-2-recomp/LICENSE"
-install -Dm644 "$sdk/LICENSE" "$pkgdir/usr/share/licenses/fable-2-recomp/LICENSE.rexglue-sdk"
-install -Dm644 ../FFmpeg-0604b464c7cb4ebc94940cf1f324a3b26b87717c/COPYING.LGPLv2.1 "$pkgdir/usr/share/licenses/fable-2-recomp/COPYING.LGPLv2.1.FFmpeg"
 '''
