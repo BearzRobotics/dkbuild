@@ -4,10 +4,11 @@
 # Layout: the application is in /usr/share/baikal (read-only), the web root is /usr/share/baikal/html. Baïkal writes to two directories inside its tree, Specific/
 # (the database and the "install done" marker) and config/ (baikal.yaml), so both are symlinks in the package to /var/lib/baikal/Specific and /etc/baikal;
 # tmpfiles makes them with the PHP user's ownership. The zip's own empty config/ and Specific/ are replaced by the links (checked by test).
+# r2 (2026-12-23): the unpacking strips the zip's top-level baikal/ directory, so the install copies the build directory (r1: cp: cannot stat 'baikal').
 # Installed inert: no web server site, no PHP pool, no database, no admin account: the admin page's first visit asks for them. Setup: README.FenrirOS.
 name = "baikal"
 version = "0.13.1"
-release = 1
+release = 2
 summary = "Lightweight CalDAV/CardDAV server (PHP, sabre/dav) with a web admin"
 license = "GPL-3.0-only"
 homepage = "https://sabre.io/baikal/"
@@ -20,14 +21,15 @@ source = [
 
 install = '''
 mkdir -p "$pkgdir/usr/share"
-cp -a baikal "$pkgdir/usr/share/baikal"
+# the zip has one top-level directory, baikal/, which the unpacking strips: the build directory is the application
+cp -a . "$pkgdir/usr/share/baikal"
 rm -rf "$pkgdir/usr/share/baikal/config" "$pkgdir/usr/share/baikal/Specific"
 ln -s /etc/baikal "$pkgdir/usr/share/baikal/config"
 ln -s /var/lib/baikal/Specific "$pkgdir/usr/share/baikal/Specific"
 test -L "$pkgdir/usr/share/baikal/config"
 test -L "$pkgdir/usr/share/baikal/Specific"
 test -f "$pkgdir/usr/share/baikal/html/dav.php"
-install -Dm644 baikal/LICENSE "$pkgdir/usr/share/licenses/baikal/LICENSE"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/baikal/LICENSE"
 install -Dm644 $pkgfiles/tmpfiles.conf "$pkgdir/usr/lib/tmpfiles.d/baikal.conf"
 install -Dm644 $pkgfiles/README.FenrirOS "$pkgdir/usr/share/doc/baikal/README.FenrirOS"
 '''
