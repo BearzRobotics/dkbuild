@@ -1,0 +1,31 @@
+Baïkal on FenrirOS
+==================
+
+Baïkal is installed and does nothing: no site, no PHP pool, no database, no account. The application is in /usr/share/baikal; the web root is
+/usr/share/baikal/html. Its settings are in /etc/baikal (baikal.yaml, made by the first run) and its data in /var/lib/baikal/Specific
+(the SQLite database is Specific/db/db.sqlite). Both are owned by the PHP user.
+
+Setup
+-----
+1. A PHP-FPM pool and a web server site (nginx is the dependency) with root /usr/share/baikal/html. Example location block, inside a server { }
+   with TLS (Baïkal sends logins; do not serve it without HTTPS):
+
+       root /usr/share/baikal/html;
+       index index.php;
+       rewrite ^/.well-known/caldav  /dav.php redirect;
+       rewrite ^/.well-known/carddav /dav.php redirect;
+       location ~ ^(.+\.php)(.*)$ {
+           include fastcgi_params;
+           fastcgi_split_path_info ^(.+\.php)(.*)$;
+           fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+           fastcgi_param PATH_INFO $fastcgi_path_info;
+           fastcgi_pass unix:/run/php-fpm-baikal.sock;
+       }
+       location ~ /(\.ht|Core|Specific|config) { deny all; }
+
+2. Open /admin/ once in a browser: it asks for the admin password and the database (SQLite, or MySQL/MariaDB), then writes /etc/baikal/baikal.yaml.
+3. Make users in the admin page; they log in with a calendar or contacts app at https://HOST/dav.php (or /cal.php, /card.php).
+
+Backup: copy /var/lib/baikal and /etc/baikal.
+
+The same job is done by Radicale (smaller; files on disk), Xandikos (calendars in git) and Nextcloud (files, contacts and more); they are separate packages.

@@ -1,0 +1,28 @@
+# lgdbm for Lua 5.4: a Lua interface to GNU dbm (module name "gdbm"). Prosody's community module mod_storage_gdbm (prosody-modules) requires it, for
+# `storage = "gdbm"` (one gdbm file per store). A Lua C module: no -static. Written 2026-12-23 (the user); not built or run.
+# Source: Luiz Henrique de Figueiredo's release 104 (lhf's archive directory keeps every version under its number).
+# Source edits: none. His Makefile is for /usr/local and Lua 5.3; the one command it runs on Linux is given here, with the system's Lua headers and -lgdbm.
+name = "lua5.4-lgdbm"
+version = "104"
+release = 1
+summary = "GNU dbm binding for Lua 5.4 (lgdbm)"
+license = "MIT"
+homepage = "https://www.tecgraf.puc-rio.br/~lhf/ftp/lua/"
+builddeps = ["lua-devel", "gdbm-devel"]
+rundeps = ["lua"]
+options = ["!check"]
+
+source = [
+    { url = "https://www.tecgraf.puc-rio.br/~lhf/ftp/lua/ar/lgdbm-104.tar.gz", sha256 = "993e663519730342e06ed644bed81093834e2b02296c54e1d133a77dfc1ad9c8" },
+]
+
+build = '''
+$CC -std=c99 $CFLAGS -fPIC -I/usr/include -shared -o gdbm.so lgdbm.c $LDFLAGS -lgdbm
+test -f gdbm.so
+'''
+install = '''
+install -Dm755 gdbm.so "$pkgdir/usr/lib/lua/5.4/gdbm.so"
+# no licence file in the archive: lhf's libraries are MIT-licensed, said in the README
+grep -q -i 'MIT' README || { echo "no licence statement in README"; exit 1; }
+install -Dm644 README "$pkgdir/usr/share/licenses/lua5.4-lgdbm/README"
+'''

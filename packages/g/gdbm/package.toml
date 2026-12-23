@@ -1,0 +1,31 @@
+# GNU dbm: a library of key/value database routines (a hash database in one file), with the gdbmtool and gdbm_dump/gdbm_load tools. Packaged
+# 2026-12-23 (the user) for Prosody's GDBM storage backend (prosody-modules' mod_storage_gdbm, through lua5.4-lgdbm); other programs can use it.
+# Built with the library, its static archive, the compatibility interface (libgdbm_compat: dbm and ndbm calls) and readline in gdbmtool.
+# Source edits: none. Not built or run (the first build will say).
+name = "gdbm"
+version = "1.26"
+release = 1
+summary = "GNU dbm key/value database library"
+license = "GPL-3.0-or-later"
+homepage = "https://www.gnu.org/software/gdbm/"
+hostdeps = ["pkgconf"]
+builddeps = ["readline-devel", "gettext-devel"]
+rundeps = []
+options = []
+
+source = [
+    { url = "https://ftp.gnu.org/gnu/gdbm/gdbm-1.26.tar.gz", sha256 = "6a24504a14de4a744103dcb936be976df6fbe88ccff26065e54c1c47946f4a5e" },
+]
+
+build = '''
+%configure --enable-libgdbm-compat --with-readline --enable-static --enable-shared
+make -j$jobs
+'''
+check = '''
+make check
+'''
+install = '''
+make install DESTDIR="$pkgdir"
+rm -f "$pkgdir"/usr/lib/*.la
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/gdbm/COPYING"
+'''

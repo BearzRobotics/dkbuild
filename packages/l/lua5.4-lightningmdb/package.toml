@@ -1,0 +1,26 @@
+# lightningdbm (module "lightningmdb") for Lua 5.4: a binding to LMDB, the memory-mapped database. Prosody's community module mod_storage_lmdb
+# (prosody-modules) requires it, for `storage = "lmdb"`. A Lua C module: no -static. Written 2026-12-23 (the user); not built or run.
+# Source: the 0.9.22.1-1 tag (upstream's newest; the repository has later commits, which are not a release).
+# Source edits: none. The upstream Makefile points at /usr/local; the rockspec's one command is run here (USE_GLOBALS defined, linked with -llmdb).
+name = "lua5.4-lightningmdb"
+version = "0.9.22.1"
+release = 1
+summary = "LMDB binding for Lua 5.4 (lightningdbm)"
+license = "MIT"
+homepage = "https://github.com/shmul/lightningdbm"
+builddeps = ["lua-devel", "lmdb-devel"]
+rundeps = ["lua"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/shmul/lightningdbm/archive/refs/tags/0.9.22.1-1.tar.gz", sha256 = "f0a9c3ead7460de22a4fc4526abfcff4d4d9b470927d95dcb58215210927acdf" },
+]
+
+build = '''
+$CC $CFLAGS -fPIC -DUSE_GLOBALS -I/usr/include -shared -o lightningmdb.so lightningmdb.c $LDFLAGS -llmdb
+test -f lightningmdb.so
+'''
+install = '''
+install -Dm755 lightningmdb.so "$pkgdir/usr/lib/lua/5.4/lightningmdb.so"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/lua5.4-lightningmdb/LICENSE"
+'''

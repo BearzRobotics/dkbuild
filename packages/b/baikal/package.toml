@@ -1,0 +1,33 @@
+# Baïkal: a lightweight CalDAV and CardDAV server in PHP (sabre/dav) with a web admin page, for calendars and contacts (SQLite or MySQL/MariaDB).
+# Written 2026-12-23 (the user) next to Radicale and Xandikos; not built or run. Source: the release zip, which carries its PHP libraries (vendor/, as
+# Composer installed them for the release), so nothing is downloaded at build time (offline rule). Source edits: none.
+# Layout: the application is in /usr/share/baikal (read-only), the web root is /usr/share/baikal/html. Baïkal writes to two directories inside its tree, Specific/
+# (the database and the "install done" marker) and config/ (baikal.yaml), so both are symlinks in the package to /var/lib/baikal/Specific and /etc/baikal;
+# tmpfiles makes them with the PHP user's ownership. The zip's own empty config/ and Specific/ are replaced by the links (checked by test).
+# Installed inert: no web server site, no PHP pool, no database, no admin account: the admin page's first visit asks for them. Setup: README.FenrirOS.
+name = "baikal"
+version = "0.13.1"
+release = 1
+summary = "Lightweight CalDAV/CardDAV server (PHP, sabre/dav) with a web admin"
+license = "GPL-3.0-only"
+homepage = "https://sabre.io/baikal/"
+rundeps = ["php", "php-fpm", "nginx"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/sabre-io/Baikal/releases/download/0.13.1/baikal-0.13.1.zip", sha256 = "c24875733394dcf4f2f95bb18dac0e9eacc4392082e1960f08122c18304ccd56" },
+]
+
+install = '''
+mkdir -p "$pkgdir/usr/share"
+cp -a baikal "$pkgdir/usr/share/baikal"
+rm -rf "$pkgdir/usr/share/baikal/config" "$pkgdir/usr/share/baikal/Specific"
+ln -s /etc/baikal "$pkgdir/usr/share/baikal/config"
+ln -s /var/lib/baikal/Specific "$pkgdir/usr/share/baikal/Specific"
+test -L "$pkgdir/usr/share/baikal/config"
+test -L "$pkgdir/usr/share/baikal/Specific"
+test -f "$pkgdir/usr/share/baikal/html/dav.php"
+install -Dm644 baikal/LICENSE "$pkgdir/usr/share/licenses/baikal/LICENSE"
+install -Dm644 $pkgfiles/tmpfiles.conf "$pkgdir/usr/lib/tmpfiles.d/baikal.conf"
+install -Dm644 $pkgfiles/README.FenrirOS "$pkgdir/usr/share/doc/baikal/README.FenrirOS"
+'''
