@@ -1,0 +1,120 @@
+# FenrirOS DKDE, LIBRE edition (2026-12-23, the user): images/dkde.toml with the libre kernel and without anything that is not free software.
+# Differences from dkde.toml, and only these: linux-libre (GNU linux-libre, no binary blobs) instead of linux; no firmware-linux-meta,
+# cpu-microcode or sof-firmware (binary firmware and microcode: licenses.toml marks them non-free); no zfs and zfs-initramfs (ZFS's kernel modules
+# are built for linux-lts only, so there are none for linux-libre). KEEP THE REST IN STEP WITH dkde.toml.
+# What it costs: hardware that cannot start without firmware does not work: most AMD and NVIDIA graphics, most Wi-Fi and Bluetooth chips,
+# many sound DSPs. It is for virtual machines, Intel graphics and Wi-Fi that needs no firmware, and for those who want the claim.
+# THE CLAIM IS CHECKED, NOT ASSUMED: tests/libre-closure.sh images/dkde-libre.toml installs this list as a simulation and fails if any package in
+# the closure is non-free or not yet reviewed (licenses.toml). Not built, and that check does not pass yet: see its output for what is left.
+# FenrirOS with the DKDE desktop, as a live ISO: the system of images/fenriros.toml plus only the live-disc parts (live-initramfs, dkinstaller,
+# the "live" user, the automatic login, the dkinstall-auto service and the live console text), so what one tries on the disc is what gets
+# installed (dkinstaller copies the disc's system and removes the live user and the automatic login). KEEP THE PACKAGE AND SERVICE LISTS IN
+# STEP WITH fenriros.toml: image files cannot include one another.
+# It boots to the desktop through greetd (the DKDE greeter; dkde-session starts for the live user as greetd's initial_session). After a
+# logout the greeter asks for a login and the live user's empty password is accepted (the image's /etc/pam.d/greetd has nullok).
+# greetd and NetworkManager come with desktop-dkde. greetd takes vt 7; the text consoles tty1-tty6 keep agetty.
+# Not from dkde-devel.toml: the LAN repository, base-devel, gcc, claude-code, rescue-tools and the "FOR NOW" library lists (see fenriros.toml).
+name     = "dkde-libre"
+arch     = "x86_64"
+hostname = "fenriros"
+label    = "FENRIROS_DKDE_LIBRE"
+# what the live system's text consoles show above `login:`. \e{...} are agetty's colour escapes (agetty(8), "issue files"); a backslash is written twice here.
+issue = """
+
+FenrirOS \\r (\\l): DKDE desktop LIBRE live system (no binary blobs). This is a text console.
+The desktop is on console 7: press Ctrl+Alt+F7. Text consoles: Ctrl+Alt+F1 to F6.
+
+\\e{yellow}LOG IN\\e{reset}
+  Live disc:  user  live    password: none (press Enter)
+              root is locked. Use  \\e{lightcyan}sudo <command>\\e{reset}  (press Enter if asked).
+
+\\e{yellow}AFTER LOGGING IN\\e{reset}
+  \\e{lightcyan}sudo dkinstall\\e{reset}             install FenrirOS onto a disk (live disc only)
+  \\e{lightcyan}nmtui\\e{reset}                      set up the network (wired or Wi-Fi)
+  \\e{lightcyan}ladybird --headless=terminal URL\\e{reset}   browse the web (on tty2 to tty6, or in dkde-term)
+  \\e{lightcyan}dkde-session\\e{reset}               start the desktop by hand (Wayland)
+  \\e{lightcyan}dkde-session --x11\\e{reset}         start the desktop by hand (X11)
+  \\e{lightcyan}man NAME\\e{reset}                   read the manual for a command
+  \\e{lightcyan}sudo reboot\\e{reset}                restart
+  \\e{lightcyan}sudo poweroff\\e{reset}              shut down
+
+\\e{yellow}IF THE DESKTOP DID NOT START\\e{reset}, look at
+  ~/.local/state/dkde/session.log    /tmp/dkde-greeter-*.log
+  \\e{lightcyan}sudo dinitctl status greetd\\e{reset}
+
+"""
+# the live desktop's instructions (a file on the desktop, opened at login)
+welcome = """
+How to install FenrirOS
+
+You are running the live system from the disc or USB stick. Nothing you change here is kept.
+
+To install it on this computer:
+  1. Connect to the network if you want to (the network icon, or run: nmtui).
+  2. In a terminal, run:   sudo dkinstall
+     (if it asks for a password, just press Enter)
+  3. Follow the screens. Read each one before confirming: installing changes the disk you choose.
+
+User "live" has no password.
+"""
+# what a system installed from this image shows (dkinstaller copies it to /etc/issue)
+target_issue = """
+FenrirOS \\r (\\l): desktop system. This is a text console.
+Log in with the account you made during the install. The desktop is on console 7 (Ctrl+Alt+F7); text consoles: Ctrl+Alt+F1 to F6.
+Web browser, on tty2 to tty6 or in dkde-term:  ladybird --headless=terminal URL
+"""
+# not base-net: it depends on dhcpcd, and NetworkManager does the DHCP (two DHCP clients fight); OpenSSH and curl are listed instead.
+# firewalld: the firewall (the fenriros zone is its default); dkde has its own front end, so not firewalld-gui.
+packages = [
+            # the live disc only: its initramfs and the installer
+            "live-initramfs", "dkinstaller",
+            # from here: the list of images/fenriros.toml, unchanged
+            "base", "dksysconf", "openssh", "openssh-server", "curl", "linux-libre", "kernel-keep", "dkinitramfs", "dkconsole", "elogind",
+            "intel-media-driver", "libva-utils",
+            "cron-maintenance", "base-doc", "groff", "uchardet", "tree", "tree-doc", "vim", "shellcheck",
+            "desktop-dkde", "firewalld", "xlibre-xserver", "xlibre-xf86-input-libinput", "xlibre-xf86-video-nouveau", "xlibre-xf86-video-intel", "xinit",
+            "libselinux", "policycoreutils", "selinux-python", "selinux-policy-targeted",
+            "firefox", "ladybird", "libyuv", "thunderbird", "flatpak",
+            # (2026-12-06, the user) passwords, office, media player, and a browser for the terminal
+            "keepassxc", "libreoffice", "vlc", "chawan",
+            "ncurses", "iputils", "net-tools", "iproute2", "iw", "traceroute", "ntfs-3g",
+            # the boot loaders the installer can choose: dklilo (BIOS), GRUB for BIOS and UEFI, systemd-boot for UEFI
+            "dklilo", "dklilo-doc", "grub", "grub-i386-pc", "grub-x86_64-efi", "grub-doc", "systemd-boot", "efibootmgr",
+            # (dkde.toml has ZFS here: no kernel modules for linux-libre)
+            ]
+# never installed, even as a dependency (apk stops with a conflict if something needs it)
+unwanted = ["dhcpcd"]
+services = ["udevd", "udev-trigger", "udev-settle", "modules", "keymap", "sysctl", "crond", "zram-swap", "chronyd", "bluetoothd",
+            "syslogd", "elogind", "dbus", "networkmanager", "firewalld", "greetd", "dkinstall-auto"]
+# The project's package repository (2026-12-14, the user): a line in /etc/apk/repositories of the live system and of the installed one, so `apk update` works
+# the day there is a network, and the installer can offer updates while installing. Having the line needs no network; a machine without one just does not use it.
+# Two channels (docs/repositories.md, 2026-12-15): stable is on, unstable is there as a comment that says why it is off (a line starting with # is written as a comment).
+repositories = [
+    "https://repo.fenriros.dev/stable/x86_64/Packages.adb",
+    "# UNSTABLE is every package as soon as the build server has made it. Nobody has tested the set as a whole: an update can break the system, the desktop or the",
+    "# boot, and you may have to repair it by hand. It is for people who test FenrirOS, and for the maintainers. If you remove the # below, apk takes the newest",
+    "# version of every package from either repository, so you follow unstable. To go back, put the # back and run: apk update && apk upgrade --available",
+    "#https://repo.fenriros.dev/unstable/x86_64/Packages.adb",
+]
+target_repositories = [
+    "https://repo.fenriros.dev/stable/x86_64/Packages.adb",
+    "# UNSTABLE is every package as soon as the build server has made it. Nobody has tested the set as a whole: an update can break the system, the desktop or the",
+    "# boot, and you may have to repair it by hand. It is for people who test FenrirOS, and for the maintainers. If you remove the # below, apk takes the newest",
+    "# version of every package from either repository, so you follow unstable. To go back, put the # back and run: apk update && apk upgrade --available",
+    "#https://repo.fenriros.dev/unstable/x86_64/Packages.adb",
+]
+output    = ["iso"]
+# dkconsole on tty2 to tty6; tty1 stays on agetty (the user, 2026-12-06), as does ttyS0. dkconsole 0.4.0-rc3 no longer crashes at start.
+console       = "dkconsole"
+console_first = 2
+console_vts   = 6
+login     = "greetd"
+seat      = "elogind"   # elogind registers the session (XDG_RUNTIME_DIR, Shut Down and Restart without a password)
+autologin = "live"
+session   = "dkde-session"
+
+[[users]]
+name     = "live"
+shell    = "/usr/bin/dksh"
+groups   = ["wheel", "video", "render", "audio", "input", "plugdev"]
+password = "empty"
