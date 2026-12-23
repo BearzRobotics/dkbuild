@@ -4,10 +4,10 @@ Two root filesystem tarballs for the Windows Subsystem for Linux 2:
 
 | File | What it is |
 |---|---|
-| `fenriros-wsl.tar.gz` | the normal one: the base system, command line only, with `apk`, `sudo`, `vim`, networking tools and the manuals |
-| `fenriros-wsl-dkde-devel.tar.gz` | the package set of the dkde-devel ISO (DKDE desktop, compilers, Firefox, Flatpak, qemu, the development tools), without what WSL provides itself and without ZFS |
+| `fenriros-wsl.tar.gz` | **the** WSL image (the default; no graphical userland): the base system, command line only, with `apk`, `sudo`, `vim`, networking tools and the manuals |
+| `fenriros-wsl-dkde-devel.tar.gz` | optional, for people who want it: the package set of the dkde-devel ISO (DKDE desktop, compilers, Firefox, Flatpak, qemu, the development tools), without what WSL provides itself and without ZFS |
 
-These are new: report what fails.
+Both have the project's repository in `/etc/apk/repositories` (stable on, unstable as a comment), so `apk update && apk upgrade` works after an import. These are new: report what fails. Tested on a real Windows 11 PC (WSL 3.0.5, 2026-12-15): after the `mountFsTab` fix below both start, the default user and `apk` work, and WSLg is wired up (Firefox 161 runs from the dkde one).
 
 ## What is different on WSL
 
@@ -60,8 +60,9 @@ You need WSL 2: in a PowerShell window, `wsl --version` should answer (`wsl --up
    sudo apk add htop      # a package from the repository, if the repository is reachable
    ```
 
-   Packages: `/etc/apk/repositories` points at the FenrirOS repository. There is no public host yet, so `apk update` can fail until
-   there is one; point the file at a repository you have (or a copy on the PC's disk) to add packages.
+   Packages: `/etc/apk/repositories` holds the FenrirOS repository (`https://repo.fenriros.dev`; stable on, unstable as a comment, see `updating.md`), so `sudo apk update && sudo apk upgrade` work. The
+   stable channel has no snapshot yet: until it does, remove the `#` in front of the unstable line. An older import has no such line; add it by hand. `apk upgrade` does not add packages: a system imported
+   before `base` depended on `dksysconf` needs `sudo apk add dksysconf` once.
 
 5. Graphics test (the dkde one): `wsl -d FenrirOS-dkde`, then start a program, e.g. `firefox`.
 
@@ -74,6 +75,10 @@ wsl --unregister FenrirOS
 This deletes the distribution and its disk.
 
 ## If it does not work
+
+- Every `wsl -d FenrirOS ...` stops at once with `Catastrophic failure`, `Wsl/Service/E_UNEXPECTED` (the kernel log, `dmesg` in another distribution, says "Distribution FenrirOS init process exited"):
+  WSL read `/etc/fstab`, which lists `/proc`, `/sys`, `/dev`, `/run` and cgroup2, and mounting them again breaks WSL's init. Found on a real Windows 11 PC on 2026-12-15 (WSL 3.0.5). `wsl-setup` r2
+  puts `[automount] mountFsTab=false` in `/etc/wsl.conf`; an older import needs that line added by hand (mount its `ext4.vhdx` with `wsl --mount --vhd ... --bare` after `wsl --shutdown`, or import again).
 
 - `wsl --import` says the file is not valid: the copy is damaged (compare the hashes) or the file has the wrong extension.
 - `wsl -d FenrirOS` logs in as root after the setup was done: `/etc/wsl.conf` was not read yet. Run `wsl --terminate FenrirOS` and start again, or `wsl -d FenrirOS -u YOURUSER`.

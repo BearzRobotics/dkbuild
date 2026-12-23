@@ -12,6 +12,7 @@ The boot menu has more than the default entry. Pick one with the arrow keys:
 | `FenrirOS (safe mode)` | `nomodeset`: no kernel graphics driver | the screen goes black or garbled during boot |
 | `FenrirOS (SELinux permissive)` | `enforcing=0`: SELinux logs instead of blocking | logins or services fail, and `dmesg` shows `avc: denied` |
 | `FenrirOS (text login)` | no graphical login | the desktop or login screen is what fails |
+| `<image>-storage` (storage compatibility) | `nvme_core.default_ps_max_latency_us=0 pcie_aspm=off pcie_port_pm=off`: no NVMe or PCIe power saving | the NVMe disk vanishes a few seconds after boot (`controller is down`, `Unable to change power state from D3cold to D0`, `lsblk` shows 0B). A workaround seen on one mini PC, not a repair; it costs a little power, and which of the three words is needed is not known |
 
 ## Editing the kernel command line
 

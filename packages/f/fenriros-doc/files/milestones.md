@@ -6,7 +6,7 @@ FenrirOS rolls: an installed system keeps up with the packages through `apk` (up
 
 Every milestone is also **archived**. Its installation media, its binary package repository and its build cache are kept together, so that a user can install, maintain, modify and rebuild that release later without depending on any server that may by then be gone.
 
-This page describes what a milestone is meant to contain. No milestone has been published yet: FenrirOS is in pre-release, and there is no public package server (repository-iso.md).
+This page describes what a milestone is meant to contain. No milestone has been published yet: FenrirOS is in pre-release (updating.md).
 
 ## What a milestone holds
 

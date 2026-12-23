@@ -1,0 +1,162 @@
+# What `base` and `base-net` may pull in: tests/base-closure.sh installs each (apk --simulate, from the built repository) and
+# fails when the set of packages differs from this list, or the size is over the budget. A bootable system, a text editor, and
+# (base-net) the network, nothing else: no compiler, no -devel or -static packages, no desktop or toolkit libraries.
+#
+# Adding a package to base means adding it here, in the same commit, with the reason in a comment: that is the review.
+# Removing one that is no longer pulled in is required too (the list must not lie). Security is a requirement of the base,
+# not a cost to trim: PAM, SELinux, audit-side libraries and sudo are listed as deliberate entries.
+#
+# max NAME N: a ceiling that fails the check; raise it only with a reason in the commit. Lines are `package  # why`.
+# Counts and sizes at 2026-12-23: base 97 packages, 247.6 MiB; base-net adds 36, 279.4 MiB in all.
+max base-packages 100
+max base-size-mib 255
+max net-packages 40
+max net-size-mib 290
+
+[base]
+# boot and the C library
+base                    # the meta package itself
+base-files              # /etc, the users and groups, the layout
+musl                    # libc, and its tools and helpers
+musl-utils              # ldd, getconf, getent, iconv, ldconfig
+musl-fts                # fts(3), which musl lacks (elfutils, find, tar users)
+musl-obstack            # obstack, which musl lacks (elfutils)
+dinit                   # init and service supervision
+dinit-services          # the services that ship with the base
+eudev                   # device nodes and rules
+kmod                    # modprobe and friends
+kmod-libs
+util-linux              # mount, fdisk, login, the basic system tools
+util-linux-libs
+sd-tools                # sysusers.d and tmpfiles.d, applied on install and at boot
+sysklogd                # the system log
+tzdb                    # time zones
+kbd                     # console keyboard and font tools
+terminus-font           # the console font
+llvm-libunwind          # C++ and unwinding runtime of programs in the base (msedit)
+llvm-libcxx
+# package management and the trust chain
+apk-tools
+apk-tools-libs
+openssl                 # apk's TLS and signatures
+openssl-libs
+ca-certificates
+zlib-ng-compat
+zstd
+zstd-libs
+lz4-libs
+xz
+xz-libs
+bzip2-libs
+gzip
+tar
+# shells and the userland
+bash
+bash-completion
+dash                    # /bin/sh for upstream scripts
+dksh                    # the default login shell
+dksysconf               # system setup
+coreutils
+sed
+grep
+gawk
+findutils
+diffutils
+which
+less
+file
+file-libs
+procps                  # ps, top, free
+procps-libs
+psmisc                  # killall, fuser
+pax-utils               # scanelf, used by the packages' scripts
+ncurses
+ncurses-libs
+readline
+pcre2-libs
+# editors and manuals
+msedit                  # the default EDITOR
+dkman                   # man
+man-pages
+man-pages-posix
+# disks
+e2fsprogs
+e2fsprogs-libs
+dosfstools
+elfutils-libs           # libelf, for iproute2
+# accounts and security (deliberate: SPEC.md 9, docs/os/hardening.md, docs/os/selinux.md)
+shadow
+shadow-libs
+sudo
+linux-pam
+linux-pam-base
+linux-pam-libs
+libselinux-libs
+libcap-libs
+libcap-ng-libs
+acl-libs
+attr
+attr-libs
+# the network tools of a system with no network daemon
+iproute2
+iptables
+iptables-libs
+libmnl
+libnl
+libnl-libs
+libnfnetlink
+libnetfilter-conntrack
+libnftnl
+libpcap-libs
+dbus                    # dksysconf and the services talk over it
+dbus-libs
+libexpat-libs
+
+[base-net]
+# DHCP, SSH and an HTTP client (packages/b/base-net) and what they link
+base-net
+dhcpcd
+openresolv
+openssh
+openssh-server
+curl
+curl-libs
+brotli-libs
+c-ares-libs
+eudev-libs
+gmp
+gnutls
+gnutls-libs
+keyutils
+keyutils-libs
+krb5
+krb5-libs
+libffi
+libidn2-libs
+libpsl-libs
+libsasl
+libsasl-libs
+libsodium
+libssh2
+libtasn1-libs
+libunistring
+nettle-libs
+nghttp2
+nghttp3
+ngtcp2
+openldap
+openldap-libs
+p11-kit
+p11-kit-libs
+protobuf-c-libs
+unbound-libs
+
+[debt]
+# In the base today but should not be. The check lets them pass and prints them; each line says how to remove it.
+icu-devel               # msedit lists icu-devel at runtime for the unversioned libicu*.so; it should depend on icu-libs, or the recipe ship the link
+icu                     # same: icu-devel's package
+icu-libs
+libx11                  # dbus links libX11 for dbus-launch; build dbus without X11, or split dbus-x11 off
+libxcb
+libxau
+libxdmcp

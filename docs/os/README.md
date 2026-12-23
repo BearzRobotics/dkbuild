@@ -43,6 +43,7 @@ These pages are about the system you run. On an installed system they are in `/u
 | [selinux.md](selinux.md) | SELinux and dksysconf |
 | [hardening.md](hardening.md) | security features of the build |
 | [dkbuild.md](dkbuild.md) | how the distribution is built |
+| [philosophy.md](philosophy.md) | the rules FenrirOS is built by: plain files, security, a small base, offline builds |
 
 ## Improving these pages
 
