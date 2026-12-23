@@ -26,13 +26,19 @@
 # Likely first-build items: the resolve step reaching test-only projects (qa/, bwc downloads of old releases);
 # the "precommit"/forbidden-apis/licence checks; ml-cpp being a `changing` module (try -Dbuild.ml_cpp.repo
 # pointed at a directory in Maven layout if the store lookup fails).
+# 2026-12-22 (r5): the resolve step now got past the JDK and failed on 724 es_distro_file_* configurations of :qa:packaging (every released
+# version, from artifacts.elastic.co), the :distribution:docker projects (beats downloads, images) and, in about forty projects, configurations
+# holding files the project builds itself (extractedPlugins, libsEntitlementBridge). The patch (settings.gradle) leaves :qa:packaging and the
+# docker projects out: neither is part of the linux tar archive; nothing else refers to them. The third case is dkbuild's: its resolver
+# (src/scripts/gradle-resolve.gradle) now resolves the external modules alone when a whole configuration cannot be resolved before the
+# build; it needs a dkbuild newer than the one that ran pass 53.
 # 2026-12-22 (r4): the recipe never listed the patch (no `patches =` line), so it was never applied; it is now.
 # 2026-12-22: r3 moves the deletion of gradle/gradle-daemon-jvm.properties into the patch (the resolve step failed on it in r2).
 # 2026-12-20 (the user): the dinit service files are installed in /usr/lib/dinit.d (they were in /etc/dinit.d, which is for the
 # administrator: overrides and the boot.d links that enable a service).
 name = "elasticsearch"
 version = "8.19.25"
-release = 4
+release = 5
 summary = "Distributed search and analytics engine (Lucene-based, REST API)"
 license = "AGPL-3.0-only OR SSPL-1.0 OR Elastic-2.0"
 homepage = "https://www.elastic.co/elasticsearch"
@@ -59,6 +65,8 @@ build = '''
 # "Cannot find a Java installation ... matching {languageVersion=21, vendor=Eclipse Temurin ...}". The patch deletes the file;
 # without it the daemon runs on JAVA_HOME (the system OpenJDK 21), as the build's own JDK too.
 test ! -e gradle/gradle-daemon-jvm.properties
+grep -q 'FenrirOS: the packaging tests' settings.gradle
+test -z "$(grep "'distribution:docker'" settings.gradle)"
 gradle --no-daemon -Dbuild.snapshot=false :distribution:archives:linux-tar:assemble
 '''
 install = '''

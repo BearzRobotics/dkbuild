@@ -40,3 +40,40 @@ index 8b1f4bd5..78529680 100644
  
    if (buildParams.runtimeJava.preRelease) {
      Integer buildNumber = Integer.getInteger("runtime.java.build")
+diff --git a/settings.gradle b/settings.gradle
+--- a/settings.gradle
++++ b/settings.gradle
+@@ -66,19 +66,6 @@
+   'distribution:archives:darwin-aarch64-tar',
+   'distribution:archives:linux-aarch64-tar',
+   'distribution:archives:linux-tar',
+-  'distribution:docker',
+-  'distribution:docker:cloud-ess-docker-export',
+-  'distribution:docker:cloud-ess-docker-aarch64-export',
+-  'distribution:docker:docker-aarch64-export',
+-  'distribution:docker:docker-export',
+-  'distribution:docker:ironbank-docker-aarch64-export',
+-  'distribution:docker:ironbank-docker-export',
+-  'distribution:docker:ubi-docker-aarch64-export',
+-  'distribution:docker:ubi-docker-export',
+-  'distribution:docker:wolfi-docker-aarch64-export',
+-  'distribution:docker:wolfi-docker-export',
+-  'distribution:docker:cloud-ess-fips-docker-export',
+-  'distribution:docker:cloud-ess-fips-docker-aarch64-export',
+   'distribution:packages:aarch64-deb',
+   'distribution:packages:deb',
+   'distribution:packages:aarch64-rpm',
+@@ -148,6 +135,13 @@
+     return
+   }
+ 
++  // FenrirOS: the packaging tests download every released Elasticsearch (724 es_distro_file configurations,
++  // from artifacts.elastic.co) and the docker exports need container images: neither is part of the
++  // tar archive that is built here, and dkbuild's offline dependency resolution cannot hold them.
++  if (projectName.equals(":qa:packaging")) {
++    return
++  }
++
+   include projectName
+   if (path.isEmpty() || path.startsWith(':example-plugins')) {
+     project(projectName).projectDir = dir
