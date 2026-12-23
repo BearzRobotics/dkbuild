@@ -849,6 +849,24 @@ pub fn main(init: std.process.Init) !void {
             .exited => |c| if (c != 0) std.process.exit(c),
             else => std.process.exit(1),
         }
+    } else if (std.mem.eql(u8, cmd, "licenses")) {
+        // Python (src/scripts/licenses.py, embedded), like `upstream`: reads the recipes with tomllib; no network.
+        const dir = try std.fs.path.join(arena, &.{ root, "work", "licenses" });
+        try std.Io.Dir.cwd().createDirPath(init.io, dir);
+        const script = try std.fs.path.join(arena, &.{ dir, "licenses.py" });
+        try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = script, .data = @embedFile("scripts/licenses.py") });
+        var argv: std.ArrayList([]const u8) = .empty;
+        try argv.appendSlice(arena, &.{ "python3", "-I", script, root });
+        for (rest) |a| try argv.append(arena, a);
+        var child = std.process.spawn(init.io, .{ .argv = argv.items }) catch |err| {
+            std.debug.print("licenses: cannot run python3: {s}\n", .{@errorName(err)});
+            std.process.exit(1);
+        };
+        const res = child.wait(init.io) catch std.process.exit(1);
+        switch (res) {
+            .exited => |c| if (c != 0) std.process.exit(c),
+            else => std.process.exit(1),
+        }
     } else if (std.mem.eql(u8, cmd, "upstream")) {
         // The checker is Python (src/scripts/upstream.py, embedded): it reads the
         // recipes with tomllib and asks each source's host for its releases.

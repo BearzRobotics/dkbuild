@@ -19,6 +19,7 @@ pub const top =
     \\    graph NAME...                 print the build order for packages
     \\    outdated [--bump] [--arch=A]  recipes changed since their last build without a release bump
     \\    upstream [NAME]...            which recipes have a newer upstream release
+    \\    licenses [--json FILE]        which recipes are free software, which are not, and which licences are unclassified
     \\    import-cbuild TEMPLATE...     convert Chimera cbuild templates into draft recipes
     \\    hackage-lock, python-lock, yarn-lock
     \\                                  write the pinned lock files of the hackagedeps, pydeps and npmdeps options
@@ -326,6 +327,24 @@ const texts = [_]struct { name: []const u8, text: []const u8 }{
     \\    -o FILE              the lock file to write; default files/yarn.package-lock.json
     \\
     \\EXIT STATUS: that of the helper script (0 written).
+    \\
+    },
+    .{ .name = "licenses", .text =
+    \\dkbuild licenses - which recipes are free software
+    \\
+    \\USAGE:
+    \\    dkbuild [--tree DIR] licenses [--json FILE] [--check]
+    \\
+    \\Judges every recipe's `license` (an SPDX expression) against the licences the FSF and OSI accept: free, or not. licenses.toml
+    \\(project root) holds reviewed verdicts that win over the licence: [name] status = "free" or "nonfree", reason = "...". A licence
+    \\the list does not know ("custom", a misspelling) is reported as unclassified: review it and add a verdict. Changes no recipe,
+    \\uses no network.
+    \\
+    \\OPTIONS:
+    \\    --json FILE          write {package, license, status, reason} for every recipe and its declared subpackages
+    \\    --check              exit 1 when any licence is unclassified
+    \\
+    \\EXIT STATUS: 0; with --check, 1 when something is unclassified.
     \\
     },
     .{ .name = "upstream", .text =
