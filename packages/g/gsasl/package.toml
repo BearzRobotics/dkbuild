@@ -1,0 +1,33 @@
+# GNU SASL: the library (libgsasl) and the gsasl tool for SASL authentication, client and server, with every mechanism the sources have: ANONYMOUS, EXTERNAL, PLAIN,
+# LOGIN, CRAM-MD5, DIGEST-MD5, SCRAM-SHA-1 and SCRAM-SHA-256 (these two are off by default, enabled here), NTLM, SECURID, SAML20, OPENID20, GS2 and GSSAPI (through
+# MIT Kerberos). Packaged 2026-12-23 (the user) for msmtp's `--with-libgsasl` (SCRAM, GSSAPI); other programs can use it. The hash and crypto routines come from OpenSSL,
+# which is already the system's crypto library, so libgcrypt is not pulled in.
+# Source edits: none. Not built or run (the first build will say).
+name = "gsasl"
+version = "2.2.5"
+release = 1
+summary = "GNU SASL authentication library and tool"
+license = "LGPL-2.1-or-later AND GPL-3.0-or-later"
+homepage = "https://www.gnu.org/software/gsasl/"
+hostdeps = ["pkgconf"]
+builddeps = ["krb5-devel", "libidn-devel", "openssl-devel", "gettext-devel", "readline-devel"]
+rundeps = []
+options = []
+
+source = [
+    { url = "https://ftp.gnu.org/gnu/gsasl/gsasl-2.2.5.tar.gz", sha256 = "df945124890583b92d7d3b9703f2cfa9a7ee6c48118352a4009b5165f6216dbe" },
+]
+
+build = '''
+%configure --enable-shared --enable-static --enable-scram-sha1 --enable-scram-sha256 --with-openssl --with-gssapi-impl=mit
+make -j$jobs
+'''
+check = '''
+make check
+'''
+install = '''
+make install DESTDIR="$pkgdir"
+rm -f "$pkgdir"/usr/lib/*.la
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/gsasl/COPYING"
+install -Dm644 COPYING.LESSER "$pkgdir/usr/share/licenses/gsasl/COPYING.LESSER"
+'''

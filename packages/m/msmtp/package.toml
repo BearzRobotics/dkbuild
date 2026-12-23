@@ -1,0 +1,49 @@
+# msmtp: a small SMTP client that sends mail for programs that call `sendmail` (cron, git send-email, mutt, scripts) through a relay, and msmtpd, a minimal SMTP server that
+# pipes each message to a command. Packaged 2026-12-23 (the user), as the way to send alerts by mail without running a mail server; ntfy (packaged) covers push messages.
+# Built with every optional library in the tree: TLS through OpenSSL (the system's TLS library; GnuTLS and libtls are the other choices), GNU SASL (SCRAM, GSSAPI; packaged
+# with it), libidn (internationalized host names; musl's getaddrinfo has none) and libsecret (passwords from the desktop keyring). macOS Keyring left out: not a platform
+# here. It does NOT install /usr/sbin/sendmail: that name belongs to whichever mail system the machine runs, so a user who wants msmtp as `sendmail` links it (README.FenrirOS says how).
+# Source edits: none. Not built or run (the first build will say).
+name = "msmtp"
+version = "1.8.34"
+release = 1
+summary = "SMTP client and minimal SMTP server"
+license = "GPL-3.0-or-later"
+homepage = "https://marlam.de/msmtp/"
+hostdeps = ["pkgconf", "gettext"]
+builddeps = ["openssl-devel", "gsasl-devel", "libidn-devel", "libsecret-devel", "gettext-devel", "glib-devel"]
+rundeps = ["ca-certificates"]
+options = []
+
+source = [
+    { url = "https://marlam.de/msmtp/releases/msmtp-1.8.34.tar.xz", sha256 = "84e8fe2a5a80a1ee7802013b3fbdb846a3f27a4163cf37a1c6d7c7f888873ead" },
+]
+
+build = '''
+%configure --with-tls=openssl --with-libgsasl --with-libidn --with-libsecret --with-msmtpd
+make -j$jobs
+'''
+check = '''
+make check
+'''
+install = '''
+make install DESTDIR="$pkgdir"
+rm -f "$pkgdir"/usr/lib/*.la
+# upstream's helper scripts (queueing, alias lookup, editor modes) and the two example configs
+for s in msmtpq msmtpqueue find_alias/find_alias_for_msmtp.sh set_sendmail/set_sendmail.sh; do
+    if test -f "scripts/$s"; then install -Dm755 "scripts/$s" "$pkgdir/usr/share/msmtp/scripts/$(basename "$s")"; fi
+done
+install -Dm644 doc/msmtprc-system.example "$pkgdir/usr/share/doc/msmtp/msmtprc-system.example"
+install -Dm644 doc/msmtprc-user.example "$pkgdir/usr/share/doc/msmtp/msmtprc-user.example"
+install -Dm644 /dev/stdin "$pkgdir/usr/share/doc/msmtp/README.FenrirOS" <<'EOF2'
+msmtp sends mail through a relay; it is a client, and nothing runs after install.
+Configure it: copy msmtprc-user.example to ~/.msmtprc (chmod 600) or msmtprc-system.example to /etc/msmtprc.
+To let programs that call "sendmail" use it (the package does not take that name):
+    ln -s /usr/bin/msmtp /usr/sbin/sendmail      (only if no other mail system provides sendmail)
+Push messages instead of mail: see the ntfy package.
+EOF2
+test -x "$pkgdir/usr/bin/msmtp"
+test -x "$pkgdir/usr/bin/msmtpd"
+test -f "$pkgdir/usr/share/doc/msmtp/README.FenrirOS"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/msmtp/COPYING"
+'''
