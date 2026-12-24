@@ -24,34 +24,80 @@ if (!("VISUAL" in env) || env.VISUAL == "") {
     env.VISUAL = env.EDITOR
 }
 
-# Packages' login settings: /usr/lib/profile.d (theirs) and /etc/profile.d (local), as /etc/profile has them.
-# 1. NAME.dksh snippets are sourced here, in the order of their names (theirs first, then local); a snippet sets env.NAME and may use
-#    everything this file can.
-for (dir in ["/usr/lib/profile.d", "/etc/profile.d"]) {
-    for (f in glob("${dir}/*.dksh")) {
-        source $f
-    }
+# From here on this is the release's own profile.d loader (alpha.7, data/profile.dksh), unchanged: it skips snippets that are not owned by root or by
+# the user, or that others can write, and one failing snippet does not stop the login. Keep it in step with the release.
+# profile.d: snippets that packages and administrators drop in. The directories are /usr/lib/profile.d (the
+# packages') and then /etc/profile.d (local); DKSH_PROFILE_D, a list with colons, names others (a system whose
+# files live under /usr/pkg/etc, a test). In each, in name order:
+#   NAME.dksh   is sourced here, as dksh code.
+#   NAME.sh     (POSIX sh, the form many packages ship that only add directories to PATH: rustup, dotnet,
+#               flatpak) runs in ONE sh with the other .sh files, and the variables it set or changed come back
+#               here. A NAME.sh with a NAME.dksh beside it is skipped. The import carries only what `env` shows: it
+#               cannot carry a variable that was unset, a function or an alias, and a value that spans lines is
+#               cut at the first line. The .dksh form is for those.
+# A file is used only when it and its directory belong to root or to the user running dksh and not everybody can
+# write them: both kinds run with the user's rights at every login, so one that others can write would be a way
+# in. Group write is accepted when the group is root (gid 0); for other groups only with
+# DKSH_PROFILE_D_GROUP_WRITE=1 (or `dksh --profile-d-group-write`). One that fails the check is skipped, with one
+# warning that names it.
+fn profileDirTrusted(p) {
+	const s = path.stat(p)
+	if (s == null) { return false }
+	if ((s.uid != 0 && s.uid != sys.uid()) || (s.mode & 0o002) != 0) { return false }
+	return (s.mode & 0o020) == 0 || s.gid == 0 || (env.DKSH_PROFILE_D_GROUP_WRITE orelse "") == "1"
 }
-# 2. NAME.sh snippets (POSIX sh, what most packages ship) run in ONE sh, and every variable they changed or added comes back here (PATH folders of
-#    rustup or claude-code, JAVA_HOME, XDG_DATA_DIRS of flatpak ...). A package that ships NAME.dksh as well has its NAME.sh skipped; a snippet that
-#    fails or prints is ignored.
-var snippets = []
-for (dir in ["/usr/lib/profile.d", "/etc/profile.d"]) {
-    for (f in glob("${dir}/*.sh")) {
-        if (!exists("${dir}/${path.stem(f)}.dksh")) { list.push(snippets, f) }
-    }
+# The directories that pass the check, each named once if it does not.
+fn profileTrustedDirs(dirs) {
+	var good = []
+	for (dir in dirs) {
+		if (!isDir(dir)) { continue }
+		if (profileDirTrusted(dir)) {
+			list.push(good, dir)
+		} else {
+			printErr("profile.d: ${dir} was skipped: it must belong to root or to you and not be writable by others (group root is fine)\n")
+		}
+	}
+	return good
 }
-if (len(snippets) > 0) {
-    const out = capture(sh -c 'for f; do [ -r "$f" ] && . "$f"; done > /dev/null 2>&1; echo @@FENRIR-ENV@@; env' sh @snippets).out
-    const parts = text.split(out, "@@FENRIR-ENV@@\n")
-    if (len(parts) >= 2) {
-        for (line in text.split(parts[1], "\n")) {
-            const m = regex('^([A-Za-z_][A-Za-z0-9_]*)=(.*)$').match(line)
-            if (m == null) { continue }
-            const name = m[1]
-            # sh's own bookkeeping, not settings
-            if (name in ["PWD", "OLDPWD", "SHLVL", "_", "SHELL", "LINES", "COLUMNS"]) { continue }
-            if (!(name in env) || env[name] != m[2]) { env[name] = m[2] }
-        }
-    }
+fn profileFiles(dirs, ext) {
+	var found = []
+	for (dir in dirs) {
+		for (f in sortBy(glob("${dir}/*.${ext}"))) {
+			if (!isFile(f)) { continue }
+			if (!profileDirTrusted(f)) {
+				printErr("profile.d: ${f} was skipped: it must belong to root or to you and not be writable by others (group root is fine)\n")
+				continue
+			}
+			list.push(found, f)
+		}
+	}
+	return found
+}
+const profileDirs = profileTrustedDirs(text.split(env.DKSH_PROFILE_D orelse "/usr/lib/profile.d:/etc/profile.d", ":"))
+const profileDksh = profileFiles(profileDirs, "dksh")
+var profileSh = []
+for (f in profileFiles(profileDirs, "sh")) {
+	if (!(text.slice(f, 0, len(f) - 3) + ".dksh" in profileDksh)) { list.push(profileSh, f) }
+}
+for (f in profileDksh) {
+	if (status(source $f) != 0) {
+		printErr("profile.d: ${path.base(f)} was skipped, see the message above\n")
+	}
+}
+if (len(profileSh) > 0) {
+	const marker = "@@DKSH-ENV@@"
+	const got = capture(sh -c 'for f; do [ -r "$f" ] && . "$f"; done >/dev/null 2>&1; echo @@DKSH-ENV@@; env' sh @profileSh)
+	var seen = false
+	for (line in text.split(got.out, "\n")) {
+		if (!seen) {
+			if (line == marker) { seen = true }
+			continue
+		}
+		const parts = text.split(line, "=")
+		const name = parts[0]
+		if (len(parts) < 2 || name == "" || name in ["PWD", "OLDPWD", "SHLVL", "_", "SHELL", "LINES", "COLUMNS"]) { continue }
+		if (!regex("^[A-Za-z_][A-Za-z0-9_]*$").test(name)) { continue }
+		const value = text.join(text.slice(parts, 1), "=")
+		if ((env[name] orelse null) != value) { env[name] = value }
+	}
 }
