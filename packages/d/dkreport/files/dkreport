@@ -2,11 +2,17 @@
 # dkreport: a report for a bug report: what is on this machine that helps someone fix a problem, with what identifies you taken out. PROTOTYPE of `dksysconf report`
 # (docs/diagnostic-report.md is the specification). Privacy comes before usefulness.
 #   dkreport [OPTIONS]        (in the source tree: contrib/diagnostic-report.dksh)
-# It runs here and prints; it has no network code and sends nothing. Nothing goes into the report until you have seen it: for each section it shows what it
-# found (already redacted) and asks. The report goes to standard output (or --out FILE); what you are shown and asked goes to the terminal.
+# It runs here and prints; it has no network code and sends nothing. Nothing goes into the report until you have seen it. The report goes to standard output
+# (or --out FILE); what you are shown and asked goes to the terminal.
+# Two ways to run it:
+#   dkreport             SIMPLE (the default): the system (FenrirOS version, kernel, architecture, repositories, init system) and the hardware (CPU, memory, disks, graphics
+#                        card names), plus the version of each --package and the log of each --service you name. It shows the whole report and asks once.
+#   dkreport --advanced  every section (system hardware storage graphics packages services logs boot network desktop selinux): each one is shown and asked about.
+#                        Naming sections with --sections means --advanced.
 # Options:
-#   --list              say what each section collects, collect nothing, and stop
-#   --sections LIST     only offer these sections (comma separated; default: all). system hardware storage graphics packages services logs boot network desktop selinux
+#   --advanced          offer every section, one question for each (see above)
+#   --list              say what each section collects (the simple ones are marked), collect nothing, and stop
+#   --sections LIST     only these sections (comma separated; means --advanced). system hardware storage graphics packages services logs boot network desktop selinux
 #   --package NAME      a package whose version goes in the packages section (repeat it; with none, the section is empty)
 #   --service NAME      a service whose status and log lines go in the logs section (repeat it)
 #   --lines N           how many lines of a log or of the boot messages (default 100)
@@ -21,7 +27,7 @@
 # Wi-Fi names (ESSID/SSID), serial numbers, and home folders (/home/NAME). The last lines of the report say what was included and how many of each kind were taken out.
 # No telemetry, no identifiers, no files kept. Some sections need root to read the logs (sudo dkreport).
 
-const version = "0.1.1"
+const version = "0.2.0"
 # installed as dkreport, kept in the tree as diagnostic-report.dksh: usage() reads whichever it is
 const scriptFile = exists("${sys.scriptDir()}/dkreport") ? "${sys.scriptDir()}/dkreport" : "${sys.scriptDir()}/diagnostic-report.dksh"
 
@@ -63,12 +69,14 @@ var yes = false
 var outFile = ""
 var osReleaseFile = "/etc/os-release"
 var listOnly = false
+var advanced = false
 
 var i = 0
 while (i < len(args)) {
 	const a = args[i]
 	if (a == "-h" || a == "--help") { usage(); exit(0) }
 	else if (a == "--list") { listOnly = true }
+	else if (a == "--advanced") { advanced = true }
 	else if (a == "--yes") { yes = true }
 	else if (a == "-V" || a == "--version") { print("dkreport ${version}\n"); exit(0) }
 	else if (a == "--sections" || a == "--package" || a == "--service" || a == "--lines" || a == "--since" || a == "--raw" || a == "--out" || a == "--os-release") {
@@ -76,6 +84,7 @@ while (i < len(args)) {
 		if (i >= len(args)) { die("${a} needs a value") }
 		const v = args[i]
 		if (a == "--sections") {
+			advanced = true
 			for (s in text.split(v, ",")) {
 				if (!(s in allSections)) { die("no section named '${s}' (${text.join(allSections, ", ")})") }
 				chosen = chosen + [s]
@@ -95,15 +104,19 @@ while (i < len(args)) {
 	else { printErr("unknown option '${a}'. Try --help.\n"); exit(2) }
 	i += 1
 }
-if (len(chosen) == 0) { chosen = allSections }
+# the simple report: what nearly every bug report needs; the sections for what you named come with it
+var simpleSections = ["system", "hardware"]
+if (len(packages) > 0) { simpleSections = simpleSections + ["packages"] }
+if (len(services) > 0) { simpleSections = simpleSections + ["logs"] }
+if (len(chosen) == 0) { chosen = advanced ? allSections : simpleSections }
 if (lines < 1 || lines > 5000) { die("--lines: 1 to 5000") }
 for (n in packages + services) {
 	if (!(n =~ '^[A-Za-z0-9_.+@-]+$')) { die("not a package or service name: ${n}") }
 }
 
 if (listOnly) {
-	for (s in allSections) { print("${s}${text.repeat(" ", 10 - len(s))} ${about[s]}\n") }
-	print("\nNothing was collected.\n")
+	for (s in allSections) { print("${s}${text.repeat(" ", 10 - len(s))} ${(s == "system" || s == "hardware") ? "[simple] " : ""}${about[s]}\n") }
+	print("\n[simple]: in the default report. The others only with --advanced (packages and logs also in the default report when you name --package or --service).\nNothing was collected.\n")
 	exit(0)
 }
 
@@ -430,7 +443,8 @@ fn confirm(question) {
 	return a != null && (text.lower(text.trim(a)) == "y" || text.lower(text.trim(a)) == "yes")
 }
 
-printErr("Diagnostic report (prototype). Runs here, sends nothing. Each section is shown before it goes in; the redaction is applied first.\n")
+printErr("Diagnostic report (prototype). Runs here, sends nothing. ${advanced ? "Each section is shown before it goes in" : "The whole report is shown before it goes anywhere"}; the redaction is applied first.\n")
+if (!advanced) { printErr("Simple report: ${text.join(chosen, ", ")}. More with --advanced (dkreport --list says what each section holds).\n") }
 printErr("Removed from every section unless you name it with --raw: host name, user names, IP and MAC addresses, UUIDs, e-mail addresses, Wi-Fi names, serial numbers, home folders.\n\n")
 
 const otherSystem = notFenrirOS()
@@ -455,7 +469,7 @@ for (s in chosen) {
 	else { shown = redact(body) }
 	const sectionCounts = counts
 	printErr("---- ${s}: ${len(text.split(shown, "\n"))} lines ----\n")
-	if (!yes) {
+	if (!yes && advanced) {
 		printErr("${shown}\n")
 		if (!confirm("Put the ${s} section in the report?")) { skipped = skipped + [s]; printErr("\n"); continue }
 		printErr("\n")
@@ -476,6 +490,13 @@ report += "left out by you: ${len(skipped) == 0 ? "nothing" : text.join(skipped,
 report += "taken out of included sections unless marked raw: host name, user names, IP and MAC addresses, UUIDs, e-mail addresses, Wi-Fi names, serial numbers, home folders\n"
 report += "not collected at all: passwords, keys, the contents of your files and home folder, browser data, Wi-Fi passwords, serial numbers of disks, environment variables, command history\n"
 report += "Look through it before you paste it anywhere: a redaction can miss a name that is part of a longer word or a log message.\n"
+
+# the simple report: the whole of it is shown, and asked about once
+if (!yes && !advanced) {
+	printErr("\n${report}\n")
+	if (!confirm("Put this report out?")) { printErr("No report.\n"); exit(0) }
+	printErr("\n")
+}
 
 if (outFile != "") {
 	file.write(outFile, report)

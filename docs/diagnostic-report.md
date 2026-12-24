@@ -5,7 +5,7 @@ Purpose: help a person write a good issue. **Privacy comes before usefulness**: 
 ## Rules
 
 1. It runs locally and prints to the screen (or a file the user names). It has **no network code**: it sends nothing, uploads nothing, phones nothing home.
-2. **Nothing is collected until it has been shown.** The default run prints what each section would contain and asks; `--yes` is never the default.
+2. **Nothing is collected until it has been shown.** The default run is simple (system and hardware, plus the packages and services named): it prints the whole report and asks once. `--advanced` offers every section, one question each; `--yes` is never the default.
 3. **Redaction on by default**: host name, user names, IP and MAC addresses, serial numbers, UUIDs, Wi-Fi names, home paths, e-mail addresses. `--raw` turns it off for one section, with a warning.
 4. **Sections are opt-in** and can be mixed: `system` (version, kernel, architecture), `hardware` (CPU, memory, disks without serials, graphics), `packages` (versions of the named packages only), `logs` (the last lines of a named service or log), `boot` (the boot log), `network` (interfaces and routes, redacted), `selinux`/`audit` (recent denials).
 5. Options narrow it to the project: `--package NAME`, `--service NAME`, `--since TIME`.
