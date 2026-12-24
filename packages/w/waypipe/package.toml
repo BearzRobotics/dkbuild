@@ -1,0 +1,47 @@
+# waypipe 0.11.3 (Manuel Stoeckl): a proxy for Wayland clients, like ssh -X for Wayland: `waypipe ssh user@host app` runs the app there and shows
+# its window here. Written 2026-12-24 (the user: package it). The current Rust version, built with upstream's meson file, which runs cargo.
+# Every optional feature that has a package is on: LZ4 and Zstd compression, DMABUF through Vulkan (ash loads libvulkan at run time),
+# the GBM fallback path, and video (H.264/VP9/AV1 through ffmpeg's libavcodec; the shaders that convert the colour formats are compiled
+# with glslc, shaderc's compiler). The old C version (build_c) is not built: upstream replaced it. Tests are not built (they need the
+# test_proto crate set and a compositor); `waypipe --version` is the proof below. Crates are vendored on the host (cargodeps).
+# The wrap-* crates generate their C bindings with bindgen at build time (hostdeps bindgen, which needs libclang).
+# Not built yet: expect first-build fixes.
+name = "waypipe"
+version = "0.11.3"
+release = 1
+summary = "Proxy for Wayland clients (like ssh -X, for Wayland)"
+license = "MIT"
+homepage = "https://gitlab.freedesktop.org/mstoeckl/waypipe"
+hostdeps = ["meson", "pkgconf", "rust", "bindgen", "scdoc", "shaderc", "clang"]
+builddeps = ["lz4-devel", "zstd-devel", "mesa-devel", "libdrm-devel", "ffmpeg-devel", "vulkan-headers", "vulkan-loader-devel"]
+rundeps = ["vulkan-loader"]
+options = ["!check", "cargodeps"]
+
+source = [
+    { url = "https://gitlab.freedesktop.org/mstoeckl/waypipe/-/archive/v0.11.3/waypipe-v0.11.3.tar.gz", sha256 = "92482a459eb86bef2dae025ea2eb37f5560aea3d3744a097bed9d284b863a5a6" },
+]
+
+environment = '''
+export CARGO_HOME=/tmp/cargo-home CARGO_NET_OFFLINE=true
+'''
+setup = '''
+%meson \
+    -Dtests=false \
+    -Dbuild_c=false \
+    -Dwith_video=enabled \
+    -Dwith_dmabuf=enabled \
+    -Dwith_lz4=enabled \
+    -Dwith_zstd=enabled \
+    -Dwith_gbm=enabled \
+    -Dman-pages=enabled
+'''
+build = '''
+%meson_build
+'''
+install = '''
+%meson_install
+# the feature list the binary prints is the proof that nothing was silently left out
+"$pkgdir/usr/bin/waypipe" --version | grep -q 'video: true'
+"$pkgdir/usr/bin/waypipe" --version | grep -q 'dmabuf: '
+install -Dm644 LICENSE.MIT "$pkgdir/usr/share/licenses/waypipe/LICENSE.MIT"
+'''
