@@ -1,0 +1,30 @@
+# libunrar: RARLAB's unRAR code as a library (the RARDLL interface, dll.hpp), for programs that read RAR archives. Packaged 2026-12-23 (the user), beside unrar. NON-FREE, with the
+# same licence as unrar: free to use and redistribute for handling RAR archives, forbidden for a RAR-compatible archiver or re-creating RAR compression (licenses.toml).
+# Built from the same source as unrar with the project's `lib` target (shared and static; -fPIC for both, as upstream's target does). Upstream's shared library has no soname, so it is
+# given libunrar.so.7 and installed as libunrar.so.<version> with the usual links. Header: /usr/include/unrar/dll.hpp (the name programs include as <unrar/dll.hpp>).
+# Source edits: none. Not built or run (the first build will say).
+name = "libunrar"
+version = "7.3.3"
+release = 1
+summary = "Library for reading RAR archives"
+license = "custom:unrar"
+homepage = "https://www.rarlab.com/"
+options = ["!check"]
+
+source = [
+    { url = "https://www.rarlab.com/rar/unrarsrc-7.3.3.tar.gz", sha256 = "d4221a218c58be33154e0aba4249b6f5eb022e9f72fa7ba3d61906f63be8c970" },
+]
+
+build = '''
+make -j$jobs CXX="${CXX:-c++}" CXXFLAGS="$CXXFLAGS -std=c++11 -Wno-logical-op-parentheses -Wno-switch -Wno-dangling-else" LDFLAGS="$LDFLAGS -pthread -Wl,-soname,libunrar.so.7" STRIP=true lib
+'''
+install = '''
+install -Dm755 libunrar.so "$pkgdir/usr/lib/libunrar.so.$version"
+ln -s libunrar.so.$version "$pkgdir/usr/lib/libunrar.so.7"
+ln -s libunrar.so.7 "$pkgdir/usr/lib/libunrar.so"
+install -Dm644 libunrar.a "$pkgdir/usr/lib/libunrar.a"
+install -Dm644 dll.hpp "$pkgdir/usr/include/unrar/dll.hpp"
+install -Dm644 license.txt "$pkgdir/usr/share/licenses/libunrar/license.txt"
+# the shared library carries the soname the links use
+readelf -d "$pkgdir/usr/lib/libunrar.so.$version" | grep -q 'libunrar.so.7'
+'''

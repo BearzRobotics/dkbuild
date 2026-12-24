@@ -1,0 +1,27 @@
+# unrar: RARLAB's command-line extractor for RAR archives (the freeware unRAR source). Packaged 2026-12-23 (the user), as the standalone tool beside 7zip and libarchive,
+# which also read RAR. NON-FREE: the licence (license.txt, kept in the package) lets anyone use and redistribute the code to handle RAR archives, but forbids using it to build a
+# RAR-compatible archiver or to re-create the RAR compression algorithm, which is not an accepted free-software licence; licenses.toml says so, and the libre edition leaves it out.
+# Built from RARLAB's unrarsrc tarball with the project's own makefile (flags from the build environment; its `strip` is turned off, the packaging strips).
+# Source edits: none. Not built or run (the first build will say).
+name = "unrar"
+version = "7.3.3"
+release = 1
+summary = "Extractor for RAR archives"
+license = "custom:unrar"
+homepage = "https://www.rarlab.com/"
+options = ["!check"]
+
+source = [
+    { url = "https://www.rarlab.com/rar/unrarsrc-7.3.3.tar.gz", sha256 = "d4221a218c58be33154e0aba4249b6f5eb022e9f72fa7ba3d61906f63be8c970" },
+]
+
+build = '''
+make -j$jobs CXX="${CXX:-c++}" CXXFLAGS="$CXXFLAGS -std=c++11 -Wno-logical-op-parentheses -Wno-switch -Wno-dangling-else" LDFLAGS="$LDFLAGS -pthread" STRIP=true unrar
+'''
+install = '''
+install -Dm755 unrar "$pkgdir/usr/bin/unrar"
+install -Dm644 license.txt "$pkgdir/usr/share/licenses/unrar/license.txt"
+install -Dm644 readme.txt "$pkgdir/usr/share/doc/unrar/readme.txt"
+# the program starts and names itself (its usage text)
+"$pkgdir/usr/bin/unrar" 2>&1 | grep -q 'UNRAR'
+'''
