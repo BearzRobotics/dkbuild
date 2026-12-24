@@ -13,7 +13,7 @@
 # system). No tests (Chimera runs release_tests; they take hours).
 name = "erlang"
 version = "29.1.3"
-release = 1
+release = 2
 summary = "Erlang/OTP"
 license = "Apache-2.0"
 homepage = "https://www.erlang.org"
@@ -32,6 +32,14 @@ export JAVA_HOME=/usr/lib/jvm/java-21-openjdk
 export PATH="$JAVA_HOME/bin:$PATH"
 '''
 build = '''
+# r2: erts/emulator/nifs/unix/unix_socket_syncio.c failed to compile with clang ("incompatible function pointer types assigning to 'void (*)(struct sockaddr *)'
+# from 'int (struct sockaddr *)'"). OTP declares the two function pointers for sctp_freepaddrs and sctp_freeladdrs as returning void, as RFC 6458 and lksctp-tools'
+# man pages say, but lksctp-tools 1.0.21's own header declares both as returning int (sctp.h.in:95,106), and clang 16+ makes the mismatch an error. The pointers are
+# only called for their effect (the result is not read), so the two declarations are changed to return int, which is what the linked library has.
+sed -i -e 's/    void (\*freepaddrs) (struct sockaddr \*addrs);/    int  (*freepaddrs) (struct sockaddr *addrs);/' \
+       -e 's/    void (\*freeladdrs) (struct sockaddr \*addrs);/    int  (*freeladdrs) (struct sockaddr *addrs);/' erts/emulator/nifs/unix/unix_socket_syncio.c
+grep -q 'int  (\*freepaddrs) (struct sockaddr' erts/emulator/nifs/unix/unix_socket_syncio.c
+grep -q 'int  (\*freeladdrs) (struct sockaddr' erts/emulator/nifs/unix/unix_socket_syncio.c
 %configure --enable-sctp=lib --disable-builtin-zlib --with-ssl --enable-dynamic-ssl-lib --with-javac \
     --with-odbc --with-wx --enable-deterministic-build
 %make
