@@ -13,7 +13,7 @@
 # system). No tests (Chimera runs release_tests; they take hours).
 name = "erlang"
 version = "29.1.3"
-release = 2
+release = 3
 summary = "Erlang/OTP"
 license = "Apache-2.0"
 homepage = "https://www.erlang.org"
@@ -40,6 +40,10 @@ sed -i -e 's/    void (\*freepaddrs) (struct sockaddr \*addrs);/    int  (*freep
        -e 's/    void (\*freeladdrs) (struct sockaddr \*addrs);/    int  (*freeladdrs) (struct sockaddr *addrs);/' erts/emulator/nifs/unix/unix_socket_syncio.c
 grep -q 'int  (\*freepaddrs) (struct sockaddr' erts/emulator/nifs/unix/unix_socket_syncio.c
 grep -q 'int  (\*freeladdrs) (struct sockaddr' erts/emulator/nifs/unix/unix_socket_syncio.c
+# r3: the JIT's C++ failed to compile ("no member named 'abs' in namespace 'std'" in beam_jit_common.hpp:392, and 'qsort' in beam_jit_common.cpp:304): the files call
+# std::abs and std::qsort without including <cstdlib>, which gcc's headers pull in by accident and libc++'s do not. The header gets the include (the .cpp includes it).
+sed -i 's/^#include <string>$/#include <cstdlib>\n#include <string>/' erts/emulator/beam/jit/beam_jit_common.hpp
+grep -q '^#include <cstdlib>$' erts/emulator/beam/jit/beam_jit_common.hpp
 %configure --enable-sctp=lib --disable-builtin-zlib --with-ssl --enable-dynamic-ssl-lib --with-javac \
     --with-odbc --with-wx --enable-deterministic-build
 %make
