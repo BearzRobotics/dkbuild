@@ -1,0 +1,141 @@
+#!/usr/bin/dksh
+# Mirror a dkbuild tree to a second drive, so a failed build drive loses nothing that is slow or impossible to make again.
+#   contrib/mirror-repo.dksh [--dry-run] [--delete] [--verify] [--out] [--logs] [--force] SRC_TREE DEST_TREE
+#     e.g. contrib/mirror-repo.dksh --dry-run /mnt/dkbuild /mnt/mirror/dkbuild
+#
+# What is copied (SRC_TREE/NAME to DEST_TREE/NAME), in this order:
+#   dkbuild-key-backup  the signing key backup, if the tree has one
+#   cache               the source and dependency caches (slow to download, some sources vanish upstream)
+#   repo                the packages and the signed index. The packages and their .dkhash files go first, the index files
+#                       (Packages.adb, *.json, *.sig, packages-sets.txt) go last, so the mirror never holds an index that
+#                       names a package it does not have.
+#   out                 only with --out (ISOs and images)
+#   logs                only with --logs
+# work/ is never copied: it is build scratch, 400 GB and made again by the next build.
+#
+# Nothing is deleted from DEST_TREE unless --delete is given; then files that are gone from SRC_TREE are removed from the
+# mirror, after the new index is in place. Check a --dry-run first: --delete is how a mistake in SRC_TREE reaches the backup.
+# --verify compares both sides by checksum (reads every file; run it after the first full copy) and exits 1 on any
+# difference. --dry-run shows what would be copied and changes nothing.
+# The run refuses while a dkbuild pkg, world or prune is working (a half-written package would be copied); --force skips that.
+#
+# rsync -aHAXS: owner, group, times, permissions, hard links, ACLs, extended attributes, sparse files. The signing key keeps
+# its permissions on the mirror; keep the mirror drive private too.
+
+fn usage() {
+	printErr("usage: mirror-repo.dksh [--dry-run] [--delete] [--verify] [--out] [--logs] [--force] SRC_TREE DEST_TREE\n")
+	exit(2)
+}
+
+var dryRun = false
+var doDelete = false
+var verify = false
+var withOut = false
+var withLogs = false
+var force = false
+var dirs = []
+for (a in args) {
+	if (a == "--dry-run") { dryRun = true } else if (a == "--delete") { doDelete = true } else if (a == "--verify") { verify = true } else if (a == "--out") { withOut = true } else if (a == "--logs") { withLogs = true } else if (a == "--force") { force = true } else if (text.startsWith(a, "-")) {
+		printErr("error: unknown option ${a}\n")
+		usage()
+	} else { list.push(dirs, a) }
+}
+if (len(dirs) != 2) { usage() }
+const src = text.trimSuffix(dirs[0], "/")
+const dest = text.trimSuffix(dirs[1], "/")
+
+if (!isDir("${src}/repo")) {
+	printErr("error: ${src}/repo is not a directory: SRC_TREE must be a dkbuild tree\n")
+	exit(1)
+}
+if (!isDir(dest)) {
+	printErr("error: ${dest} must exist (mount the mirror drive and make the directory first)\n")
+	exit(1)
+}
+if (path.abs(src) == path.abs(dest) || text.startsWith(path.abs(dest) + "/", path.abs(src) + "/") || text.startsWith(path.abs(src) + "/", path.abs(dest) + "/")) {
+	printErr("error: the two trees must be separate directories, neither inside the other\n")
+	exit(1)
+}
+if (status(command -v rsync > /dev/null) != 0) {
+	printErr("error: rsync is not installed\n")
+	exit(1)
+}
+
+# dkbuild holds a lock in the tree while it works; its processes are the plain check
+if (!force && !dryRun && !verify) {
+	if (status(pgrep -x dkbuild > /dev/null) == 0) {
+		printErr("error: a dkbuild is running; a package could be half written. Wait for it, or use --force\n")
+		exit(1)
+	}
+}
+
+const base = ["-aHAXS", "--numeric-ids", "--info=stats1"]
+var opts = base
+if (dryRun) { list.push(opts, "--dry-run") }
+
+# one rsync run; a failure stops the script
+fn sync(label, from, to, extra) {
+	print("== ${label}\n")
+	const code = status(rsync @opts @extra "${from}/" "${to}/")
+	if (code != 0) {
+		printErr("error: rsync failed (${code}) for ${label}\n")
+		exit(1)
+	}
+}
+
+# the files of repo/ that name the others: they are copied last
+const indexFiles = ["Packages.adb", "packages-sets.txt", "*.json", "*.sig"]
+var skipIndex = []
+var onlyIndex = ["--include=*/"]
+for (p in indexFiles) {
+	list.push(skipIndex, "--exclude=${p}")
+	list.push(onlyIndex, "--include=${p}")
+}
+list.push(onlyIndex, "--exclude=*")
+
+if (!verify) {
+	if (isDir("${src}/dkbuild-key-backup")) {
+		sync("dkbuild-key-backup", "${src}/dkbuild-key-backup", "${dest}/dkbuild-key-backup", [])
+	}
+	if (isDir("${src}/cache")) {
+		sync("cache", "${src}/cache", "${dest}/cache", [])
+	}
+	sync("repo: packages", "${src}/repo", "${dest}/repo", skipIndex)
+	sync("repo: index", "${src}/repo", "${dest}/repo", onlyIndex)
+	if (doDelete) {
+		# the index is in place now; what the source no longer has goes
+		sync("repo: remove what the source no longer has", "${src}/repo", "${dest}/repo", ["--delete"])
+		if (isDir("${src}/dkbuild-key-backup")) {
+			sync("dkbuild-key-backup: remove", "${src}/dkbuild-key-backup", "${dest}/dkbuild-key-backup", ["--delete"])
+		}
+	}
+	if (withOut && isDir("${src}/out")) {
+		sync("out", "${src}/out", "${dest}/out", doDelete ? ["--delete"] : [])
+	}
+	if (withLogs && isDir("${src}/logs")) {
+		sync("logs", "${src}/logs", "${dest}/logs", doDelete ? ["--delete"] : [])
+	}
+	print(dryRun ? "dry run: nothing was changed\n" : "mirror done\n")
+}
+
+if (verify) {
+	# rsync -n with checksums lists every file that differs; nothing listed is a good copy
+	var bad = 0
+	for (d in ["dkbuild-key-backup", "repo", "cache"]) {
+		if (!isDir("${src}/${d}")) { continue }
+		print("== verify ${d}\n")
+		const out = $(rsync -rlcn --itemize-changes --out-format=%n "${src}/${d}/" "${dest}/${d}/" 2>&1)
+		const lines = text.split(text.trim(out), "\n") |> where(l => l != "")
+		if (len(lines) > 0) {
+			bad += len(lines)
+			const shown = len(lines) > 20 ? 20 : len(lines)
+			for (l in lines[0..shown]) { print("  differs: ${l}\n") }
+			if (len(lines) > 20) { print("  ... and ${len(lines) - 20} more\n") }
+		}
+	}
+	if (bad > 0) {
+		printErr("verify: ${bad} difference(s)\n")
+		exit(1)
+	}
+	print("verify: the mirror matches\n")
+}
