@@ -8,7 +8,7 @@
 # Inert: it only installs modules and /etc/X11/xrdp/xorg.conf (used by xrdp's sessions); no service, no listener.
 name = "xorgxrdp"
 version = "0.10.5"
-release = 1
+release = 3
 summary = "Xorg drivers for xrdp"
 license = "X11"
 homepage = "https://github.com/neutrinolabs/xorgxrdp"
@@ -22,7 +22,18 @@ source = [
 ]
 
 # !check: upstream's test suite starts an X server and a client (needs a display and sockets the sandbox lacks); Alpine disables it too.
+# r2 (2026-12-24): r1 stopped at `use of undeclared identifier 'NullClient'` (rdpCapture.c:1358, rdpEgl.c:738: ChangeGC(NullClient, ...)). X.org's
+# dixstruct.h defines NullClient as ((ClientPtr) NULL); XLibre's headers no longer have it. Same value, defined in rdp.h (which every file includes)
+# only if the server's headers lack it, so the source still builds against X.org. Proof: the grep below; the build stops if the define is missing.
+# r3 (2026-12-24): r2 got past NullClient and stopped at `use of undeclared identifier 'display'` (xrdpkeyb/rdpKeyboard.c:867, in a log line of
+# rdpLoadLayout: "keylayout 0x%x variant %s display %s"). `display` is the X server's global with the display number as a string; XLibre's installed
+# headers do not declare it. It is only printed in that one debug message, so the argument becomes the string "unknown" (the message still prints the
+# keyboard layout and variant). Proof: the grep below fails the build if the line was not changed.
 setup = '''
+sed -i 's/client_info->variant, display));/client_info->variant, "unknown"));/' xrdpkeyb/rdpKeyboard.c
+grep -q 'client_info->variant, "unknown"));' xrdpkeyb/rdpKeyboard.c
+sed -i '/^#include <damage.h>$/a #ifndef NullClient\n#define NullClient ((ClientPtr) NULL)\n#endif' module/rdp.h
+grep -q 'define NullClient ((ClientPtr) NULL)' module/rdp.h
 echo "xorg-server moduledir: $(pkg-config --variable=moduledir xorg-server)"
 ./configure \
     --prefix=/usr \
