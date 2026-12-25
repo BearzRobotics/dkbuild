@@ -24,6 +24,8 @@ packages = [
     # disks and hardware (a 2010 board: look at its health, and its temperatures)
     "btrfs-progs", "smartmontools", "lm-sensors", "nvme-cli", "hdparm", "pciutils", "usbutils", "dmidecode", "iproute2", "iputils", "net-tools",
     "htop", "ncdu", "lsof", "strace", "vim",
+    # dkconsole on the virtual terminals, with util-terminal, as the other images have it (the user, 2026-12-25)
+    "dkconsole", "util-terminal",
 ]
 unwanted = ["networkmanager"]
 # caddy is installed but not enabled: it asks Let's Encrypt for certificates at its first start, which needs DNS and the router to be ready first
@@ -38,7 +40,10 @@ target_issue = """
 FenrirOS build server \\n (\\l)
 Authorised use only. ssh by public key.
 """
-console   = "agetty"
+# dkconsole on tty2 to tty6 (the user, 2026-12-25); tty1 and the serial console stay on agetty, so a server whose dkconsole fails can still be logged into.
+console       = "dkconsole"
+console_first = 2
+console_vts   = 6
 # The project's package repository (2026-12-14, the user): a line in /etc/apk/repositories of the live system and of the installed one, so `apk update` works
 # the day there is a network, and the installer can offer updates while installing. Having the line needs no network; a machine without one just does not use it.
 # Two channels (docs/repositories.md, 2026-12-15): stable is on, unstable is there as a comment that says why it is off (a line starting with # is written as a comment).
