@@ -64,6 +64,8 @@ pub const tools = [_]Tool{
     .{ .name = "apk", .required = true },
     .{ .name = "clang", .required = true },
     .{ .name = "ld.lld", .required = true },
+    // the default linker of every recipe (profile.default_linker); base-devel brings it
+    .{ .name = "ld.mold", .required = true },
     .{ .name = "llvm-ar", .required = true },
     .{ .name = "make", .required = true },
     .{ .name = "sh", .required = true },

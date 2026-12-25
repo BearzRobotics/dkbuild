@@ -48,14 +48,14 @@ pub const Profile = struct {
             \\[built-in options]
             \\c_args = ['-march={[c]s}']
             \\cpp_args = ['-march={[c]s}']
-            \\c_link_args = ['-fuse-ld=lld', '-Wl,--undefined-version']
-            \\cpp_link_args = ['-fuse-ld=lld', '-Wl,--undefined-version']
+            \\c_link_args = ['-fuse-ld={[ld]s}', '-Wl,--undefined-version']
+            \\cpp_link_args = ['-fuse-ld={[ld]s}', '-Wl,--undefined-version']
             \\
             \\[properties]
             \\needs_exe_wrapper = true
             \\sys_root = '{[s]s}'
             \\
-        , .{ .t = p.triple, .s = sysroot, .f = p.mesonCpuFamily(), .c = p.cpu });
+        , .{ .t = p.triple, .s = sysroot, .f = p.mesonCpuFamily(), .c = p.cpu, .ld = default_linker });
     }
 
     pub fn cmakeToolchain(p: Profile, arena: Allocator) Allocator.Error![]const u8 {
@@ -72,15 +72,15 @@ pub const Profile = struct {
             \\set(CMAKE_SYSROOT {[s]s})
             \\set(CMAKE_C_FLAGS_INIT "-march={[c]s}")
             \\set(CMAKE_CXX_FLAGS_INIT "-march={[c]s}")
-            \\set(CMAKE_EXE_LINKER_FLAGS_INIT "-fuse-ld=lld -Wl,--undefined-version")
-            \\set(CMAKE_SHARED_LINKER_FLAGS_INIT "-fuse-ld=lld -Wl,--undefined-version")
+            \\set(CMAKE_EXE_LINKER_FLAGS_INIT "-fuse-ld={[ld]s} -Wl,--undefined-version")
+            \\set(CMAKE_SHARED_LINKER_FLAGS_INIT "-fuse-ld={[ld]s} -Wl,--undefined-version")
             \\set(CMAKE_FIND_ROOT_PATH {[s]s})
             \\set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
             \\set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
             \\set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
             \\set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
             \\
-        , .{ .a = p.arch, .t = p.triple, .s = sysroot, .c = p.cpu });
+        , .{ .a = p.arch, .t = p.triple, .s = sysroot, .c = p.cpu, .ld = default_linker });
     }
 
     /// The `export` lines run before every step (5.5 "Default flags").
@@ -97,9 +97,9 @@ pub const Profile = struct {
             \\export FORCE_UNSAFE_CONFIGURE=1
             \\export CFLAGS="-O2 -march={[c]s}{[hc]s}"
             \\export CXXFLAGS="-O2 -march={[c]s}{[hc]s}"
-            \\export LDFLAGS="-fuse-ld=lld -Wl,--undefined-version{[hl]s}{[st]s}"
+            \\export LDFLAGS="-fuse-ld={[ld]s} -Wl,--undefined-version{[hl]s}{[st]s}"
             \\
-        , .{ .t = p.triple, .sys = sys, .c = p.cpu, .st = st, .hc = hc, .hl = hl });
+        , .{ .t = p.triple, .sys = sys, .c = p.cpu, .st = st, .hc = hc, .hl = hl, .ld = default_linker });
     }
 
     /// The default RUSTFLAGS, for a recipe that builds with the rust package (`rust` in its
@@ -115,6 +115,13 @@ pub const Profile = struct {
             "export RUSTFLAGS=\"-C target-feature=-crt-static\"\n";
     }
 };
+
+/// The linker every recipe links with by default (`-fuse-ld=`), for LDFLAGS, Meson's cross file and
+/// CMake's toolchain file. mold since 2026-12-25 (the user: "try mold as the default linker"); it was
+/// "lld". One place, so going back is one word (and a full rebuild: it is part of every script hash).
+/// A recipe that needs another sets `-fuse-ld=` in its own `environment`. mold has no LTO of its own:
+/// it needs LLVMgold.so, which the llvm package does not ship, so `-flto` links need `-fuse-ld=lld`.
+pub const default_linker = "mold";
 
 /// The default hardening flags (the user, 2026-11-29); a recipe's `!hardening` leaves them out.
 pub const hardening_cflags = "-fstack-protector-strong";
@@ -256,5 +263,16 @@ test "gccEnv uses GCC's compilers and flags, not clang's" {
     try std.testing.expect(std.mem.indexOf(u8, e, "export CC=/usr/lib/gcc16/bin/gcc ") != null);
     try std.testing.expect(std.mem.indexOf(u8, e, "-march=x86-64") != null);
     try std.testing.expect(std.mem.indexOf(u8, e, "--target") == null);
-    try std.testing.expect(std.mem.indexOf(u8, e, "fuse-ld=lld") == null);
+    try std.testing.expect(std.mem.indexOf(u8, e, "fuse-ld=") == null);
+}
+
+test "the default linker is in LDFLAGS, the Meson cross file and the CMake toolchain" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    const p: Profile = .{ .arch = "x86_64", .triple = "x86_64-fenriros-linux-musl", .cpu = "x86-64", .zig_target = "x86_64-linux-musl", .zig_cpu = "baseline", .kernel_arch = "x86" };
+    const want = "-fuse-ld=" ++ default_linker;
+    try std.testing.expect(std.mem.indexOf(u8, try p.buildEnv(a, false, false, true), "LDFLAGS=\"" ++ want ++ " ") != null);
+    try std.testing.expect(std.mem.indexOf(u8, try p.mesonCross(a), "'" ++ want ++ "'") != null);
+    try std.testing.expect(std.mem.indexOf(u8, try p.cmakeToolchain(a), "\"" ++ want ++ " ") != null);
 }

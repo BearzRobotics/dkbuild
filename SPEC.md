@@ -419,8 +419,9 @@ profile's kernel `ARCH` is not a variable: `%kernel_make` carries it.
 
 Default flags for every target: `CC` and `CXX` are `clang`/`clang++
 --target=<triple>`; `CFLAGS` and `CXXFLAGS` are `-O2 -march=<baseline CPU>`;
-`LDFLAGS` is `-fuse-ld=lld -Wl,--undefined-version` (plus `-static` with the
-`static` option), because lld rejects version scripts that
+`LDFLAGS` is `-fuse-ld=mold -Wl,--undefined-version` (plus `-static` with the
+`static` option; the linker is `profile.default_linker`, lld until 2026-12-25).
+The flag stays from the lld days: lld rejects version scripts that
 name undefined symbols and many packages ship such scripts (zlib and
 LVM2 in the DKRescue build). `FORCE_UNSAFE_CONFIGURE=1` is exported too, so
 autotools packages that refuse to configure as root (tar, cpio) do, as every
@@ -1441,7 +1442,7 @@ only), `unsquashfs` or `tar`, and `unshare`. Unpacking the 1.2 GB ISO took
 about a minute and 4.2 GB of disk. Files end up owned by the current user,
 which a user namespace that maps that user to root shows as root; device
 nodes, setuid bits and file capabilities are not kept, and builds don't need
-them. It then checks that `apk`, `clang`, `ld.lld`, `llvm-ar`, `make`, `sh`,
+them. It then checks that `apk`, `clang`, `ld.lld`, `ld.mold`, `llvm-ar`, `make`, `sh`,
 `sed`, `tar` and `xz` are present (a tool may be a symlink with an absolute
 target, such as `zig -> /opt/zig-0.17.0/zig`, so links are not followed),
 and that the root runs its own `apk` and `clang` from inside a user namespace
