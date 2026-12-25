@@ -48,7 +48,19 @@
 # sed in setup lifts that). Brave's servers check that key on the requests
 # that carry it: see the comment above the sed for what that leaves out.
 # Google's API keys are absent as for packages/c/chromium (Google sign-in/
-# Chrome sync are not in Brave anyway). No self-update: Linux Brave has none
+# Chrome sync are not in Brave anyway).
+#
+# WHAT DOES NOT WORK BECAUSE OF THE EMPTY KEY (read this before relying on this package; stated plainly in `summary`,
+# which is what apk and the software app show). Brave Sync (sync-v2.brave.com), installing and updating extensions (Brave's
+# extension updater), and the other Brave online services listed above are expected to fail: Brave adds the BraveServiceKey
+# header to its requests (brave/browser/net/brave_service_key_network_delegate_helper.cc, brave/components/constants/
+# brave_services_key_helper.cc) and its servers answer a request without a valid key with an error. Brave staff say the same
+# for any build that is not Brave's own: https://community.brave.app/t/does-brave-allow-the-distribution-of-self-compiled-or-distro-compiled-binaries/457833
+# and a fork reports HTTP 403 "Missing auth header" for an extension download. Not tested here: the failures are what the
+# source and Brave's statements lead us to expect. Brave allows unofficial builds if they are labelled as such; the key is
+# theirs (it is rotated, and not ours to take from the official binary), and there is no way for a distribution to ask for
+# one that we found. Fixing it needs a key from Brave. Users who rely on Sync or extensions should use Brave's own build
+# (for example the Flathub package, not checked) or another browser until then. No self-update: Linux Brave has none
 # (packages update it), and update notifications are off.
 #
 # Not built yet.
@@ -56,6 +68,8 @@
 # of them: `git ls-remote <url> 'refs/tags/<tag>^{}'` for commits; pnpm's "dist.integrity" from
 # registry.npmjs.org/pnpm/<version>; the SDK's sha512 from Microsoft's releases.json; sha256sum of the .NET
 # archive https://github.com/dotnet/dotnet/archive/<commit>.tar.gz.
+# r7 (2026-12-25, the user): `summary` now says that this is an unofficial build and what does not work (Sync, extensions, other
+# Brave online services); the reason is in the header above. No change to the build itself.
 # r6 (2026-12-20, the user): Brave tried to open the KDE wallet (kwalletd, started through D-Bus) and showed "no suitable GPG
 # encryption keys found" (KWallet's own wallet-creation wizard). The launcher now defaults to --password-store=gnome-libsecret and
 # gnome-keyring is a rundep, so there is a Secret Service to store the passwords in; Chromium falls back to its plain store when
@@ -64,8 +78,8 @@
 
 name = "brave"
 version = "1.99.57"
-release = 6
-summary = "Brave web browser"
+release = 7
+summary = "Brave browser, unofficial build without Brave's service key: Brave Sync, extension install/update and other Brave online services do not work"
 license = "MPL-2.0 AND BSD-3-Clause"
 homepage = "https://brave.com"
 archs = ["x86_64"]
