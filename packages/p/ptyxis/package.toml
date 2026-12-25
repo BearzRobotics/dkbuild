@@ -1,0 +1,33 @@
+# Ptyxis: GNOME's terminal (GTK4, libadwaita, VTE), the default terminal of Fedora Workstation and
+# Ubuntu. Plain C and Meson; 50.1 needs glib 2.80, gtk4 4.14, libadwaita 1.8, json-glib 1.6, VTE 0.79
+# (the tree has 2.8x, 4.24, 1.10, 1.10, 0.84) and libportal-gtk4 on Linux. 50.x has no libpanel (49 and
+# older vendored nothing either: it is not in meson.build). subprojects/vte.wrap is a wrap-git for a
+# VTE from git; the system vte (packages/v/vte, its gtk4 subpackage) provides vte-2.91-gtk4 first, so
+# nothing is downloaded (rule 2). Ptyxis runs containers through its own agent (ptyxis-agent, in this
+# package); podman/toolbox/distrobox are optional and not required here.
+# dconf is a runtime dependency: GSettings without it uses the memory backend and forgets the settings.
+# 50.1 is upstream's stable release (50.alpha, .beta and .rc are not used, rule 6). Not built yet.
+name = "ptyxis"
+version = "50.1"
+release = 1
+summary = "GNOME terminal emulator with container support"
+license = "GPL-3.0-or-later"
+homepage = "https://gitlab.gnome.org/chergert/ptyxis"
+hostdeps = ["desktop-file-utils", "gettext", "glib", "meson", "pkgconf"]
+builddeps = ["glib-devel", "gtk4-devel", "libadwaita-devel", "json-glib-devel", "vte-devel", "libportal-devel"]
+rundeps = ["dconf"]
+options = ["!check"]  # the tests need a display and appstreamcli
+
+source = [
+    { url = "https://download.gnome.org/sources/ptyxis/50/ptyxis-50.1.tar.xz", sha256 = "73f4b76480644b2840415859a51d20cd7487b0619714f8defcd38212c3ddcffe" },
+]
+
+setup = '''
+%meson
+'''
+build = '''
+%meson_build
+'''
+install = '''
+%meson_install
+'''
