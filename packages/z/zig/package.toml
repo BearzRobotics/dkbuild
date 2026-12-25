@@ -16,6 +16,11 @@
 # while building the rescue disk (posted on the issue, 2026-11-01): symlinks from the GCC names to the compiler-rt objects. It is in packages/l/llvm
 # (r11). Effect worth knowing: with it, native Zig builds link FenrirOS's own musl, not Zig's bundled one, so a libc or allocator difference
 # shows up only in packages built here (dkconsole 0.4.0-rc2, 2026-12-06: a crash in malloc_usable_size under std.heap.c_allocator).
+# r20 (2026-12-25): patches/native-abi-static-env.patch. FenrirOS's /usr/bin/env is a static ELF (util-core), so zig's native ABI detection, which
+# reads /usr/bin/env for PT_INTERP, hit StaticElfFile, fell back to the glibc ABI, and printed a warning; `zig build` treats stderr from its zig children as
+# failure, so every build that links libc or runs translate-c failed (found building dksh 0.16.0-alpha.9). The patch takes the ABI of the first standard
+# dynamic linker that exists at its default path. Checked 2026-12-25 against a full build of 0.17.1 (llvm 22.1.8) with this and the r16 patch: zig env and
+# translate-c print no warning, build-exe -lc links with ld-musl, dksh builds; stock zig fails the same tree. Related upstream: ziglang/zig#36688, not the same bug.
 # r15: this note only; no change to what is built.
 # r17 (2026-12-12): comment only (the test result of r16); zig is rebuilt after llvm r13 anyway.
 # r16 (2026-12-10, the user): patches/libc-detection-compiler-rt-crt.patch, the proposed fix for ziglang/zig#36919 (a comment by subnut on the issue, written for master). Zig's
@@ -24,8 +29,8 @@
 # fails with LibCRuntimeNotFound without it, and dkconsole and dksh build. llvm r13 dropped the links. To report on the issue (the author asked BearzRobotics to test the arch-suffixed case).
 name = "zig"
 version = "0.17.1"
-release = 19
-patches = ["libc-detection-compiler-rt-crt.patch"]
+release = 20
+patches = ["libc-detection-compiler-rt-crt.patch", "native-abi-static-env.patch"]
 summary = "Zig compiler, for building packages in this repository"
 description = "The Zig version the repository's Zig packages are built with. Install zvm or anyzig for general development."
 license = "MIT"
@@ -41,6 +46,8 @@ source = [
 ]
 
 setup = '''
+# Proof that patches/native-abi-static-env.patch took effect.
+grep -q 'q.abi = ld_info.abi' lib/std/zig/system.zig
 # --maxrss: the stage 3 step declares an 8 GB upper bound and zig refuses to start on
 # a machine that does not think it has that much (this one has 6 GB). --maxrss only
 # tells zig the budget; the real use is lower, but the step needs several GB free.

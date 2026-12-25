@@ -1,0 +1,29 @@
+Native ABI detection when /usr/bin/env is a static ELF (busybox, toybox, FenrirOS's util-core). Written for FenrirOS; not upstream.
+std.zig.system.detectAbiAndDynamicLinker reads /usr/bin/env for PT_INTERP. A static file has none, so it returns StaticElfFile, the caller logs a
+warning and falls back to Abi.default, which is gnu on Linux (wrong on musl). In `zig build` the warning on the child's stderr also fails the
+translate-c and compile steps ("unexpected stderr"), so every build with a native libc target fails. The fix: on StaticElfFile take the ABI of the
+first standard dynamic linker that exists at its default path (the system's own; other libcs live in a sysroot); warn only if none exists.
+Related, not the same: ziglang/zig#36688 (native ABI detection should read ELF attributes).
+
+--- a/lib/std/zig/system.zig	2026-12-25 11:16:06.528184305 -0500
++++ b/lib/std/zig/system.zig	2026-12-25 11:37:33.278652492 -0500
+@@ -1092,6 +1092,19 @@
+ 
+         error.ReadFailed => return file_reader.err.?,
+ 
++        error.StaticElfFile => {
++            // A static /usr/bin/env (busybox, toybox) says nothing about the system's libc.
++            // The system's dynamic linker is at its default path (others live in a sysroot).
++            for (ld_info_list) |ld_info| {
++                Io.Dir.accessAbsolute(io, ld_info.ld.get().?, .{}) catch continue;
++                var q = query;
++                q.abi = ld_info.abi;
++                return defaultAbiAndDynamicLinker(cpu, os, q);
++            }
++            std.log.warn("encountered StaticElfFile; falling back to default ABI and dynamic linker", .{});
++            return defaultAbiAndDynamicLinker(cpu, os, query);
++        },
++
+         else => |e| {
+             std.log.warn("encountered {t}; falling back to default ABI and dynamic linker", .{e});
+             return defaultAbiAndDynamicLinker(cpu, os, query);
