@@ -16,7 +16,8 @@ name = "shadow"
 version = "4.17.2"
 # r10 (2026-12-10, the user): new accounts get dksh (in base) as their login shell; /etc/default/useradd.
 # r11 (2026-12-25, the user: build the SELinux support; the system runs SELinux enforcing): useradd and the other account tools label the files they make and take -Z (an SELinux user), with libsemanage (--with-selinux; it was built without).
-release = 11
+# r12 (2026-12-25, the user: build the parts that were left out): translations: --disable-nls was set with no reason; musl's gettext is enough (106 packages here ship catalogs), and the install step checks they were made.
+release = 12
 summary = "Shadow password file utilities"
 license = "BSD-3-Clause"
 homepage = "https://github.com/shadow-maint/shadow"
@@ -45,7 +46,7 @@ setup = '''
     --without-libbsd \
     --with-selinux \
     --without-nscd \
-    --disable-nls \
+    --enable-nls \
     --enable-subordinate-ids \
     --disable-account-tools-setuid
 '''
@@ -54,6 +55,8 @@ build = '''
 '''
 install = '''
 %make_install
+# r12
+ls "$pkgdir"/usr/share/locale/*/LC_MESSAGES/shadow.mo > /dev/null
 # shadow installs some programs and libraries under /bin, /sbin and /lib
 # whatever configure says (Chimera's template notes it too): into /usr.
 for d in bin sbin lib; do

@@ -38,7 +38,8 @@
 # against the first build's file list.
 name = "gcc"
 version = "16.2.0"
-release = 11
+# r12 (2026-12-25, the user: build the parts that were left out): translations: --disable-nls was set with no reason; musl's gettext is enough (106 packages here ship catalogs), and the install step checks they were made.
+release = 12
 summary = "GNU Compiler Collection 15 (C and C++; the other languages are gcc-<language> packages)"
 license = "GPL-3.0-or-later AND GPL-3.0-or-later WITH GCC-exception-3.1"
 homepage = "https://gcc.gnu.org"
@@ -97,7 +98,7 @@ gcc_configure() { ../configure \
     --build=x86_64-fenriros-linux-musl --host=x86_64-fenriros-linux-musl --target=x86_64-fenriros-linux-musl \
     --with-as=/usr/bin/gas --with-ld=/usr/bin/ld.bfd \
     --enable-checking=release --disable-cet --disable-fixed-point --disable-libstdcxx-pch \
-    --disable-multilib --disable-nls --disable-werror --disable-symvers --enable-__cxa_atexit \
+    --disable-multilib --enable-nls --disable-werror --disable-symvers --enable-__cxa_atexit \
     --enable-default-pie --enable-default-ssp --enable-link-serialization=2 --enable-linker-build-id \
     --disable-libssp --enable-libsanitizer --enable-shared --enable-threads --enable-tls \
     --with-system-zlib --with-linker-hash-style=gnu \
@@ -116,6 +117,8 @@ install = '''
 make -C build-jit/gcc DESTDIR="$pkgdir" jit.install-common
 cd build
 make DESTDIR="$pkgdir" install
+# r12: translations (gcc.mo, cpplib.mo; under its own prefix, so no clash with anything else)
+find "$pkgdir" -name gcc.mo | grep -q .
 p=/usr/lib/gcc16
 # the drivers under versioned names only, next to the system compilers
 mkdir -p "$pkgdir/usr/bin"

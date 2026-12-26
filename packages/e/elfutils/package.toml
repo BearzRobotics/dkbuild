@@ -12,7 +12,8 @@
 # r2: static libraries too (in elfutils-static), for fully static programs on musl.
 name = "elfutils"
 version = "0.193"
-release = 7
+# r8 (2026-12-25, the user: build the parts that were left out): translations: --disable-nls was set with no reason; musl's gettext is enough (106 packages here ship catalogs), and the install step checks they were made.
+release = 8
 summary = "Utilities and libraries to handle ELF files and DWARF data"
 license = "GPL-3.0-or-later AND (GPL-2.0-or-later OR LGPL-3.0-or-later)"
 homepage = "https://sourceware.org/elfutils"
@@ -35,7 +36,7 @@ export LDFLAGS="$LDFLAGS -Wl,-z,stack-size=2097152"
 '''
 setup = '''
 %configure \
-    --disable-nls \
+    --enable-nls \
     --enable-debuginfod \
     --enable-libdebuginfod \
     --enable-deterministic-archives \
@@ -48,6 +49,8 @@ build = '''
 '''
 install = '''
 %make_install
+# r8
+ls "$pkgdir"/usr/share/locale/*/LC_MESSAGES/elfutils.mo > /dev/null
 [ -e "$pkgdir/usr/bin/eu-eustack" ] && mv "$pkgdir/usr/bin/eu-eustack" "$pkgdir/usr/bin/eu-stack"
 '''
 
