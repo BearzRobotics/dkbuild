@@ -89,8 +89,9 @@ pub const Image = struct {
     /// What gives the graphical session its seat: "seatd" (the default: the
     /// `seatd` service) or "elogind" (the `elogind` service, which also
     /// registers the login session, so the desktop's Shut Down and Restart need
-    /// no password). With greetd, "elogind" makes the image's greetd service
-    /// wait for elogind instead of seatd and puts pam_elogind in its PAM file.
+    /// no password). With greetd, "elogind" puts pam_elogind in its PAM file. greetd's
+    /// service starts after either and starts neither, so with greetd the seat's
+    /// service must be in `services` (never both: they fight over the seat).
     seat: []const u8 = "seatd",
     /// Any of "rootfs", "tar", "squashfs", "iso".
     output: []const []const u8,
@@ -211,6 +212,13 @@ fn parseChecked(arena: Allocator, text: []const u8, diag: *Diagnostic) cfg.Error
     }
     if (!std.mem.eql(u8, img.seat, "seatd") and !std.mem.eql(u8, img.seat, "elogind"))
         return cfg.fail(arena, diag, "seat '{s}': give \"seatd\" or \"elogind\"", .{img.seat});
+    if (std.mem.eql(u8, img.login, "greetd")) {
+        var listed = false;
+        for (img.services) |sv| if (std.mem.eql(u8, sv, img.seat)) {
+            listed = true;
+        };
+        if (!listed) return cfg.fail(arena, diag, "login = \"greetd\" with seat = \"{s}\": add \"{s}\" to services (greetd does not start the seat itself)", .{ img.seat, img.seat });
+    }
     if (std.mem.eql(u8, img.login, "greetd") and img.autologin.len > 0 and img.session.len == 0)
         return cfg.fail(arena, diag, "login = \"greetd\" with 'autologin' needs 'session' (the command greetd starts for that user)", .{});
     return img;
@@ -394,9 +402,6 @@ pub fn script(arena: Allocator, img: Image) Allocator.Error![]const u8 {
             \\[ -f /target/usr/lib/security/pam_elogind.so ] || { echo "error: seat = \"elogind\" but no pam_elogind.so (add the elogind package)" >&2; exit 1; }
             \\[ -f /target/etc/pam.d/greetd ] || { mkdir -p /target/etc/pam.d; cp /target/usr/lib/pam.d/greetd /target/etc/pam.d/greetd; }
             \\echo 'session  optional pam_elogind.so' >> /target/etc/pam.d/greetd
-            \\[ -f /target/etc/dinit.d/greetd ] || cp /target/usr/lib/dinit.d/greetd /target/etc/dinit.d/greetd
-            \\sed -i 's/^depends-on: seatd$/depends-on: elogind/' /target/etc/dinit.d/greetd
-            \\grep -q '^depends-on: elogind$' /target/etc/dinit.d/greetd || { echo "error: /etc/dinit.d/greetd has no 'depends-on: seatd' line to point at elogind" >&2; exit 1; }
             \\
         );
         if (img.autologin.len > 0) try w.add(arena, &s,
@@ -912,7 +917,7 @@ test "image values that reach a command or a config file are checked or escaped 
     for ([_][]const u8{ "packages = [\"--allow-untrusted\", \"base\"]", "packages = [\"a\"]\nunwanted = [\"-x\"]", "packages = [\"a\"]\nservices = [\"-q\"]", "packages = [\"a\"]\nhostname = \"-F\"", "packages = [\"a\"]\n[[users]]\nname = \"-o\"", "packages = [\"a\"]\n[[users]]\nname = \"u\"\ngroups = [\"-p\"]", "packages = [\"a\"]\narch = \"x86_64; rm -rf /\"" }) |bad|
         try std.testing.expectError(error.InvalidImage, parse(a, try std.fmt.allocPrint(a, "{s}{s}\n", .{ head, bad }), &diag));
     // a session command with quotes stays a valid greetd string
-    const base = head ++ "packages = [\"a\"]\nautologin = \"u\"\nlogin = \"greetd\"\nconsole = \"dkconsole\"\n";
+    const base = head ++ "packages = [\"a\"]\nservices = [\"seatd\"]\nautologin = \"u\"\nlogin = \"greetd\"\nconsole = \"dkconsole\"\n";
     const img = try parse(a, base ++ "session = \"sh -c \\\"dkde-session\\\"\"\n[[users]]\nname = \"u\"\n", &diag);
     const s = try script(a, img);
     try std.testing.expect(std.mem.indexOf(u8, s, "command = \"sh -c \\\"dkde-session\\\"\"\n") != null);
@@ -959,7 +964,7 @@ test "login = greetd writes initial_session and a nullok PAM file instead of the
     defer arena_state.deinit();
     const a = arena_state.allocator();
     var diag: Diagnostic = .{};
-    const base = "name = \"x\"\npackages = [\"a\"]\noutput = [\"tar\"]\nautologin = \"u\"\nsession = \"dkde-session\"\n";
+    const base = "name = \"x\"\npackages = [\"a\"]\nservices = [\"seatd\"]\noutput = [\"tar\"]\nautologin = \"u\"\nsession = \"dkde-session\"\n";
     const img = try parse(a, base ++ "login = \"greetd\"\n[[users]]\nname = \"u\"\npassword = \"empty\"\n", &diag);
     const s = try script(a, img);
     try std.testing.expect(std.mem.indexOf(u8, s, "[initial_session]\ncommand = \"dkde-session\"\nuser = \"u\"\n") != null);
@@ -976,16 +981,19 @@ test "login = greetd writes initial_session and a nullok PAM file instead of the
     try std.testing.expectError(error.InvalidImage, parse(a, "name = \"x\"\npackages = [\"a\"]\noutput = [\"tar\"]\nlogin = \"greetd\"\nautologin = \"u\"\n[[users]]\nname = \"u\"\n", &diag));
 }
 
-test "seat = elogind: greetd waits for elogind and its PAM file registers the session" {
+test "seat = elogind: greetd's PAM file registers the session; the seat's service must be enabled" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const a = arena_state.allocator();
     var diag: Diagnostic = .{};
     const base = "name = \"x\"\npackages = [\"a\"]\noutput = [\"tar\"]\nlogin = \"greetd\"\n";
-    const el = try script(a, try parse(a, base ++ "seat = \"elogind\"\n", &diag));
+    const el = try script(a, try parse(a, base ++ "seat = \"elogind\"\nservices = [\"elogind\"]\n", &diag));
     try std.testing.expect(std.mem.indexOf(u8, el, "pam_elogind.so' >> /target/etc/pam.d/greetd") != null);
-    try std.testing.expect(std.mem.indexOf(u8, el, "s/^depends-on: seatd$/depends-on: elogind/") != null);
-    const sd = try script(a, try parse(a, base, &diag));
+    // greetd's own service is left as the package has it (after: seatd, after: elogind)
+    try std.testing.expect(std.mem.indexOf(u8, el, "/target/etc/dinit.d/greetd") == null);
+    try std.testing.expectError(error.InvalidImage, parse(a, base ++ "seat = \"elogind\"\n", &diag));
+    try std.testing.expectError(error.InvalidImage, parse(a, base ++ "seat = \"elogind\"\nservices = [\"seatd\"]\n", &diag));
+    const sd = try script(a, try parse(a, base ++ "services = [\"seatd\"]\n", &diag));
     try std.testing.expect(std.mem.indexOf(u8, sd, "pam_elogind") == null);
     try std.testing.expectError(error.InvalidImage, parse(a, base ++ "seat = \"x\"\n", &diag));
 }

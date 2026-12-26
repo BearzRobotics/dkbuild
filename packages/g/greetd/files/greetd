@@ -6,8 +6,12 @@ type            = process
 command         = /usr/bin/greetd
 restart         = true
 smooth-recovery = true
-# The login screen and the session need a seat (seatd), and D-Bus is the
-# system bus for NetworkManager, polkit and the session.
-depends-on: seatd
+# The login screen and the session need a seat: seatd or elogind, whichever
+# the system enables (never both: they would fight over the seat). greetd
+# starts after it but does not start one itself (`after`, not `depends-on`;
+# depending on seatd started it beside an enabled elogind). D-Bus is the system
+# bus for NetworkManager, polkit and the session.
+after: seatd
+after: elogind
 depends-on: loginready
 waits-for: dbus

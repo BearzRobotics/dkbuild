@@ -1248,10 +1248,13 @@ The image still lists the `greetd` service (and `networkmanager`, `dbus`,
 `seatd` or `elogind`) in `services`; greetd uses vt 7, so the tty1-tty6 gettys
 stay.
 
-`seat = "seatd"` (default) or `"elogind"`. With `elogind` and `login =
-"greetd"`, the image's greetd service depends on elogind instead of seatd and
-greetd's PAM file gets `pam_elogind`, which registers the login session. The
-`elogind` package and service still have to be listed.
+`seat = "seatd"` (default) or `"elogind"`: what gives the graphical session its
+seat. greetd's service starts after seatd and elogind but starts neither, so with
+`login = "greetd"` the seat's service must be in `services` (the image is refused
+otherwise), and only that one: the two fight over the seat. With `elogind`,
+greetd's PAM file gets `pam_elogind`, which registers the login session; the
+`elogind` package still has to be listed. On an installed system dksysconf's
+`seat-choice` task switches between them (`/etc/dksysconf/seat`).
 
 `dkbuild image images/fenriros.toml` (src/image.zig), in the sandbox on the
 build machine, as uid 0 of a user namespace. The image is made in
