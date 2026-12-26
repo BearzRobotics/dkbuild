@@ -7,13 +7,14 @@
 # administrator: overrides and the boot.d links that enable a service).
 name = "cronie"
 version = "1.7.2"
-release = 5
+# r6 (2026-12-25, the user: build the SELinux support; the system runs SELinux enforcing): crond runs each job in the SELinux context of its owner (--with-selinux; it was built without).
+release = 6
 summary = "Cron daemon with anacron"
 license = "ISC AND BSD-2-Clause AND BSD-3-Clause AND GPL-2.0-or-later"
 homepage = "https://github.com/cronie-crond/cronie"
 patches = ["cfi.patch", "no-bash.patch"]
 hostdeps = ["autoconf", "automake", "libtool"]
-builddeps = ["musl-obstack-devel", "linux-pam-devel"]
+builddeps = ["musl-obstack-devel", "linux-pam-devel", "libselinux-devel"]
 rundeps = ["debianutils", "linux-pam", "linux-pam-base"]
 
 source = [
@@ -29,7 +30,7 @@ export LDFLAGS="${LDFLAGS} -Wl,-z,relro,-z,now"
 '''
 setup = '''
 autoreconf -if -W none
-%configure --enable-anacron --with-inotify --with-pam --without-selinux
+%configure --enable-anacron --with-inotify --with-pam --with-selinux
 '''
 build = '''
 %make

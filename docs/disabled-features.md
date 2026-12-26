@@ -25,3 +25,5 @@ unrecorded. Each recipe explains its own.
 | cmark-gfm | one example of the upstream test file ("Footnote reference labels are href escaped"); the other tests run | 2026-11-25 | the release's parser does not give the expected output; cause not traced |
 | bibletime | link-time optimisation | 2026-11-25 | the thin-LTO link crashes; the recipe already said `!lto`, the project turned it back on |
 | openshadinglanguage | five fast-math settings on LLVM 23 | 2026-11-25 | LLVM 23 removed them; generated shader code may be less optimised |
+| systemd-boot | SELinux (`-Dselinux=disabled`), with the rest of systemd | 2026-12-25 | the recipe builds only the boot loader, bootctl and ukify from the systemd tree; the option is for systemd's own services, which are not built |
+| gobject-introspection | SELinux, sysprof, libmount and libelf in its private GLib | 2026-12-25 | that GLib is built under /tmp only to run the build and is not installed; the system's glib has SELinux on (r3) |

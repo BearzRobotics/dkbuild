@@ -1,0 +1,8 @@
+#!/bin/sh
+# r4: flatpak's SELinux module, into the targeted policy if it is installed (if the policy comes later, its own
+# scripts load it from /usr/share/selinux/packages). semodule rebuilds the policy and loads it when SELinux is on.
+m=/usr/share/selinux/packages/flatpak.pp.bz2
+if [ -f "$m" ] && [ -f /usr/share/selinux/targeted/base.pp ] && command -v semodule > /dev/null 2>&1; then
+    semodule -s targeted -i "$m" || echo "flatpak: semodule failed; run it by hand: semodule -s targeted -i $m" >&2
+fi
+exit 0

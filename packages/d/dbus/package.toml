@@ -15,13 +15,14 @@ version = "1.16.6"
 # r2 (2026-12-23, the user): dbus-launch (the only program that links libX11, for X11 autolaunch) is the subpackage dbus-x11, installed
 # beside dbus whenever libx11 is installed (install_if). The base system had libx11, libxcb, libxau and libxdmcp only because of it
 # (found by tests/base-closure.sh). X11 autolaunch stays enabled; a system with no X11 library no longer carries the program.
-release = 2
+# r3 (2026-12-25, the user: build the SELinux support; the system runs SELinux enforcing): the bus checks messages against the SELinux policy (-Dselinux=enabled) and logs its denials to the audit system (-Dlibaudit=enabled, which needs libcap-ng).
+release = 3
 summary = "Message bus system"
 license = "GPL-2.0-or-later"
 homepage = "https://dbus.freedesktop.org"
 patches = ["0001-add-flag-for-dinit-activated-launch.patch", "0002-add-dinit-environment-updating.patch", "launch-helper-grp.patch", "no-issetugid.patch"]
 hostdeps = ["gperf", "meson", "pkgconf", "xmlto"]
-builddeps = ["libcap-devel", "libexpat-devel", "libx11-devel"]
+builddeps = ["audit-devel", "libcap-devel", "libcap-ng-devel", "libexpat-devel", "libselinux-devel", "libx11-devel"]
 
 source = [
     { url = "https://dbus.freedesktop.org/releases/dbus/dbus-1.16.6.tar.xz", sha256 = "b22886548ec21a2a8347b47f32f0b97ec911c4cac86c421dc1e9ac52ed4d354a" },
@@ -44,7 +45,8 @@ grep -q '^ *if False:$' meson_post_install.py
     -Ddoxygen_docs=disabled \
     -Depoll=enabled \
     -Dinotify=enabled \
-    -Dselinux=disabled \
+    -Dlibaudit=enabled \
+    -Dselinux=enabled \
     -Dsystem_pid_file=/run/dbus/pid \
     -Dsystem_socket=/run/dbus/system_bus_socket \
     -Dsystemd=disabled \

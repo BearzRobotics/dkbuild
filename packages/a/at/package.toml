@@ -10,12 +10,13 @@
 # administrator: overrides and the boot.d links that enable a service).
 name = "at"
 version = "3.2.5"
-release = 3
+# r4 (2026-12-25, the user: build the SELinux support; the system runs SELinux enforcing): atd runs each job in the SELinux context of its owner (--with-selinux; it was built without).
+release = 4
 summary = "Run commands at a later time (at, batch, atd)"
 license = "GPL-2.0-or-later"
 homepage = "https://salsa.debian.org/debian/at"
 hostdeps = ["bison", "flex"]
-builddeps = ["linux-pam-devel"]
+builddeps = ["linux-pam-devel", "libselinux-devel"]
 rundeps = ["linux-pam", "linux-pam-base"]
 options = ["!check"]  # upstream's test compares parsed times and needs Perl's test modules
 
@@ -30,7 +31,7 @@ export LDFLAGS="${LDFLAGS} -Wl,-z,relro,-z,now"
 '''
 setup = '''
 SENDMAIL=/usr/sbin/sendmail %configure --with-jobdir=/var/spool/atd/jobs --with-atspool=/var/spool/atd/spool \
-    --with-loadavg_mx=1.5 --with-daemon_username=daemon --with-daemon_groupname=daemon --without-selinux \
+    --with-loadavg_mx=1.5 --with-daemon_username=daemon --with-daemon_groupname=daemon --with-selinux \
     --with-systemdsystemunitdir=no
 grep -q 'HAVE_PAM 1' config.h
 '''

@@ -11,6 +11,10 @@ for m in "$d"/*.pp; do
     [ "$m" = "$d/base.pp" ] && continue
     set -- "$@" -i "$m"
 done
+# r14: the modules other packages leave here (flatpak's); semodule takes them bzip2-compressed too
+for m in /usr/share/selinux/packages/*.pp /usr/share/selinux/packages/*.pp.bz2; do
+    [ -f "$m" ] && set -- "$@" -i "$m"
+done
 semodule "$@" || echo "selinux-policy: semodule failed; run it by hand: semodule -s targeted -i $d/base.pp -i ..." >&2
 # the boot scripts' label changed (r4): nothing else relabels files that are already installed
 if [ -e /sys/fs/selinux/enforce ] && command -v restorecon >/dev/null 2>&1; then

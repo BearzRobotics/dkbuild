@@ -6,11 +6,15 @@
 # dependency names (they are Chimera's) before building.
 name = "flatpak"
 version = "1.18.4"
-release = 3
+# r4 (2026-12-25, the user: build the SELinux support; the system runs SELinux enforcing): flatpak's own SELinux module (the
+#   system helper's domain, /usr/share/selinux/packages/flatpak.pp.bz2; -Dselinux_module=enabled, it was disabled), built with the
+#   policy's module Makefile (selinux-policy-targeted r14 puts it at /usr/share/selinux/devel/Makefile, where flatpak looks).
+#   scripts/post-install and post-upgrade load it with semodule; post-deinstall removes it.
+release = 4
 summary = "Linux application sandboxing and distribution framework"
 license = "LGPL-2.1-or-later"
 homepage = "https://flatpak.org"
-hostdeps = ["bison", "bubblewrap", "docbook-xml", "gettext-devel", "gobject-introspection", "libxml2", "pkgconf", "python-pyparsing", "xdg-dbus-proxy", "xmlto", "meson"]
+hostdeps = ["bzip2", "checkpolicy", "gawk", "make", "m4", "policycoreutils", "selinux-policy-targeted", "semodule-utils", "bison", "bubblewrap", "docbook-xml", "gettext-devel", "gobject-introspection", "libxml2", "pkgconf", "python-pyparsing", "xdg-dbus-proxy", "xmlto", "meson"]
 builddeps = ["appstream-devel", "appstream-glib-devel", "curl-devel", "dconf-devel", "fuse-devel", "gcab-devel", "gdk-pixbuf-devel", "glib-devel", "gpgme-devel", "json-glib-devel", "libarchive-devel", "libcap-devel", "libseccomp-devel", "libxau-devel", "libxml2-devel", "ostree-devel", "polkit-devel", "wayland-devel", "wayland-protocols", "zstd-devel"]
 checkdeps = ["bash", "dbus", "socat"]
 # groupadd and useradd (shadow) and the files they edit (base-files) must be there before pre-install runs
@@ -22,13 +26,17 @@ source = [
     { url = "https://dl.flathub.org/repo/flathub.flatpakrepo", sha256 = "3371dd250e61d9e1633630073fefda153cd4426f72f4afa0c3373ae2e8fea03a", unpack = false },
 ]
 
+environment = '''
+# r4: the policy's module Makefile reads the policy name from /etc/selinux/config when NAME is not set
+export NAME=targeted
+'''
 setup = '''
 %meson \
     -Ddconf=enabled \
     -Ddbus_config_dir=/usr/share/dbus-1/system.d \
     -Dgdm_env_file=true \
     -Dlibzstd=enabled \
-    -Dselinux_module=disabled \
+    -Dselinux_module=enabled \
     -Dsystem_bubblewrap=/usr/bin/bwrap \
     -Dsystem_dbus_proxy=/usr/bin/xdg-dbus-proxy \
     -Dsystem_fusermount=/usr/bin/fusermount3 \
@@ -44,6 +52,8 @@ install = '''
 %meson_install
 rm -rf "$pkgdir/usr/lib/systemd"
 rm -rf "$pkgdir/usr/lib/tmpfiles.d/flatpak.conf"
+# r4: the SELinux module, loaded by scripts/post-install (and by the policy's own scripts when the policy comes later)
+test -f "$pkgdir/usr/share/selinux/packages/flatpak.pp.bz2"
 install -Dm644 $pkgfiles/modules-load.conf "$pkgdir/usr/lib/modules-load.d/flatpak.conf"
 # Flathub is the default remote (for Steam and other apps not packaged here).
 install -Dm644 /build/sources/flathub.flatpakrepo "$pkgdir/etc/flatpak/remotes.d/flathub.flatpakrepo"
