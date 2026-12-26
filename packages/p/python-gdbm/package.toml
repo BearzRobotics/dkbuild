@@ -1,0 +1,38 @@
+# Python's dbm.gnu and dbm.ndbm modules (_gdbm, _dbm), built against gdbm (with its ndbm compatibility library). Packaged 2026-12-25
+# (the user: build the parts that were left out): python lacked them, and programs that read gdbm files from Python failed (avahi's
+# avahi-discover reads its service-type database through dbm). A recipe of its own because gdbm cannot be a build dependency of python:
+# gdbm -> gettext -> libxml2 -> icu -> python is a cycle (Alpine splits py3-gdbm out too). Built from python's own source. Not built yet.
+name = "python-gdbm"
+# the same version as python: a compiled module belongs to one Python minor version (cpython-315); the build checks it
+version = "3.15.3"
+release = 1
+summary = "Python's dbm.gnu and dbm.ndbm modules (gdbm)"
+license = "PSF-2.0"
+homepage = "https://www.python.org/"
+hostdeps = ["pkgconf", "python"]
+builddeps = ["gdbm-devel"]
+rundeps = ["python"]
+options = ["!check"]
+
+source = [
+    { url = "https://www.python.org/ftp/python/3.15.3/Python-3.15.3.tar.xz", sha256 = "56662f9aa410e0477977b21dcda5f81884e5e0083c915e7259d2f4ccde4fb1a8" },
+]
+
+setup = '''
+# the python this module is for must be this version's (python's recipe and this one move together)
+test "$(python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])')" = "${version%.*}"
+%configure --enable-shared --with-system-expat
+'''
+build = '''
+%make
+'''
+install = '''
+# the whole of Python is built (as python's recipe does, same options); only these modules are packaged
+make install DESTDIR=/tmp/python-all
+d=$(cd /tmp/python-all && echo usr/lib/python3.*/lib-dynload)
+mkdir -p "$pkgdir/$d"
+for m in _gdbm _dbm; do
+    cp /tmp/python-all/$d/$m.cpython-*.so "$pkgdir/$d/" || { echo "python-gdbm: $m was not built" >&2; exit 1; }
+done
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/python-gdbm/LICENSE"
+'''

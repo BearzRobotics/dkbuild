@@ -1,0 +1,33 @@
+# mpdecimal: the decimal floating point library (libmpdec, and libmpdec++ for C++) that Python's `decimal` module is built on. Packaged
+# 2026-12-25 (the user: build the parts that were left out): python was built without _decimal, so `decimal` ran as the pure-Python
+# _pydecimal (many times slower). Python 3.15 still carries a copy of libmpdec, but deprecated and off by default (--with-system-libmpdec).
+# With the C++ library, static archives, pkg-config files and the HTML documentation (all the release's defaults).
+# Tests: check_local, the offline set (`make check` downloads the official test cases first). Source edits: none. Not built yet.
+name = "mpdecimal"
+version = "4.0.1"
+release = 1
+summary = "Decimal floating point arithmetic library (libmpdec, libmpdec++)"
+license = "BSD-2-Clause"
+homepage = "https://www.bytereef.org/mpdecimal/"
+hostdeps = ["make"]
+builddeps = []
+rundeps = []
+options = []
+
+source = [
+    { url = "https://www.bytereef.org/software/mpdecimal/releases/mpdecimal-4.0.1.tar.gz", sha256 = "96d33abb4bb0070c7be0fed4246cd38416188325f820468214471938545b1ac8" },
+]
+
+build = '''
+%configure --enable-cxx --enable-static --enable-shared --enable-pc --enable-doc
+make -j$jobs
+'''
+check = '''
+make check_local
+'''
+install = '''
+make install DESTDIR="$pkgdir"
+test -f "$pkgdir/usr/lib/libmpdec.a"
+test -f "$pkgdir/usr/include/mpdecimal.h"
+install -Dm644 COPYRIGHT.txt "$pkgdir/usr/share/licenses/mpdecimal/COPYRIGHT.txt"
+'''

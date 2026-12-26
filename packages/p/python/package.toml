@@ -8,11 +8,16 @@
 # The system libraries it finds are unchanged (expat 2.11.0, openssl 3.5, sqlite 3.54, libffi, zstd).
 name = "python"
 version = "3.15.3"
-release = 1
+# r2 (2026-12-25, the user: build the parts that were left out): _decimal (with the system mpdecimal, a new recipe; `decimal` was the slow
+#   pure-Python _pydecimal). configure leaves a module out without failing when its library is missing, which is how this went
+#   unnoticed: the install step now checks the modules that need a library were built. Two more are recipes of their own, built from
+#   this source, because their libraries would make a cycle here: python-gdbm (_gdbm, _dbm: gdbm -> gettext -> libxml2 -> icu -> python)
+#   and python-tkinter (_tkinter: tk -> libx11 -> libxcb, which builds with python).
+release = 2
 summary = "Python programming language"
 license = "Python-2.0.1"
 homepage = "https://www.python.org"
-builddeps = ["libffi-devel", "libexpat-devel", "openssl-devel", "sqlite-devel", "ncurses-devel", "readline-devel", "zlib-ng-compat-devel", "bzip2-devel", "xz-devel", "util-linux-bootstrap", "zstd-devel"]
+builddeps = ["libffi-devel", "libexpat-devel", "openssl-devel", "sqlite-devel", "ncurses-devel", "readline-devel", "zlib-ng-compat-devel", "bzip2-devel", "xz-devel", "util-linux-bootstrap", "zstd-devel", "mpdecimal-devel"]
 options = ["bootstrap", "!check"]
 
 source = [
@@ -20,7 +25,7 @@ source = [
 ]
 
 setup = '''
-%configure --enable-shared --with-system-expat
+%configure --enable-shared --with-system-expat --with-system-libmpdec
 '''
 build = '''
 %make
@@ -34,4 +39,8 @@ install = '''
 PYTHONPATH="$(echo Lib/ensurepip/_bundled/pip-*.whl)" LD_LIBRARY_PATH="$PWD" ./python -m pip install --ignore-installed --no-deps --no-index --no-compile \
     --root "$pkgdir" --prefix /usr Lib/ensurepip/_bundled/pip-*.whl
 [ -x "$pkgdir/usr/bin/pip3" ]
+# r2: the modules that need a library configure may silently not find
+for m in _decimal _ssl _ctypes _sqlite3 _bz2 _lzma _zstd _uuid readline _curses; do
+    ls "$pkgdir"/usr/lib/python3.*/lib-dynload/$m.cpython-*.so > /dev/null || { echo "python: $m was not built" >&2; exit 1; }
+done
 '''

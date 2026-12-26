@@ -1,0 +1,38 @@
+# Python's Tk interface (_tkinter: tkinter, IDLE, turtle), built against Tcl/Tk 8.6. Packaged 2026-12-25 (the user: build the parts
+# that were left out): python lacked _tkinter, so `import tkinter` failed. The pure-Python tkinter, idlelib and turtle modules come with
+# python itself; this adds the compiled module they need. A recipe of its own because Tk cannot be a build dependency of python: tk ->
+# libx11 -> libxcb, and libxcb builds with python. Built from python's own source. Not built yet.
+name = "python-tkinter"
+# the same version as python: a compiled module belongs to one Python minor version (cpython-315); the build checks it
+version = "3.15.3"
+release = 1
+summary = "Python's Tk interface (_tkinter, for tkinter, IDLE and turtle)"
+license = "PSF-2.0"
+homepage = "https://www.python.org/"
+hostdeps = ["pkgconf", "python"]
+builddeps = ["tcl-devel", "tk-devel", "libx11-devel"]
+rundeps = ["python"]
+options = ["!check"]
+
+source = [
+    { url = "https://www.python.org/ftp/python/3.15.3/Python-3.15.3.tar.xz", sha256 = "56662f9aa410e0477977b21dcda5f81884e5e0083c915e7259d2f4ccde4fb1a8" },
+]
+
+setup = '''
+# the python this module is for must be this version's (python's recipe and this one move together)
+test "$(python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])')" = "${version%.*}"
+%configure --enable-shared --with-system-expat
+'''
+build = '''
+%make
+'''
+install = '''
+# the whole of Python is built (as python's recipe does, same options); only these modules are packaged
+make install DESTDIR=/tmp/python-all
+d=$(cd /tmp/python-all && echo usr/lib/python3.*/lib-dynload)
+mkdir -p "$pkgdir/$d"
+for m in _tkinter; do
+    cp /tmp/python-all/$d/$m.cpython-*.so "$pkgdir/$d/" || { echo "python-tkinter: $m was not built" >&2; exit 1; }
+done
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/python-tkinter/LICENSE"
+'''
