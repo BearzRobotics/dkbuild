@@ -38,13 +38,18 @@
 # file, commit 7e90023) and cut a release; then the patch goes (rules.d/*.toml is installed by the glob below).
 name = "dksysconf"
 version = "0.1.0_rc8"
-release = 1
+# r2 (2026-12-25, the user: seatd and elogind both ran on a laptop; add seat-choice): patches/seat-choice.patch is `git diff v0.1.0-rc.8
+#   HEAD -- rules.d libexec` of the dksysconf repository (commit 7b49e28): rules.d/66-seat.toml (task seat-choice, no `when`, so the triggers
+#   line does not change) and libexec/seat-select (dksh): seatd or elogind at boot as /etc/dksysconf/seat says, pam_elogind in greetd's PAM
+#   file with elogind. The patch goes when rc.9 is released.
+release = 2
 summary = "System setup after package changes: caches, accounts, permissions"
 license = "GPL-2.0-or-later"
 homepage = "https://github.com/BearzRobotics/dksysconf"
 archs = ["x86_64"]
 hostdeps = ["zig"]
 rundeps = ["dksh"]
+patches = ["seat-choice.patch"]
 options = ["zigdeps", "!check"]
 triggers = [
     "/etc/coolwsd", "/etc/udev/hwdb.d", "/opt/cool", "/usr/bin",
@@ -67,9 +72,12 @@ rmdir "$pkgdir/usr/bin" 2>/dev/null || true
 install -Dm644 -t "$pkgdir/usr/lib/dksysconf/rules.d" rules.d/*.toml
 install -Dm755 libexec/pam-selinux "$pkgdir/usr/libexec/dksysconf/pam-selinux"
 install -Dm755 libexec/xserver-select "$pkgdir/usr/libexec/dksysconf/xserver-select"
+install -Dm755 libexec/seat-select "$pkgdir/usr/libexec/dksysconf/seat-select"
 # the helpers are dksh scripts: fail the package if one lost its interpreter line or the new rule did not get installed
 head -n 1 "$pkgdir/usr/libexec/dksysconf/pam-selinux" | grep -qx '#!/usr/bin/dksh'
 head -n 1 "$pkgdir/usr/libexec/dksysconf/xserver-select" | grep -qx '#!/usr/bin/dksh'
+head -n 1 "$pkgdir/usr/libexec/dksysconf/seat-select" | grep -qx '#!/usr/bin/dksh'
+test -f "$pkgdir/usr/lib/dksysconf/rules.d/66-seat.toml"
 test -f "$pkgdir/usr/lib/dksysconf/rules.d/65-xserver.toml"
 test -f "$pkgdir/usr/lib/dksysconf/rules.d/55-selinux.toml"
 install -Dm755 libexec/apk-commit-hook "$pkgdir/usr/lib/apk/commit_hooks.d/dksysconf-snapshot"
