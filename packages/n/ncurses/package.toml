@@ -1,17 +1,20 @@
 # Follows the DKRescue post's build of ncurses 6.5; the importer's draft of
 # Chimera's recipe was not used.
-# No C++ binding (libncurses++): it linked without libc++ and failed here, and nothing
-# on the ISO uses it. DKRescue builds a non-wide library; this adds --enable-widec because every consumer that matters
+# DKRescue builds a non-wide library; this adds --enable-widec because every consumer that matters
 # (readline, vim, python curses) links ncursesw.
+# r5 (2026-12-26): the C++ binding (libncurses++w, cursesapp.h ...), shared too (--with-cxx-shared), in ncurses-cxx so
+# that ncurses-libs does not pull in libc++. It had been off since it once linked without libc++; a test build of 6.6 with
+# clang++ links libc++.so.1, libc++abi.so.1 and libunwind.so.1.
 # r3 (2026-11-30): panel.pc, menu.pc and form.pc, like ncurses.pc: configure scripts ask for the plain names (nwipe).
 # r2 (2026-11-29): libncurses.a, libcurses.a and libtinfo.a (linker scripts for libncursesw), so static links find the names the .so scripts give.
 name = "ncurses"
 version = "6.6"
-release = 4
+release = 5
 summary = "Terminal handling library"
 license = "MIT"
 homepage = "https://invisible-island.net/ncurses"
 options = ["bootstrap", "!check"]
+builddeps = ["llvm-libcxx-devel"]
 
 source = [
     { url = "https://ftp.gnu.org/gnu/ncurses/ncurses-6.6.tar.gz", sha256 = "355b4cbbed880b0381a04c46617b7656e362585d52e9cf84a67e2009b749ff11" },
@@ -26,7 +29,7 @@ sed -i s/mawk// configure
 # every dependent rebuilt). Answered here: musl's poll works. (Not a source edit: a cached answer.)
 export cf_cv_working_poll=yes
 ./configure --prefix=/usr --mandir=/usr/share/man --with-shared --with-normal \
-    --without-debug --without-cxx-binding --without-ada --enable-pc-files \
+    --without-debug --with-cxx-shared --without-ada --enable-pc-files \
     --enable-widec --with-pkg-config-libdir=/usr/lib/pkgconfig AWK=gawk
 '''
 build = '''
@@ -35,7 +38,7 @@ build = '''
 install = '''
 %make_install
 # Programs that look for -lncurses, -lcurses or -ltinfo get the wide library.
-for lib in ncurses form panel menu; do
+for lib in ncurses form panel menu ncurses++; do
     echo "INPUT(-l${lib}w)" > "$pkgdir/usr/lib/lib$lib.so"
 done
 printf 'INPUT(-lncursesw)\n' > "$pkgdir/usr/lib/libcurses.so"
@@ -44,7 +47,13 @@ printf 'INPUT(-lncursesw)\n' > "$pkgdir/usr/lib/libtinfo.so"
 for lib in ncurses curses tinfo; do
     echo "INPUT(-lncursesw)" > "$pkgdir/usr/lib/lib$lib.a"
 done
-for pc in ncurses panel menu form; do
+echo "INPUT(-lncurses++w)" > "$pkgdir/usr/lib/libncurses++.a"
+for pc in ncurses panel menu form ncurses++; do
     ln -sf "${pc}w.pc" "$pkgdir/usr/lib/pkgconfig/$pc.pc"
 done
+test -f "$pkgdir/usr/lib/libncurses++w.so.6" && test -f "$pkgdir/usr/lib/libncurses++w.a" && test -f "$pkgdir/usr/include/cursesapp.h"
 '''
+
+[subpackages.cxx]
+summary = "C++ binding for ncurses (libncurses++w)"
+paths   = ["/usr/lib/libncurses++w.so.*"]
