@@ -5,7 +5,8 @@
 name = "mdadm"
 version = "4.4"
 # 2026-12-25: 4.3 -> 4.4 (upstream minor release; the pre-rebuild update batch). Not built.
-release = 1
+# r2 (2026-12-26, the user: dkinitramfs in dksh): the dkinitramfs hook is dksh (dkinitramfs r10 sources NAME.dksh hooks into its dksh /init and registers what they do; an sh hook there runs in its own process and could no longer assemble arrays again while the root is missing), so the initramfs subpackage depends on dkinitramfs>=1-r10: the older /init sourced every hook with dash, which would stop at the first line of dksh.
+release = 2
 summary = "Tool for handling Linux md arrays"
 license = "GPL-2.0-or-later"
 homepage = "https://raid.wiki.kernel.org/index.php/A_guide_to_mdadm"
@@ -37,12 +38,12 @@ install = '''
 make install DESTDIR="$pkgdir" PREFIX=/usr BINDIR=/usr/bin STRIP= UDEVDIR=/usr/lib/udev
 install -Dm644 mdadm.conf-example "$pkgdir/etc/mdadm.conf"
 install -Dm644 $pkgfiles/modprobe.conf "$pkgdir/usr/lib/modprobe.d/mdadm.conf"
-install -Dm644 $pkgfiles/initramfs-hook "$pkgdir/usr/lib/dkinitramfs/hooks/pre-mount.d/20-mdadm"
-install -Dm644 $pkgfiles/initramfs-build "$pkgdir/usr/lib/dkinitramfs/hooks/build.d/20-mdadm"
+install -Dm644 $pkgfiles/initramfs-hook.dksh "$pkgdir/usr/lib/dkinitramfs/hooks/pre-mount.d/20-mdadm.dksh"
+install -Dm644 $pkgfiles/initramfs-build.dksh "$pkgdir/usr/lib/dkinitramfs/hooks/build.d/20-mdadm.dksh"
 '''
 
 [subpackages.initramfs]
 summary = "Assemble software RAID arrays at boot"
-depends = ["mdadm", "dkinitramfs"]
+depends = ["mdadm", "dkinitramfs>=1-r10"]
 install_if = ["mdadm", "dkinitramfs"]
-paths   = ["/usr/lib/dkinitramfs/hooks/pre-mount.d/20-mdadm", "/usr/lib/dkinitramfs/hooks/build.d/20-mdadm"]
+paths   = ["/usr/lib/dkinitramfs/hooks/pre-mount.d/20-mdadm.dksh", "/usr/lib/dkinitramfs/hooks/build.d/20-mdadm.dksh"]

@@ -17,11 +17,12 @@ module (f2fs), encrypted (LUKS), ZFS, software RAID, LVM and multi-disk btrfs ro
 
 `dkinitramfs` copies the installed system's own programs into the image, each with the libraries it needs:
 
-- **To boot:** `dash` (as `sh`), `mount`, `umount`, `switch_root`, `setsid`, `blkid`, `mountpoint` (util-linux), `modprobe` (kmod), and `cat`, `sleep`, `mkdir`, `dd`, `stat`, `tr`, `grep`, `sed`. A missing one stops the build of the image.
+- **To boot:** `dksh`, which runs `/init` (both `dkinitramfs` and `/init` are dksh scripts and need dksh 0.16.0-alpha.9 or newer), `dash` (as `sh`, for the recovery shell and for hooks written in sh), `mount`, `umount`, `switch_root`, `setsid`, `blkid`, `mountpoint` (util-linux), `modprobe` (kmod), and `cat`, `sleep`, `mkdir`, `dd`, `stat`, `tr`, `grep`, `sed`. A missing one stops the build of the image.
 - **For the recovery shell:** the names in `/usr/lib/dkinitramfs/programs`: the editor `edit`, `bash`, `less`, `find`, `awk`, the usual file commands, `tar` and the compressors, `lsblk`, `findmnt`, `fdisk`, `sfdisk`, `wipefs`, the `fsck` tools, `btrfs`, `mdadm`, `lvm`, `dmesg`, `ps` and more. One the system does not have is left out.
 - **Your own:** put names, one per line, in a file under `/etc/dkinitramfs/programs.d/`, then run `dkinitramfs`.
 - `reboot`, `poweroff` and `halt` ask the kernel directly (`/proc/sysrq-trigger`), because the system's own talk to dinit. There is no busybox in the image.
 - The kernel modules with an index made by `depmod`, the `init` script, the hooks, and the keyboard layout of the `keymap` service (loaded with `loadkeys`).
+- **Your own hooks:** in `/etc/dkinitramfs/hooks/pre-mount.d/` (before the root is looked for) or `post-mount.d/` (after it is mounted on `/newroot`). A file in sh runs in its own process with `$root`, `$dev`, `$rwmode` and `$rootflags` set; a file named `NAME.dksh` is part of `/init` and can do more (wait for a device, find the root itself). `docs/initramfs.md` in the dkbuild repository describes both. A hook that fails is reported and the boot goes on.
 
 The image is a compressed cpio archive; `zstd -dc /boot/initrd.img-... | cpio -idm` in an empty directory unpacks it, and `dkinitramfs --list` prints what a new one would hold.
 
@@ -34,6 +35,14 @@ stage), `rd.debug` (every command is printed). A shell that follows a failure re
 Other words `init` reads: `quiet` (fewer messages). From the packages below: `rd.luks.uuid=`, `rd.luks.name=`, `rd.luks.options=discard`, `zfs.force`, `splash`, `nosplash`, `selinux=0`, `enforcing=0|1`.
 
 The kernel hands PID 1 the words it does not recognise: those without `=`, and everything after `--`, as arguments; `KEY=value` words go into the environment. `init` passes them on to the real init. dinit understands `single` (the service of that name starts instead of `boot`), `--quiet`, `--console-level LEVEL` and `-t SERVICE`; it ignores other plain words such as `auto` or `splash`. Example: `root=... single`, or `root=... -- --quiet`. A different service directory: `-d /etc/mine.d` (two words; `--services-dir=/etc/mine.d` has an `=` and would go into the environment, so dinit would never see it). A `-d` replaces dinit's own list of service directories, so the directory you name must hold everything that should start, or name the stock directory too.
+
+To keep a driver from loading, add `modprobe.blacklist=` with the module names, separated by commas or colons:
+
+```
+modprobe.blacklist=nouveau,pcspkr
+```
+
+The initramfs skips them, and so does the installed system after the boot. `module_blacklist=nouveau` is the kernel's stronger form: it refuses the module whatever asks for it. A driver built into the kernel cannot be blacklisted. `man dkinitramfs` explains this in full, with how to set it for every boot in dklilo, GRUB and systemd-boot, and with a file in `/etc/modprobe.d`.
 
 To boot by hand: in the shell, mount your root on `/newroot` and type `exit`. `init` does the hand-over itself and gives the new init `/dev/console`. Do not run `switch_root` yourself. The live ISO's recovery shell works the same way.
 

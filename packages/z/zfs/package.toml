@@ -19,7 +19,8 @@
 name = "zfs"
 version = "2.4.5"
 # r2: the zfs-initramfs subpackage.
-release = 8
+# r9 (2026-12-26, the user: dkinitramfs in dksh): the dkinitramfs hook is dksh (dkinitramfs r10 sources NAME.dksh hooks into its dksh /init and registers what they do; an sh hook there runs in its own process and could no longer take over finding and mounting the root (claimRoot)), so the zfs-initramfs subpackage depends on dkinitramfs>=1-r10: the older /init sourced every hook with dash, which would stop at the first line of dksh.
+release = 9
 summary = "OpenZFS filesystem and volume manager"
 license = "CDDL-1.0"
 homepage = "https://openzfs.github.io/openzfs-docs"
@@ -78,8 +79,8 @@ rm -f "$pkgdir"/usr/lib/modules/*/modules.*
 rm -rf "$pkgdir/usr/share/zfs/zfs-tests" "$pkgdir/etc/init.d" "$pkgdir/usr/share/initramfs-tools" \
     "$pkgdir/usr/share/pam-configs" "$pkgdir/usr/lib/dracut"
 install -Dm755 $pkgfiles/zfs-boot "$pkgdir/usr/lib/zfs-boot"
-install -Dm644 $pkgfiles/initramfs-hook "$pkgdir/usr/lib/dkinitramfs/hooks/pre-mount.d/40-zfs"
-install -Dm644 $pkgfiles/initramfs-build "$pkgdir/usr/lib/dkinitramfs/hooks/build.d/20-zfs"
+install -Dm644 $pkgfiles/initramfs-hook.dksh "$pkgdir/usr/lib/dkinitramfs/hooks/pre-mount.d/40-zfs.dksh"
+install -Dm644 $pkgfiles/initramfs-build.dksh "$pkgdir/usr/lib/dkinitramfs/hooks/build.d/20-zfs.dksh"
 install -Dm644 $pkgfiles/initramfs-modules "$pkgdir/usr/lib/dkinitramfs/modules.d/zfs"
 install -Dm644 $pkgfiles/zfs "$pkgdir/usr/lib/dinit.d/zfs"
 install -Dm644 $pkgfiles/zed "$pkgdir/usr/lib/dinit.d/zed"
@@ -92,7 +93,7 @@ for f in COPYRIGHT LICENSE NOTICE; do install -Dm644 $f "$pkgdir/usr/share/licen
 [subpackages.initramfs]
 summary = "Boot from a root file system on ZFS (dkinitramfs hook)"
 paths   = ["/usr/lib/dkinitramfs"]
-depends = ["zfs", "dkinitramfs"]
+depends = ["zfs", "dkinitramfs>=1-r10"]
 
 [subpackages.kmod]
 summary = "OpenZFS kernel modules for linux"

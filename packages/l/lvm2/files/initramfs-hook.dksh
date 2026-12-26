@@ -1,0 +1,20 @@
+#needs: /usr/sbin/lvm
+# dkinitramfs pre-mount hook (dksh, sourced once by /init): activate the volume groups, so that a root on a logical volume can be found.
+# Its file name puts it after the RAID and encryption hooks, so that a volume group on top of either is seen. init calls the function
+# given to onWaitRoot once a second while the root is missing (and loads the storage drivers after two).
+#
+#   rd.lvm=0     leave the volume groups alone
+#
+# root= takes /dev/VG/LV, /dev/mapper/VG-LV, UUID= or LABEL=.
+fn lvmActivate(seconds) {
+	lvm vgchange -ay --sysinit > /dev/null 2>&1
+	lvm vgmknodes > /dev/null 2>&1
+}
+
+if (!("rd.lvm=0" in cmdline)) {
+	onPreMount(fn() {
+		modprobe -q dm_mod 2> /dev/null
+		lvmActivate(0)
+	})
+	onWaitRoot(lvmActivate)
+}

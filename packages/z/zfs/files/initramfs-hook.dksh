@@ -1,0 +1,66 @@
+# dkinitramfs pre-mount hook (dksh, sourced once by /init): a root on ZFS, named as root=ZFS=POOL/DATASET or root=zfs:POOL/DATASET.
+# It claims the root: init asks it to find (import the pool) and to mount the dataset, instead of looking for a block device.
+# zfs.force on the kernel command line imports a pool that another host (or a crash before a hostid existed) last used.
+#needs: /usr/sbin/zpool
+#needs: /usr/sbin/zfs
+#needs: /usr/sbin/mount.zfs
+var zfsRoot = ""
+if (text.startsWith(root, "ZFS=") || text.startsWith(root, "zfs:")) {
+	zfsRoot = text.trimPrefix(text.trimPrefix(root, "ZFS="), "zfs:")
+}
+const zfsForce = "zfs.force" in cmdline ? ["-f"] : []
+
+# a ZFS property of a dataset, or "" (`zfs get` says "-" for a property that does not apply)
+fn zfsGet(property, dataset) {
+	return text.trim(capture(/usr/sbin/zfs get -H -o value $property $dataset).out)
+}
+
+fn zfsUnlock(encryptionRoot) {
+	if (isFile("/usr/bin/plymouth") && status(/usr/bin/plymouth --ping 2> /dev/null) == 0) {
+		return status(/usr/bin/plymouth ask-for-password "--prompt=Passphrase for the encrypted disk" --number-of-tries=3 "--command=/usr/sbin/zfs load-key ${encryptionRoot}") == 0
+	}
+	for (i in 0..3) {
+		if (status(/usr/sbin/zfs load-key $encryptionRoot) == 0) {
+			return true
+		}
+	}
+	return false
+}
+
+# the dataset, once its pool is imported; null while it cannot be
+fn zfsFind() {
+	const pool = text.split(zfsRoot, "/")[0]
+	if (status(/usr/sbin/zpool list $pool > /dev/null 2>&1) == 0) {
+		return zfsRoot
+	}
+	if (status(/usr/sbin/zpool import -N @zfsForce $pool > /run/zfs-import.log 2>&1) == 0) {
+		return zfsRoot
+	}
+	return null
+}
+
+fn zfsMount() {
+	const encryptionRoot = zfsGet("encryptionroot", zfsRoot)
+	if (encryptionRoot != "" && encryptionRoot != "-" && zfsGet("keystatus", encryptionRoot) == "unavailable") {
+		if (!zfsUnlock(encryptionRoot)) {
+			say("the key of ${encryptionRoot} was not loaded")
+			return false
+		}
+	}
+	var options = zfsGet("mountpoint", zfsRoot) == "legacy" ? rwMode : "${rwMode},zfsutil"
+	if (rootFlags != "") {
+		options = "${options},${rootFlags}"
+	}
+	return status(/usr/sbin/mount.zfs -o $options $zfsRoot /newroot) == 0
+}
+
+if (zfsRoot != "") {
+	env.ZPOOL_IMPORT_UDEV_TIMEOUT_MS = "0"   # no udevd here
+	onPreMount(fn() {
+		if (status(modprobe -q zfs) != 0) {
+			say("cannot load the zfs module")
+		}
+		loadDevices()
+	})
+	claimRoot(zfsFind, zfsMount)
+}

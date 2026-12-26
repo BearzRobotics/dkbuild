@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/usr/bin/dksh
 # dkinitramfs init: finds the root file system, mounts it and hands over to the installed system's init (docs/initramfs.md in the dkbuild repository).
 #
 # Kernel command line (the usual words; what it does not know it leaves alone):
@@ -9,187 +9,463 @@
 #   modprobe.blacklist=MOD,MOD   modules that are not loaded, here and in the installed system (modprobe's own word; MOD:MOD works too)
 #   module_blacklist=MOD,MOD     the kernel's: it refuses to load them at all, whoever asks
 # When the root cannot be found or mounted, it says why and gives a shell on the console (exit tries again); it never hangs silently.
+# What the kernel does not take itself (words without "=", everything after "--") reaches this script as its arguments, and KEY=value
+# words as its environment: both are handed to the installed system's init as they came.
 #
-# The shell is dash; the programs are the system's own (util-linux, coreutils, kmod).
+# This script is dksh; the recovery shell is dash, and the programs are the system's own (util-linux, coreutils, kmod).
+#
+# Hooks (/hooks/pre-mount.d and /hooks/post-mount.d, in name order):
+#   NAME.dksh  sourced once, when init starts, in this script's global scope. It registers functions, which init calls on every try:
+#                onPreMount(f)              f() before the root is looked for
+#                onPostMount(f)             f() after the root is mounted on /newroot, before the hand-over
+#                onWaitRoot(f)              f(seconds) while the root is missing or will not mount (assemble an array, activate volumes)
+#                claimRoot(findRoot, mount) the hook finds and mounts the root itself (ZFS): findRoot() gives what to call it or null,
+#                                           mount() mounts it on /newroot and gives true
+#              and may read root, rootDev, rootFsType, rootFlags, rwMode, quiet and cmdline (the kernel's words) and call say(),
+#              info(), emergency(REASON), loadDevices(), isBlockDevice(PATH), isCharDevice(PATH) and isExecutable(PATH). Its own top-level names start with its name (lvmActivate), because all
+#              hooks share one scope.
+#   any other  sh, run in its own process at that point on every try, with root, dev, rwmode, rootfstype, rootflags and quiet in its
+#              environment and the functions say, info and load_devices. It cannot register anything: what it changes is the system
+#              (mounts, devices, files), not init.
+# A hook that fails is reported and the boot goes on.
 
-export PATH=/usr/bin:/usr/sbin HOME=/root
-mount -t proc -o nosuid,nodev,noexec proc /proc
-mount -t sysfs -o nosuid,nodev,noexec sysfs /sys
-mount -t devtmpfs -o mode=0755,nosuid devtmpfs /dev 2> /dev/null
-mount -t tmpfs -o mode=0755,nosuid,nodev tmpfs /run
-[ -c /dev/console ] && exec < /dev/console > /dev/console 2>&1
-[ -e /dev/fd ] || ln -s /proc/self/fd /dev/fd
+# Never stop at a failed command: whatever happens, init ends in the hand-over or a recovery shell (the kernel panics when /init ends).
+set +e
 
-root='' rootfstype='' rootflags='' rwmode=ro initprog=/sbin/init rootwait='' rootdelay='' rd_shell='' rd_break='' rd_debug='' quiet='' blacklist=''
-for arg in $(cat /proc/cmdline); do
-    case $arg in
-        root=*) root=${arg#root=} ;;
-        rootfstype=*) rootfstype=${arg#rootfstype=} ;;
-        rootflags=*) rootflags=${arg#rootflags=} ;;
-        ro) rwmode=ro ;;
-        rw) rwmode=rw ;;
-        init=*) initprog=${arg#init=} ;;
-        rootwait) rootwait=1 ;;
-        rootdelay=*) rootdelay=${arg#rootdelay=} ;;
-        rd.shell) rd_shell=1 ;;
-        rd.break=*) rd_break=${arg#rd.break=} ;;
-        rd.debug) rd_debug=1 ;;
-        quiet) quiet=1 ;;
-        modprobe.blacklist=*) blacklist="$blacklist ${arg#modprobe.blacklist=}" ;;
-    esac
-done
-[ -n "$rd_debug" ] && set -x
-# modprobe.blacklist=: modprobe reads the word itself, but only with commas between the names. Written out as a modprobe.d file
-# in /run, the names are kept from here on with either separator: the installed system keeps this /run (switch_root takes it
-# along), and its udev and modprobe read /run/modprobe.d too. The driver loop below asks modprobe to honour it (-b).
-if [ -n "$blacklist" ]; then
-    mkdir -p /run/modprobe.d
-    for m in $(echo "$blacklist" | tr ',:' '  '); do echo "blacklist $m"; done > /run/modprobe.d/kernel-cmdline-blacklist.conf
-fi
-say() { echo "dkinitramfs: $*"; }
-info() { [ -n "$quiet" ] || say "$*"; }
+# ---- what the hooks see -------------------------------------------------------------------------------------------
+var cmdline = []
+var root = ""
+var rootDev = ""
+var rootFsType = ""
+var rootFlags = ""
+var rwMode = "ro"
+var initProg = "/sbin/init"
+var rootWait = false
+var rootDelay = 10
+var waitLimit = 10
+var rdShell = false
+var rdBreak = ""
+var rdDebug = false
+var quiet = false
+var blacklist = []
+# the hooks' registrations: {name, run} for dksh hooks, {name, sh} for sh hooks
+var preMount = []
+var postMount = []
+var rootWaiters = []
+var rootFinder = null
+var loadingHook = ""
 
+fn say(message) {
+	print("dkinitramfs: ${message}\n")
+}
+
+fn info(message) {
+	if (!quiet) {
+		say(message)
+	}
+}
+
+# a device node, following links (/dev/VG/LV and /dev/disk/by-* are links), as sh's test -b and -c do
+fn isBlockDevice(p) {
+	const st = path.stat(p)
+	return st != null && st.type == "blockDevice"
+}
+
+fn isCharDevice(p) {
+	const st = path.stat(p)
+	return st != null && st.type == "charDevice"
+}
+
+# a file anyone may run, following links, as sh's test -x does for root (the image has no test program: sh's is built in, dksh has none)
+fn isExecutable(p) {
+	const st = path.stat(p)
+	return st != null && st.type == "file" && (st.mode & 0o111) != 0
+}
+
+fn onPreMount(f) {
+	list.push(preMount, {name: loadingHook, run: f, sh: null})
+}
+
+fn onPostMount(f) {
+	list.push(postMount, {name: loadingHook, run: f, sh: null})
+}
+
+fn onWaitRoot(f) {
+	list.push(rootWaiters, {name: loadingHook, run: f})
+}
+
+fn claimRoot(finder, mounter) {
+	rootFinder = {name: loadingHook, find: finder, mount: mounter}
+}
+
+# ---- the console and the recovery shell ---------------------------------------------------------------------------
 # the terminal behind /dev/console: a shell needs the real one to have job control and Ctrl-C
-console_tty() {
-    t=$(cat /sys/class/tty/console/active 2> /dev/null)
-    t=${t##* }
-    case $t in '' | tty0) t=tty1 ;; esac
-    [ -c "/dev/$t" ] || t=console
-    echo "/dev/$t"
+fn consoleTty() {
+	var t = ""
+	try {
+		const words = text.split(file.read("/sys/class/tty/console/active"))
+		t = len(words) > 0 ? words[len(words) - 1] : ""
+	} catch (e) {
+	}
+	if (t == "" || t == "tty0") {
+		t = "tty1"
+	}
+	return isCharDevice("/dev/${t}") ? "/dev/${t}" : "/dev/console"
 }
 
-# a shell on the console, for the reason in $1; when it exits, the caller tries again
-emergency() {
-    [ -x /usr/bin/plymouth ] && /usr/bin/plymouth quit 2> /dev/null   # the splash screen must not cover the reason
-    echo
-    say "$1"
-    say "a shell follows (type exit to try again, or mount the root on /newroot first and exit to boot it). root=$root, kernel $(cat /etc/release 2> /dev/null)"
-    say "useful: lsblk -f, blkid, dmesg | tail, modprobe NAME, mount /dev/X /newroot, edit FILE, reboot"
-    tty_dev=$(console_tty)
-    case $tty_dev in /dev/ttyS*) term=vt220 ;; *) term=linux ;; esac
-    TERM=$term setsid -c -w sh -i < "$tty_dev" > "$tty_dev" 2>&1
-    echo
+# a shell on the console, for REASON; when it exits, the caller tries again
+fn emergency(reason) {
+	if (isFile("/usr/bin/plymouth")) {
+		/usr/bin/plymouth quit 2> /dev/null   # the splash screen must not cover the reason
+	}
+	print("\n")
+	say(reason)
+	var release = ""
+	try {
+		release = text.trim(file.read("/etc/release"))
+	} catch (e) {
+	}
+	say("a shell follows (type exit to try again, or mount the root on /newroot first and exit to boot it). root=${root}, kernel ${release}")
+	say("useful: lsblk -f, blkid, dmesg | tail, modprobe NAME, mount /dev/X /newroot, edit FILE, reboot")
+	const tty = consoleTty()
+	const termName = text.startsWith(tty, "/dev/ttyS") ? "vt220" : "linux"
+	TERM=$termName setsid -c -w sh -i < $tty > $tty 2>&1
+	print("\n")
 }
 
-# the console keyboard layout of the installed system, so that a passphrase is typed as the user set it up
-# shellcheck disable=SC2046  # one or more map names
-[ -s /etc/keymap ] && loadkeys -q $(cat /etc/keymap)
-
-[ -n "$rd_shell" ] && emergency "rd.shell: a shell before anything is mounted"
-[ "$rd_break" = premount ] && emergency "rd.break=premount"
-
-# modules the storage drivers may be, loaded when the root does not show up by itself
-devices_loaded=''
-load_devices() {
-    [ -n "$devices_loaded" ] && return 0
-    devices_loaded=1
-    [ -s /etc/modules.devices ] || return 0
-    info "the root is not there yet: loading the storage and USB drivers"
-    # the Hyper-V drivers only under Hyper-V: elsewhere their bus refuses to load, and each of them then fills the screen with "Unknown symbol"
-    hyperv=''
-    modprobe -b -q hv_vmbus 2> /dev/null && hyperv=1
-    while read -r m; do
-        case $m in hv_* | *hyperv*) [ -n "$hyperv" ] || continue ;; esac
-        # -b: a module blacklisted (modprobe.blacklist=, the system's modprobe.d) is not loaded by name either
-        modprobe -b -q "$m" 2> /dev/null
-    done < /etc/modules.devices
+# ---- the root ---------------------------------------------------------------------------------------------------
+# the storage drivers that are modules, loaded when the root does not show up by itself
+var devicesLoaded = false
+fn loadDevices() {
+	if (devicesLoaded) {
+		return
+	}
+	devicesLoaded = true
+	if (path.stat("/etc/modules.devices") == null || path.stat("/etc/modules.devices").size == 0) {
+		return
+	}
+	info("the root is not there yet: loading the storage and USB drivers")
+	# the Hyper-V drivers only under Hyper-V: elsewhere their bus refuses to load, and each of them then fills the screen with "Unknown symbol"
+	const hyperV = status(modprobe -b -q hv_vmbus 2> /dev/null) == 0
+	for (m in file.lines("/etc/modules.devices")) {
+		if (!hyperV && (text.startsWith(m, "hv_") || text.contains(m, "hyperv"))) {
+			continue
+		}
+		# -b: a module blacklisted (modprobe.blacklist=, the system's modprobe.d) is not loaded by name either
+		modprobe -b -q $m 2> /dev/null
+	}
 }
 
-# DEV: the device root= names, or nothing yet
-resolve_root() {
-    dev=
-    case $root in
-        '') return 1 ;;
-        /dev/*) dev=$root ;;
-        UUID=* | LABEL=* | PARTLABEL=*) dev=$(blkid -c /dev/null -l -o device -t "$root") || dev= ;;
-        # the table's GUIDs are written in lower case
-        PARTUUID=*) dev=$(blkid -c /dev/null -l -o device -t "PARTUUID=$(echo "${root#PARTUUID=}" | tr 'A-F' 'a-f')") || dev= ;;
-        *) dev=/dev/$root ;;
-    esac
-    [ -n "$dev" ] && [ -b "$dev" ]
+# the first device blkid finds for TOKEN=value, or ""
+fn blkidDevice(token) {
+	const r = capture(blkid -c /dev/null -l -o device -t $token)
+	return r.status == 0 ? text.trim(r.out) : ""
 }
 
-# functions the pre-mount hooks add (assemble an array, activate a volume group): run while the root is missing or will not mount
-rootwaiters=''
-call_waiters() { # SECONDS-WAITED
-    for w in $rootwaiters; do "$w" "$1"; done
+# whether the root is there; rootDev is the device root= names (or what a hook that claimed the root calls it)
+fn resolveRoot() {
+	if (rootFinder != null) {
+		const found = rootFinder.find()
+		rootDev = found orelse ""
+		return found != null
+	}
+	if (root == "") {
+		return false
+	}
+	if (text.startsWith(root, "/dev/")) {
+		rootDev = root
+	} else if (text.startsWith(root, "UUID=") || text.startsWith(root, "LABEL=") || text.startsWith(root, "PARTLABEL=")) {
+		rootDev = blkidDevice(root)
+	} else if (text.startsWith(root, "PARTUUID=")) {
+		# the table's GUIDs are written in lower case
+		rootDev = blkidDevice("PARTUUID=${text.lower(text.trimPrefix(root, "PARTUUID="))}")
+	} else {
+		rootDev = "/dev/${root}"
+	}
+	return rootDev != "" && isBlockDevice(rootDev)
 }
 
-wait_for_root() {
-    waited=0
-    limit=${rootdelay:-10}
-    while ! resolve_root; do
-        [ "$waited" -eq 2 ] && load_devices
-        if [ -z "$rootwait" ] && [ "$waited" -ge "$limit" ]; then return 1; fi
-        [ "$waited" -gt 0 ] && [ $((waited % 10)) -eq 0 ] && say "waiting for $root (${waited}s)"
-        call_waiters "$waited"
-        resolve_root && return 0
-        sleep 1
-        waited=$((waited + 1))
-    done
-    return 0
+fn callWaiters(seconds) {
+	for (w in rootWaiters) {
+		try {
+			w.run(seconds)
+		} catch (e) {
+			say("hook ${w.name}: ${e.message}")
+		}
+	}
 }
 
-mount_root() {
-    fs=$rootfstype
-    [ -n "$fs" ] || fs=$(blkid -c /dev/null -o value -s TYPE "$dev")
-    opts=$rwmode
-    [ -n "$rootflags" ] && opts="$opts,$rootflags"
-    # the kernel loads the file system's module through /sbin/modprobe when the type is named
-    tries=0
-    until err=$(mount -t "$fs" -o "$opts" "$dev" /newroot 2>&1); do
-        # a file system over several disks can be found before the last of them is there
-        tries=$((tries + 1))
-        if [ -z "$rootwaiters" ] || [ "$tries" -ge "${rootdelay:-10}" ]; then say "mount -t $fs -o $opts $dev /newroot: $err"; return 1; fi
-        call_waiters "$tries"
-        sleep 1
-    done
-    return 0
+fn waitForRoot() {
+	var waited = 0
+	waitLimit = rootDelay
+	while (!resolveRoot()) {
+		if (waited == 2) {
+			loadDevices()
+		}
+		if (!rootWait && waited >= waitLimit) {
+			return false
+		}
+		if (waited > 0 && waited % 10 == 0) {
+			say("waiting for ${root} (${waited}s)")
+		}
+		callWaiters(waited)
+		if (resolveRoot()) {
+			return true
+		}
+		sleep(1)
+		waited += 1
+	}
+	return true
 }
 
-run_hooks() { # DIR
-    for h in "$1"/*; do [ -f "$h" ] && . "$h"; done
+fn mountRoot() {
+	if (rootFinder != null) {
+		return rootFinder.mount() == true
+	}
+	var fs = rootFsType
+	if (fs == "") {
+		fs = text.trim(capture(blkid -c /dev/null -o value -s TYPE $rootDev).out)
+	}
+	const options = rootFlags != "" ? "${rwMode},${rootFlags}" : rwMode
+	# the kernel loads the file system's module through /sbin/modprobe when the type is named
+	var tries = 0
+	while (true) {
+		const r = capture(mount -t $fs -o $options $rootDev /newroot)
+		if (r.status == 0) {
+			return true
+		}
+		# a file system over several disks can be found before the last of them is there
+		tries += 1
+		if (len(rootWaiters) == 0 || tries >= rootDelay) {
+			say("mount -t ${fs} -o ${options} ${rootDev} /newroot: ${text.trim(r.err + r.out)}")
+			return false
+		}
+		callWaiters(tries)
+		sleep(1)
+	}
+}
+
+# ---- hooks ------------------------------------------------------------------------------------------------------
+# what an sh hook can call: say, info, and load_devices (init's loadDevices, without its Hyper-V test)
+const SH_PRELUDE = """
+say() { echo "dkinitramfs: \$*"; }
+info() { [ -n "\$quiet" ] || say "\$*"; }
+load_devices() { [ -s /etc/modules.devices ] || return 0; while read -r m; do modprobe -b -q "\$m" 2> /dev/null; done < /etc/modules.devices; }
+. "\$1"
+"""
+
+fn runShHook(h) {
+	env.root = root
+	env.dev = rootDev
+	env.rwmode = rwMode
+	env.rootfstype = rootFsType
+	env.rootflags = rootFlags
+	env.quiet = quiet ? "1" : ""
+	const rc = status(sh -c $SH_PRELUDE dkinitramfs-hook $h)
+	for (n in ["root", "dev", "rwmode", "rootfstype", "rootflags", "quiet"]) {
+		env[n] = null
+	}
+	if (rc != 0) {
+		say("hook ${path.base(h)} failed (status ${rc})")
+	}
+}
+
+fn loadHooks() {
+	for (stage in ["pre-mount.d", "post-mount.d"]) {
+		for (h in glob("/hooks/${stage}/*")) {
+			if (!isFile(h)) {
+				continue
+			}
+			loadingHook = path.base(h)
+			if (text.endsWith(h, ".dksh")) {
+				try {
+					source $h
+				} catch (e) {
+					say("hook ${loadingHook} was not loaded: ${e.message}")
+				}
+			} else if (stage == "pre-mount.d") {
+				list.push(preMount, {name: loadingHook, run: null, sh: h})
+			} else {
+				list.push(postMount, {name: loadingHook, run: null, sh: h})
+			}
+		}
+	}
+	loadingHook = ""
+}
+
+fn runStage(entries) {
+	for (h in entries) {
+		try {
+			if (h.sh != null) {
+				runShHook(h.sh)
+			} else {
+				h.run()
+			}
+		} catch (e) {
+			say("hook ${h.name}: ${e.message}")
+		}
+	}
+}
+
+# ---- the boot ---------------------------------------------------------------------------------------------------
+fn setUp() {
+	env.PATH = "/usr/bin:/usr/sbin"
+	env.HOME = "/root"
+	mount -t proc -o nosuid,nodev,noexec proc /proc
+	mount -t sysfs -o nosuid,nodev,noexec sysfs /sys
+	mount -t devtmpfs -o mode=0755,nosuid devtmpfs /dev 2> /dev/null
+	mount -t tmpfs -o mode=0755,nosuid,nodev tmpfs /run
+	if (!exists("/dev/fd")) {
+		file.symlink("/proc/self/fd", "/dev/fd")
+	}
+	try {
+		cmdline = text.split(file.read("/proc/cmdline"))
+	} catch (e) {
+		say("cannot read /proc/cmdline: ${e.message}")
+	}
+	for (arg in cmdline) {
+		const kv = text.split(arg, "=", 2)
+		const value = len(kv) > 1 ? kv[1] : ""
+		switch (kv[0]) {
+			"root" => {
+				root = value
+			}
+			"rootfstype" => {
+				rootFsType = value
+			}
+			"rootflags" => {
+				rootFlags = value
+			}
+			"ro", "rw" => {
+				rwMode = kv[0]
+			}
+			"init" => {
+				initProg = value
+			}
+			"rootwait" => {
+				rootWait = true
+			}
+			"rootdelay" => {
+				try {
+					rootDelay = int(value)
+				} catch (e) {
+					say("rootdelay=${value} is not a number of seconds: 10 it is")
+				}
+			}
+			"rd.shell" => {
+				rdShell = true
+			}
+			"rd.break" => {
+				rdBreak = value
+			}
+			"rd.debug" => {
+				rdDebug = true
+			}
+			"quiet" => {
+				quiet = true
+			}
+			"modprobe.blacklist" => {
+				blacklist = blacklist + regex('[,:]').split(value)
+			}
+			else => {
+			}
+		}
+	}
+	if (rdDebug) {
+		set -x
+	}
+	# modprobe.blacklist=: modprobe reads the word itself, but only with commas between the names. Written out as a modprobe.d file
+	# in /run, the names are kept from here on with either separator: the installed system keeps this /run (switch_root takes it
+	# along), and its udev and modprobe read /run/modprobe.d too. The driver loop asks modprobe to honour it (-b).
+	blacklist = blacklist |> where(m => m != "")
+	if (len(blacklist) > 0) {
+		file.mkdir("/run/modprobe.d")
+		file.write("/run/modprobe.d/kernel-cmdline-blacklist.conf", text.join(blacklist |> map(m => "blacklist ${m}\n"), ""))
+	}
+	# the console keyboard layout of the installed system, so that a passphrase is typed as the user set it up
+	if (isFile("/etc/keymap")) {
+		const maps = text.split(file.read("/etc/keymap"))
+		if (len(maps) > 0) {
+			loadkeys -q @maps
+		}
+	}
+	loadHooks()
+	if (rdShell) {
+		emergency("rd.shell: a shell before anything is mounted")
+	}
+	if (rdBreak == "premount") {
+		emergency("rd.break=premount")
+	}
 }
 
 # A root mounted on /newroot by hand in a recovery shell is used as it is: mount it, type exit, and init does the hand-over itself.
-by_hand() { mountpoint -q /newroot; }
-dev=
-while :; do
-    if ! by_hand; then
-        if [ -z "$root" ]; then
-            emergency "no root= on the kernel command line"
-            continue
-        fi
-        rootwaiters=''
-        run_hooks /hooks/pre-mount.d
-        by_hand && continue
-        if ! wait_for_root; then
-            emergency "cannot find the root device $root after ${limit}s (the disks the kernel sees are in /proc/partitions)"
-            continue
-        fi
-        info "root $root is $dev"
-        [ "$rd_break" = mount ] && emergency "rd.break=mount"
-        if ! by_hand && ! mount_root; then
-            emergency "cannot mount $dev as the root file system"
-            continue
-        fi
-    fi
-    run_hooks /hooks/post-mount.d
-    if [ ! -x "/newroot$initprog" ]; then
-        say "no $initprog in the root file system on $dev"
-        umount /newroot 2> /dev/null
-        emergency "the root has no $initprog (is $dev the right partition? try init= on the command line)"
-        continue
-    fi
-    [ "$rd_break" = pre-switch ] && emergency "rd.break=pre-switch"
-    break
-done
+fn byHand() {
+	return status(mountpoint -q /newroot) == 0
+}
 
-# What the kernel did not recognise on its command line reaches this script as arguments (words without "=" and everything after "--"; KEY=value
-# words arrive in the environment, which exec keeps). They are meant for the real init: dinit reads `single`, `--quiet`, `-t SERVICE`. Nothing above
-# changes the positional parameters, so they are handed on as they came.
+# returns when the root is mounted on /newroot and has its init
+fn findRoot() {
+	while (true) {
+		if (!byHand()) {
+			if (root == "") {
+				emergency("no root= on the kernel command line")
+				continue
+			}
+			runStage(preMount)
+			if (byHand()) {
+				continue
+			}
+			if (!waitForRoot()) {
+				emergency("cannot find the root device ${root} after ${waitLimit}s (the disks the kernel sees are in /proc/partitions)")
+				continue
+			}
+			info("root ${root} is ${rootDev}")
+			if (rdBreak == "mount") {
+				emergency("rd.break=mount")
+			}
+			if (!byHand() && !mountRoot()) {
+				emergency("cannot mount ${rootDev} as the root file system")
+				continue
+			}
+		}
+		runStage(postMount)
+		if (!isExecutable("/newroot${initProg}")) {
+			say("no ${initProg} in the root file system on ${rootDev}")
+			umount /newroot 2> /dev/null
+			emergency("the root has no ${initProg} (is ${rootDev} the right partition? try init= on the command line)")
+			continue
+		}
+		if (rdBreak == "pre-switch") {
+			emergency("rd.break=pre-switch")
+		}
+		return
+	}
+}
+
 # util-linux's switch_root takes /dev, /proc, /sys and /run along. The new init is given /dev/console outright: started with anything
-# else (the terminal of a recovery shell), dinit's console services wait for the console for ever.
-cd /newroot || emergency "no /newroot"
-[ -c /dev/console ] && exec switch_root /newroot "$initprog" "$@" < /dev/console > /dev/console 2>&1
-exec switch_root /newroot "$initprog" "$@"
+# else (the terminal of a recovery shell), dinit's console services wait for the console for ever. `args` are this script's arguments,
+# handed on as they came (dinit reads `single`, `--quiet`, `-t SERVICE`); the environment goes along with exec.
+fn handOver() {
+	cd /newroot
+	if (isCharDevice("/dev/console")) {
+		exec switch_root /newroot $initProg @args < /dev/console > /dev/console 2>&1
+	}
+	exec switch_root /newroot $initProg @args
+}
+
+try {
+	setUp()
+} catch (e) {
+	say("init: ${e.message} (line ${e.line})")
+	emergency("init could not set up (please report this); a shell follows")
+}
+while (true) {
+	try {
+		findRoot()
+		handOver()
+		emergency("switch_root could not start ${initProg}")
+	} catch (e) {
+		say("init: ${e.message} (line ${e.line})")
+		emergency("an error in /init (please report this)")
+	}
+}

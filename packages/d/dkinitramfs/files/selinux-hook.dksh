@@ -1,0 +1,79 @@
+# dkinitramfs post-mount hook: loads the SELinux policy of the installed system before the hand-over to its init, so that init itself
+# runs in its own domain (a policy loaded later, by the `selinux` dinit service, leaves pid 1 in the kernel's initial context).
+# Sourced once by /init, and run after the root is mounted on /newroot; needs no libselinux: the policy file is written to
+# selinuxfs in one write, as the kernel wants it. It never stops the boot: any problem is said and the system boots without a policy
+# (the dinit service then tries `load_policy -i`).
+#
+# Skipped (quietly) when: `selinux=0` is on the command line; the kernel has no SELinux; the root has no /etc/selinux/config, or it says
+# SELINUX=disabled, or there is no policy.NN in /etc/selinux/$SELINUXTYPE/policy. Enforcing or permissive: `enforcing=0|1` on the command
+# line, else SELINUX= (enforcing means enforcing; anything else permissive).
+fn selinuxLoad() {
+	if ("selinux=0" in cmdline || !isFile("/newroot/etc/selinux/config")) {
+		return
+	}
+	if (status(grep -qw selinuxfs /proc/filesystems 2> /dev/null) != 0) {
+		return
+	}
+	var mode = ""
+	var policyType = "targeted"
+	for (line in file.lines("/newroot/etc/selinux/config")) {
+		const kv = text.split(line, "=", 2)
+		if (len(kv) == 2 && kv[0] == "SELINUX") {
+			mode = kv[1]
+		} else if (len(kv) == 2 && kv[0] == "SELINUXTYPE") {
+			policyType = kv[1]
+		}
+	}
+	const dir = "/newroot/etc/selinux/${policyType}/policy"
+	if (mode == "disabled" || !isDir(dir)) {
+		return
+	}
+	if (!isDir("/sys/fs/selinux")) {
+		say("selinux: the kernel has no /sys/fs/selinux")
+		return
+	}
+	if (status(mountpoint -q /sys/fs/selinux) != 0 && status(mount -t selinuxfs -o nosuid,noexec selinuxfs /sys/fs/selinux) != 0) {
+		say("selinux: cannot mount selinuxfs")
+		return
+	}
+	# the newest policy.NN the kernel can read (it says its highest version in policyvers)
+	var newest = 0
+	try {
+		newest = int(text.trim(file.read("/sys/fs/selinux/policyvers")))
+	} catch (e) {
+	}
+	var best = 0
+	var chosen = ""
+	for (f in glob("${dir}/policy.*")) {
+		const n = text.trimPrefix(path.ext(f), ".")
+		if (!isFile(f) || !regex('^[0-9]+$').test(n)) {
+			continue
+		}
+		if (int(n) <= newest && int(n) > best) {
+			best = int(n)
+			chosen = f
+		}
+	}
+	if (chosen == "") {
+		say("selinux: no policy in ${dir} the kernel can read (it reads up to version ${newest})")
+		return
+	}
+	const size = path.stat(chosen).size
+	if (status(dd "if=${chosen}" of=/sys/fs/selinux/load "bs=${size}" count=1 2> /dev/null) != 0) {
+		say("selinux: the kernel refused ${path.base(chosen)}; booting without a policy")
+		return
+	}
+	var enforcing = mode == "enforcing"
+	if ("enforcing=0" in cmdline) {
+		enforcing = false
+	} else if ("enforcing=1" in cmdline) {
+		enforcing = true
+	}
+	try {
+		file.write("/sys/fs/selinux/enforce", enforcing ? "1" : "0")
+	} catch (e) {
+	}
+	info("selinux: loaded ${path.base(chosen)}, ${enforcing ? "enforcing" : "permissive"}")
+}
+
+onPostMount(selinuxLoad)

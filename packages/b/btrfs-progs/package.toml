@@ -8,7 +8,8 @@
 name = "btrfs-progs"
 version = "7.3"
 # r3 (2026-12-25, the user: build the parts that were left out): the Python bindings of libbtrfsutil (in btrfs-progs-python) and the manual pages (Sphinx was already a build dependency).
-release = 3
+# r4 (2026-12-26, the user: dkinitramfs in dksh): the dkinitramfs hook is dksh (dkinitramfs r10 sources NAME.dksh hooks into its dksh /init and registers what they do; an sh hook there runs in its own process and could no longer scan the disks again while the root is missing), so the initramfs subpackage depends on dkinitramfs>=1-r10: the older /init sourced every hook with dash, which would stop at the first line of dksh.
+release = 4
 summary = "Btrfs file system utilities"
 license = "GPL-2.0-only AND LGPL-2.1-or-later"
 homepage = "https://btrfs.readthedocs.io/en/latest"
@@ -38,14 +39,14 @@ install = '''
 make install_python DESTDIR="$pkgdir"
 ls -d "$pkgdir"/usr/lib/python3*/site-packages/btrfsutil*
 test -f "$pkgdir/usr/share/man/man8/btrfs.8"
-install -Dm644 $pkgfiles/initramfs-hook "$pkgdir/usr/lib/dkinitramfs/hooks/pre-mount.d/40-btrfs"
+install -Dm644 $pkgfiles/initramfs-hook.dksh "$pkgdir/usr/lib/dkinitramfs/hooks/pre-mount.d/40-btrfs.dksh"
 '''
 
 [subpackages.initramfs]
 summary = "A btrfs root over several disks"
-depends = ["btrfs-progs", "dkinitramfs"]
+depends = ["btrfs-progs", "dkinitramfs>=1-r10"]
 install_if = ["btrfs-progs", "dkinitramfs"]
-paths   = ["/usr/lib/dkinitramfs/hooks/pre-mount.d/40-btrfs"]
+paths   = ["/usr/lib/dkinitramfs/hooks/pre-mount.d/40-btrfs.dksh"]
 
 [subpackages.python]
 summary = "Python bindings of libbtrfsutil"

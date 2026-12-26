@@ -7,7 +7,8 @@
 name = "cryptsetup"
 version = "2.8.9"
 # r3: the passphrase is asked on the splash screen when plymouth runs.
-release = 5
+# r6 (2026-12-26, the user: dkinitramfs in dksh): the dkinitramfs hook is dksh (dkinitramfs r10 sources NAME.dksh hooks into its dksh /init and registers what they do; an sh hook there runs in its own process and could no longer load the drivers or give the recovery shell), so the initramfs subpackage depends on dkinitramfs>=1-r10: the older /init sourced every hook with dash, which would stop at the first line of dksh.
+release = 6
 summary = "Open source Linux disk encryption setup"
 license = "GPL-2.0-or-later"
 homepage = "https://gitlab.com/cryptsetup/cryptsetup"
@@ -47,10 +48,10 @@ install = '''
 # only cryptsetup is wanted static; the check makes sure it really is
 rm "$pkgdir/usr/sbin/veritysetup.static" "$pkgdir/usr/sbin/integritysetup.static"
 ! readelf -l "$pkgdir/usr/sbin/cryptsetup.static" | grep -q INTERP
-install -Dm644 $pkgfiles/luks-hook "$pkgdir/usr/lib/dkinitramfs/hooks/pre-mount.d/30-luks"
+install -Dm644 $pkgfiles/luks-hook.dksh "$pkgdir/usr/lib/dkinitramfs/hooks/pre-mount.d/30-luks.dksh"
 '''
 
 [subpackages.initramfs]
 summary = "Unlock an encrypted root file system at boot"
-depends = ["cryptsetup", "dkinitramfs"]
-paths   = ["/usr/sbin/cryptsetup.static", "/usr/lib/dkinitramfs/hooks/pre-mount.d/30-luks"]
+depends = ["cryptsetup", "dkinitramfs>=1-r10"]
+paths   = ["/usr/sbin/cryptsetup.static", "/usr/lib/dkinitramfs/hooks/pre-mount.d/30-luks.dksh"]

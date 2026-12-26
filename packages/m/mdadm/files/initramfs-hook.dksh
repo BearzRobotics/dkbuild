@@ -1,0 +1,43 @@
+#needs: /usr/bin/mdadm
+# dkinitramfs pre-mount hook (dksh, sourced once by /init): assemble the software RAID arrays, so that a root on one (or a volume group
+# on one) can be found. init calls the function given to onWaitRoot once a second while the root is missing (and loads the storage
+# drivers after two): the disks of an array appear one by one.
+#
+#   rd.md=0            leave the arrays alone
+#   rd.md.degraded=N   seconds to wait for a missing disk before an array is started without it (default 8)
+var mdDegraded = 8
+for (arg in cmdline) {
+	if (text.startsWith(arg, "rd.md.degraded=")) {
+		try {
+			mdDegraded = int(text.trimPrefix(arg, "rd.md.degraded="))
+		} catch (e) {
+			say("${arg}: not a number of seconds, 8 it is")
+		}
+	}
+}
+
+fn mdAssemble(seconds) {
+	if (seconds < mdDegraded) {
+		mdadm --assemble --scan --no-degraded > /dev/null 2>&1
+		return
+	}
+	mdadm --assemble --scan --run > /dev/null 2>&1
+	for (d in glob("/dev/md[0-9]*")) {
+		var state = ""
+		try {
+			state = text.trim(file.read("/sys/block/${path.base(d)}/md/array_state"))
+		} catch (e) {
+		}
+		if (isBlockDevice(d) && state == "inactive") {
+			mdadm --run $d > /dev/null 2>&1
+		}
+	}
+}
+
+if (!("rd.md=0" in cmdline)) {
+	onPreMount(fn() {
+		file.mkdir("/run/mdadm")
+		mdAssemble(0)
+	})
+	onWaitRoot(mdAssemble)
+}

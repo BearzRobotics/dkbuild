@@ -5,7 +5,8 @@
 #
 #   sh tests/initramfs-storage.sh ISO
 #
-# Needs xorriso, unsquashfs, qemu-system-x86_64. KVM is used when /dev/kvm is usable.
+# Needs xorriso, unsquashfs, qemu-system-x86_64, and dksh 0.16.0-alpha.9 or newer (DKSH=PATH for another one): it runs the generator
+# and goes into the image in place of the ISO's own, which may be older. KVM is used when /dev/kvm is usable.
 set -u
 iso=${1:?usage: initramfs-storage.sh ISO}
 cd "$(dirname "$0")/.." || exit 1
@@ -16,6 +17,8 @@ fail=0
 ok() { echo "ok    $*"; }
 bad() { echo "FAIL  $*"; fail=$((fail + 1)); }
 GEN=packages/d/dkinitramfs/files/dkinitramfs
+DKSH=$(command -v "${DKSH:-dksh}")
+if [ -z "$DKSH" ] || ! "$DKSH" -c 'sys.requires("0.16.0-alpha.9")' > /dev/null 2>&1; then echo "needs dksh 0.16.0-alpha.9 or newer (DKSH=PATH)" >&2; exit 2; fi
 
 xorriso -osirrox on -indev "$iso" -extract /live/rootfs.sfs "$W/rootfs.sfs" -extract /boot/vmlinuz "$W/vmlinuz" > /dev/null 2>&1
 [ -s "$W/rootfs.sfs" ] && [ -s "$W/vmlinuz" ] || { echo "the ISO lacks live/rootfs.sfs or boot/vmlinuz" >&2; exit 2; }
@@ -23,13 +26,14 @@ chmod u+rw "$W/rootfs.sfs" "$W/vmlinuz"
 unsquashfs -no-xattrs -q -f -d "$W/root" "$W/rootfs.sfs" usr/lib usr/bin usr/sbin usr/share/keymaps usr/share/terminfo > /dev/null 2>&1
 chmod -R u+rwX "$W/root"
 release=$(ls "$W/root/usr/lib/modules" | head -n 1)
+cp "$DKSH" "$W/root/usr/bin/dksh"
 H=$W/root/usr/lib/dkinitramfs
 rm -rf "$H"; mkdir -p "$H/hooks/pre-mount.d" "$H/hooks/build.d"
 cp packages/d/dkinitramfs/files/init packages/d/dkinitramfs/files/programs "$H/"
 export SOURCE_DATE_EPOCH=1700000000
 gen() { # OUTPUT [OPTIONS...]
     out=$1; shift
-    sh "$GEN" --root "$W/root" --release "$release" --output "$out" "$@" 2> "$W/gen.err" || { bad "dkinitramfs: $(cat "$W/gen.err")"; exit 1; }
+    "$DKSH" "$GEN" --root "$W/root" --release "$release" --output "$out" "$@" 2> "$W/gen.err" || { bad "dkinitramfs: $(cat "$W/gen.err")"; exit 1; }
 }
 
 mkdir -p "$W/tiny/bin" "$W/tiny/sbin" "$W/tiny/dev" "$W/tiny/proc" "$W/tiny/sys" "$W/tiny/run" "$W/tiny/etc"
@@ -78,10 +82,10 @@ make_root() {
     expect "make-$mk" "^DKTEST-MADE" "$mk: the test root was made"
 }
 hooks() { # install the hooks as the packages do
-    cp packages/m/mdadm/files/initramfs-hook "$H/hooks/pre-mount.d/20-mdadm"
-    cp packages/m/mdadm/files/initramfs-build "$H/hooks/build.d/20-mdadm"
-    cp packages/l/lvm2/files/initramfs-hook "$H/hooks/pre-mount.d/40-lvm"
-    cp packages/b/btrfs-progs/files/initramfs-hook "$H/hooks/pre-mount.d/40-btrfs"
+    cp packages/m/mdadm/files/initramfs-hook.dksh "$H/hooks/pre-mount.d/20-mdadm.dksh"
+    cp packages/m/mdadm/files/initramfs-build.dksh "$H/hooks/build.d/20-mdadm.dksh"
+    cp packages/l/lvm2/files/initramfs-hook.dksh "$H/hooks/pre-mount.d/40-lvm.dksh"
+    cp packages/b/btrfs-progs/files/initramfs-hook.dksh "$H/hooks/pre-mount.d/40-btrfs.dksh"
 }
 copy_to() { echo "mount $1 /mnt; cp -a /tiny/. /mnt/; umount /mnt"; }
 
@@ -118,7 +122,7 @@ mkdir -p "$W/sys/devices/virtio0" "$W/proc"
 echo 'virtio:d00000002v00001AF4' > "$W/sys/devices/virtio0/modalias"
 echo 'raid1 49152 0 - Live 0x0' > "$W/proc/modules"
 echo '/dev/vda / ext4 rw 0 0' > "$W/proc/mounts"
-DKINITRAMFS_SYS=$W/sys DKINITRAMFS_PROC=$W/proc sh "$GEN" --root "$W/root" --release "$release" --modules host --output "$W/host.img" 2> "$W/gen.err" || bad "--modules host: $(cat "$W/gen.err")"
+DKINITRAMFS_SYS=$W/sys DKINITRAMFS_PROC=$W/proc "$DKSH" "$GEN" --root "$W/root" --release "$release" --modules host --output "$W/host.img" 2> "$W/gen.err" || bad "--modules host: $(cat "$W/gen.err")"
 all_size=$(wc -c < "$W/all.img"); host_size=$(wc -c < "$W/host.img")
 [ "$host_size" -lt "$all_size" ] && ok "--modules host is smaller ($host_size bytes, all: $all_size)" || bad "--modules host is not smaller ($host_size, all: $all_size)"
 for m in a b; do eval "disk \$$m"; done

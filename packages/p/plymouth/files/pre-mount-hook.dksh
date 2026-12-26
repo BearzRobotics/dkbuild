@@ -1,0 +1,27 @@
+# dkinitramfs pre-mount hook (dksh, sourced once by /init): start the splash screen when the kernel command line has `splash` (and not
+# `nosplash`). Its file name puts it before the encryption hook, which then asks for the passphrase on the splash screen.
+fn plymouthStart() {
+	var want = false
+	for (arg in cmdline) {
+		if (arg == "splash") {
+			want = true
+		} else if (arg == "nosplash") {
+			want = false
+			break
+		}
+	}
+	if (!want || status(/usr/bin/plymouth --ping 2> /dev/null) == 0) {
+		return
+	}
+	file.mkdir("/dev/pts")
+	file.mkdir("/run/plymouth")
+	if (status(grep -q ' /dev/pts ' /proc/mounts) != 0) {
+		mount -t devpts -o mode=0620,gid=5,nosuid,noexec devpts /dev/pts
+	}
+	const line = text.join(cmdline, " ")
+	if (status(/usr/sbin/plymouthd --mode=boot --attach-to-session --pid-file=/run/plymouth/pid "--kernel-command-line=${line} plymouth.ignore-udev plymouth.use-simpledrm") == 0) {
+		/usr/bin/plymouth show-splash
+	}
+}
+
+onPreMount(plymouthStart)

@@ -6,7 +6,8 @@
 # r9 (2026-12-08): lvm2-initramfs, the dkinitramfs hook (files/initramfs-hook): a root on a logical volume.
 name      = "lvm2"
 version   = "2.03.35"
-release = 10
+# r11 (2026-12-26, the user: dkinitramfs in dksh): the dkinitramfs hook is dksh (dkinitramfs r10 sources NAME.dksh hooks into its dksh /init and registers what they do; an sh hook there runs in its own process and could no longer activate volume groups again while the root is missing), so the initramfs subpackage depends on dkinitramfs>=1-r10: the older /init sourced every hook with dash, which would stop at the first line of dksh.
+release = 11
 summary   = "Logical Volume Manager"
 license   = "GPL-2.0-only AND LGPL-2.1-only"
 homepage  = "https://sourceware.org/lvm2/"
@@ -36,11 +37,11 @@ install -Dm644 libdm/ioctl/libdevmapper.a "$pkgdir/usr/lib/libdevmapper.a"
 # lvm.conf: lock memory with mlockall, as Alpine's lvm2 does on musl
 sed -i 's/^\(\s*\)# use_mlockall = 0/\1use_mlockall = 1/' $pkgdir/etc/lvm/lvm.conf
 grep -q 'use_mlockall = 1' $pkgdir/etc/lvm/lvm.conf
-install -Dm644 $pkgfiles/initramfs-hook "$pkgdir/usr/lib/dkinitramfs/hooks/pre-mount.d/40-lvm"
+install -Dm644 $pkgfiles/initramfs-hook.dksh "$pkgdir/usr/lib/dkinitramfs/hooks/pre-mount.d/40-lvm.dksh"
 '''
 
 [subpackages.initramfs]
 summary = "A root file system on a logical volume"
-depends = ["lvm2", "dkinitramfs"]
+depends = ["lvm2", "dkinitramfs>=1-r10"]
 install_if = ["lvm2", "dkinitramfs"]
-paths   = ["/usr/lib/dkinitramfs/hooks/pre-mount.d/40-lvm"]
+paths   = ["/usr/lib/dkinitramfs/hooks/pre-mount.d/40-lvm.dksh"]

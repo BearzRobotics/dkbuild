@@ -3,9 +3,10 @@
 
     python3 -I tests/initramfs-luks.py ISO
 
-The kernel, modules and programs come from a built live ISO; the generator and init from this tree; cryptsetup.static and the hook from the newest
-cryptsetup-initramfs in repo/. The encrypted disk is made without root: the same static cryptsetup encrypts a small ext4 image in place.
-Needs KVM, qemu-system-x86_64, xorriso, unsquashfs, mke2fs, zstd. Work files: work/initramfs-luks/. Exit status: 0 passed, 1 a check failed, 2 could not run.
+The kernel, modules and programs come from a built live ISO; the generator, init and the hook (packages/c/cryptsetup/files/luks-hook.dksh)
+from this tree; cryptsetup.static from the newest cryptsetup-initramfs in repo/. The encrypted disk is made without root: the same static
+cryptsetup encrypts a small ext4 image in place. Needs KVM, qemu-system-x86_64, xorriso, unsquashfs, mke2fs, zstd, and dksh
+0.16.0-alpha.9 or newer (DKSH=PATH), which runs the generator and goes into the image. Work files: work/initramfs-luks/. Exit status: 0 passed, 1 a check failed, 2 could not run.
 """
 import glob, os, shutil, subprocess, sys, time
 
@@ -113,7 +114,16 @@ def main():
     files = f"{ROOT}/packages/d/dkinitramfs/files"
     for f in ("init", "programs"):
         shutil.copy(f"{files}/{f}", f"{W}/root/usr/lib/dkinitramfs/{f}")
-    run("sh", f"{files}/dkinitramfs", "--root", f"{W}/root", "--release", release, "--name", "test", "--output", f"{W}/initrd.img")
+    # the hook from this tree (the package's may be older), and a dksh that runs the generator and /init (the ISO's may be older)
+    for old in glob.glob(f"{W}/root/usr/lib/dkinitramfs/hooks/pre-mount.d/30-luks*"):
+        os.remove(old)
+    shutil.copy(f"{ROOT}/packages/c/cryptsetup/files/luks-hook.dksh", f"{W}/root/usr/lib/dkinitramfs/hooks/pre-mount.d/30-luks.dksh")
+    dksh = shutil.which(os.environ.get("DKSH", "dksh"))
+    if dksh is None or subprocess.run([dksh, "-c", 'sys.requires("0.16.0-alpha.9")'], capture_output=True).returncode != 0:
+        print("needs dksh 0.16.0-alpha.9 or newer (DKSH=PATH)", file=sys.stderr)
+        return 2
+    shutil.copy(dksh, f"{W}/root/usr/bin/dksh")
+    run(dksh, f"{files}/dkinitramfs", "--root", f"{W}/root", "--release", release, "--name", "test", "--output", f"{W}/initrd.img")
     check(True, f"dkinitramfs wrote an image with the hook ({os.path.getsize(f'{W}/initrd.img') >> 20} MiB)")
 
     # a root whose init says it ran, in a file system that is then encrypted in place

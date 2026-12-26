@@ -1,0 +1,57 @@
+# dkinitramfs build hook (dksh, sourced by the generator, which provides ROOT, addFile, addBinary, say and die): what plymouthd needs in
+# the initramfs.
+
+# the last KEY=value of a file, or ""
+fn plymouthSetting(f, key) {
+	var value = ""
+	if (isFile(f)) {
+		for (line in file.lines(f)) {
+			if (text.startsWith(line, "${key}=")) {
+				value = text.trimPrefix(line, "${key}=")
+			}
+		}
+	}
+	return value
+}
+
+var plymouthTheme = plymouthSetting("${ROOT}/etc/plymouth/plymouthd.conf", "Theme")
+if (plymouthTheme == "") {
+	plymouthTheme = plymouthSetting("${ROOT}/usr/share/plymouth/plymouthd.defaults", "Theme")
+}
+const plymouthConf = "/usr/share/plymouth/themes/${plymouthTheme}/${plymouthTheme}.plymouth"
+if (!isFile("${ROOT}${plymouthConf}")) {
+	die("plymouth: no theme ${plymouthTheme}")
+}
+addBinary("/usr/sbin/plymouthd")
+addBinary("/usr/bin/plymouth")
+addBinary("/usr/libexec/plymouth/plymouthd-fd-escrow")
+# the theme's plugin, the text fallbacks, the text drawing for the passphrase prompt, and the screen drivers
+for (p in [plymouthSetting("${ROOT}${plymouthConf}", "ModuleName"), "text", "details", "label-freetype", "renderers/drm", "renderers/frame-buffer"]) {
+	addBinary("/usr/lib/plymouth/${p}.so")
+}
+addFile("/usr/share/plymouth/plymouthd.defaults")
+addFile("/etc/plymouth/plymouthd.conf")
+# unique: a theme copied twice would land inside itself
+for (t in list.unique([plymouthTheme, "text", "details"])) {
+	addFile("/usr/share/plymouth/themes/${t}")
+}
+addFile("/usr/share/plymouth/bizcom.png")
+if (isFile("${ROOT}/etc/os-release")) {
+	addFile("/etc/os-release")
+}
+# one font, under the names the freetype label plugin looks for
+var plymouthFont = ""
+for (n in ["DejaVuSans.ttf", "LiberationSans-Regular.ttf", "NotoSans-Regular.ttf", "*.ttf"]) {
+	const found = list.sort(text.lines(capture(find "${ROOT}/usr/share/fonts" -name $n).out) |> where(l => l != ""))
+	if (len(found) > 0) {
+		plymouthFont = found[0]
+		break
+	}
+}
+if (plymouthFont != "") {
+	for (n in ["Plymouth", "Plymouth-bold", "Plymouth-monospace", "Plymouth-monospace-bold"]) {
+		addFile(text.trimPrefix(plymouthFont, ROOT), "/usr/share/fonts/${n}.ttf")
+	}
+} else {
+	say("plymouth: no TrueType font, the splash screen will show no text")
+}

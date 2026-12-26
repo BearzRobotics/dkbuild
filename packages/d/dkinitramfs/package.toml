@@ -16,17 +16,36 @@ version = "1"
 # (commas, or colons) is honoured in the initramfs (init loads the storage drivers with modprobe -b) and is written to
 # /run/modprobe.d for the installed system; the system's modprobe.d files go into the image. A program both the program list and a
 # hook's #needs ask for (lvm) is no longer copied twice, which failed for a user who is not root (dkinitramfs --list).
-release = 9
+# r10 (2026-12-26, the user: written in dksh): the generator and /init are dksh scripts (0.16.0-alpha.9 or newer; the generator
+# refuses a system whose dksh is older, which /init could not run). dash stays for the recovery shell and for hooks in sh.
+# Hooks named NAME.dksh are sourced once by /init and register functions (onPreMount, onPostMount, onWaitRoot, claimRoot); any
+# other hook is sh and runs in its own process with $root, $dev, $rwmode and $rootflags in its environment (dkfreeze's is one).
+# The hooks of btrfs-progs, cryptsetup, lvm2, mdadm, plymouth and zfs moved to dksh at the same time and need this release. The
+# image carries /dev/console as a second, hand-written cpio archive, so the kernel gives /init the console from its first line.
+# A manual page, dkinitramfs(8), with the kernel command line and how to blacklist modules (the user's uncle's request).
+release = 10
 summary = "Initramfs generator for installed systems"
 license = "MIT"
 homepage = "https://github.com/BearzRobotics/dkbuild"
-rundeps = ["zstd", "cpio", "dash", "util-linux", "kmod", "coreutils", "findutils", "gawk", "grep", "sed", "kbd", "msedit"]
+rundeps = ["dksh", "zstd", "cpio", "dash", "util-linux", "kmod", "coreutils", "findutils", "gawk", "grep", "sed", "kbd", "msedit"]
+# dksh checks the scripts below
+hostdeps = ["dksh"]
 options = ["!check"]
 
 install = '''
 install -Dm755 $pkgfiles/dkinitramfs "$pkgdir/usr/sbin/dkinitramfs"
 install -Dm755 $pkgfiles/init "$pkgdir/usr/lib/dkinitramfs/init"
 install -Dm644 $pkgfiles/programs "$pkgdir/usr/lib/dkinitramfs/programs"
+install -Dm644 $pkgfiles/dkinitramfs.8.md "$pkgdir/usr/share/man/man8/dkinitramfs.8.md"
 install -dm755 "$pkgdir/usr/lib/dkinitramfs/hooks/build.d" "$pkgdir/usr/lib/dkinitramfs/hooks/pre-mount.d" "$pkgdir/usr/lib/dkinitramfs/hooks/post-mount.d"
-install -Dm644 $pkgfiles/selinux-hook "$pkgdir/usr/lib/dkinitramfs/hooks/post-mount.d/50-selinux"
+install -Dm644 $pkgfiles/selinux-hook.dksh "$pkgdir/usr/lib/dkinitramfs/hooks/post-mount.d/50-selinux.dksh"
+# both scripts are dksh and parse (dksh -n resolves every name; a hook is sourced into init, so it is parsed with init's names)
+grep -q '^#!/usr/bin/dksh' "$pkgdir/usr/sbin/dkinitramfs"
+grep -q '^#!/usr/bin/dksh' "$pkgdir/usr/lib/dkinitramfs/init"
+dksh -n "$pkgdir/usr/sbin/dkinitramfs"
+dksh -n "$pkgdir/usr/lib/dkinitramfs/init"
+t=$(mktemp)
+sed -n '1,/^# ---- the boot/p' "$pkgdir/usr/lib/dkinitramfs/init" | cat - $pkgfiles/selinux-hook.dksh > "$t"
+dksh -n "$t"
+rm -f "$t"
 '''

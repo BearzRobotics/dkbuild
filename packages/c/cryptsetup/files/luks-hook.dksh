@@ -1,0 +1,82 @@
+#needs: /usr/sbin/cryptsetup.static
+# dkinitramfs pre-mount hook (dksh, sourced once by /init): open the encrypted volumes the kernel command line names, before the root is
+# looked for. It runs again after an emergency shell; a volume already open is left alone.
+#
+#   rd.luks.uuid=UUID           open it as /dev/mapper/luks-UUID   (then: root=/dev/mapper/luks-UUID)
+#   rd.luks.name=UUID=NAME      open it as /dev/mapper/NAME
+#   rd.luks.options=discard     pass TRIM through to the disk (off by default: it shows which blocks are unused)
+#
+# UUID is the LUKS header's own (cryptsetup luksUUID), not that of the file system inside.
+var luksVolumes = []
+var luksFlags = []
+for (arg in cmdline) {
+	if (text.startsWith(arg, "rd.luks.uuid=")) {
+		const uuid = text.trimPrefix(arg, "rd.luks.uuid=")
+		list.push(luksVolumes, {uuid: uuid, name: "luks-${uuid}"})
+	} else if (text.startsWith(arg, "rd.luks.name=")) {
+		const kv = text.split(text.trimPrefix(arg, "rd.luks.name="), "=", 2)
+		if (len(kv) == 2) {
+			list.push(luksVolumes, {uuid: kv[0], name: kv[1]})
+		} else {
+			say("${arg}: rd.luks.name=UUID=NAME")
+		}
+	} else if (arg == "rd.luks.options=discard") {
+		luksFlags = ["--allow-discards"]
+	}
+}
+
+# The one place that asks for a passphrase: the splash screen asks when it is showing, else cryptsetup on the console.
+fn luksUnlock(device, name) {
+	if (isFile("/usr/bin/plymouth") && status(/usr/bin/plymouth --ping 2> /dev/null) == 0) {
+		const prompt = text.startsWith(name, "luks-") ? "Passphrase for the encrypted disk" : "Passphrase for ${name}"
+		const command = text.join(["/usr/sbin/cryptsetup.static", "open", "--key-file=-"] + luksFlags + [device, name], " ")
+		return status(/usr/bin/plymouth ask-for-password "--prompt=${prompt}" --number-of-tries=3 "--command=${command}") == 0
+	}
+	return status(/usr/sbin/cryptsetup.static open --tries 3 @luksFlags $device $name) == 0
+}
+
+# the block device with that LUKS header, or null
+fn luksFind(uuid) {
+	for (entry in glob("/sys/class/block/*")) {
+		const device = "/dev/${path.base(entry)}"
+		if (!isBlockDevice(device)) {
+			continue
+		}
+		const r = capture(/usr/sbin/cryptsetup.static luksUUID $device)
+		if (r.status == 0 && text.trim(r.out) == uuid) {
+			return device
+		}
+	}
+	return null
+}
+
+fn luksOpenAll() {
+	if (len(luksVolumes) == 0) {
+		return
+	}
+	# keyboards that are not built into the kernel (some wireless receivers) must work before the first question
+	loadDevices()
+	for (v in luksVolumes) {
+		if (isBlockDevice("/dev/mapper/${v.name}")) {
+			continue
+		}
+		for (m in ["dm_mod", "dm_crypt", "xts"]) {
+			modprobe -q $m 2> /dev/null
+		}
+		file.mkdir("/run/cryptsetup")
+		var device = luksFind(v.uuid)
+		var waited = 0
+		while (device == null && waited < 30) {
+			sleep(1)
+			waited += 1
+			device = luksFind(v.uuid)
+		}
+		if (device == null) {
+			emergency("no encrypted volume with the UUID ${v.uuid}")
+		} else if (!luksUnlock(device, v.name)) {
+			emergency("could not open ${device} (by hand: cryptsetup.static open ${device} ${v.name})")
+		}
+	}
+}
+
+onPreMount(luksOpenAll)

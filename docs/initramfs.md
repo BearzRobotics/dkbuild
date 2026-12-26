@@ -5,7 +5,8 @@ Status: **milestone 1 written and tested (2026-12-02), not yet in an ISO.** `dki
 SATA and USB; the messages when the root is missing or has no init). LUKS root works since 2026-12-07 (package `cryptsetup-initramfs`: `rd.luks.uuid=`, `rd.luks.name=UUID=NAME`,
 `rd.luks.options=discard`; the installed keyboard layout is in the image; `tests/initramfs-luks.py`; not yet through a boot loader or in the installer).
 ZFS root (package `zfs-initramfs`) and the plymouth splash were added the same day; see `docs/os/initramfs.md` for how they are used and what was tested.
-Since r7 (2026-12-08) the image is not a busybox system: dash, util-linux, kmod and coreutils programs with their libraries, and `files/programs` for the recovery shell; busybox is only a command of its own. The live ISO's initramfs (`live-initramfs`) is still busybox.
+Since r7 (2026-12-08) the image is not a busybox system: dash, util-linux, kmod and coreutils programs with their libraries, and `files/programs` for the recovery shell; busybox is only a command of its own.
+Since r10 (2026-12-26, the user: written in dksh) the generator and `/init` are dksh scripts (dksh 0.16.0-alpha.9 or newer, which goes into the image; dash stays for the recovery shell and for hooks in sh). See "Hooks" below for what changed for them. The live ISO's initramfs (`live-initramfs`) is still busybox.
 Not done: host-only mode, LVM, RAID, f2fs and multi-device btrfs checks, resume, fsck. dklilo loads
 `/boot/microcode.img` as a separate `initrd =` line, so early microcode needs nothing in the image. Below: the design as written 2026-11-20.
 
@@ -72,14 +73,25 @@ and 6c; `dkinstaller` writes them itself).
   `/usr/lib/modprobe.d` and `/etc/modprobe.d` are copied into the image, so a blacklist there applies before the root is mounted too.
 - **Hooks:** `pre-mount` and `post-mount` directories in the image, so a feature
   is a small script plus the tools it needs, and a missing tool is a build error
-  of the image, not a boot failure.
+  of the image, not a boot failure. Since r10 (2026-12-26) a hook named `NAME.dksh` is sourced once by the dksh `/init`, in its
+  global scope, and registers functions that init calls on every try: `onPreMount(f)`, `onPostMount(f)`, `onWaitRoot(f)` (called
+  with the seconds waited while the root is missing or will not mount: mdadm, lvm, btrfs) and `claimRoot(find, mount)` (zfs: the
+  hook finds and mounts the root itself). It reads `root`, `rootDev`, `rootFsType`, `rootFlags`, `rwMode`, `quiet` and `cmdline`,
+  and calls `say`, `info`, `emergency`, `loadDevices`, `isBlockDevice`, `isCharDevice` and `isExecutable`; its own top-level names start with its
+  name, as all hooks share one scope. Any other hook is sh and runs in its own process on every try, with `$root`, `$dev`, `$rwmode`,
+  `$rootfstype`, `$rootflags` and `$quiet` set and `say`, `info` and `load_devices` defined (dkfreeze's hook is one). A hook that fails
+  is reported and the boot goes on. `build.d` hooks run in the generator: `NAME.dksh` is sourced and calls `addFile(PATH, AS)`,
+  `addBinary`, `addProgram`, `say`, `die` with `ROOT` and `R`; an sh one gets `add_file`, `add_binary`, `say`, `die`, `$ROOT` and `$R`.
+  The hooks of btrfs-progs, cryptsetup, lvm2, mdadm, plymouth (now in `plymouth-initramfs`) and zfs are dksh and depend on
+  `dkinitramfs>=1-r10`: the dash `/init` before it sourced every hook and would stop at a dksh one.
 - **SELinux** (`hooks/post-mount.d/50-selinux`, from r3, 2026-12-05): after the root is mounted, the policy in the installed system's
   `/etc/selinux/<SELINUXTYPE>/policy/policy.NN` (the newest the kernel reads) is written to `/sys/fs/selinux/load` in one write, and
   `enforce` is set from `enforcing=0|1` on the command line, else from `SELINUX=` in `/etc/selinux/config`. Init then runs in its own
   domain. Skipped when `selinux=0`, no SELinux in the kernel, no config or policy, or `SELINUX=disabled`; a failure is said and the boot
   goes on (the `selinux` dinit service then falls back to `load_policy -i`). Needs the kernel's selinuxfs and the policy store made.
-- **When it fails:** drop to a shell (BusyBox `sh` on the console) with the
-  reason printed, never a silent hang.
+- **When it fails:** drop to a shell (dash on the console; BusyBox until r7) with the
+  reason printed, never a silent hang. The dksh `/init` catches its own errors and a hook's, and gives the shell then too: when
+  `/init` ends, the kernel panics.
 
 ## What to expand it with, in priority order
 
@@ -106,7 +118,7 @@ and 6c; `dkinstaller` writes them itself).
 
 ## ZFS root
 
-Implemented 2026-12-07 (`packages/z/zfs/files/initramfs-*`): the hook replaces init's `resolve_root` and `mount_root` for `root=ZFS=` and `root=zfs:`, imports with `zpool import -N` (no zpool.cache),
+Implemented 2026-12-07 (`packages/z/zfs/files/initramfs-*`): the hook (since 2026-12-26 through `claimRoot`) replaces init's `resolve_root` and `mount_root` for `root=ZFS=` and `root=zfs:`, imports with `zpool import -N` (no zpool.cache),
 loads the key of an encrypted dataset, and mounts with `mount.zfs`. `modules.d/zfs` names the modules (`spl`, `zfs`); the generator copies the programs with their libraries. ZFS 2.4.5 builds modules for
 `linux` (7.3) and `linux-lts`. Open: a `zfs` package upgrade does not regenerate the initramfs by itself; dklilo cannot read ZFS, so `/boot` is a separate partition.
 

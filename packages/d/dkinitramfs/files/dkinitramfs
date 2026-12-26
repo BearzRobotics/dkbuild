@@ -1,291 +1,604 @@
-#!/bin/sh
+#!/usr/bin/dksh
 # dkinitramfs: writes the initramfs of an installed FenrirOS system (docs/initramfs.md in the dkbuild repository).
 #
 #   dkinitramfs [--root DIR] [--release RELEASE] [--name SUFFIX] [--output FILE] [--modules all|host] [--compress zstd|gzip|none] [--list] [--verbose]
 #
-# It writes /boot/initrd.img-SUFFIX: dash as the shell, the util-linux, coreutils and kmod programs the boot needs, programs for the recovery shell
-# (/usr/lib/dkinitramfs/programs and /etc/dkinitramfs/programs.d/, among them the editor `edit`), the kernel modules that can be needed before the root file system is mounted (every storage, USB, block, RAID,
-# device-mapper and crypto module, and the file systems that are modules, with what they need), the init script
-# (/usr/lib/dkinitramfs/init) and any hooks. SUFFIX is the name of the kernel image after "vmlinuz-" (7.3-FenrirOS for /boot/vmlinuz-7.3-FenrirOS), because
-# dklilo pairs vmlinuz-VER with initrd.img-VER; RELEASE is the directory in /usr/lib/modules (7.3.6-FenrirOS). Both default to the running kernel's release.
+# It writes /boot/initrd.img-SUFFIX: dksh, which runs /init, and dash for the recovery shell and the hooks written in sh, the util-linux,
+# coreutils and kmod programs the boot needs, programs for the recovery shell (/usr/lib/dkinitramfs/programs and
+# /etc/dkinitramfs/programs.d/, among them the editor `edit`), the kernel modules that can be needed before the root file system is
+# mounted (every storage, USB, block, RAID, device-mapper and crypto module, and the file systems that are modules, with what they
+# need), the init script (/usr/lib/dkinitramfs/init) and any hooks. SUFFIX is the name of the kernel image after "vmlinuz-"
+# (7.3-FenrirOS for /boot/vmlinuz-7.3-FenrirOS), because dklilo pairs vmlinuz-VER with initrd.img-VER; RELEASE is the directory in
+# /usr/lib/modules (7.3.6-FenrirOS). Both default to the running kernel's release.
 #
 # --modules all (the default) makes an image that boots on any machine. --modules host takes only the drivers this machine is using
 # now (loaded modules, the devices in /sys, the file systems mounted or in fstab), plus keyboard, USB controller and crypto modules:
 # smaller, and it may not boot after the disk moves to other hardware. MODULES=host in /etc/dkinitramfs/config makes it permanent.
 #
-# Hooks: files in /usr/lib/dkinitramfs/hooks/pre-mount.d and post-mount.d (and the same under /etc/dkinitramfs/hooks) are copied in and sourced by init at those
-# points. A line "#needs: /path" in a hook names a program it uses: it is copied in with its libraries, and a missing one stops the build of the image.
-# Files in hooks/build.d are sourced here, while the image is made; files in modules.d name further kernel modules.
+# Hooks, in /usr/lib/dkinitramfs/hooks and /etc/dkinitramfs/hooks (docs/initramfs.md has the details):
+#   pre-mount.d, post-mount.d   copied into the image for /init. NAME.dksh is dksh, sourced once by /init, and registers what it does
+#                               (onPreMount, onPostMount, onWaitRoot, claimRoot); any other file is sh, run in its own process at that
+#                               point with $root, $dev, $rwmode and $rootflags in its environment.
+#   build.d                     run here while the image is made: NAME.dksh is sourced and may call addFile(PATH, AS), addBinary(PATH),
+#                               addProgram(PATH), say() and die(), and read ROOT (the system) and R (the image); a file in sh gets
+#                               add_file, add_binary, say and die, and $ROOT and $R.
+#   modules.d                   files that name further kernel modules, one per line.
+# A line "#needs: /path" in a pre-mount or post-mount hook names a program it uses: it is copied in with its libraries, and a missing one
+# stops the build of the image.
 #
-# The same inputs give the same image: files are added in sorted order with the time of SOURCE_DATE_EPOCH (else 0). Runs as any user (the output must be writable).
-set -eu
+# The same inputs give the same image: files are added in sorted order with the time of SOURCE_DATE_EPOCH (else 0). Runs as any user
+# (the output must be writable).
+sys.requires("0.16.0-alpha.9")
+# /init is run by the dksh of the system the image is for: this is the oldest it may be
+const INIT_DKSH = "0.16.0-alpha.9"
 
-ROOT=/
-RELEASE=
-NAME=
-OUT=
-COMP=zstd
-MODULES=
-LIST=0
-VERBOSE=0
+const opts = cli.parse({
+	root: {default: "/", help: "the installed system the image is for"},
+	release: {default: "", help: "the kernel release, a directory in /usr/lib/modules; without it, the running kernel's, else the newest"},
+	name: {default: "", help: "SUFFIX of /boot/initrd.img-SUFFIX; without it, the release"},
+	output: {default: "", help: "write the image to FILE instead"},
+	modules: {default: "", help: "all (boots anywhere) or host (only this machine's drivers); without it, MODULES= in /etc/dkinitramfs/config, else all"},
+	compress: {default: "zstd", help: "zstd, gzip or none"},
+	list: {default: false, help: "print what would go into the image, and write nothing"},
+	verbose: {short: "v", default: false, help: "say what it does"},
+}, {name: "dkinitramfs", about: "Write the initramfs of an installed FenrirOS system."})
 
-die() { echo "dkinitramfs: $*" >&2; exit 1; }
-say() { [ "$VERBOSE" = 1 ] && echo "dkinitramfs: $*" >&2; return 0; }
+fn die(message) {
+	printErr("dkinitramfs: ${message}\n")
+	exit(1)
+}
 
-while [ $# -gt 0 ]; do
-    case $1 in
-        --root) [ $# -ge 2 ] || die "--root needs a directory"; ROOT=$2; shift 2 ;;
-        --release) [ $# -ge 2 ] || die "--release needs a value"; RELEASE=$2; shift 2 ;;
-        --name) [ $# -ge 2 ] || die "--name needs a value"; NAME=$2; shift 2 ;;
-        --output) [ $# -ge 2 ] || die "--output needs a file"; OUT=$2; shift 2 ;;
-        --compress) [ $# -ge 2 ] || die "--compress needs zstd, gzip or none"; COMP=$2; shift 2 ;;
-        --modules) [ $# -ge 2 ] || die "--modules needs all or host"; MODULES=$2; shift 2 ;;
-        --list) LIST=1; shift ;;
-        --verbose | -v) VERBOSE=1; shift ;;
-        -h | --help) sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-        *) die "unknown option: $1 (see --help)" ;;
-    esac
-done
-case $COMP in zstd | gzip | none) ;; *) die "--compress: zstd, gzip or none" ;; esac
-ROOT=${ROOT%/}
-# absolute: the loader prints libraries by the path it was given, and only absolute ones are picked up
-case $ROOT in
-    '' | /*) ;;
-    *) ROOT=$(cd "$ROOT" && pwd) || die "no directory $ROOT" ;;
-esac
-[ -n "$ROOT" ] || ROOT=
-if [ -z "$MODULES" ] && [ -f "$ROOT/etc/dkinitramfs/config" ]; then
-    MODULES=$(sed -n 's/^MODULES=//p' "$ROOT/etc/dkinitramfs/config" | tail -n 1)
-fi
-[ -n "$MODULES" ] || MODULES=all
-case $MODULES in all | host) ;; *) die "--modules (or MODULES= in /etc/dkinitramfs/config): all or host, not '$MODULES'" ;; esac
+fn say(message) {
+	if (opts.verbose) {
+		printErr("dkinitramfs: ${message}\n")
+	}
+}
 
-if [ -z "$RELEASE" ]; then
-    if [ -z "$ROOT" ] && [ -d "/usr/lib/modules/$(uname -r)" ]; then RELEASE=$(uname -r)
-    elif [ -z "$ROOT" ]; then RELEASE=$(ls /usr/lib/modules 2>/dev/null | sort -V | tail -n 1)
-    else RELEASE=$(ls "$ROOT/usr/lib/modules" 2>/dev/null | sort -V | tail -n 1); fi
-fi
-[ -n "$RELEASE" ] || die "no kernel release: $ROOT/usr/lib/modules is empty (use --release)"
-MODDIR=$ROOT/usr/lib/modules/$RELEASE
-[ -d "$MODDIR" ] || die "no modules for $RELEASE in $MODDIR"
-[ -n "$NAME" ] || NAME=$RELEASE
-[ -n "$OUT" ] || OUT=$ROOT/boot/initrd.img-$NAME
-command -v cpio > /dev/null 2>&1 || die "cpio is needed"
-INIT=$ROOT/usr/lib/dkinitramfs/init
-[ -f "$INIT" ] || INIT=$(dirname "$0")/../lib/dkinitramfs/init
-[ -f "$INIT" ] || INIT=$(dirname "$0")/init
-[ -f "$INIT" ] || die "no init script ($ROOT/usr/lib/dkinitramfs/init)"
-[ -f "$MODDIR/modules.dep" ] || die "$MODDIR/modules.dep is missing (run depmod)"
-if [ "$COMP" = zstd ]; then command -v zstd > /dev/null 2>&1 || die "zstd is needed (or --compress gzip)"; fi
+# the names sort as they do for any user (C), and the image is the same whatever the locale
+env.LC_ALL = "C"
 
-W=$(mktemp -d "${TMPDIR:-/tmp}/dkinitramfs.XXXXXX") || die "cannot make a work directory"
-trap 'rm -rf "$W"' EXIT
+if (!(opts.compress in ["zstd", "gzip", "none"])) {
+	die("--compress: zstd, gzip or none")
+}
+# without a trailing slash; "" is the running system. Absolute: the loader prints libraries by the path it was given, and only
+# absolute ones are picked up.
+var ROOT = text.trimEnd(opts.root, "/")
+if (ROOT != "" && !text.startsWith(ROOT, "/")) {
+	if (!isDir(ROOT)) {
+		die("no directory ${ROOT}")
+	}
+	ROOT = path.abs(ROOT)
+}
+var modulesMode = opts.modules
+if (modulesMode == "" && isFile("${ROOT}/etc/dkinitramfs/config")) {
+	for (line in file.lines("${ROOT}/etc/dkinitramfs/config")) {
+		if (text.startsWith(line, "MODULES=")) {
+			modulesMode = text.trimPrefix(line, "MODULES=")
+		}
+	}
+}
+if (modulesMode == "") {
+	modulesMode = "all"
+}
+if (!(modulesMode in ["all", "host"])) {
+	die("--modules (or MODULES= in /etc/dkinitramfs/config): all or host, not '${modulesMode}'")
+}
+
+# the newest release in a modules directory, or ""
+fn newestRelease(dir) {
+	if (!isDir(dir)) {
+		return ""
+	}
+	var r = capture(ls $dir | sort -V | tail -n 1)
+	return r.status == 0 ? text.trim(r.out) : ""
+}
+
+var RELEASE = opts.release
+if (RELEASE == "") {
+	if (ROOT == "" && isDir("/usr/lib/modules/${sys.kernel()}")) {
+		RELEASE = sys.kernel()
+	} else {
+		RELEASE = newestRelease("${ROOT}/usr/lib/modules")
+	}
+}
+if (RELEASE == "") {
+	die("no kernel release: ${ROOT}/usr/lib/modules is empty (use --release)")
+}
+const MODDIR = "${ROOT}/usr/lib/modules/${RELEASE}"
+if (!isDir(MODDIR)) {
+	die("no modules for ${RELEASE} in ${MODDIR}")
+}
+const NAME = opts.name != "" ? opts.name : RELEASE
+const OUT = opts.output != "" ? opts.output : "${ROOT}/boot/initrd.img-${NAME}"
+if (sys.which("cpio") == null) {
+	die("cpio is needed")
+}
+var INIT = "${ROOT}/usr/lib/dkinitramfs/init"
+for (candidate in [path.join(sys.scriptDir(), "../lib/dkinitramfs/init"), path.join(sys.scriptDir(), "init")]) {
+	if (!isFile(INIT)) {
+		INIT = candidate
+	}
+}
+if (!isFile(INIT)) {
+	die("no init script (${ROOT}/usr/lib/dkinitramfs/init)")
+}
+if (!isFile("${MODDIR}/modules.dep")) {
+	die("${MODDIR}/modules.dep is missing (run depmod)")
+}
+if (opts.compress == "zstd" && sys.which("zstd") == null) {
+	die("zstd is needed (or --compress gzip)")
+}
+
+const W = $(mktemp -d "${env.TMPDIR orelse "/tmp"}/dkinitramfs.XXXXXX")
+if (!text.startsWith(W, "/") || W == "/") {
+	die("cannot make a work directory")
+}
+trap("EXIT", fn(sig) {
+	rm -rf $W
+})
+const R = "${W}/root"
 # one directory for programs and one for libraries, as on the installed system: /bin, /sbin and /lib are links
-mkdir -p "$W/root/usr/bin" "$W/root/usr/sbin" "$W/root/usr/lib" "$W/root/dev" "$W/root/proc" "$W/root/sys" "$W/root/run" "$W/root/newroot" "$W/root/etc" "$W/root/root" "$W/root/tmp" \
-    "$W/root/usr/lib/modules/$RELEASE" "$W/root/hooks/pre-mount.d" "$W/root/hooks/post-mount.d"
-R=$W/root
-ln -s usr/bin "$R/bin"; ln -s usr/sbin "$R/sbin"; ln -s usr/lib "$R/lib"
+for (d in ["usr/bin", "usr/sbin", "usr/lib", "dev", "proc", "sys", "run", "newroot", "etc", "root", "tmp", "usr/lib/modules/${RELEASE}", "hooks/pre-mount.d", "hooks/post-mount.d"]) {
+	file.mkdir("${R}/${d}")
+}
+file.symlink("usr/bin", "${R}/bin")
+file.symlink("usr/sbin", "${R}/sbin")
+file.symlink("usr/lib", "${R}/lib")
 
 # ---- copying programs ---------------------------------------------------------------------------------------------
-# add_file PATH [AS]: a file or directory of the system, at the same place in the image (links are followed).
-add_file() {
-    [ -e "$ROOT$1" ] || die "$1 is not in $ROOT/ (a hook needs it)"
-    mkdir -p "$R$(dirname "${2:-$1}")"
-    cp -RL "$ROOT$1" "$R${2:-$1}"
+# addFile(PATH, AS): a file or directory of the system, at the same place in the image (or at AS; links are followed).
+fn addFile(p, as = null) {
+	if (!exists("${ROOT}${p}")) {
+		die("${p} is not in ${ROOT}/ (a hook needs it)")
+	}
+	const to = "${R}${as orelse p}"
+	file.mkdir(path.dir(to))
+	cp -RL "${ROOT}${p}" $to
 }
-# add_binary PATH: a program or plugin with the shared libraries it needs, as musl's loader lists them (a static program needs none).
-add_binary() {
-    add_file "$1"
-    # the loader is libc.so under its other name; that name is an absolute link, which leads nowhere under --root
-    ld=$ROOT/usr/lib/libc.so
-    ldname=
-    for l in "$ROOT"/usr/lib/ld-musl-*.so.1; do ldname=${l##*/}; done
-    [ -f "$ld" ] && [ "$ldname" != 'ld-musl-*.so.1' ] || die "no musl loader in $ROOT/usr/lib (needed for the libraries of $1)"
-    # a plugin's list ends in errors about the symbols its host provides: the libraries are listed before them
-    "$ld" --library-path "$ROOT/usr/lib:$ROOT/lib" --list "$ROOT$1" 2> /dev/null | sed -n 's/.* => \(\/[^ ]*\) .*/\1/p' > "$W/libs"
-    [ -s "$W/libs" ] || return 0
-    [ -e "$R/usr/lib/$ldname" ] || cp "$ld" "$R/usr/lib/$ldname"
-    while IFS= read -r lib; do
-        case ${lib##*/} in ld-musl-*) continue ;; esac
-        [ -e "$R/usr/lib/${lib##*/}" ] || cp -L "$lib" "$R/usr/lib/${lib##*/}"
-    done < "$W/libs"
+
+# the loader is libc.so under its other name; that name is an absolute link, which leads nowhere under --root
+const LD = "${ROOT}/usr/lib/libc.so"
+const LD_FOUND = glob("${ROOT}/usr/lib/ld-musl-*.so.1")
+const LD_NAME = len(LD_FOUND) > 0 ? path.base(LD_FOUND[len(LD_FOUND) - 1]) : ""
+const LIB_LINE = regex(' => (/[^ ]*) ')
+
+# addBinary(PATH): a program or plugin with the shared libraries it needs, as musl's loader lists them (a static program needs none).
+fn addBinary(p) {
+	addFile(p)
+	if (!isFile(LD) || LD_NAME == "") {
+		die("no musl loader in ${ROOT}/usr/lib (needed for the libraries of ${p})")
+	}
+	# a plugin's list ends in errors about the symbols its host provides: the libraries are listed before them, and the status is
+	# not looked at (a static program is "not a valid dynamic program")
+	const listed = capture($LD --library-path "${ROOT}/usr/lib:${ROOT}/lib" --list "${ROOT}${p}")
+	var libs = []
+	for (line in text.lines(listed.out)) {
+		const m = LIB_LINE.match(line)
+		if (m != null) {
+			list.push(libs, m[1])
+		}
+	}
+	if (len(libs) == 0) {
+		return
+	}
+	if (!exists("${R}/usr/lib/${LD_NAME}")) {
+		file.copy(LD, "${R}/usr/lib/${LD_NAME}")
+	}
+	for (lib in libs) {
+		const base = path.base(lib)
+		if (text.startsWith(base, "ld-musl-")) {
+			continue
+		}
+		if (!exists("${R}/usr/lib/${base}")) {
+			cp -L $lib "${R}/usr/lib/${base}"
+		}
+	}
 }
-# find_program NAME: where the system has it
-find_program() {
-    for d in /usr/bin /usr/sbin; do
-        if [ -e "$ROOT$d/$1" ] || [ -L "$ROOT$d/$1" ]; then echo "$d/$1"; return 0; fi
-    done
-    return 1
+
+# where the system has a program, or null
+fn findProgram(n) {
+	for (d in ["/usr/bin", "/usr/sbin"]) {
+		if (exists("${ROOT}${d}/${n}") || isLink("${ROOT}${d}/${n}")) {
+			return "${d}/${n}"
+		}
+	}
+	return null
 }
-# add_program PATH: add_binary, keeping a link as a link (modprobe to kmod, edit to msedit) with what it points to
-add_program() {
-    if [ -e "$R$1" ] || [ -L "$R$1" ]; then return 0; fi
-    if [ -L "$ROOT$1" ]; then
-        t=$(readlink "$ROOT$1")
-        mkdir -p "$R${1%/*}"
-        ln -s "$t" "$R$1"
-        case $t in /*) add_program "$t" ;; *) add_program "${1%/*}/$t" ;; esac
-    else
-        add_binary "$1"
-    fi
+
+# addProgram(PATH): addBinary, keeping a link as a link (modprobe to kmod, edit to msedit) with what it points to
+fn addProgram(p) {
+	if (exists("${R}${p}") || isLink("${R}${p}")) {
+		return
+	}
+	if (isLink("${ROOT}${p}")) {
+		const target = file.readLink("${ROOT}${p}")
+		file.mkdir(path.dir("${R}${p}"))
+		file.symlink(target, "${R}${p}")
+		addProgram(text.startsWith(target, "/") ? target : "${path.dir(p)}/${target}")
+	} else {
+		addBinary(p)
+	}
 }
 
 # ---- the programs ---------------------------------------------------------------------------------------------------
-# what init and the hooks of this package run: the image is not made without them
-for n in dash mount umount switch_root setsid blkid mountpoint kmod modprobe cat sleep mkdir dd stat grep sed tr; do
-    p=$(find_program "$n") || die "no $n in $ROOT/usr/bin or /usr/sbin (booting needs it)"
-    add_program "$p"
-done
-ln -s dash "$R/usr/bin/sh"
+# what init and the hooks of this package run: the image is not made without them. dksh runs /init; dash is the recovery shell and
+# runs the hooks written in sh.
+for (n in ["dksh", "dash", "mount", "umount", "switch_root", "setsid", "blkid", "mountpoint", "kmod", "modprobe", "cat", "sleep", "mkdir", "dd", "stat", "grep", "sed", "tr"]) {
+	const p = findProgram(n)
+	if (p == null) {
+		die("no ${n} in ${ROOT}/usr/bin or /usr/sbin (booting needs it)")
+	}
+	addProgram(p)
+}
+# /init needs this dksh or newer: an older one would stop at its first line, and the kernel panics when /init ends
+if (status("${ROOT}/usr/bin/dksh" -c "sys.requires(\"${INIT_DKSH}\")" &> /dev/null) != 0) {
+	die("${ROOT}/usr/bin/dksh is older than ${INIT_DKSH}, which /init needs (upgrade dksh first)")
+}
+file.symlink("dash", "${R}/usr/bin/sh")
 # for the recovery shell: the list the package ships and the system's own additions
-for f in "$ROOT/usr/lib/dkinitramfs/programs" "$ROOT"/etc/dkinitramfs/programs.d/*; do
-    [ -f "$f" ] || continue
-    while read -r n; do
-        case $n in '' | '#'*) continue ;; esac
-        if p=$(find_program "$n"); then add_program "$p"; else say "not on this system, left out: $n"; fi
-    done < "$f"
-done
-# the system's own reboot and poweroff talk to dinit, which is not running here: ask the kernel (the magic SysRq file)
-for n in reboot:b poweroff:o halt:o; do
-    printf '#!/bin/sh\nsync\nmountpoint -q /newroot && umount -R /newroot\necho %s > /proc/sysrq-trigger\nsleep 10\n' "${n#*:}" > "$R/usr/sbin/${n%:*}"
-    chmod 755 "$R/usr/sbin/${n%:*}"
-done
+for (f in ["${ROOT}/usr/lib/dkinitramfs/programs"] + glob("${ROOT}/etc/dkinitramfs/programs.d/*")) {
+	if (!isFile(f)) {
+		continue
+	}
+	for (line in file.lines(f)) {
+		const n = text.trim(line)
+		if (n == "" || text.startsWith(n, "#")) {
+			continue
+		}
+		const p = findProgram(n)
+		if (p == null) {
+			say("not on this system, left out: ${n}")
+		} else {
+			addProgram(p)
+		}
+	}
+}
+# the system's own reboot and poweroff talk to dinit, which is not running here: ask the kernel (the magic SysRq file). They are sh, as
+# the recovery shell is.
+for (pair in [["reboot", "b"], ["poweroff", "o"], ["halt", "o"]]) {
+	const stub = "${R}/usr/sbin/${pair[0]}"
+	file.write(stub, "#!/bin/sh\nsync\nmountpoint -q /newroot && umount -R /newroot\necho ${pair[1]} > /proc/sysrq-trigger\nsleep 10\n")
+	file.chmod(stub, 0o755)
+}
 # what the screen programs (less, clear) need for the console and a serial line
-for t in l/linux v/vt100 v/vt220; do [ -f "$ROOT/usr/share/terminfo/$t" ] && add_file "/usr/share/terminfo/$t"; done
-echo 'root:x:0:0:root:/root:/bin/sh' > "$R/etc/passwd"
-echo 'root:x:0:' > "$R/etc/group"
-ln -s /proc/self/mounts "$R/etc/mtab"
-cp "$INIT" "$R/init"; chmod 755 "$R/init"
+for (t in ["l/linux", "v/vt100", "v/vt220"]) {
+	if (isFile("${ROOT}/usr/share/terminfo/${t}")) {
+		addFile("/usr/share/terminfo/${t}")
+	}
+}
+file.write("${R}/etc/passwd", "root:x:0:0:root:/root:/bin/sh\n")
+file.write("${R}/etc/group", "root:x:0:\n")
+file.symlink("/proc/self/mounts", "${R}/etc/mtab")
+file.copy(INIT, "${R}/init")
+file.chmod("${R}/init", 0o755)
 
 # ---- the modules ------------------------------------------------------------------------------------------------
 # directories under kernel/ whose modules may be needed before the root is mounted
-DEV_DIRS="drivers/ata drivers/block drivers/md drivers/mmc drivers/nvme drivers/nvdimm drivers/scsi drivers/virtio drivers/usb/storage drivers/usb/host drivers/usb/class drivers/hid drivers/input/keyboard drivers/message drivers/firewire drivers/target drivers/ufs drivers/thunderbolt drivers/s390"
-FS_DIRS="fs/f2fs fs/jfs fs/nilfs2 fs/exfat fs/fat fs/ntfs3 fs/isofs fs/udf fs/squashfs fs/overlayfs fs/nls fs/ext2 fs/ext4 fs/jbd2 fs/btrfs fs/xfs fs/mbcache.ko fs/crc"
-CRYPTO_DIRS="crypto arch/x86/crypto lib/crypto lib/zstd lib/raid"
-: > "$W/devmods"; : > "$W/allmods"
-for d in $DEV_DIRS; do [ -d "$MODDIR/kernel/$d" ] && (cd "$MODDIR" && find "kernel/$d" -name '*.ko' -type f) >> "$W/devmods"; done
-for d in $FS_DIRS $CRYPTO_DIRS; do
-    if [ -d "$MODDIR/kernel/$d" ]; then (cd "$MODDIR" && find "kernel/$d" -name '*.ko' -type f) >> "$W/allmods"
-    elif [ -f "$MODDIR/kernel/$d" ]; then echo "kernel/$d" >> "$W/allmods"; fi
-done
-cat "$W/devmods" >> "$W/allmods"
-if [ "$MODULES" = host ]; then
-    SYS=${DKINITRAMFS_SYS:-/sys}
-    PROC=${DKINITRAMFS_PROC:-/proc}
-    [ -d "$SYS/devices" ] && [ -r "$PROC/modules" ] || die "--modules host needs $SYS and $PROC of the machine the image is for"
-    MODPROBE=$(command -v modprobe 2> /dev/null) || MODPROBE=/usr/sbin/modprobe
-    {
-        sed 's/ .*//' "$PROC/modules"
-        # what the devices of this machine ask for, answered by the new kernel's own alias table
-        find "$SYS/devices" -name modalias -exec cat {} + 2> /dev/null | sort -u |
-            while IFS= read -r a; do [ -z "$a" ] || "$MODPROBE" -d "$ROOT/" -S "$RELEASE" --resolve-alias -- "$a" 2> /dev/null || :; done
-        # file systems mounted now or listed in fstab
-        awk '{ print $3 }' "$PROC/mounts"
-        [ -f "$ROOT/etc/fstab" ] && awk '$1 !~ /^#/ && NF > 2 { print $3 }' "$ROOT/etc/fstab"
-    } | tr - _ | sort -u > "$W/hostnames"
-    for list in devmods allmods; do
-        # always: what a keyboard (to type a passphrase), a USB controller, encryption and file names need
-        awk -v names="$W/hostnames" '
-            BEGIN { while ((getline n < names) > 0) want[n] = 1 }
-            /^kernel\/(drivers\/(hid|input\/keyboard|usb\/host)|crypto|arch\/x86\/crypto|lib|fs\/nls)\// { print; next }
-            { n = $0; sub(/.*\//, "", n); sub(/\.ko$/, "", n); gsub(/-/, "_", n); if (n in want) print }' "$W/$list" > "$W/$list.host"
-        mv "$W/$list.host" "$W/$list"
-    done
-fi
+const DEV_DIRS = [
+	"drivers/ata", "drivers/block", "drivers/md", "drivers/mmc", "drivers/nvme", "drivers/nvdimm", "drivers/scsi", "drivers/virtio",
+	"drivers/usb/storage", "drivers/usb/host", "drivers/usb/class", "drivers/hid", "drivers/input/keyboard", "drivers/message",
+	"drivers/firewire", "drivers/target", "drivers/ufs", "drivers/thunderbolt", "drivers/s390",
+]
+const FS_DIRS = [
+	"fs/f2fs", "fs/jfs", "fs/nilfs2", "fs/exfat", "fs/fat", "fs/ntfs3", "fs/isofs", "fs/udf", "fs/squashfs", "fs/overlayfs", "fs/nls",
+	"fs/ext2", "fs/ext4", "fs/jbd2", "fs/btrfs", "fs/xfs", "fs/mbcache.ko", "fs/crc",
+]
+const CRYPTO_DIRS = ["crypto", "arch/x86/crypto", "lib/crypto", "lib/zstd", "lib/raid"]
+
+# the modules (kernel/...ko, relative to MODDIR) under kernel/DIR, or DIR itself when it is one module
+fn modulesIn(dir) {
+	const full = "${MODDIR}/kernel/${dir}"
+	if (isFile(full)) {
+		return ["kernel/${dir}"]
+	}
+	if (!isDir(full)) {
+		return []
+	}
+	var found = []
+	for (f in file.walk(full, {type: "file"})) {
+		if (text.endsWith(f, ".ko")) {
+			list.push(found, text.trimPrefix(f, "${MODDIR}/"))
+		}
+	}
+	return found
+}
+
+# a module's name as modprobe writes it: the file name without .ko, with _ for -
+fn moduleName(m) {
+	return text.replace(text.trimSuffix(path.base(m), ".ko"), "-", "_")
+}
+
+var devMods = []
+for (d in DEV_DIRS) {
+	devMods = devMods + modulesIn(d)
+}
+var allMods = []
+for (d in FS_DIRS + CRYPTO_DIRS) {
+	allMods = allMods + modulesIn(d)
+}
+allMods = allMods + devMods
+if (modulesMode == "host") {
+	const SYS = env.DKINITRAMFS_SYS orelse "/sys"
+	const PROC = env.DKINITRAMFS_PROC orelse "/proc"
+	if (!isDir("${SYS}/devices") || !isFile("${PROC}/modules")) {
+		die("--modules host needs ${SYS} and ${PROC} of the machine the image is for")
+	}
+	const MODPROBE = sys.which("modprobe") orelse "/usr/sbin/modprobe"
+	var want = {}
+	for (line in file.lines("${PROC}/modules")) {
+		want[text.split(line)[0]] = true
+	}
+	# what the devices of this machine ask for, answered by the new kernel's own alias table
+	const aliases = capture(find "${SYS}/devices" -name modalias -exec cat "{}" +)
+	for (a in list.unique(text.lines(aliases.out))) {
+		if (a == "") {
+			continue
+		}
+		const r = capture($MODPROBE -d "${ROOT}/" -S $RELEASE --resolve-alias -- $a)
+		for (n in text.lines(r.out)) {
+			want[n] = true
+		}
+	}
+	# file systems mounted now or listed in fstab
+	for (line in file.lines("${PROC}/mounts")) {
+		const f = text.split(line)
+		if (len(f) > 2) {
+			want[f[2]] = true
+		}
+	}
+	if (isFile("${ROOT}/etc/fstab")) {
+		for (line in file.lines("${ROOT}/etc/fstab")) {
+			const f = text.split(line)
+			if (len(f) > 2 && !text.startsWith(f[0], "#")) {
+				want[f[2]] = true
+			}
+		}
+	}
+	var names = {}
+	for (n in list.keys(want)) {
+		names[text.replace(n, "-", "_")] = true
+	}
+	# always: what a keyboard (to type a passphrase), a USB controller, encryption and file names need
+	const ALWAYS = regex('^kernel/(drivers/(hid|input/keyboard|usb/host)|crypto|arch/x86/crypto|lib|fs/nls)/')
+	devMods = devMods |> where(m => ALWAYS.test(m) || moduleName(m) in names)
+	allMods = allMods |> where(m => ALWAYS.test(m) || moduleName(m) in names)
+}
 # modules a package asks for by name (one per line in a modules.d file), such as ZFS's, which are not under kernel/
-for f in "$ROOT"/usr/lib/dkinitramfs/modules.d/* "$ROOT"/etc/dkinitramfs/modules.d/*; do
-    [ -f "$f" ] || continue
-    while read -r n; do
-        case $n in '' | '#'*) continue ;; esac
-        found=$(cd "$MODDIR" && find . -name "$n.ko" -type f | sed 's|^\./||')
-        [ -n "$found" ] || die "no module $n for $RELEASE (${f##*/} asks for it)"
-        printf '%s\n' "$found" >> "$W/allmods"
-    done < "$f"
-done
-sort -u "$W/allmods" > "$W/want"
+var byFile = null
+for (f in glob("${ROOT}/usr/lib/dkinitramfs/modules.d/*") + glob("${ROOT}/etc/dkinitramfs/modules.d/*")) {
+	if (!isFile(f)) {
+		continue
+	}
+	for (line in file.lines(f)) {
+		const n = text.trim(line)
+		if (n == "" || text.startsWith(n, "#")) {
+			continue
+		}
+		if (byFile == null) {
+			byFile = {}
+			for (m in file.walk(MODDIR, {type: "file"})) {
+				const base = path.base(m)
+				if (text.endsWith(base, ".ko")) {
+					byFile[base] = (byFile[base] orelse []) + [text.trimPrefix(m, "${MODDIR}/")]
+				}
+			}
+		}
+		const found = byFile["${n}.ko"] orelse []
+		if (len(found) == 0) {
+			die("no module ${n} for ${RELEASE} (${path.base(f)} asks for it)")
+		}
+		allMods = allMods + found
+	}
+}
 # with what they need (modules.dep: "kernel/x.ko: kernel/dep1.ko kernel/dep2.ko")
-awk -v dep="$MODDIR/modules.dep" '
-    BEGIN { while ((getline line < dep) > 0) { i = index(line, ":"); d[substr(line, 1, i - 1)] = substr(line, i + 1) } }
-    function add(m,   n, a, k) { if (m in seen) return; seen[m] = 1; print m; n = split(d[m], a, " "); for (k = 1; k <= n; k++) add(a[k]) }
-    { add($0) }' "$W/want" | sort -u > "$W/files"
-nmods=$(wc -l < "$W/files")
-say "$nmods modules for $RELEASE"
+var deps = {}
+for (line in file.lines("${MODDIR}/modules.dep")) {
+	const i = text.indexOf(line, ":")
+	if (i > 0) {
+		deps[text.slice(line, 0, i)] = text.split(text.slice(line, i + 1))
+	}
+}
+var chosen = {}
+fn choose(m) {
+	if (m in chosen) {
+		return
+	}
+	chosen[m] = true
+	for (d in deps[m] orelse []) {
+		choose(d)
+	}
+}
+for (m in allMods) {
+	choose(m)
+}
+const files = list.sort(list.keys(chosen))
+say("${len(files)} modules for ${RELEASE}")
 # an empty list is only right for a kernel with everything built in
-if [ "$nmods" -gt 0 ]; then
-    while IFS= read -r m; do
-        [ -f "$MODDIR/$m" ] || die "modules.dep names $m, which is not in $MODDIR"
-        mkdir -p "$R/usr/lib/modules/$RELEASE/${m%/*}"
-        cp "$MODDIR/$m" "$R/usr/lib/modules/$RELEASE/$m"
-    done < "$W/files"
-fi
+for (m in files) {
+	if (!isFile("${MODDIR}/${m}")) {
+		die("modules.dep names ${m}, which is not in ${MODDIR}")
+	}
+	file.mkdir(path.dir("${R}/usr/lib/modules/${RELEASE}/${m}"))
+	file.copy("${MODDIR}/${m}", "${R}/usr/lib/modules/${RELEASE}/${m}")
+}
 # the index files modprobe reads, made for exactly the modules that are in
-for f in modules.builtin modules.builtin.modinfo modules.order; do [ -f "$MODDIR/$f" ] && cp "$MODDIR/$f" "$R/usr/lib/modules/$RELEASE/$f"; done
-DEPMOD=$(command -v depmod 2> /dev/null) || DEPMOD=/usr/sbin/depmod
-[ -x "$DEPMOD" ] || die "depmod is needed"
-"$DEPMOD" -b "$R" "$RELEASE" || die "depmod failed"
+for (f in ["modules.builtin", "modules.builtin.modinfo", "modules.order"]) {
+	if (isFile("${MODDIR}/${f}")) {
+		file.copy("${MODDIR}/${f}", "${R}/usr/lib/modules/${RELEASE}/${f}")
+	}
+}
+const DEPMOD = sys.which("depmod") orelse "/usr/sbin/depmod"
+if (status(test -x $DEPMOD) != 0) {
+	die("depmod is needed")
+}
+if (status($DEPMOD -b $R $RELEASE) != 0) {
+	die("depmod failed")
+}
 # the system's modprobe settings, so that modprobe here does what it does after boot: a module blacklisted there is not loaded
 # here either (init loads the storage drivers with modprobe -b), and options= lines apply
-for d in /usr/lib/modprobe.d /etc/modprobe.d; do
-    for f in "$ROOT$d"/*.conf; do [ -f "$f" ] && add_file "$d/${f##*/}"; done
-done
+for (d in ["/usr/lib/modprobe.d", "/etc/modprobe.d"]) {
+	for (f in glob("${ROOT}${d}/*.conf")) {
+		if (isFile(f)) {
+			addFile("${d}/${path.base(f)}")
+		}
+	}
+}
 # the device drivers init loads when the root is not there yet
-if [ -s "$W/devmods" ]; then sed 's|.*/||; s|\.ko$||' "$W/devmods" | sort -u > "$R/etc/modules.devices"; else : > "$R/etc/modules.devices"; fi
-echo "$RELEASE" > "$R/etc/release"
+const devNames = list.sort(list.unique(devMods |> map(m => text.trimSuffix(path.base(m), ".ko"))))
+file.write("${R}/etc/modules.devices", len(devNames) > 0 ? text.join(devNames, "\n") + "\n" : "")
+file.write("${R}/etc/release", "${RELEASE}\n")
 
 # ---- the keyboard layout ----------------------------------------------------------------------------------------
 # what the installed system's `keymap` service loads (loadkeys -q LAYOUT [MAPS]), so a passphrase is typed as the user set it up
-if [ -f "$ROOT/etc/dinit.d/keymap" ]; then
-    maps=$(sed -n 's/^command[ \t]*=[ \t]*[^ \t]*loadkeys[ \t]*//p' "$ROOT/etc/dinit.d/keymap" | sed 's/^-q[ \t]*//')
-    if [ -n "$maps" ] && p=$(find_program loadkeys) && [ -d "$ROOT/usr/share/keymaps" ]; then
-        add_program "$p"
-        if p=$(find_program gzip); then add_program "$p"; fi
-        add_file /usr/share/keymaps
-        for m in $maps; do
-            case $m in /usr/share/keymaps/*) ;; /*) [ -f "$ROOT$m" ] && add_file "$m" ;; esac
-        done
-        echo "$maps" > "$R/etc/keymap"
-    elif [ -n "$maps" ]; then
-        say "no loadkeys or keymaps: the initramfs console is US"
-    fi
-fi
+if (isFile("${ROOT}/etc/dinit.d/keymap")) {
+	const COMMAND = regex('^command[ \t]*=[ \t]*[^ \t]*loadkeys[ \t]*(-q[ \t]*)?(.*)$')
+	var maps = []
+	for (line in file.lines("${ROOT}/etc/dinit.d/keymap")) {
+		const m = COMMAND.match(line)
+		if (m != null) {
+			maps = text.split(m[2])
+		}
+	}
+	const loadkeys = findProgram("loadkeys")
+	if (len(maps) > 0 && loadkeys != null && isDir("${ROOT}/usr/share/keymaps")) {
+		addProgram(loadkeys)
+		const gzip = findProgram("gzip")
+		if (gzip != null) {
+			addProgram(gzip)
+		}
+		addFile("/usr/share/keymaps")
+		for (m in maps) {
+			if (text.startsWith(m, "/") && !text.startsWith(m, "/usr/share/keymaps/") && isFile("${ROOT}${m}")) {
+				addFile(m)
+			}
+		}
+		file.write("${R}/etc/keymap", text.join(maps, " ") + "\n")
+	} else if (len(maps) > 0) {
+		say("no loadkeys or keymaps: the initramfs console is US")
+	}
+}
 
 # ---- hooks ------------------------------------------------------------------------------------------------------
-# build.d files run here, in the generator, and may call add_file and add_binary; pre-mount.d and post-mount.d go into the image.
-for base in "$ROOT/usr/lib/dkinitramfs/hooks" "$ROOT/etc/dkinitramfs/hooks"; do
-    for h in "$base"/build.d/*; do
-        # shellcheck disable=SC1090  # the hooks of the system the image is for
-        [ -f "$h" ] && . "$h"
-    done
-    for stage in pre-mount.d post-mount.d; do
-        [ -d "$base/$stage" ] || continue
-        for h in "$base/$stage"/*; do
-            [ -f "$h" ] || continue
-            cp "$h" "$R/hooks/$stage/${h##*/}"; chmod 755 "$R/hooks/$stage/${h##*/}"
-            # a here-document, not a pipe: die must stop the generator
-            needs=$(sed -n 's/^#needs: *//p' "$h")
-            for need in $needs; do
-                [ -x "$ROOT$need" ] || die "hook ${h##*/} needs $need, which is not in $ROOT/"
-                # already in (the program list has lvm too): copying it again over the read-only copy fails unless root
-                [ -e "$R$need" ] || [ -L "$R$need" ] || add_binary "$need"
-            done
-        done
-    done
-done
+# A build hook written in sh runs in its own process: these functions write what it asks for into a file, which is then done here.
+const SH_BUILD_PRELUDE = """
+add_file() { printf 'file\\t%s\\t%s\\n' "\$1" "\${2:-\$1}" >> "\$DKINITRAMFS_REQUESTS"; }
+add_binary() { printf 'binary\\t%s\\t\\n' "\$1" >> "\$DKINITRAMFS_REQUESTS"; }
+say() { [ "\$DKINITRAMFS_VERBOSE" = 1 ] && echo "dkinitramfs: \$*" >&2; return 0; }
+die() { echo "dkinitramfs: \$*" >&2; exit 1; }
+. "\$1"
+"""
+
+fn runShBuildHook(h) {
+	const requests = "${W}/requests"
+	file.write(requests, "")
+	env.ROOT = ROOT
+	env.R = R
+	env.DKINITRAMFS_REQUESTS = requests
+	env.DKINITRAMFS_VERBOSE = opts.verbose ? "1" : "0"
+	const rc = status(sh -c $SH_BUILD_PRELUDE dkinitramfs-hook $h)
+	env.ROOT = null
+	env.R = null
+	env.DKINITRAMFS_REQUESTS = null
+	env.DKINITRAMFS_VERBOSE = null
+	if (rc != 0) {
+		die("the build hook ${h} failed")
+	}
+	for (line in file.lines(requests)) {
+		const f = text.split(line, "\t")
+		if (f[0] == "file") {
+			addFile(f[1], f[2])
+		} else if (f[0] == "binary") {
+			addBinary(f[1])
+		}
+	}
+}
+
+for (base in ["${ROOT}/usr/lib/dkinitramfs/hooks", "${ROOT}/etc/dkinitramfs/hooks"]) {
+	for (h in glob("${base}/build.d/*")) {
+		if (!isFile(h)) {
+			continue
+		}
+		if (text.endsWith(h, ".dksh")) {
+			source $h
+		} else {
+			runShBuildHook(h)
+		}
+	}
+	for (stage in ["pre-mount.d", "post-mount.d"]) {
+		for (h in glob("${base}/${stage}/*")) {
+			if (!isFile(h)) {
+				continue
+			}
+			const to = "${R}/hooks/${stage}/${path.base(h)}"
+			file.copy(h, to)
+			file.chmod(to, 0o755)
+			for (line in file.lines(h)) {
+				if (!text.startsWith(line, "#needs:")) {
+					continue
+				}
+				for (need in text.split(text.trimPrefix(line, "#needs:"))) {
+					if (status(test -x "${ROOT}${need}") != 0) {
+						die("hook ${path.base(h)} needs ${need}, which is not in ${ROOT}/")
+					}
+					# already in (the program list has lvm too): copying it again over the read-only copy fails unless root
+					if (!exists("${R}${need}") && !isLink("${R}${need}")) {
+						addBinary(need)
+					}
+				}
+			}
+		}
+	}
+}
 
 # ---- the image --------------------------------------------------------------------------------------------------
-if [ "$LIST" = 1 ]; then (cd "$R" && find . | sort | sed 's|^\./||; /^\.$/d'); exit 0; fi
-sde=${SOURCE_DATE_EPOCH:-0}
-(cd "$R" && find . -exec touch -h -d "@$sde" {} + 2> /dev/null) || true
-outdir=$(dirname "$OUT")
-mkdir -p "$outdir" 2> /dev/null || true
-tmp=$OUT.part.$$
+# /dev/console, which cpio cannot take from the work directory unless it runs as root: the kernel opens it for /init before /init runs,
+# so init's output reaches the console from its first line. It is a second archive after the first; the kernel unpacks one after the
+# other. newc: a header of hexadecimal fields, the name, and zeros to a multiple of four bytes.
+fn newcEntry(name, mode, rdevMajor, rdevMinor, mtime) {
+	const fields = [1, mode, 0, 0, 1, mtime, 0, 0, 0, rdevMajor, rdevMinor, len(name) + 1, 0]
+	const header = "070701" + text.join(fields |> map(n => "${n:08X}"), "")
+	const pad = (4 - (len(header) + len(name) + 1) % 4) % 4
+	# printf's octal escape is \NNN: a zero byte is \000, all three digits, so that the 0 starting the next header is not read into it
+	return header + name + text.repeat("\\000", pad + 1)
+}
+
+if (opts.list) {
+	var listed = file.walk(R) |> map(p => text.trimPrefix(p, "${R}/"))
+	print(text.join(list.sort(listed + ["dev/console"]), "\n") + "\n")
+	exit(0)
+}
+const SDE = int(env.SOURCE_DATE_EPOCH orelse "0")
+# the times are what the image keeps; a file that cannot be touched keeps its own
+find $R -exec touch -h -d "@${SDE}" "{}" + 2> /dev/null || true
+file.mkdir(path.dir(OUT))
+const TMP = "${OUT}.part.${sys.pid()}"
 # --reproducible: no inode or device numbers of the work directory in the image
-(cd "$R" && find . | LC_ALL=C sort | cpio -o -H newc -R 0:0 --reproducible --quiet) > "$W/image.cpio" || die "cpio failed"
-case $COMP in
-    zstd) zstd -q -19 -T1 -c "$W/image.cpio" > "$tmp" ;;
-    gzip) gzip -9n -c "$W/image.cpio" > "$tmp" ;;
-    none) cp "$W/image.cpio" "$tmp" ;;
-esac || { rm -f "$tmp"; die "cannot write $OUT"; }
-mv "$tmp" "$OUT" || { rm -f "$tmp"; die "cannot write $OUT"; }
-say "wrote $OUT ($(wc -c < "$OUT") bytes, $nmods modules)"
-exit 0
+const CPIO = "${W}/image.cpio"
+var made = false
+try {
+	made = subshell {
+		cd $R
+		find . | sort | cpio -o -H newc -R 0:0 --reproducible --quiet > $CPIO
+		# printf turns \0 into the zero bytes; the fields have no % in them
+		printf ${newcEntry("dev/console", 0o020600, 5, 1, SDE) + newcEntry("TRAILER!!!", 0, 0, 0, 0)} >> $CPIO
+		return true
+	}
+} catch (e) {
+	printErr("${e.message}\n")
+}
+if (made != true) {
+	die("cpio failed")
+}
+var written = 1
+if (opts.compress == "zstd") {
+	written = status(zstd -q -19 -T1 -c $CPIO > $TMP)
+} else if (opts.compress == "gzip") {
+	written = status(gzip -9n -c $CPIO > $TMP)
+} else {
+	written = status(cp $CPIO $TMP)
+}
+if (written != 0 || status(mv $TMP $OUT) != 0) {
+	rm -f $TMP
+	die("cannot write ${OUT}")
+}
+say("wrote ${OUT} (${path.stat(OUT).size} bytes, ${len(files)} modules)")

@@ -8,7 +8,8 @@
 # administrator: overrides and the boot.d links that enable a service).
 name = "plymouth"
 version = "26.134.222"
-release = 3
+# r4 (2026-12-26, the user: dkinitramfs in dksh): the dkinitramfs hook is dksh (dkinitramfs r10 sources NAME.dksh hooks into its dksh /init and registers what they do; an sh hook there runs in its own process and could no longer add files to the image through add_file), so the hooks are in the subpackage plymouth-initramfs, which depends on dkinitramfs>=1-r10 (the older /init sourced every hook with dash, which would stop at the first line of dksh) and comes with plymouth and dkinitramfs (install_if). A version in rundeps would not do: dkbuild orders builds by those names, without versions.
+release = 4
 summary = "Boot splash screen"
 license = "GPL-2.0-or-later"
 homepage = "https://www.freedesktop.org/wiki/Software/Plymouth/"
@@ -39,10 +40,16 @@ install = '''
 %meson_install
 install -Dm644 COPYING "$pkgdir/usr/share/licenses/plymouth/COPYING"
 h="$pkgdir/usr/lib/dkinitramfs/hooks"
-install -Dm644 $pkgfiles/build-hook "$h/build.d/10-plymouth"
-install -Dm644 $pkgfiles/pre-mount-hook "$h/pre-mount.d/10-plymouth"
-install -Dm644 $pkgfiles/post-mount-hook "$h/post-mount.d/90-plymouth"
+install -Dm644 $pkgfiles/build-hook.dksh "$h/build.d/10-plymouth.dksh"
+install -Dm644 $pkgfiles/pre-mount-hook.dksh "$h/pre-mount.d/10-plymouth.dksh"
+install -Dm644 $pkgfiles/post-mount-hook.dksh "$h/post-mount.d/90-plymouth.dksh"
 install -Dm644 $pkgfiles/plymouth-quit "$pkgdir/usr/lib/dinit.d/plymouth-quit"
 # next to the service: SELinux runs /etc/dinit.d/*.sh as init scripts, and refuses init a script under /usr/lib
 install -Dm755 $pkgfiles/quit.sh "$pkgdir/usr/lib/dinit.d/plymouth-quit.sh"
 '''
+
+[subpackages.initramfs]
+summary = "The splash screen from the start of the boot (dkinitramfs hooks)"
+depends = ["plymouth", "dkinitramfs>=1-r10"]
+install_if = ["plymouth", "dkinitramfs"]
+paths   = ["/usr/lib/dkinitramfs/hooks"]
