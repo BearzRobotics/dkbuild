@@ -4,11 +4,12 @@
 # dependency names (they are Chimera's) before building.
 name = "libbluray"
 version = "1.3.4"
-release = 4
+# r5 (2026-12-25, the user: build the parts that were left out): the BD-J jar (Blu-ray Java menus), in libbluray-java with a JRE dependency; it was off with no reason given.
+release = 5
 summary = "Library for Blu-Ray disk playback"
 license = "LGPL-2.1-or-later"
 homepage = "https://www.videolan.org/developers/libbluray.html"
-hostdeps = ["automake", "libtool", "pkgconf"]
+hostdeps = ["automake", "libtool", "pkgconf", "apache-ant", "openjdk25"]
 builddeps = ["fontconfig-devel", "libudfread-devel", "libxml2-devel"]
 
 source = [
@@ -16,17 +17,35 @@ source = [
 ]
 
 setup = '''
+# r5: the BD-J classes are built for Java 1.7 when javac is 12 or newer (Makefile.am passes the levels to ant with -D); JDK 25
+# compiles Java 8 at the lowest, so that line asks for 1.8.
+sed -i 's|^java_versions = -Djava_version_asm=1.7 -Djava_version_bdj=1.7$|java_versions = -Djava_version_asm=1.8 -Djava_version_bdj=1.8|' Makefile.am
+grep -q '^java_versions = -Djava_version_asm=1.8 -Djava_version_bdj=1.8$' Makefile.am
+# configure counts only javac 12 to 19 as "12 or newer"; 20 and up (JDK 25) took the Java 1.4 path.
+sed -i "s/grep -E -q '^javac\\\\ (1\[2-9\])'/grep -E -q '^javac\\\\ (1[2-9]|[2-9][0-9])'/" configure.ac
+grep -q '(1\[2-9\]|\[2-9\]\[0-9\])' configure.ac
 autoreconf -if -W none
+export JAVA_HOME=/usr/lib/jvm/java-25-openjdk
+export PATH="$JAVA_HOME/bin:$PATH"
+export JDK_HOME=$JAVA_HOME
 %configure \
-    --disable-optimizations \
-    --disable-bdjava-jar
-'''
-build = '''
-%make
+    --disable-optimizations
 '''
 check = '''
 %make check
 '''
+build = '''
+export JAVA_HOME=/usr/lib/jvm/java-25-openjdk
+export PATH="$JAVA_HOME/bin:$PATH"
+%make
+'''
 install = '''
 %make_install
+# r5
+ls "$pkgdir"/usr/share/java/libbluray-*.jar
 '''
+
+[subpackages.java]
+summary = "BD-J support of libbluray (Blu-ray disc Java menus)"
+paths = ["/usr/share/java"]
+depends = ["openjdk25"]

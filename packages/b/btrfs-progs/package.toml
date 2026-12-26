@@ -7,7 +7,8 @@
 # r2 (2026-12-08): btrfs-progs-initramfs, the dkinitramfs hook (files/initramfs-hook): a root over several disks.
 name = "btrfs-progs"
 version = "7.3"
-release = 2
+# r3 (2026-12-25, the user: build the parts that were left out): the Python bindings of libbtrfsutil (in btrfs-progs-python) and the manual pages (Sphinx was already a build dependency).
+release = 3
 summary = "Btrfs file system utilities"
 license = "GPL-2.0-only AND LGPL-2.1-or-later"
 homepage = "https://btrfs.readthedocs.io/en/latest"
@@ -25,15 +26,18 @@ setup = '''
 autoreconf -if -W none
 %configure \
     --disable-backtrace \
-    --disable-python \
-    --disable-documentation
+    --enable-python \
+    --enable-documentation
 '''
 build = '''
 %make
 '''
 install = '''
-%make_install \
-   
+%make_install
+# r3: libbtrfsutil's Python module (a separate install target)
+make install_python DESTDIR="$pkgdir"
+ls -d "$pkgdir"/usr/lib/python3*/site-packages/btrfsutil*
+test -f "$pkgdir/usr/share/man/man8/btrfs.8"
 install -Dm644 $pkgfiles/initramfs-hook "$pkgdir/usr/lib/dkinitramfs/hooks/pre-mount.d/40-btrfs"
 '''
 
@@ -43,3 +47,7 @@ depends = ["btrfs-progs", "dkinitramfs"]
 install_if = ["btrfs-progs", "dkinitramfs"]
 paths   = ["/usr/lib/dkinitramfs/hooks/pre-mount.d/40-btrfs"]
 
+[subpackages.python]
+summary = "Python bindings of libbtrfsutil"
+paths = ["/usr/lib/python3*"]
+depends = ["python"]

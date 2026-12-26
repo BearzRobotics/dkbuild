@@ -6,13 +6,15 @@
 # recipe.
 name = "libsigrok"
 version = "0.6.0_git20251120"
-release = 1
+# r2 (2026-12-25, the user: build the parts that were left out): the Python, Ruby and Java bindings (SWIG), in libsigrok-python, -ruby and -java.
+release = 2
 summary = "Library for logic analyzers and other measurement hardware"
 license = "GPL-3.0-or-later"
 homepage = "https://sigrok.org/wiki/Libsigrok"
-hostdeps = ["autoconf", "automake", "libtool", "pkgconf", "doxygen", "python"]
+hostdeps = ["autoconf", "automake", "libtool", "pkgconf", "doxygen", "python", "openjdk25", "python-numpy", "python-setuptools", "ruby", "swig"]
 builddeps = ["glib-devel", "glibmm2.4-devel", "libzip-devel", "libserialport-devel", "libusb-devel",
-             "libftdi1-devel", "check-devel", "linux-headers"]
+             "libftdi1-devel", "check-devel", "linux-headers",
+             "python-devel", "python-gobject-devel", "python-numpy", "ruby-devel"]
 
 source = [
     { url = "https://github.com/sigrokproject/libsigrok/archive/0bc2487778e660f4d3116729b6f4aee2b1996bb0.tar.gz", sha256 = "6bdaa8ae47929050ab6aa125da9eb1cbeeeb0d7b2cef7e1f13f3809a7c13b40a" },
@@ -20,7 +22,9 @@ source = [
 
 setup = '''
 ./autogen.sh
-%configure --disable-java --disable-ruby --disable-python
+export JAVA_HOME=/usr/lib/jvm/java-25-openjdk
+export PATH="$JAVA_HOME/bin:$PATH"
+%configure --enable-java --enable-ruby --enable-python
 '''
 build = '''
 %make
@@ -32,6 +36,23 @@ install = '''
 %make_install
 # PulseView needs the C++ bindings
 test -f "$pkgdir/usr/lib/pkgconfig/libsigrokcxx.pc"
+# r2: the bindings (configure leaves one out when something it needs is missing)
+ls -d "$pkgdir"/usr/lib/python3*/site-packages/sigrok "$pkgdir"/usr/share/java/sigrok-core.jar
+find "$pkgdir/usr/lib" -path "*ruby*" -name "sigrok*.so" | grep -q .
 install -Dm644 contrib/60-libsigrok.rules "$pkgdir/usr/lib/udev/rules.d/60-libsigrok.rules"
 install -Dm644 contrib/61-libsigrok-plugdev.rules "$pkgdir/usr/lib/udev/rules.d/61-libsigrok-plugdev.rules"
 '''
+
+[subpackages.python]
+summary = "Python bindings of libsigrok"
+paths = ["/usr/lib/python3*"]
+depends = ["python", "python-gobject", "python-numpy"]
+
+[subpackages.ruby]
+summary = "Ruby bindings of libsigrok"
+paths = ["/usr/lib/ruby"]
+depends = ["ruby"]
+
+[subpackages.java]
+summary = "Java bindings of libsigrok"
+paths = ["/usr/share/java", "/usr/lib/jni"]

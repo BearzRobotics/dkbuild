@@ -11,12 +11,13 @@
 # 2026-12-17: 3.0.11 -> 3.0.12 (patch release)
 name = "apk-tools"
 version = "3.0.12"
-release = 2
+# r3 (2026-12-25, the user: build the parts that were left out): the Lua module (apk-tools-lua) and the Python module (apk-tools-python), for scripts that read the package database; the static apk keeps them off (one program). lua_pc=lua: the lua package installs lua.pc, not lua5.4.pc.
+release = 3
 summary = "Alpine package manager"
 license = "GPL-2.0-only"
 homepage = "http://git.alpinelinux.org/cgit/apk-tools"
-hostdeps = ["lua", "lua5.4-zlib", "meson", "pkgconf", "scdoc"]
-builddeps = ["openssl-devel", "zlib-ng-compat-devel", "musl-devel", "musl-static", "openssl-static", "zlib-ng-compat-static", "zstd-devel", "zstd-static"]
+hostdeps = ["lua", "lua5.4-zlib", "meson", "pkgconf", "scdoc", "python"]
+builddeps = ["openssl-devel", "zlib-ng-compat-devel", "musl-devel", "musl-static", "openssl-static", "zlib-ng-compat-static", "zstd-devel", "zstd-static", "lua-devel", "python-devel"]
 options = ["bootstrap"]
 
 source = [
@@ -27,9 +28,9 @@ setup = '''
 mkdir -p /tmp/luabin && ln -sf /usr/bin/lua /tmp/luabin/lua5.4
 export PATH=/tmp/luabin:$PATH
 %meson \
-    -Dlua=disabled \
-    -Dlua_version=5.4 \
-    -Dpython=disabled
+    -Dlua=enabled \
+    -Dlua_version=5.4 -Dlua_pc=lua \
+    -Dpython=enabled
 '''
 build = '''
 export PATH=/tmp/luabin:$PATH
@@ -49,3 +50,13 @@ for f in "$pkgdir/usr/bin/apk.static"; do
     if llvm-readelf -l "$f" | grep -q INTERP; then echo "$f is not static" >&2; exit 1; fi
 done
 '''
+
+[subpackages.lua]
+summary = "Lua module of apk-tools"
+paths = ["/usr/lib/lua"]
+depends = ["lua"]
+
+[subpackages.python]
+summary = "Python module of apk-tools"
+paths = ["/usr/lib/python3*"]
+depends = ["python"]

@@ -4,13 +4,14 @@
 # r2: static libraries too (in alsa-lib-static), for fully static programs on musl.
 name = "alsa-lib"
 version = "1.2.16.1"
-release = 5
+# r6 (2026-12-25, the user: build the parts that were left out): the Python mixer module (smixer-python: simple-mixer abstractions written in Python), in alsa-lib-python so the library does not pull in Python.
+release = 6
 summary = "Advanced Linux Sound Architecture library"
 license = "LGPL-2.1-or-later"
 homepage = "https://www.alsa-project.org"
 patches = ["test-oldapi.patch"]
-hostdeps = ["pkgconf", "automake", "libtool"]
-builddeps = ["linux-headers"]
+hostdeps = ["pkgconf", "automake", "libtool", "python"]
+builddeps = ["linux-headers", "python-devel"]
 rundeps = ["alsa-ucm-conf"]
 
 source = [
@@ -22,7 +23,7 @@ autoreconf -if -W none
 %configure \
     --disable-alisp \
     --disable-old-symbols \
-    --disable-python \
+    --enable-python \
     --with-versioned=no
 '''
 build = '''
@@ -34,3 +35,7 @@ check = '''
 install = '''
 %make_install
 '''
+
+[subpackages.python]
+summary = "ALSA simple mixer module for mixer abstractions written in Python"
+paths = ["/usr/lib/alsa-lib/smixer/smixer-python.so"]

@@ -3,11 +3,12 @@
 # library; they install side by side.
 name = "libidn"
 version = "1.44"
-release = 1
+# r2 (2026-12-25, the user: build the parts that were left out): the Java API (libidn-java) and the documentation (idn(1), the API manual pages, the info manual: --disable-doc left out the whole doc/ directory). C# stays off: docs/disabled-features.md.
+release = 2
 summary = "Internationalized domain name and stringprep library"
 license = "LGPL-2.1-or-later OR GPL-2.0-or-later"
 homepage = "https://www.gnu.org/software/libidn"
-hostdeps = ["pkgconf"]
+hostdeps = ["pkgconf", "openjdk25"]
 options = ["!check"]
 
 source = [
@@ -15,7 +16,9 @@ source = [
 ]
 
 setup = '''
-%configure --disable-java --disable-csharp --disable-doc
+export JAVA_HOME=/usr/lib/jvm/java-25-openjdk
+export PATH="$JAVA_HOME/bin:$PATH"
+%configure --enable-java --disable-csharp
 '''
 build = '''
 %make
@@ -23,4 +26,11 @@ build = '''
 install = '''
 %make_install
 install -Dm644 COPYING "$pkgdir/usr/share/licenses/libidn/COPYING"
+# r2
+ls "$pkgdir"/usr/share/java/libidn*.jar
+test -f "$pkgdir/usr/share/man/man1/idn.1"
 '''
+
+[subpackages.java]
+summary = "Java implementation of libidn (IDNA, Punycode, stringprep)"
+paths = ["/usr/share/java"]

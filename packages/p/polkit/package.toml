@@ -22,12 +22,13 @@ version = "128"
 # r7: the readiness patch wrote "READY=1" without a newline; dinit 0.23 counts the service as ready only when the notification
 # holds one, so it ignored the message, saw the pipe close, logged "readiness pipe not readable" and killed the service
 # (found booting the dkde-devel ISO of 2026-11-24 in QEMU: polkitd failed to start). The patch line now writes "READY=1\n".
-release = 9
+# r10 (2026-12-25, the user: build the parts that were left out): the manual pages (pkexec, pkaction, polkit(8)...: xsltproc and the DocBook stylesheets) and GObject introspection (Polkit-1.0.typelib, for programs in Python or GJS).
+release = 10
 summary = "Toolkit for defining and handling authorizations"
 license = "GPL-2.0-or-later"
 homepage = "https://www.freedesktop.org/wiki/Software/polkit"
 patches = ["dbus-activation.patch", "disable-sd-pidfd.patch", "readiness.patch"]
-hostdeps = ["gettext", "meson", "perl", "pkgconf"]
+hostdeps = ["gettext", "meson", "perl", "pkgconf", "docbook-xsl", "gobject-introspection", "libxslt"]
 builddeps = ["duktape-devel", "elogind-devel", "glib-devel", "libexpat-devel", "linux-pam-devel"]
 # groupadd and useradd (shadow) and the files they edit (base-files) must be there before pre-install runs
 rundeps = ["base-files", "shadow", "dbus", "linux-pam", "linux-pam-base"]
@@ -50,8 +51,8 @@ setup = '''
     -Dpolkitd_user=polkitd \
     -Dauthfw=pam \
     -Dos_type=lfs \
-    -Dman=false \
-    -Dintrospection=false \
+    -Dman=true \
+    -Dintrospection=true \
     -Dtests=false \
     -Dgtk_doc=false
 '''
