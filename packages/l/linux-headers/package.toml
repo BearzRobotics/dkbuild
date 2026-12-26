@@ -4,7 +4,7 @@
 name     = "linux-headers"
 version  = "7.4"
 # 2026-12-25: 7.3.9 -> 7.4 (upstream minor release; the pre-rebuild update batch). Not built.
-release  = 1
+release = 2
 summary  = "Linux kernel API headers for userspace"
 license  = "GPL-2.0-only WITH Linux-syscall-note"
 homepage = "https://www.kernel.org/"
@@ -15,7 +15,13 @@ source = [
 ]
 
 build = '''
+# Bootstrap on a CPU without BMI2 (the i7-920 build server): the build root's static expr is linked with the gmp
+# before --enable-fat and dies with SIGILL, which left LINUX_VERSION_CODE empty in linux/version.h (7.4-r1; coreutils
+# then failed on `#if LINUX_VERSION_CODE < ...`). The same sum by the shell's arithmetic.
+sed -i 's/^\t\texpr \$(VERSION) \\\* 65536 + \$(PATCHLEVEL) \\\* 256 + \(255\|\$(SUBLEVEL)\)); \\$/\t\techo $$(($(VERSION) * 65536 + $(PATCHLEVEL) * 256 + \1))); \\/' Makefile
+test "$(grep -c '^		echo \$\$((\$(VERSION) \* 65536 + \$(PATCHLEVEL) \* 256 + ' Makefile)" -eq 2
 %kernel_make headers
+grep -q '^#define LINUX_VERSION_CODE [0-9][0-9]*$' usr/include/linux/version.h
 '''
 # headers_install is `rsync -mrl --include='*/' --include='*.h' --exclude='*'`
 # of the generated usr/include: the same with find and cp, so linux-headers
