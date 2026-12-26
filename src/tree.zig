@@ -18,23 +18,63 @@ pub const Tree = struct {
     /// Dependencies that no recipe provides are not errors; they come from
     /// the bootstrap repositories (used by `pkg` until FenrirOS is self-hosting).
     allow_external: bool = false,
+    /// Recipe name -> its position in `recipes` (the first of that name), made by `withIndex`; `loadFor` makes it.
+    /// Without it `find` and `provider` look through every recipe, which is fine for the small trees tests build by
+    /// hand but not for the scheduler: it asks for the provider of every dependency of every job, and with 3,700
+    /// recipes the linear search held a world run for minutes before its first build. A recipe's name never changes
+    /// after loading (a release bump changes only `release`), so the index stays right for the tree's life.
+    by_name: ?*const std.StringHashMapUnmanaged(usize) = null,
+
+    /// This tree with its name index (`by_name`); the index is allocated in `arena`.
+    pub fn withIndex(t: Tree, arena: Allocator) Allocator.Error!Tree {
+        const map = try arena.create(std.StringHashMapUnmanaged(usize));
+        map.* = .empty;
+        try map.ensureTotalCapacity(arena, @intCast(t.recipes.len));
+        for (t.recipes, 0..) |r, i| {
+            const slot = map.getOrPutAssumeCapacity(r.name);
+            if (!slot.found_existing) slot.value_ptr.* = i;
+        }
+        var out = t;
+        out.by_name = map;
+        return out;
+    }
 
     pub fn find(t: Tree, name: []const u8) ?usize {
+        if (t.by_name) |m| return m.get(name);
         for (t.recipes, 0..) |r, i| if (std.mem.eql(u8, r.name, name)) return i;
         return null;
     }
 
     /// The recipe that supplies `dep`: the recipe of that name, or the recipe
     /// whose default (`-devel`, `-static`, `-doc`) or declared subpackage it is.
+    /// When several recipes would (`a` with subpackage `b-c`, and `a-b` with `c`, for `a-b-c`), the first in
+    /// `recipes` wins, with or without the index.
     pub fn provider(t: Tree, dep: []const u8) ?usize {
         if (t.find(dep)) |i| return i;
-        for (t.recipes, 0..) |r, i| {
-            if (dep.len <= r.name.len + 1 or !std.mem.startsWith(u8, dep, r.name) or dep[r.name.len] != '-') continue;
-            const suffix = dep[r.name.len + 1 ..];
-            for (split.defaults) |d| if (std.mem.eql(u8, suffix, d.name)) return i;
-            for (r.subpackages) |s| if (std.mem.eql(u8, s.name, suffix)) return i;
+        const m = t.by_name orelse {
+            for (t.recipes, 0..) |r, i| {
+                if (dep.len <= r.name.len + 1 or !std.mem.startsWith(u8, dep, r.name) or dep[r.name.len] != '-') continue;
+                if (t.hasSubpackage(i, dep[r.name.len + 1 ..])) return i;
+            }
+            return null;
+        };
+        // With the index: the recipe names `dep` can start with are the parts before each '-'; look each up.
+        var best: ?usize = null;
+        var from: usize = 0;
+        while (std.mem.indexOfScalarPos(u8, dep, from, '-')) |dash| : (from = dash + 1) {
+            if (dash + 1 >= dep.len) break; // nothing after the '-'
+            const i = m.get(dep[0..dash]) orelse continue;
+            if (best != null and best.? < i) continue;
+            if (t.hasSubpackage(i, dep[dash + 1 ..])) best = i;
         }
-        return null;
+        return best;
+    }
+
+    /// Is `suffix` a default subpackage (`devel`, `static`, `doc` ...) or one that recipe `i` declares?
+    fn hasSubpackage(t: Tree, i: usize, suffix: []const u8) bool {
+        for (split.defaults) |d| if (std.mem.eql(u8, suffix, d.name)) return true;
+        for (t.recipes[i].subpackages) |s| if (std.mem.eql(u8, s.name, suffix)) return true;
+        return false;
     }
 
     /// The recipes whose packages a build of recipe `i` lays over its root from
@@ -246,7 +286,8 @@ pub fn loadFor(arena: Allocator, io: std.Io, root: []const u8, arch: []const u8,
         }
         if (ok) try list.append(arena, r);
     }
-    return .{ .recipes = try list.toOwnedSlice(arena) };
+    const t: Tree = .{ .recipes = try list.toOwnedSlice(arena) };
+    return t.withIndex(arena);
 }
 
 // ---- tests ----
@@ -380,6 +421,43 @@ test "provider knows the default subpackages, including -static" {
     try std.testing.expectEqual(@as(?usize, 0), t.provider("zstd-static"));
     try std.testing.expectEqual(@as(?usize, 0), t.provider("zstd-doc"));
     try std.testing.expectEqual(@as(?usize, null), t.provider("zstd-extra"));
+}
+
+test "the name index gives the same answers as the linear search" {
+    var st = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer st.deinit();
+    const a = st.allocator();
+    // Overlapping names: `a` declares `b-c` and `a-b` declares `c`, so `a-b-c` has two candidates; a recipe whose
+    // name has a '-' (`x-tools`) beside the recipe `x`; a dependency that is a recipe and also looks like a subpackage.
+    var one = rc("a", &.{}, &.{});
+    one.subpackages = &.{.{ .name = "b-c", .summary = "s", .paths = &.{} }};
+    var two = rc("a-b", &.{}, &.{});
+    two.subpackages = &.{.{ .name = "c", .summary = "s", .paths = &.{} }};
+    var x = rc("x", &.{}, &.{});
+    x.subpackages = &.{.{ .name = "data", .summary = "s", .paths = &.{} }};
+    const plain: Tree = .{ .recipes = &.{ one, two, x, rc("x-tools", &.{}, &.{}), rc("zstd", &.{}, &.{}), rc("zstd-devel", &.{}, &.{}) } };
+    // the same recipes in another order, so "the first in `recipes`" is not always the shorter name
+    const turned: Tree = .{ .recipes = &.{ two, one, rc("x-tools", &.{}, &.{}), x, rc("zstd-devel", &.{}, &.{}), rc("zstd", &.{}, &.{}) } };
+    const deps = [_][]const u8{
+        "a",            "a-b",     "a-b-c", "a-c",        "a-b-devel",   "a-devel",        "a-",      "-a",            "a--c", "x", "x-data", "x-tools", "x-tools-doc",
+        "x-tools-data", "x-other", "zstd",  "zstd-devel", "zstd-static", "zstd-devel-doc", "nothing", "nothing-devel", "",
+    };
+    for ([_]Tree{ plain, turned }) |t| {
+        const fast = try t.withIndex(a);
+        for (deps) |d| {
+            try std.testing.expectEqual(t.find(d), fast.find(d));
+            try std.testing.expectEqual(t.provider(d), fast.provider(d));
+        }
+    }
+    // and what the answers are, in the first order
+    const fast = try plain.withIndex(a);
+    try std.testing.expectEqual(@as(?usize, 0), fast.provider("a-b-c")); // a's b-c, a comes first
+    try std.testing.expectEqual(@as(?usize, 1), fast.provider("a-b")); // the recipe itself
+    try std.testing.expectEqual(@as(?usize, 2), fast.provider("x-data"));
+    try std.testing.expectEqual(@as(?usize, 3), fast.provider("x-tools-doc"));
+    try std.testing.expectEqual(@as(?usize, 5), fast.provider("zstd-devel")); // a recipe of that name wins
+    try std.testing.expectEqual(@as(?usize, null), fast.provider("x-other"));
+    try std.testing.expectEqual(@as(?usize, 0), (try turned.withIndex(a)).provider("a-b-c")); // now a-b comes first (position 0)
 }
 
 test "cycles and missing dependencies are reported" {
