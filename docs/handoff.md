@@ -1,6 +1,50 @@
 # Handoff (2026-12-12): dkde-devel ISO run, then daily drivers (brave first), then a monitored world run
 
-## 2026-12-19 23:45: server ISO made; Fable tested; John's ISO not ready (read this first)
+## 2026-12-25 20:00: the dedicated build server; world running under dinit (read this first)
+
+**The machine.** Builds moved to a dedicated FenrirOS build server (8 cores, 30 GB RAM, `192.168.1.173`, address from DHCP: reserve it in the router). The tree is a
+checkout at `/home/build/dkbuild` on `master` (the `new-build-machine` branch of the entries below is merged); the old `/mnt/dkbuild` was rsynced to a 3.6 TB drive mounted at
+`/mnt/dkbuild` again (fstab by UUID, `nofail`). The tree's links were made again: `repo/x86_64`, `logs/x86_64`, `cache`, `work`, `rootfs`, `out` -> `/mnt/dkbuild/...`.
+- Not on the drive: `logs/` (an empty `/mnt/dkbuild/logs/x86_64` was made; old build logs are on the old machine, if anywhere) and the contents of `work/` (kept build roots such
+  as brave's `--reuse-root` tree are gone).
+- The signing key is in `~/.config/dkbuild/signing.rsa` (from `/mnt/dkbuild/dkbuild-key-backup/`; checked against `keys/dkbuild-signing.rsa.pub`).
+- **Build dkbuild with `zig build --release=safe`.** A plain `zig build` is Debug, and its scheduler spent over six minutes before the first build of a world run (found from the
+  stack: `sched.waitLists` -> `Tree.provider`). `5d040b8d` gives the tree a name index (planning 4.0 s -> 1.7 s, same plan); installed in `zig-out` at 19:56.
+- git: identity `BearzRobotics <HolyFenrir@protonmail.com>` as in the history (global config); `origin` is `https://github.com/...` (not `www.`), so `gh`'s credential helper is used.
+  The day's commits are **pushed** (through `5d040b8d`); this handoff entry is committed, not pushed.
+
+**Services (dinit, not systemd).** `contrib/build-server/install-dinit.sh` (new) installs `dkbuild-cgroup` and `dkbuild-world` from `contrib/build-server/dinit.d/` for the tree it
+is in; `build-server-setup.dksh` still does the `/srv/dkbuild` layout with the same templates (now with `@TREE@`, `@HOME@`, `@PARALLEL@`). Installed here as
+`install-dinit.sh --parallel 3 --repo-port 8080 --proxy 192.168.1.0/24 --enable --apply`.
+- `dkbuild-world` runs `contrib/worldloop.dksh` as `build` in the cgroup `/dkbuild` (26G). **Started by hand, not enabled**: after a reboot `sudo dinitctl start dkbuild-world`.
+  Stop: `sudo dinitctl stop dkbuild-world`. Logs: `work/world<n>.log`, `work/worldloop.log`, `/var/log/dkbuild-world.log`.
+- It goes through `/etc/dinit.d/dkbuild-world.sh` (labelled `initrc_exec_t`): SELinux denies `init_t` running a file from a home folder.
+- `DKBUILD_PARALLEL` (in `/etc/dkbuild/env`, now 3) is the loop's `world -P`; recipes with `jobs:N` still run alone. **dinit reads the env file when it loads the service**: after a
+  change, `dinitctl stop dkbuild-world; dinitctl reload dkbuild-world` before starting (the script prints this now; the first restart ran `-P 1` because of it).
+
+**The repository on the LAN.** Caddy here serves the repository only, plain HTTP on port 8080 (`contrib/build-server/Caddyfile.backend.in` -> `/etc/caddy/Caddyfile`), enabled at
+boot; firewalld lets `192.168.1.0/24` reach 8080. `/stable/`, `/unstable/` and `/x86_64/` all serve `repo/` (stable is unstable for now, the user's decision; the blog post covers it).
+A machine at home uses `http://192.168.1.173:8080/stable/x86_64/Packages.adb` (or `/unstable/`) in `/etc/apk/repositories`; the packages are signed, so HTTP is fine.
+The mail/web server's Caddy (not set up yet) will hold the names and certificates and `reverse_proxy` `repo.fenriros.dev` to `192.168.1.173:8080`.
+- SELinux: the moved drive was all `unlabeled_t` (Caddy got 403). The repository's label (`httpd_sys_content_t`) comes from the CIL module `dkbuild_repo`
+  (`/etc/dkbuild/dkbuild_repo.cil`, `semodule`); new packages are written inside `repo/x86_64` and inherit it. The rest of the drive is still `unlabeled_t`.
+- **Open:** `semanage` crashes (`No module named 'audit'`): `packages/a/audit` is built `--with-python3=no`, and `seobject.py` needs those bindings. Building them is the fix
+  (`build-server-setup.dksh` still calls `semanage`). **Open:** the caddy package's dinit service sets no `HOME`, so Caddy logs errors about `/root/.config` (harmless here; `packages/c/caddy/files/caddy`).
+
+**World.** Pass 4 (`work/world4.log`, started 19:38 with `-P 3`): 536 to build plus the recipes whose build scripts changed with the mold macros (`604f199f`); identical
+results are kept. At 20:00, llvm 23.1.5 r13 was building alone; no failures, no OOM kills. dksh 0.16.0-alpha.9 (`7637108e`) is enqueued. Passes 1-3 built nothing
+(the stops and restarts above).
+
+**dksh 0.16.0-alpha.9** (pre-release, opted in): every `.dksh` in the tree passes `dksh -n` with alpha.8 and alpha.9 (`docs/screenshots/oops.dksh` fails on purpose), and none compares
+error text. Its tarball lacks `zig-pkg/`: filed as BearzRobotics/dksh#1 (the user asked); `zigdeps` fetches the dependencies meanwhile.
+
+**The mail and web server.** `images/mailserver.toml` (private; `images/server.toml` plus mox, prosody, caddy, zine, git, moby and docker; repository lines to `192.168.1.173:8080`;
+nothing of that enabled). **Do not build it until the world run is done** (the user). It gets the static address `192.168.1.167` at install. The installer's manual network setup did not
+work when the user tried it; the user fixes dkinstaller on the laptop/desktop. Still open from 12-19: the mini PC's NVMe did not show up with the server ISO.
+
+**Not written:** the `docs/build-server.md` section on this layout (the user stopped that edit); that page still describes only `/srv/dkbuild`.
+
+## 2026-12-19 23:45: server ISO made; Fable tested; John's ISO not ready
 
 Committed on `new-build-machine`, nothing pushed (about 160 commits ahead). `dkworld` is running pass 49 (`work/world49.log`), compiling brave; queued packages wait for it.
 Linger was turned on for the build user (`loginctl enable-linger`), so that `dkworld` and `dkbuild-caddy` (fenriros.dev and repo.fenriros.dev) survive a logout; undo: `loginctl disable-linger`.
