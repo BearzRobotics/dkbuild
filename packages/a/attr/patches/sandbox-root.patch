@@ -1,0 +1,16 @@
+Build sandboxes run as uid 0 in a user namespace, where trusted.* attributes need CAP_SYS_ADMIN in the
+initial namespace: setfattr fails with "Operation not permitted" and the test fails at its setup step.
+The trusted attribute is only set as root to have one; the rest of the test does not need it, so the
+step may fail quietly.
+
+--- a/test/restore.run
++++ b/test/restore.run
+@@ -2,7 +2,7 @@
+ 	$ touch d/f
+ 	$ touch d/l
+ 	$ setfattr -n user.name -v value d/f
+-	$ [ "$(id -u)" != 0 ] || setfattr -h -n trusted.name -v value d/l
++	$ [ "$(id -u)" != 0 ] || setfattr -h -n trusted.name -v value d/l 2>/dev/null || :
+ 
+ 	$ getfattr -RP d > physical
+ 

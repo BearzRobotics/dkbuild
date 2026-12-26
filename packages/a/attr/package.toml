@@ -10,7 +10,7 @@ release = 1
 summary = "Extended attribute support library for ACL support"
 license = "LGPL-2.1-or-later"
 homepage = "http://savannah.nongnu.org/projects/attr"
-patches = ["basename.patch", "bmake.patch", "tests.patch"]
+patches = ["basename.patch", "bmake.patch", "tests.patch", "sandbox-root.patch"]
 hostdeps = ["pkgconf"]
 checkdeps = ["perl"]
 options = ["bootstrap"]
@@ -26,7 +26,8 @@ build = '''
 %make
 '''
 check = '''
-%make check -j1
+# a failing test's own log goes to the build log, as the build directory is not kept
+%make check -j1 || { cat test/*.log; exit 1; }
 '''
 install = '''
 %make_install
