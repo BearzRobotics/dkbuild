@@ -1,0 +1,11 @@
+# dktest: what e2fsprogs must do on an installed system (docs/dktest.md). Run with `dktest e2fsprogs`.
+
+[[test]]
+name = "mkfs.ext4 and e2fsck on a file"
+run = "truncate -s 16M disk && mkfs.ext4 -q -F disk && e2fsck -fn disk >/dev/null && echo clean"
+expect = "clean"
+
+[[test]]
+name = "debugfs writes a file into an image"
+run = "truncate -s 16M disk && mkfs.ext4 -q -F disk && echo hi > f && debugfs -w -R 'write f f' disk >/dev/null 2>&1 && debugfs -R 'cat f' disk 2>/dev/null"
+expect = "hi"

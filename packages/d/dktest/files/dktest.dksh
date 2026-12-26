@@ -1,0 +1,671 @@
+#!/usr/bin/dksh
+# dktest: tests the FenrirOS packages installed on this system (docs/dktest.md in the dkbuild repository).
+#
+# Two kinds of check:
+#   generic  made from each installed package's own file list, for every package: its programs and libraries find every
+#            library they need (musl's loader, which runs nothing of theirs), its scripts' interpreters are there, its
+#            symbolic links lead somewhere, and its pkg-config files resolve.
+#   tests    each recipe's test.toml (packages/<letter>/<name>/test.toml in dkbuild, installed in /usr/share/dktest/tests):
+#            commands run with sh in a private directory, with what they must print and return.
+# Nothing is run as root unless dktest is, and a test that needs root says so and is skipped otherwise.
+#
+#   dktest                        everything installed
+#   dktest coreutils python       those packages
+#   dktest -p base -p dev         the packages of profiles (/usr/share/dktest/profiles/NAME.toml)
+#   dktest --list                 what would run
+#   dktest --lint FILE...         check test files
+#
+# Exit status: 0 everything passed, 1 something failed, 2 dktest could not run (a wrong option, a missing file).
+sys.requires("0.16.0-alpha.9")
+
+const VERSION = "1"
+const SHARE = "/usr/share/dktest"
+const LOCAL = "/etc/dktest/tests.d"
+const TEST_KEYS = ["name", "run", "expect", "contains", "matches", "status", "stdin", "timeout", "needs", "root"]
+const FILE_KEYS = ["package", "description", "test"]
+
+const opts = cli.parse({
+	profile: {short: "p", type: "list", help: "test the packages of a profile (base, desktop, server, dev, or a file of your own); may be given again"},
+	list: {short: "l", default: false, help: "say what would be tested, and test nothing"},
+	generic: {default: true, help: "the checks made from each package's files (--no-generic leaves them out)"},
+	tests: {default: true, help: "the packages' own tests (--no-tests leaves them out)"},
+	verbose: {short: "v", type: "count", help: "also show what passed (-vv: and the output of each test)"},
+	json: {default: "", help: "also write the results as JSON to FILE"},
+	timeout: {default: 60, help: "seconds a test may run, unless it sets its own"},
+	recipes: {default: "", help: "read the tests from a dkbuild tree (DIR/packages/*/*/test.toml) instead of the installed ones"},
+	lint: {default: false, help: "check test files (the arguments, or all of them) and run nothing"},
+	packages: {positional: true, type: "list", help: "packages to test (default: every installed package)"},
+}, {name: "dktest", about: "Test the FenrirOS packages installed on this system (dktest ${VERSION})."})
+
+fn die(message) {
+	printErr("dktest: ${message}\n")
+	exit(2)
+}
+
+# ---- test files ----
+
+# recipe name -> path of its test file
+fn testFiles() {
+	var found = {}
+	if (opts.recipes != "") {
+		if (!isDir(path.join(opts.recipes, "packages"))) {
+			die("${opts.recipes} is not a dkbuild tree (no packages/)")
+		}
+		for (f in glob(path.join(opts.recipes, "packages/*/*/test.toml"))) {
+			found[path.base(path.dir(f))] = f
+		}
+		return found
+	}
+	for (dir in [path.join(SHARE, "tests"), LOCAL]) {
+		if (!isDir(dir)) {
+			continue
+		}
+		for (f in glob(path.join(dir, "*.toml"))) {
+			found[path.stem(f)] = f    # a local file of the same name replaces the shipped one
+		}
+	}
+	return found
+}
+
+# The problems of one test file, as text (empty: none). `data` is what toml.load read.
+fn lintData(data) {
+	var problems = []
+	for (k in list.keys(data)) {
+		if (!(k in FILE_KEYS)) {
+			list.push(problems, "unknown key '${k}' (known: ${text.join(FILE_KEYS, ", ")})")
+		}
+	}
+	if ("package" in data && type(data["package"]) != "string") {
+		list.push(problems, "'package' must be a string")
+	}
+	if (!("test" in data) || type(data["test"]) != "array" || len(data["test"]) == 0) {
+		list.push(problems, "no [[test]] tables")
+		return problems
+	}
+	var names = {}
+	var i = 0
+	for (t in data["test"]) {
+		i += 1
+		var where = "test ${i}"
+		if (type(t) != "map") {
+			list.push(problems, "${where}: not a table")
+			continue
+		}
+		if ("name" in t && type(t["name"]) == "string") {
+			where = "test '${t["name"]}'"
+			if (t["name"] in names) {
+				list.push(problems, "${where}: the name is used twice")
+			}
+			names[t["name"]] = true
+		} else {
+			list.push(problems, "${where}: no name")
+		}
+		if (!("run" in t) || type(t["run"]) != "string" || text.trim(t["run"]) == "") {
+			list.push(problems, "${where}: no run")
+		}
+		for (k in list.keys(t)) {
+			if (!(k in TEST_KEYS)) {
+				list.push(problems, "${where}: unknown key '${k}' (known: ${text.join(TEST_KEYS, ", ")})")
+			}
+		}
+		for (k in ["expect", "stdin", "run"]) {
+			if (k in t && type(t[k]) != "string") {
+				list.push(problems, "${where}: '${k}' must be a string")
+			}
+		}
+		if ("contains" in t && type(t["contains"]) != "string" && type(t["contains"]) != "array") {
+			list.push(problems, "${where}: 'contains' must be a string or a list of strings")
+		}
+		if ("matches" in t) {
+			try {
+				regex(t["matches"])
+			} catch (e) {
+				list.push(problems, "${where}: 'matches': ${e.message}")
+			}
+		}
+		for (k in ["status", "timeout"]) {
+			if (k in t && type(t[k]) != "int") {
+				list.push(problems, "${where}: '${k}' must be a whole number")
+			}
+		}
+		if ("needs" in t && type(t["needs"]) != "array") {
+			list.push(problems, "${where}: 'needs' must be a list of package names")
+		}
+		if ("root" in t && type(t["root"]) != "bool") {
+			list.push(problems, "${where}: 'root' must be true or false")
+		}
+	}
+	return problems
+}
+
+fn lintFile(f) {
+	try {
+		return lintData(toml.load(f))
+	} catch (e) {
+		return [e.message]
+	}
+}
+
+if (opts.lint) {
+	var files = opts.packages
+	if (len(files) == 0) {
+		files = list.values(testFiles())
+	}
+	var bad = 0
+	for (f in files) {
+		if (!isFile(f)) {
+			die("no file ${f}")
+		}
+		var problems = lintFile(f)
+		if (len(problems) > 0) {
+			bad += 1
+			for (p in problems) {
+				print("${f}: ${p}\n")
+			}
+		} else if (opts.verbose > 0) {
+			print("${f}: ok\n")
+		}
+	}
+	print("${len(files)} test file(s), ${bad} with problems\n")
+	exit(bad > 0 ? 1 : 0)
+}
+
+# ---- the system ----
+
+if (sys.which("apk") == null) {
+	die("needs apk (this is for FenrirOS)")
+}
+var installed = {}
+for (n in @(apk info)) {
+	installed[n] = true
+}
+
+fn profileFile(name) {
+	if (text.contains(name, "/")) {
+		return name
+	}
+	for (dir in [path.join(SHARE, "profiles"), "/etc/dktest/profiles"]) {
+		var f = path.join(dir, "${name}.toml")
+		if (isFile(f)) {
+			return f
+		}
+	}
+	if (opts.recipes != "") {
+		var f = path.join(opts.recipes, "packages/d/dktest/files/profiles/${name}.toml")
+		if (isFile(f)) {
+			return f
+		}
+	}
+	return null
+}
+
+# The packages a meta package depends on (`apk info -R`; from the repositories when it is not installed): names only, without
+# version constraints, and without so:/cmd:/pc: names, which stand for files.
+fn metaDeps(name) {
+	var r = capture(apk info -R $name)
+	if (r.status != 0) {
+		return null
+	}
+	var out = []
+	for (line in text.lines(r.out)) {
+		if (text.endsWith(line, ":") || text.trim(line) == "" || text.contains(line, ":")) {
+			continue
+		}
+		list.push(out, regex('[<>=~].*$').replace(text.trim(line), ""))
+	}
+	return out
+}
+
+# What to test: names of installed packages. Profile packages that are not installed are listed apart.
+var wanted = []
+var missing = []
+if (len(opts.profile) > 0) {
+	for (p in opts.profile) {
+		var f = profileFile(p)
+		if (f == null) {
+			die("no profile ${p} (they are in ${SHARE}/profiles)")
+		}
+		var prof = null
+		try {
+			prof = toml.load(f)
+		} catch (e) {
+			die("${f}: ${e.message}")
+		}
+		var names = "packages" in prof ? prof["packages"] : []
+		if ("meta" in prof) {
+			for (m in prof["meta"]) {
+				var deps = metaDeps(m)
+				if (deps == null) {
+					die("${f}: apk does not know the meta package ${m}")
+				}
+				names = names + [m] + deps
+			}
+		}
+		if (len(names) == 0) {
+			die("${f}: no packages = [...] and no meta = [...]")
+		}
+		for (n in names) {
+			if (n in installed) {
+				list.push(wanted, n)
+			} else {
+				list.push(missing, n)
+			}
+		}
+	}
+}
+for (n in opts.packages) {
+	if (n in installed) {
+		list.push(wanted, n)
+	} else {
+		list.push(missing, n)
+	}
+}
+if (len(opts.profile) == 0 && len(opts.packages) == 0) {
+	wanted = list.keys(installed)
+}
+wanted = list.sort(list.unique(wanted))
+missing = list.sort(list.unique(missing))
+if (len(wanted) == 0 && len(missing) > 0) {
+	die("none of these is installed: ${text.join(missing, " ")}")
+}
+var wantedSet = {}
+for (n in wanted) {
+	wantedSet[n] = true
+}
+
+# the test files that apply: their package is one of those wanted
+var suites = []
+if (opts.tests) {
+	var files = testFiles()
+	for (recipeName in list.sort(list.keys(files))) {
+		var f = files[recipeName]
+		var data = null
+		try {
+			data = toml.load(f)
+		} catch (e) {
+			list.push(suites, {recipe: recipeName, file: f, gate: recipeName, broken: e.message, tests: []})
+			continue
+		}
+		var gate = "package" in data ? data["package"] : recipeName
+		if (!(gate in wantedSet)) {
+			continue
+		}
+		var problems = lintData(data)
+		list.push(suites, {recipe: recipeName, file: f, gate: gate, broken: len(problems) > 0 ? text.join(problems, "; ") : null, tests: "test" in data ? data["test"] : []})
+	}
+}
+
+if (opts.list) {
+	if (opts.generic) {
+		print("generic checks: ${len(wanted)} package(s)\n")
+	}
+	for (s in suites) {
+		print("${s.recipe}: ${len(s.tests)} test(s) (${s.file})\n")
+	}
+	for (n in missing) {
+		print("not installed: ${n}\n")
+	}
+	exit(0)
+}
+
+# ---- results ----
+
+var results = []
+var counts = {passed: 0, failed: 0, warned: 0, skipped: 0}
+
+fn report(kind, pkg, name, outcome, detail = "", seconds = 0.0) {
+	list.push(results, {kind: kind, package: pkg, name: name, outcome: outcome, detail: detail, seconds: seconds})
+	counts[outcome] += 1
+	var label = "${pkg} ${kind == "test" ? "" : kind + ": "}${name}"
+	if (outcome == "failed") {
+		testing.failed(label)
+		for (l in text.lines(detail)) {
+			print("        ${l}\n")
+		}
+	} else if (outcome == "warned" && opts.verbose > 0) {
+		print("WARNING: ${label}\n")
+		for (l in text.lines(detail)) {
+			print("        ${l}\n")
+		}
+	} else if (outcome == "skipped" && opts.verbose > 0) {
+		print("SKIPPED: ${label} (${detail})\n")
+	} else if (outcome == "passed" && opts.verbose > 0) {
+		testing.passed(label)
+		if (opts.verbose > 1 && detail != "") {
+			for (l in text.lines(detail)) {
+				print("        ${l}\n")
+			}
+		}
+	}
+}
+
+# ---- generic checks ----
+
+# the files of each package: one apk call for many packages
+fn fileLists(names) {
+	var lists = {}
+	for (chunk in list.chunk(names, 200)) {
+		var current = null
+		for (line in @(apk info -L @chunk)) {
+			if (text.endsWith(line, " contains:")) {
+				# "NAME-VERSION-rN contains:": the name is the package asked for that starts it
+				var head = text.trimSuffix(line, " contains:")
+				current = null
+				for (n in chunk) {
+					if (text.startsWith(head, n + "-") && !(n in lists)) {
+						var rest = text.slice(head, len(n) + 1, len(head))
+						if (rest =~ '^[0-9]') {
+							current = n
+						}
+					}
+				}
+				if (current != null) {
+					lists[current] = []
+				}
+			} else if (current != null && line != "") {
+				list.push(lists[current], "/" + line)
+			}
+		}
+	}
+	return lists
+}
+
+const loader = glob("/lib/ld-musl-*.so.1")
+const pkgconfig = sys.which("pkg-config") orelse sys.which("pkgconf")
+
+fn inDirs(f, dirs) {
+	for (d in dirs) {
+		if (text.startsWith(f, d)) {
+			return true
+		}
+	}
+	return false
+}
+
+const progDirs = ["/usr/bin/", "/usr/sbin/", "/bin/", "/sbin/", "/usr/libexec/"]
+
+# ELF files a program or another library loads by name: programs, and libraries directly in a lib directory
+fn elfCandidates(files) {
+	var out = []
+	for (f in files) {
+		var top = inDirs(f, progDirs) || (inDirs(f, ["/usr/lib/", "/lib/"]) && text.count(text.trimPrefix(text.trimPrefix(f, "/usr"), "/lib/"), "/") == 0 && text.contains(path.base(f), ".so"))
+		if (!top || isLink(f) || !isFile(f)) {
+			continue
+		}
+		var head = ""
+		try {
+			head = file.readAt(f, 0, 4)
+		} catch (e) {
+			continue
+		}
+		if (head == "\x7fELF") {
+			list.push(out, f)
+		}
+	}
+	return out
+}
+
+# file<TAB>reason for each that the loader cannot load; a static program is not one
+const elfScript = """
+    for f do
+        out=\$("\$L" --list "\$f" 2>&1) && continue
+        case \$out in *"Not a valid dynamic program"*) continue ;; esac
+        printf '%s\\t%s\\n' "\$f" "\$(printf '%s\\n' "\$out" | grep -E 'Error|not found' | head -n 3 | tr '\\n' ' ')"
+    done
+    """
+
+fn checkElf(pkg, files) {
+	if (len(loader) == 0) {
+		return
+	}
+	var elves = elfCandidates(files)
+	if (len(elves) == 0) {
+		return
+	}
+	# A library that cannot be found, or a program with a symbol nothing gives it, fails. A library whose only trouble is
+	# symbols it does not link for itself is a warning: a plugin gets them from the program that loads it (valgrind's
+	# preloads, speech-dispatcher's module library), and an under-linked library works in a program that links both.
+	var problems = []
+	var warnings = []
+	for (chunk in list.chunk(elves, 300)) {
+		var r = capture(L=${loader[0]} sh -c $elfScript sh @chunk)
+		for (l in text.lines(r.out)) {
+			var line = text.replace(l, "\t", ": ")
+			var f = text.split(l, "\t")[0]
+			if (!text.contains(l, "Error loading shared library") && text.contains(path.base(f), ".so")) {
+				list.push(warnings, line)
+			} else {
+				list.push(problems, line)
+			}
+		}
+	}
+	if (len(warnings) > 0) {
+		report("generic", pkg, "library symbols", "warned", text.join(warnings, "\n"))
+	}
+	if (len(problems) > 0) {
+		report("generic", pkg, "libraries", "failed", text.join(problems, "\n"))
+	} else {
+		report("generic", pkg, "libraries", "passed", "${len(elves)} file(s)")
+	}
+}
+
+fn checkScripts(pkg, files) {
+	var problems = []
+	var seen = 0
+	for (f in files) {
+		if (!inDirs(f, progDirs) || isLink(f) || !isFile(f)) {
+			continue
+		}
+		var head = ""
+		try {
+			head = file.readAt(f, 0, 256)
+		} catch (e) {
+			continue
+		}
+		if (!text.startsWith(head, "#!")) {
+			continue
+		}
+		seen += 1
+		var first = text.trim(text.trimPrefix(text.lines(head)[0], "#!"))
+		var words = text.split(first)
+		if (len(words) == 0) {
+			list.push(problems, "${f}: an empty #! line")
+			continue
+		}
+		var interp = words[0]
+		if (path.base(interp) == "env") {
+			# env [-S] [-i] [NAME=value...] PROGRAM
+			interp = null
+			for (w in words[1..len(words)]) {
+				if (text.startsWith(w, "-") || text.contains(w, "=")) {
+					continue
+				}
+				interp = w
+				break
+			}
+			if (interp != null && sys.which(interp) == null) {
+				list.push(problems, "${f}: #!${first}: no ${interp} on PATH")
+			}
+		} else if (!exists(interp)) {
+			list.push(problems, "${f}: #!${first}: no ${interp}")
+		}
+	}
+	if (seen == 0) {
+		return
+	}
+	if (len(problems) > 0) {
+		report("generic", pkg, "interpreters", "failed", text.join(problems, "\n"))
+	} else {
+		report("generic", pkg, "interpreters", "passed", "${seen} script(s)")
+	}
+}
+
+fn checkLinks(pkg, files) {
+	var problems = []
+	var seen = 0
+	for (f in files) {
+		if (!isLink(f)) {
+			continue
+		}
+		seen += 1
+		if (!exists(f)) {
+			var target = ""
+			try {
+				target = file.readLink(f)
+			} catch (e) {
+			}
+			list.push(problems, "${f} -> ${target}: leads nowhere")
+		}
+	}
+	if (seen == 0) {
+		return
+	}
+	if (len(problems) > 0) {
+		report("generic", pkg, "links", "failed", text.join(problems, "\n"))
+	} else {
+		report("generic", pkg, "links", "passed", "${seen} link(s)")
+	}
+}
+
+fn checkPkgConfig(pkg, files) {
+	if (pkgconfig == null) {
+		return
+	}
+	var names = []
+	for (f in files) {
+		if (path.ext(f) == ".pc" && (text.startsWith(f, "/usr/lib/pkgconfig/") || text.startsWith(f, "/usr/share/pkgconfig/"))) {
+			list.push(names, path.stem(f))
+		}
+	}
+	if (len(names) == 0) {
+		return
+	}
+	var problems = []
+	for (n in names) {
+		var r = capture($pkgconfig --exists --print-errors $n)
+		if (r.status != 0) {
+			list.push(problems, "${n}.pc: ${text.join(text.lines(r.err + r.out), " ")}")
+		}
+	}
+	if (len(problems) > 0) {
+		report("generic", pkg, "pkg-config", "failed", text.join(problems, "\n"))
+	} else {
+		report("generic", pkg, "pkg-config", "passed", "${len(names)} file(s)")
+	}
+}
+
+# ---- package tests ----
+
+fn runTest(s, t) {
+	var name = t["name"]
+	if ("root" in t && t["root"] && !sys.isRoot()) {
+		report("test", s.recipe, name, "skipped", "needs root")
+		return
+	}
+	if ("needs" in t) {
+		for (n in t["needs"]) {
+			if (!(n in installed)) {
+				report("test", s.recipe, name, "skipped", "needs ${n}")
+				return
+			}
+		}
+	}
+	var dir = $(mktemp -d "${env.TMPDIR orelse "/tmp"}/dktest.XXXXXX")
+	var stdinFile = "/dev/null"
+	if ("stdin" in t) {
+		stdinFile = path.join(dir, ".dktest-stdin")
+		file.write(stdinFile, t["stdin"])
+	}
+	# a private directory as the working directory, home and temporary directory; plain C output; no terminal
+	var q = text.shellQuote(dir)
+	var script = "cd ${q} || exit 99\nexport HOME=${q} TMPDIR=${q} LC_ALL=C.UTF-8 LANG=C.UTF-8 NO_COLOR=1 TERM=dumb\n" + t["run"]
+	var limit = "timeout" in t ? t["timeout"] : opts.timeout
+	var r = null
+	var started = time.monotonic()
+	try {
+		flow.timeout(limit, fn() {
+			r = capture(sh -c $script < $stdinFile)
+		})
+	} catch (e) {
+		rm -rf $dir
+		report("test", s.recipe, name, "failed", "${e.message}\n\$ ${t["run"]}", time.monotonic() - started)
+		return
+	}
+	var took = time.monotonic() - started
+	rm -rf $dir
+	var want = "status" in t ? t["status"] : 0
+	# 77 is "this test does not apply here" (as in automake), unless it is the status the test wants
+	if (r.status == 77 && want != 77) {
+		var why = text.trim(r.err + r.out)
+		report("test", s.recipe, name, "skipped", why != "" ? why : "it skipped itself", took)
+		return
+	}
+	var wrong = []
+	if (r.status != want) {
+		list.push(wrong, "exit status ${r.status}, wanted ${want}")
+	}
+	if ("expect" in t && r.out != text.trimSuffix(t["expect"], "\n")) {
+		list.push(wrong, "output differs; wanted:\n${t["expect"]}")
+	}
+	if ("contains" in t) {
+		var parts = type(t["contains"]) == "array" ? t["contains"] : [t["contains"]]
+		for (p in parts) {
+			if (!text.contains(r.out, p)) {
+				list.push(wrong, "output does not contain: ${p}")
+			}
+		}
+	}
+	if ("matches" in t && !regex(t["matches"], "m").test(r.out)) {
+		list.push(wrong, "output does not match: ${t["matches"]}")
+	}
+	var shown = "\$ ${text.trim(t["run"])}\n${r.out}"
+	if (r.err != "") {
+		shown = shown + "\n(stderr) ${r.err}"
+	}
+	if (len(wrong) > 0) {
+		report("test", s.recipe, name, "failed", text.join(wrong, "\n") + "\n" + shown, took)
+	} else {
+		report("test", s.recipe, name, "passed", shown, took)
+	}
+}
+
+# ---- run ----
+
+const started = time.monotonic()
+if (opts.generic) {
+	if (opts.verbose == 0 && len(wanted) > 20) {
+		printErr("dktest: generic checks of ${len(wanted)} packages...\n")
+	}
+	var lists = fileLists(wanted)
+	for (n in wanted) {
+		if (!(n in lists)) {
+			continue
+		}
+		var files = lists[n]
+		checkElf(n, files)
+		checkScripts(n, files)
+		checkLinks(n, files)
+		checkPkgConfig(n, files)
+	}
+}
+for (s in suites) {
+	if (s.broken != null) {
+		report("test", s.recipe, "(test file)", "failed", "${s.file}: ${s.broken}")
+		continue
+	}
+	if (opts.verbose > 0) {
+		testing.section("${s.recipe}")
+	}
+	for (t in s.tests) {
+		runTest(s, t)
+	}
+}
+
+for (n in missing) {
+	print("NOT INSTALLED: ${n}\n")
+}
+print("dktest: ${counts.passed} passed, ${counts.failed} failed, ${counts.warned} warning(s), ${counts.skipped} skipped (${len(wanted)} package(s), ${len(suites)} with tests, ${time.formatDuration(time.monotonic() - started)})\n")
+if (opts.json != "") {
+	json.save(opts.json, {dktest: VERSION, date: time.format("%Y-%m-%dT%H:%M:%S"), counts: counts, missing: missing, results: results})
+}
+exit(counts.failed > 0 ? 1 : 0)

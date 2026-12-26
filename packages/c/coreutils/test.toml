@@ -1,0 +1,31 @@
+# dktest: what coreutils must do on an installed system (docs/dktest.md).
+
+[[test]]
+name = "sort -n orders numbers"
+run = "printf '10\\n9\\n100\\n' | sort -n"
+expect = "9\n10\n100"
+
+[[test]]
+name = "expr and factor do arithmetic (a non-fat gmp made them die with SIGILL on older CPUs)"
+run = "expr 6 '*' 7 && factor 360"
+expect = "42\n360: 2 2 2 3 3 5"
+
+[[test]]
+name = "sha256sum of a known text"
+run = "printf abc | sha256sum"
+expect = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  -"
+
+[[test]]
+name = "cp, mv, ln and rm on files"
+run = "echo hi > a && cp a b && mv b c && ln -s c d && cat d && rm a c d && ls"
+expect = "hi"
+
+[[test]]
+name = "date reads a fixed time"
+run = "TZ=UTC date -d @0 +%Y-%m-%dT%H:%M:%S"
+expect = "1970-01-01T00:00:00"
+
+[[test]]
+name = "stat, du and df answer"
+run = "echo x > f && stat -c %s f && du -k f | cut -f2 && df -P . | tail -n 1 | wc -l"
+expect = "2\nf\n1"

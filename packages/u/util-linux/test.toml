@@ -1,0 +1,27 @@
+# dktest: what util-linux must do on an installed system (docs/dktest.md). Run with `dktest util-linux`.
+
+[[test]]
+name = "uuidgen makes a UUID"
+run = "uuidgen"
+matches = "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+
+[[test]]
+name = "blkid reads an ext4 image (needs e2fsprogs)"
+run = "truncate -s 8M disk && mkfs.ext4 -q -L dktest disk && blkid -o value -s LABEL disk"
+expect = "dktest"
+needs = ["e2fsprogs"]
+
+[[test]]
+name = "sfdisk writes a GPT table on a file"
+run = "truncate -s 8M disk && printf 'label: gpt\\nsize=2M\\n' | sfdisk -q disk && sfdisk -l disk | grep -c '^disk1 '"
+expect = "1"
+
+[[test]]
+name = "column lines up a table"
+run = "printf 'a 1\\nbbb 22\\n' | column -t"
+expect = "a    1\nbbb  22"
+
+[[test]]
+name = "getopt reads options"
+run = "getopt -o ab: -- -a -b x y"
+expect = " -a -b 'x' -- 'y'"

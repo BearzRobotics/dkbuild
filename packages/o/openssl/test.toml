@@ -1,0 +1,16 @@
+# dktest: what openssl must do on an installed system (docs/dktest.md). Run with `dktest openssl`.
+
+[[test]]
+name = "sha256 of a known text"
+run = "printf abc | openssl dgst -sha256 -r"
+expect = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad *stdin"
+
+[[test]]
+name = "encrypts and decrypts"
+run = "echo secret | openssl enc -aes-256-cbc -pbkdf2 -pass pass:x -out e && openssl enc -d -aes-256-cbc -pbkdf2 -pass pass:x -in e"
+expect = "secret"
+
+[[test]]
+name = "makes a key and a self-signed certificate"
+run = "openssl req -x509 -newkey ed25519 -nodes -keyout k.pem -out c.pem -subj /CN=dktest -days 1 2>/dev/null && openssl x509 -in c.pem -noout -subject"
+expect = "subject=CN=dktest"

@@ -1,0 +1,24 @@
+# dktest: what llvm must do on an installed system (docs/dktest.md). Run with `dktest llvm`.
+package = "llvm-clang"
+
+[[test]]
+name = "clang compiles and runs C"
+run = "printf '#include <stdio.h>\\nint main(void){printf(\"%%d\\\\n\", 6*7);return 0;}\\n' > a.c && clang -O2 -o a a.c && ./a"
+expect = "42"
+
+[[test]]
+name = "clang++ compiles and runs C++ with libc++"
+run = "printf '#include <iostream>\\n#include <vector>\\nint main(){std::vector<int> v{1,2,3};std::cout<<v.size()<<std::endl;}\\n' > a.cc && clang++ -O2 -o a a.cc && ./a"
+expect = "3"
+
+[[test]]
+name = "a static C program"
+run = "printf 'int main(void){return 7;}\\n' > a.c && clang -static -o a a.c && ./a; echo $?"
+expect = "7"
+needs = ["musl-static"]
+
+[[test]]
+name = "LTO through the gold plugin with mold (needs mold)"
+run = "printf 'int f(void);int main(void){return f();}\\n' > a.c && printf 'int f(void){return 0;}\\n' > b.c && clang -flto -fuse-ld=mold -O2 -o a a.c b.c && ./a && echo ok"
+expect = "ok"
+needs = ["mold"]
