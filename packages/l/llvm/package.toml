@@ -28,7 +28,11 @@
 name = "llvm"
 version = "23.1.8"
 # 2026-12-25: 23.1.5 -> 23.1.8 (upstream patch release; the pre-rebuild update batch). Not built.
-release = 1
+# r2 (2026-12-26, the user): LLVMgold.so, the LTO plugin for linkers other than lld. mold (the default linker since
+# 2026-12-25) does LTO only through it: liblc3 (b_lto=true) stopped with "could not open plugin file ... LLVMgold.so".
+# It is built against binutils' plugin-api.h (the linker plugin interface, GPL-3.0-or-later; only the header is used,
+# as Arch, Debian and Fedora build it), taken from the binutils release tarball the binutils recipe uses.
+release = 2
 summary = "LLVM libraries and tools"
 description = "LLVM with Clang, LLD, compiler-rt, libunwind, libc++abi and libc++ (X86 and AMDGPU targets)."
 license = "Apache-2.0 WITH LLVM-exception"
@@ -44,9 +48,15 @@ options = ["!libs-main", "bootstrap", "jobs:4", "!check"]
 
 source = [
     { url = "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.8/llvm-project-23.1.8.src.tar.xz", sha256 = "3c29e3e3f31b01df916fabbbf3590bb1901e6e88f96daa1891f9722a33916433" },
+    # r2: only include/plugin-api.h is used (LLVM_BINUTILS_INCDIR), for LLVMgold.so
+    { url = "https://ftp.gnu.org/gnu/binutils/binutils-2.47.tar.xz", sha256 = "154ab23b60070e8f27013c22977f1129425d67d1e8acd6e13010e617811e4cff", unpack = false, name = "binutils-2.47.tar.xz" },
 ]
 
 setup = '''
+# r2: binutils' linker plugin header, so that LLVM builds LLVMgold.so
+mkdir -p binutils-include
+tar --no-same-owner -xJf /build/sources/binutils-2.47.tar.xz -C binutils-include --strip-components=2 binutils-2.47/include/plugin-api.h
+grep -q 'enum ld_plugin_status' binutils-include/plugin-api.h
 # AMDGPU is for Mesa's radeonsi, which compiles shaders with LLVM at run time;
 # X86 is for llvmpipe and for compiling programs. FORCE_ON makes a missing
 # zlib or zstd an error instead of a quietly different build. The triple is the
@@ -68,6 +78,7 @@ cmake -G Ninja -S llvm -B build                                     \
     -DCLANG_LINK_CLANG_DYLIB=ON                                     \
     -DLLVM_ENABLE_LIBCXX=ON                                         \
     -DLLVM_INSTALL_BINUTILS_SYMLINKS=ON                             \
+    -DLLVM_BINUTILS_INCDIR="$PWD/binutils-include"                  \
     -DLLVM_ENABLE_ZLIB=FORCE_ON                                     \
     -DLLVM_ENABLE_ZSTD=FORCE_ON                                     \
     -DLLVM_ENABLE_LIBXML2=OFF                                       \
@@ -124,6 +135,8 @@ sed -i 's|"\.\./share/libc++|"/usr/share/libc++|g' "$pkgdir/usr/lib/libc++.modul
 for rt in "$pkgdir"/usr/lib/clang/*/lib/linux; do
     [ -f "$rt/clang_rt.crtbegin-x86_64.o" ] && [ -f "$rt/clang_rt.crtend-x86_64.o" ]
 done
+# r2: the LTO plugin clang hands to mold (and other non-lld linkers) as <bindir>/../lib/LLVMgold.so
+test -f "$pkgdir/usr/lib/LLVMgold.so"
 '''
 
 # What is left in `llvm` after these: libLLVM, libLTO, libRemarks and the
@@ -132,7 +145,7 @@ done
 # with clang, which cannot link without it.
 [subpackages.clang]
 summary = "C and C++ compiler"
-paths   = ["/usr/bin/clang*", "/usr/bin/cc", "/usr/bin/c++", "/usr/lib/libclang*", "/usr/lib/clang", "/usr/libexec", "/usr/share/clang", "/usr/share/man/man1/clang.1"]
+paths   = ["/usr/bin/clang*", "/usr/bin/cc", "/usr/bin/c++", "/usr/lib/libclang*", "/usr/lib/LLVMgold.so", "/usr/lib/clang", "/usr/libexec", "/usr/share/clang", "/usr/share/man/man1/clang.1"]
 
 [subpackages.lld]
 summary = "LLVM linker"
