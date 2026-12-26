@@ -108,8 +108,6 @@ repository line is temporary: `tests/release-check.sh` fails before 1.0 while it
   boot test. aarch64 is the next large item (zig cc aarch64 cross-builds work).
 - **qemu-user and binfmt_misc** (SPEC 14 item 5): open. `qemu` (11.0.1-r2) is not
   built.
-- Small: ncurses' C++ binding (`libncurses++w`) is off; turn it on with `-lc++`
-  when a package needs it.
 
 ## Images and installation
 
