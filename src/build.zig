@@ -120,6 +120,27 @@ pub fn isHeavy(r: recipe.Recipe) bool {
     return false;
 }
 
+/// `recipetests` (dktest): every recipe's test.toml, as /dkbuild/tests/<recipe>.toml.
+fn layTests(arena: Allocator, io: std.Io, root: []const u8, to: []const u8, log: *std.ArrayList(u8)) error{ PrepareFailed, OutOfMemory }!void {
+    Dir.cwd().createDirPath(io, to) catch return error.PrepareFailed;
+    const names = recipe.testRecipes(arena, io, root) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => {
+            out("error: cannot read the recipes' test files: {t}\n", .{err});
+            return error.PrepareFailed;
+        },
+    };
+    for (names) |n| {
+        const from = try std.fs.path.join(arena, &.{ try recipe.dirPath(arena, root, n), recipe.test_file });
+        const dest = try std.fmt.allocPrint(arena, "{s}/{s}.toml", .{ to, n });
+        const ok = runLogged(arena, io, &.{ "cp", from, dest }, log) catch false;
+        if (!ok) {
+            out("error: cannot copy {s}\n", .{from});
+            return error.PrepareFailed;
+        }
+    }
+}
+
 fn runLogged(arena: Allocator, io: std.Io, argv: []const []const u8, log: *std.ArrayList(u8)) !bool {
     const res = try std.process.run(arena, io, .{ .argv = argv });
     try log.appendSlice(arena, res.stdout);
@@ -1347,6 +1368,7 @@ fn buildPass(arena: Allocator, io: std.Io, r_in: recipe.Recipe, opts: Options, r
                 return error.PrepareFailed;
             }
         }
+        if (contains(r.options, "recipetests")) try layTests(arena, io, opts.root, try std.fs.path.join(arena, &.{ root_rel, "dkbuild", "tests" }), &log);
         // $srcdir as the first unpack made it: the one directory in /build, else /build itself
         var d = Dir.cwd().openDir(io, build_rel, .{ .iterate = true }) catch return error.UnpackFailed;
         defer d.close(io);
@@ -1377,6 +1399,7 @@ fn buildPass(arena: Allocator, io: std.Io, r_in: recipe.Recipe, opts: Options, r
                 return error.PrepareFailed;
             }
         }
+        if (contains(r.options, "recipetests")) try layTests(arena, io, opts.root, try std.fs.path.join(arena, &.{ root_rel, "dkbuild", "tests" }), &log);
         // Sources in order: a tar archive is unpacked into /build (the first
         // one's top directory is $srcdir; the others land next to it), and
         // so are zips; any other file (a .txt, a .whl), and any source with

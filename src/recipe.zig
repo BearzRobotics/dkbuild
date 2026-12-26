@@ -175,7 +175,7 @@ const known_keys = [_][]const u8{
 const arch_lists = [_][]const u8{ "hostdeps", "builddeps", "checkdeps", "rundeps", "patches", "options" };
 const arch_keys = arch_lists ++ [_][]const u8{ "environment", "release_extra" };
 
-const known_options = [_][]const u8{ "check", "cross", "strip", "lto", "static", "bootstrap", "zigdeps", "godeps", "cargodeps", "npmdeps", "yarnberry", "gradledeps", "mavendeps", "nugetdeps", "gemdeps", "pubdeps", "hackagedeps", "pydeps", "meta", "rootlayout", "repo-iso", "selfhost", "gcc", "libs-main", "hardening" };
+const known_options = [_][]const u8{ "check", "cross", "strip", "lto", "static", "bootstrap", "zigdeps", "godeps", "cargodeps", "npmdeps", "yarnberry", "gradledeps", "mavendeps", "nugetdeps", "gemdeps", "pubdeps", "hackagedeps", "pydeps", "meta", "rootlayout", "repo-iso", "selfhost", "gcc", "libs-main", "hardening", "recipetests" };
 const known_archs = [_][]const u8{ "x86_64", "aarch64", "riscv64" };
 
 /// Parse and validate `text`. All returned memory lives in `arena`.
@@ -224,6 +224,56 @@ fn hasArchTable(arena: Allocator, text: []const u8, arch: []const u8) Allocator.
 
 /// The patches named only by the tables of other architectures than `arch`: not part of what `arch` builds, so not
 /// of its hash either (inputs.zig). Empty for text that does not parse.
+/// The name of a recipe's tests for dktest: `packages/<letter>/<name>/test.toml` (SPEC.md 5.10).
+pub const test_file = "test.toml";
+
+/// The recipes under `root` that have a test file, by name and sorted: what a recipe with the option `recipetests` (dktest) is
+/// given at /dkbuild/tests, and hashes with its own inputs.
+pub fn testRecipes(arena: Allocator, io: std.Io, root: []const u8) ![]const []const u8 {
+    const Dir = std.Io.Dir;
+    var names: std.ArrayList([]const u8) = .empty;
+    var top = Dir.cwd().openDir(io, try std.fs.path.join(arena, &.{ root, "packages" }), .{ .iterate = true }) catch return &.{};
+    defer top.close(io);
+    var letters = top.iterate();
+    while (try letters.next(io)) |letter| {
+        if (letter.kind != .directory) continue;
+        var ld = top.openDir(io, letter.name, .{ .iterate = true }) catch continue;
+        defer ld.close(io);
+        var recipes = ld.iterate();
+        while (try recipes.next(io)) |e| {
+            if (e.kind != .directory) continue;
+            ld.access(io, try std.fs.path.join(arena, &.{ e.name, test_file }), .{}) catch continue;
+            try names.append(arena, try arena.dupe(u8, e.name));
+        }
+    }
+    std.mem.sort([]const u8, names.items, {}, struct {
+        fn lt(_: void, a: []const u8, b: []const u8) bool {
+            return std.mem.lessThan(u8, a, b);
+        }
+    }.lt);
+    return names.toOwnedSlice(arena);
+}
+
+/// Whether the recipe text names `option` in its top-level `options` (false for text that does not parse: validation reports that).
+pub fn textHasOption(arena: Allocator, text: []const u8, option: []const u8) Allocator.Error!bool {
+    var diag: Diagnostic = .{};
+    const root = cfg.parse(arena, text, &diag) catch |err| switch (err) {
+        error.Invalid => return false,
+        error.OutOfMemory => return error.OutOfMemory,
+    };
+    const list = cfg.optStrings(arena, &diag, root, "options") catch return false;
+    return contains(list, option);
+}
+
+test "textHasOption reads the top-level options" {
+    var st = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer st.deinit();
+    const a = st.allocator();
+    try std.testing.expect(try textHasOption(a, "name = \"dktest\"\noptions = [\"!check\", \"recipetests\"]\n", "recipetests"));
+    try std.testing.expect(!try textHasOption(a, "name = \"x\"\noptions = [\"!check\"]\n", "recipetests"));
+    try std.testing.expect(!try textHasOption(a, "name = \"x\"\n", "recipetests"));
+}
+
 pub fn foreignPatches(arena: Allocator, text: []const u8, arch: []const u8) Allocator.Error![]const []const u8 {
     var diag: Diagnostic = .{};
     const root = cfg.parse(arena, text, &diag) catch |err| switch (err) {

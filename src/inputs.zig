@@ -243,10 +243,18 @@ fn ownHashAs(arena: Allocator, io: std.Io, root: []const u8, name: []const u8, a
     // package.toml as `arch` sees it: without the [arch.*] tables of other architectures, and without the patches
     // only they name. A recipe with no such table is hashed byte for byte, as before.
     var foreign: []const []const u8 = &.{};
+    var with_tests = false;
     if (Dir.cwd().readFileAlloc(io, try std.fs.path.join(arena, &.{ base, "package.toml" }), arena, .limited(64 << 20))) |text| {
         hashBytesInto(&h, try archView(arena, text, arch), "package.toml");
         foreign = try recipe.foreignPatches(arena, text, arch);
+        with_tests = try recipe.textHasOption(arena, text, "recipetests");
     } else |err| if (err != error.FileNotFound) return err;
+    // `recipetests` (dktest): every recipe's test.toml is laid into this build, so it is an input of this recipe. Nothing is
+    // added for any other recipe, whose hash stays as it was.
+    if (with_tests) for (try recipe.testRecipes(arena, io, root)) |n| {
+        const p = try std.fs.path.join(arena, &.{ try recipe.dirPath(arena, root, n), recipe.test_file });
+        try hashFileInto(&h, arena, io, p, try std.fmt.allocPrint(arena, "tests/{s}", .{n}));
+    };
     try hashFileInto(&h, arena, io, try std.fmt.allocPrint(arena, "{s}/profiles/{s}.toml", .{ root, arch }), "profile");
 
     for ([_][]const u8{ "patches", "files", "scripts" }) |sub| {

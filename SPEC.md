@@ -331,6 +331,7 @@ release, or a `snapshot:git` source (below), which is a checksummed tarball.
 | `rootlayout` | May install outside `/usr /etc /var /opt /boot` (base-files: `/dev`, `/proc`, the usr-merge links); waives the top-level directory check of the policy checks (below) |
 | `!libs-main` | Do not make `-libs` depend on the main package (5.7): for a library that works without the files left there |
 | `!repo-iso` | Keep the package off the repository discs of `dkbuild discs` (8): for packages whose licence or size forbids shipping them. A package on the disc may not depend on one left out |
+| `recipetests` | dktest: every recipe's `test.toml` (5.10) is laid into the build root as `/dkbuild/tests/<recipe>.toml` and hashed with this recipe's own inputs, so a changed test rebuilds this recipe and no other |
 | `cargolock=<dir>` | With `cargodeps`: the Rust project at `<dir>` of the source ships no `Cargo.lock`, so the recipe keeps one in `files/Cargo.lock` and the fetch vendors with it (a directory and `cargodeps` are required). The build copies the lock into `<dir>` and puts `vendor/` and `.cargo/` there instead of at the top |
 | `cargopath=vendor/<name>=<sha256>` | With `cargodeps`: the project's `Cargo.toml` has a path dependency `vendor/<name>` that its own build downloads into place before cargo runs, so the release tarball has no such directory. The sha256 is that of one of the recipe's `source` entries (an archive with one top directory, usually `unpack = false`); the fetch unpacks it there (top directory stripped, refused if `vendor` is a link out of the source) and runs `cargo vendor --no-delete`, so the directory is kept and is stored and laid like a crate the project carries. The list's key follows the option. Only `vendor/<name>`, one level; may be given several times |
 | `npmskip=<glob>` | With `npmdeps`: a `package-lock.json` or `pnpm-lock.yaml` whose path matches the `find -path` pattern (`*/test/*`) is not read. For lockfiles that are test fixtures or belong to other projects in the source. Letters, digits, `.`, `_`, `-`, `+`, `/` and `*` only; may be given several times. The list is kept per source archive: after changing the skips, delete `cache/npmdeps/<sha256>.list` to fetch again |
@@ -341,7 +342,7 @@ turns a default off. Only `!check`, `!strip` and `!libs-main` change what a buil
 `!repo-iso` what a disc holds; the build never reads `!cross` or `!lto`. An
 option that is not in this table, and not `jobs:N`, `cargolock=<dir>`, `cargopath=…` or `npmskip=…`, is an
 error. What a build actually reads is `!check`, `!strip`, `!libs-main`, `static`, `gcc`,
-`selfhost`, `jobs:N`, `meta`, `rootlayout`, `yarnberry`, `cargolock=<dir>`, `cargopath=…`, `npmskip=…` and
+`selfhost`, `jobs:N`, `meta`, `rootlayout`, `recipetests`, `yarnberry`, `cargolock=<dir>`, `cargopath=…`, `npmskip=…` and
 the `*deps` options.
 
 **Policy checks.** After `install` and before packaging, a build fails if
@@ -691,6 +692,14 @@ build.
 
 A Solus `package.yml` importer (reading them with `yaml-zig`) was planned as a second path and was **dropped**:
 recipes are written from Chimera's templates (above, `import-cbuild`) and from Alpine's packaging. There is no YAML code in `src/`.
+
+### 5.10 Package tests (`test.toml`)
+
+A recipe may keep tests for what it installs in `packages/<letter>/<name>/test.toml`, beside `package.toml`. The package does not
+ship them and is not rebuilt when they change: the `dktest` recipe has the option `recipetests` (5.4), which lays every recipe's test
+file into its build, and `dktest` installs them in `/usr/share/dktest/tests/<recipe>.toml`. On a system, `dktest` runs the tests of
+the packages that are installed (docs/dktest.md has the format and the command).
+
 
 ## 6. Architectures
 
