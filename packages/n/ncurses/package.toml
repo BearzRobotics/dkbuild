@@ -33,7 +33,11 @@ export cf_cv_working_poll=yes
     --enable-widec --with-pkg-config-libdir=/usr/lib/pkgconfig AWK=gawk
 '''
 build = '''
-%make
+# Not %make: its CC="$CC" on the command line overrides c++/Makefile's "CC = ${CXX}", so libncurses++w.so was linked by
+# clang, without libc++ ("undefined symbol: __cxa_throw ... std::__1::cerr" when the demo linked). configure already put
+# $CC and $CXX from the environment into the Makefiles.
+make -j$jobs AR=llvm-ar NM=llvm-nm RANLIB=llvm-ranlib
+grep -q '^CC.*= \${CXX}' c++/Makefile
 '''
 install = '''
 %make_install
