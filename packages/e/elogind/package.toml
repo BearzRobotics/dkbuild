@@ -13,23 +13,31 @@
 # 2026-12-20 (the user): the dinit service files are installed in /usr/lib/dinit.d (they were in /etc/dinit.d, which is for the
 # administrator: overrides and the boot.d links that enable a service).
 name = "elogind"
-version = "255.17"
+version = "257.16"
 # r7: the readiness patch wrote "READY=1" without a newline; dinit 0.23 counts the service as ready only when the notification
 # holds one, so it ignored the message, saw the pipe close, logged "readiness pipe not readable" and killed the service
 # (found booting the dkde-devel ISO of 2026-11-24 in QEMU: elogind failed, and greetd with it: no desktop). The patch line now writes "READY=1\n".
 # r9 (2026-12-07, the user: reboot from the desktop did nothing): reboot and halt are in /usr/sbin (dinit's shutdown), not /usr/bin, so elogind ran programs that were not there.
 # r10 (2026-12-07): the elogind-prepare service makes and labels /run/systemd for SELinux (from dinit-services r21, which did it at every boot, also on systems that use seatd).
-release = 12
+# 257.16 (2026-12-25, the user: majors before the world; Gentoo ships it, on musl too, with no musl patches): elogind 257 took over
+#   the musl work. Dropped as upstream now: add-skip-inhibitors-flag (SD_LOGIND_SKIP_INHIBITORS), strerror_r and strerror_r_1 (the XSI
+#   strerror_r), no-getent (meson finds getent as optional), sleep (no suspend-mode defaults, SuspendMode is a compat key), and the non-test
+#   hunks of xxx-musl-fixes (linux/prctl.h, malloc_trim, malloc_info). Dropped as test-only: tests.patch and the rest of xxx-musl-fixes;
+#   -Dtests=false, as Gentoo does (this recipe has no check step, so the tests were compiled and never run). linger-path rebased (the
+#   variable is `escaped` now); journal-file-stat is the remaining hunk of xxx-musl-fixes (see the patch). -Dmode=release (upstream's
+#   default is developer, which 255 was built with). SELinux and audit on (libselinux-devel, audit-devel): this is an SELinux system,
+#   and libaudit records the logins; ACL was already found (acl-devel). Not built.
+release = 1
 summary = "Standalone version of logind"
 license = "GPL-2.0-or-later AND LGPL-2.0-or-later"
 homepage = "https://github.com/elogind/elogind"
-patches = ["add-skip-inhibitors-flag.patch", "dbus-activation.patch", "getdents.patch", "gshadow.patch", "libxml215.patch", "linger-path.patch", "no-getent.patch", "no-runtime-dir.patch", "ppc64-bad-tuple.patch", "rlim-max.patch", "sleep.patch", "strerror_r.patch", "strerror_r_1.patch", "tests.patch", "turnstile-dbus-session.patch", "xxx-musl-fixes.patch"]
+patches = ["dbus-activation.patch", "getdents.patch", "gshadow.patch", "libxml215.patch", "linger-path.patch", "no-runtime-dir.patch", "ppc64-bad-tuple.patch", "rlim-max.patch", "turnstile-dbus-session.patch", "journal-file-stat.patch"]
 hostdeps = ["bash", "gettext", "gperf", "meson", "pkgconf", "python-jinja2"]
-builddeps = ["libcap-devel", "libseccomp-devel", "eudev-devel", "util-linux-devel", "linux-headers", "linux-pam-devel", "acl-devel"]
+builddeps = ["libcap-devel", "libseccomp-devel", "eudev-devel", "util-linux-devel", "linux-headers", "linux-pam-devel", "acl-devel", "libselinux-devel", "audit-devel"]
 rundeps = ["dbus"]
 
 source = [
-    { url = "https://github.com/elogind/elogind/archive/v255.17.tar.gz", sha256 = "a9725ae3f73f8d910de84c108bc11bfd4c782bef6a4190b2ec70c5d2f22344db" },
+    { url = "https://github.com/elogind/elogind/archive/v257.16.tar.gz", sha256 = "3c8146409bfb9daa77f272212c2b0bf0ae727c782ec87ece0d2d25e0e5bf5f4c" },
 ]
 
 environment = '''
@@ -46,7 +54,12 @@ setup = '''
     -Ddefault-kill-user-processes=false \
     -Dutmp=false \
     -Dpolkit=true \
-    -Dpam=true
+    -Dpam=true \
+    -Dselinux=enabled \
+    -Daudit=enabled \
+    -Dacl=enabled \
+    -Dtests=false \
+    -Dmode=release
 '''
 build = '''
 %meson_build

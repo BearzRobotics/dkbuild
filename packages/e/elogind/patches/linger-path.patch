@@ -1,19 +1,9 @@
-From 7ecf1527ed5245f48598daed5ad4c1243f0a88bc Mon Sep 17 00:00:00 2001
-From: q66 <q66@chimera-linux.org>
-Date: Sun, 13 Nov 2022 01:42:41 +0100
-Subject: [PATCH] use turnstile's path for lingering
+Use turnstile's path for lingering (Chimera Linux, q66, 2022; rebased on elogind 257.16).
 
----
- src/login/logind-dbus.c | 6 +++---
- src/login/logind-user.c | 2 +-
- src/login/logind.c      | 4 ++--
- 3 files changed, 6 insertions(+), 6 deletions(-)
-
-diff --git a/src/login/logind-dbus.c b/src/login/logind-dbus.c
-index a9c954c..7f27c0b 100644
---- a/src/login/logind-dbus.c
-+++ b/src/login/logind-dbus.c
-@@ -1291,8 +1291,8 @@ static int method_set_user_linger(sd_bus_message *message, void *userdata, sd_bu
+diff '--color=auto' -ru a/src/login/logind-dbus.c b/src/login/logind-dbus.c
+--- a/src/login/logind-dbus.c	2026-12-25 21:29:20.107904431 -0500
++++ b/src/login/logind-dbus.c	2026-12-25 21:29:20.125142085 -0500
+@@ -1642,8 +1642,8 @@
          if (r == 0)
                  return 1; /* No authorization for now, but the async polkit stuff will call us again when it has it */
  
@@ -24,20 +14,19 @@ index a9c954c..7f27c0b 100644
          if (r < 0)
                  return r;
  
-@@ -1300,7 +1300,7 @@ static int method_set_user_linger(sd_bus_message *message, void *userdata, sd_bu
-         if (!cc)
+@@ -1655,7 +1655,7 @@
+         if (!escaped)
                  return -ENOMEM;
  
--        path = strjoina("/var/lib/elogind/linger/", cc);
-+        path = strjoina("/var/lib/turnstiled/linger/", cc);
-         if (b) {
-                 User *u;
+-        path = strjoina("/var/lib/elogind/linger/", escaped);
++        path = strjoina("/var/lib/turnstiled/linger/", escaped);
  
-diff --git a/src/login/logind-user.c b/src/login/logind-user.c
-index d4d390d..2b3331f 100644
---- a/src/login/logind-user.c
-+++ b/src/login/logind-user.c
-@@ -653,7 +653,7 @@ int user_check_linger_file(User *u) {
+         if (enable) {
+                 r = touch(path);
+diff '--color=auto' -ru a/src/login/logind-user.c b/src/login/logind-user.c
+--- a/src/login/logind-user.c	2026-12-25 21:29:20.111859030 -0500
++++ b/src/login/logind-user.c	2026-12-25 21:29:20.126142083 -0500
+@@ -743,7 +743,7 @@
          if (!cc)
                  return -ENOMEM;
  
@@ -46,11 +35,10 @@ index d4d390d..2b3331f 100644
          if (access(p, F_OK) < 0) {
                  if (errno != ENOENT)
                          return -errno;
-diff --git a/src/login/logind.c b/src/login/logind.c
-index 1fa58aa..927f13d 100644
---- a/src/login/logind.c
-+++ b/src/login/logind.c
-@@ -316,12 +316,12 @@ static int manager_enumerate_linger_users(Manager *m) {
+diff '--color=auto' -ru a/src/login/logind.c b/src/login/logind.c
+--- a/src/login/logind.c	2026-12-25 21:29:20.115541039 -0500
++++ b/src/login/logind.c	2026-12-25 21:29:23.928134742 -0500
+@@ -334,12 +334,12 @@
  
          assert(m);
  
@@ -65,6 +53,3 @@ index 1fa58aa..927f13d 100644
          }
  
          FOREACH_DIRENT(de, d, return -errno) {
--- 
-2.38.1
-
