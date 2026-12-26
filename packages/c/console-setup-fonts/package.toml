@@ -1,0 +1,36 @@
+# Debian's console-setup fonts: the Linux console fonts Debian and Ubuntu ship, under console-setup's names,
+# <charset>-<face><height>[x<width>].psf.gz: Uni2-Terminus32x16, Lat15-TerminusBold16, Uni3-Fixed16, Greek-VGA16 ...
+# Faces: Terminus, TerminusBold, TerminusBoldVGA, Fixed (the X misc-fixed fonts), VGA, DejaVu, DejaVuBold, Goha and
+# GohaClassic (Ethiopic); charsets: Uni1, Uni2, Uni3, Lat15, Lat2, Lat38, Lat7, Greek, CyrSlav, CyrAsia, CyrKoi, Arabic,
+# Armenian, Georgian, Hebrew, Lao, Thai, Vietnamese, Ethiopian and the Full* sets. 744 fonts.
+# Added 2026-12-26 (the user): readable font names, as on Debian and Ubuntu (`setfont Uni2-TerminusBold32x16`, or
+# FONT= in /etc/consolefont.conf). Only the fonts: Debian's setupcon and ckbcomp (keymaps from XKB data) are not packaged.
+# They are built from the BDF sources in the tarball (Fonts/bdf) with its own bdf2psf (Perl), upstream's
+# `make gzipped-linux-fonts` (some 30 CPU-minutes); bdf2psf warns about every glyph a charset lacks in a face.
+# Licence: the fonts come from many BDF sources (copyright.fonts, installed): public domain, MIT-style (u_vga16, 8x16),
+# BSD-3-Clause (efont h14/h16/h24), OFL-1.1 (Terminus), HPND-style (Adobe/DEC Courier, Sun/Bigelow & Holmes Lucida),
+# Bitstream Vera (DejaVu) and unifont.bdf's freeware terms. bdf2psf (GPL-2.0-or-later) is used to build only.
+name = "console-setup-fonts"
+version = "1.250"
+release = 1
+summary = "Linux console fonts from Debian's console-setup (Terminus, Fixed, VGA, DejaVu ...)"
+license = "LicenseRef-Public-Domain AND MIT AND BSD-3-Clause AND OFL-1.1 AND HPND AND Bitstream-Vera AND LicenseRef-console-setup-fonts"
+homepage = "https://salsa.debian.org/installer-team/console-setup"
+hostdeps = ["perl", "gzip"]
+options = ["!check"]
+
+source = [
+    { url = "https://deb.debian.org/debian/pool/main/c/console-setup/console-setup_1.250.tar.xz", sha256 = "fecf825efc2968edba6a39c76f95c3f133bb8b79b1f30b5ffc52eb109258ea7e" },
+]
+
+build = '''
+make -j$jobs gzipped-linux-fonts
+'''
+install = '''
+install -Dm644 -t "$pkgdir/usr/share/consolefonts" Fonts/*.psf.gz
+install -Dm644 copyright.fonts "$pkgdir/usr/share/licenses/console-setup-fonts/copyright.fonts"
+install -Dm644 debian/copyright "$pkgdir/usr/share/licenses/console-setup-fonts/copyright"
+# the 744 fonts upstream's build makes (counted from a build of 1.250); the package is not made otherwise
+test "$(ls "$pkgdir"/usr/share/consolefonts/*.psf.gz | wc -l)" -eq 744
+test -s "$pkgdir/usr/share/consolefonts/Uni2-TerminusBold32x16.psf.gz"
+'''

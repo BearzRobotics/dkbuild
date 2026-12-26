@@ -1,0 +1,27 @@
+# Spleen (Frederic Cambus): a monospaced bitmap font in 5x8, 6x12, 8x16, 12x24, 16x32 and 32x64. dkconsole has it built in;
+# this package puts it on the system too. Added 2026-12-26 (the user):
+# - Linux console fonts (PSF): /usr/share/consolefonts/spleen-<width>x<height>.psfu, for `setfont spleen-16x32` or FONT= in
+#   /etc/consolefont.conf;
+# - bitmaps for applications: OpenType bitmap (OTB, what current fontconfig/Pango read) and PCF (X11 core fonts), in
+#   /usr/share/fonts/spleen.
+# The release tarball carries the compiled fonts (upstream builds them with bdf2psf, bdftopcf and fontforge); they are installed as they are.
+name = "spleen-font"
+version = "2.3.0"
+release = 1
+summary = "Spleen monospaced bitmap font (Linux console PSF, OTB and PCF)"
+license = "BSD-2-Clause"
+homepage = "https://github.com/fcambus/spleen"
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/fcambus/spleen/releases/download/2.3.0/spleen-2.3.0.tar.gz", sha256 = "7b5729aaa8378e9987eccdb98c644180a875dcc22ee7258d8be3791238b87a02" },
+]
+
+install = '''
+install -Dm644 -t "$pkgdir/usr/share/consolefonts" spleen-*.psfu
+install -Dm644 -t "$pkgdir/usr/share/fonts/spleen" spleen-*.otb spleen-*.pcf
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/spleen-font/LICENSE"
+# six sizes, each as PSF, OTB and PCF; the package is not made otherwise
+test "$(ls "$pkgdir"/usr/share/consolefonts/spleen-*.psfu | wc -l)" -eq 6
+test "$(ls "$pkgdir"/usr/share/fonts/spleen/ | wc -l)" -eq 12
+'''
