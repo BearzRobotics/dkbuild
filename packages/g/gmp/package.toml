@@ -21,6 +21,11 @@ source = [
 ]
 
 setup = '''
+# Bootstrap on a CPU without BMI2 (the i7-920 build server): the build root's static expr is linked with the gmp
+# before --enable-fat and dies with SIGILL, so configure's one expr for the limb size gave an empty GMP_LIMB_BITS
+# and gen-bases failed. The shell's arithmetic gives the same number; the coreutils built on this gmp has a working expr.
+sed -i 's/^GMP_LIMB_BITS=`expr 8 \\\* $ac_cv_sizeof_mp_limb_t`$/GMP_LIMB_BITS=$((8 * ac_cv_sizeof_mp_limb_t))/' configure
+grep -qx 'GMP_LIMB_BITS=$((8 \* ac_cv_sizeof_mp_limb_t))' configure
 %configure \
     --enable-cxx \
     --enable-fat
