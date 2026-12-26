@@ -56,15 +56,32 @@ OPTIONS
 TEST FILES
 The tests of package NAME are in /usr/share/dktest/tests/NAME.toml. They come from the recipe (packages/<letter>/NAME/test.toml in dkbuild). A file of the same name in /etc/dktest/tests.d replaces the shipped one, and other files there add tests of your own.
 
+This is /usr/share/dktest/tests/llvm.toml, the tests of the recipe llvm. Its programs are in the subpackage llvm-clang, so the file names that package, and the tests run when llvm-clang is installed.
+
 ```
-# runs when the package of this file's name is installed
-package = "llvm-clang"          # optional: gate on another package
+package = "llvm-clang"
 
 [[test]]
 name = "clang compiles and runs C"
-run = "printf 'int main(void){return 0;}\n' > a.c && clang -o a a.c && ./a && echo ok"
-expect = "ok"
+run = '''
+cat > hello.c <<'END'
+#include <stdio.h>
+
+int main(void)
+{
+    printf("hello\n");
+    return 0;
+}
+END
+clang -o hello hello.c
+./hello
+'''
+expect = "hello"
 ```
+
+The test writes a small C program in its own empty directory, compiles it and runs it. It passes when the program prints exactly **hello**.
+
+Without **package**, a file runs when the package of its own name is installed.
 
 The keys of a test:
 
