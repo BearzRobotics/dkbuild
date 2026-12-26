@@ -7,7 +7,10 @@
 # Retire this package when Zig supports the LLVM version in the tree.
 name = "llvm22"
 version = "22.1.8"
-release = 8
+# r9 (2026-12-26, the user): every backend, experimental ones too (ARC, CSKY, DirectX, M68k, Xtensa), as the llvm package
+# builds them: zig enables its m68k, CSKY, ARC and Xtensa code generation only when LLVM has them, and rustc takes
+# the targets llvm-config names (Rust's own build of LLVM includes M68k and CSKY). The list before named the 20 stable ones.
+release = 9
 summary = "LLVM 22 libraries, for building Zig"
 license = "Apache-2.0 WITH LLVM-exception"
 homepage = "https://llvm.org"
@@ -29,7 +32,8 @@ cmake -G Ninja -S llvm -B build                                     \
     -DCMAKE_C_COMPILER=clang                                        \
     -DCMAKE_CXX_COMPILER=clang++                                    \
     -DLLVM_HOST_TRIPLE="$target"                                    \
-    -DLLVM_TARGETS_TO_BUILD="AArch64;AMDGPU;ARM;AVR;BPF;Hexagon;Lanai;Mips;MSP430;NVPTX;PowerPC;RISCV;Sparc;SPIRV;SystemZ;VE;WebAssembly;X86;XCore;LoongArch"  \
+    -DLLVM_TARGETS_TO_BUILD=all                                     \
+    -DLLVM_EXPERIMENTAL_TARGETS_TO_BUILD=all                        \
     -DLLVM_ENABLE_PROJECTS="clang;lld"                              \
     -DLLVM_ENABLE_LIBCXX=ON                                         \
     -DLLVM_ENABLE_ZLIB=FORCE_ON                                     \
