@@ -1,12 +1,14 @@
 Use the system libraries (dependencies/system.cmake, from the recipe) instead of the copies the other
 dependencies/*.cmake files clone with git at configure time and build.
---- a/src/CMakeLists.txt	2026-11-26 15:09:14.506579083 -0500
-+++ b/src/CMakeLists.txt	2026-11-26 15:09:14.650577994 -0500
-@@ -279,46 +279,11 @@
- set(BUILD_STATIC_LIBS ON)
- set(BUILD_SHARED_LIBS OFF)
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -320,57 +320,14 @@
+          "${soname}\t${name}\t${version}\t${supplier}\t${purl}\t${licence}\n")
+ endfunction()
  
 -include(FetchContent)
+ # Before any dependency, so each can register itself for the SBOM.
+ include(cmake/sbom.cmake)
 -include(dependencies/fetch-vendor.cmake)
 -
 -# Bundled liblzma
@@ -17,7 +19,7 @@ dependencies/*.cmake files clone with git at configure time and build.
 -
 -# Remote nghttp2
 -include(dependencies/nghttp2.cmake)
--
+ 
  # Bundled yescrypt
  include(dependencies/yescrypt.cmake)
  
@@ -36,6 +38,15 @@ dependencies/*.cmake files clone with git at configure time and build.
 -    find_package(CURL REQUIRED)
 -    # Normalize variable naming used later in include_directories
 -    set(CURL_INCLUDE_DIR ${CURL_INCLUDE_DIRS})
+-    # No CPE: the version is the SDK stub's, not the installed macOS's
+-    # Apple-patched library, so scanners would report CVEs it does not have.
+-    rpi_imager_sbom_add_component(curl-macos-sdk
+-        NAME "libcurl (macOS SDK)"
+-        VERSION "${CURL_VERSION_STRING}"
+-        SUPPLIER "Apple Inc."
+-        LICENSE "curl"
+-        ORIGIN "system library from the macOS SDK"
+-        DESCRIPTION "Not bundled: /usr/lib/libcurl.4.dylib from the installed macOS, which Apple maintains; the version is the build SDK's")
 -    
 -    # Note: No need to find OpenSSL on macOS - we use native Security.framework
 -    # for RSA operations and CommonCrypto for hashing
@@ -51,12 +62,12 @@ dependencies/*.cmake files clone with git at configure time and build.
  
  # Add dependencies
  if (APPLE)
-@@ -677,7 +642,7 @@
+@@ -848,7 +805,7 @@
      include(linux/PlatformPackaging.cmake)
  endif()
  
--add_dependencies(${PROJECT_NAME} zlibstatic yescrypt usb-1.0-static)
+-add_dependencies(${PROJECT_NAME} yescrypt usb-1.0-static)
 +add_dependencies(${PROJECT_NAME} yescrypt)
- include_directories(${CURL_INCLUDE_DIR} ${LibArchive_INCLUDE_DIR} ${LIBLZMA_INCLUDE_DIRS} ${LIBDRM_INCLUDE_DIRS} ${ZLIB_INCLUDE_DIRS} ${ZSTD_INCLUDE_DIR} ${YESCRYPT_INCLUDE_DIR} ${LIBUSB_INCLUDE_DIR})
- 
- # Link different Qt components based on build type
+ if(TARGET zlibstatic)
+     add_dependencies(${PROJECT_NAME} zlibstatic)
+ endif()

@@ -7,19 +7,25 @@
 # need HP's binary plugin (hp-plugin), which is downloaded from HP and is not
 # part of any package.
 name = "hplip"
-version = "3.26.6"
+version = "3.26.10"
+# 2026-12-25: 3.26.6 -> 3.26.10 (upstream patch release; the pre-rebuild update batch). Not built.
 release = 1
 summary = "Drivers for HP printers and scanners"
 license = "GPL-2.0-only AND BSD-3-Clause AND MIT"
 homepage = "https://developers.hp.com/hp-linux-imaging-and-printing"
-patches = ["0017-Workaround-patch-for-missing-Python3-transition-of-t.patch", "0073-Fix-upstream-CFLAGS-override.patch", "broken-c.patch", "c++17.patch", "disable_upgrade.patch", "fix-memmove.patch", "no-imageprocessor-no-implicit-3.26.patch", "no-empty-glob.patch", "types-musl.patch"]
+# 3.26.10: broken-c.patch, no-imageprocessor-no-implicit-3.26.patch are gone: upstream has them (the patch applies in reverse to the 3.26.10 source).
+# 3.26.10: 0017-Workaround-patch-for-missing-Python3-transition-of-t.patch is gone: pcard/pcardext/pcardext.c is a Python 3
+#   module upstream now (PyBytes_*, PyModule_Create), so the photo-card code works and unload.py need not refuse Python 3.
+# 3.26.10: 0073-Fix-upstream-CFLAGS-override.patch is gone: configure.in now saves CFLAGS (save_CFLAGS) before the
+#   python-config probe and restores it after, so the system CFLAGS are no longer lost.
+patches = ["c++17.patch", "disable_upgrade.patch", "fix-memmove.patch", "no-empty-glob.patch", "types-musl.patch"]
 hostdeps = ["automake", "libtool", "pkgconf", "python"]
 builddeps = ["cups-devel", "dbus-devel", "libjpeg-turbo-devel", "libusb-devel", "net-snmp-devel", "openssl-devel", "python-devel", "sane-backends-devel"]
 rundeps = ["python", "python-dbus", "python-gobject", "cups", "ghostscript", "sane-backends"]
 options = ["!check"]
 
 source = [
-    { url = "https://downloads.sourceforge.net/project/hplip/hplip/3.26.6/hplip-3.26.6.tar.gz", sha256 = "5fb2235a9cb6ec07cb4786c4066b151359c301324d54aaabf69ae7eef35606b3" },
+    { url = "https://downloads.sourceforge.net/project/hplip/hplip/3.26.10/hplip-3.26.10.tar.gz", sha256 = "55ddf24e22d3050bbbfd95ffd797c20f83d6e962bb40157b3e07a35d9e5eec45" },
 ]
 
 environment = '''

@@ -4,7 +4,7 @@
 # the only actively maintained X server. Written from the xserver-xorg recipe (cports' file; BSD-2-Clause, Copyright (c) Chimera Linux contributors). Not built.
 # Differences from xserver-xorg 21.1.26: it replaces it (same /usr/bin/Xorg, Xvfb, Xephyr, Xnest); XLibre has seatd/libseat support itself, so
 # 0001-Support-libseat.patch and libseat-dep.patch are gone; Debian's patch 06 (intel only before gen4) is dropped, XLibre already limits the intel driver to the oldest chips; patch 07 (modesetting rather than nouveau on GeForce 8
-# and newer) is ported (patches/nouveau-modesetting.patch), because xlibre-xf86-video-nouveau is on the install media and would otherwise be chosen for every NVIDIA card; fix-libshadow-2 (an rpath for the
+# and newer) was ported until 25.3.0 (see the patches line), because xlibre-xf86-video-nouveau is on the install media and would otherwise be chosen for every NVIDIA card; fix-libshadow-2 (an rpath for the
 # shadow module) is redone as patches/shadow-rpath.patch, because the file moved. XLibre does not change the protocol: the X libraries and xserver-xorg-protocol
 # are the same. Drivers must be rebuilt against it: xlibre-xf86-input-libinput replaces xserver-xorg-input-libinput. Xwayland is a separate package.
 # The desktops, the images and lxqt-config name this package now (the user, 2026-12-12: switch to XLibre); xserver-xorg stays in the tree for now.
@@ -14,14 +14,17 @@
 # `apk upgrade` left the laptop on xserver-xorg and the old packages had to be removed by hand); the fonts of Xorg's default font path (misc, cursor, aliases and the
 # encodings they use): /usr/share/fonts/misc was missing, the server logged every directory of its font path as absent.
 name = "xlibre-xserver"
-version = "25.2.4"
-release = 6
+version = "25.3.0"
+# 2026-12-25: 25.2.4 -> 25.3.0 (upstream minor release; the pre-rebuild update batch). Not built.
+release = 1
 summary = "XLibre X server"
 license = "MIT AND BSD-3-Clause"
 homepage = "https://github.com/X11Libre/xserver"
 replaces = ["xserver-xorg"]
 provides = ["xserver"]
-patches = ["shadow-rpath.patch", "nouveau-modesetting.patch"]
+# 25.3.0: nouveau-modesetting.patch is gone: XLibre now asks the nouveau kernel driver for the chipset itself and leaves the
+#   nouveau X driver out on NV50 and later (xf86pciBus.c, when built with libdrm, which dri3 needs).
+patches = ["shadow-rpath.patch"]
 hostdeps = ["pkgconf", "xkbcomp", "flex", "meson"]
 builddeps = ["dbus-devel", "font-util-devel", "libepoxy-devel", "seatd-devel", "libtirpc-devel", "libxcb-devel", "libxcvt-devel", "libxfont2-devel", "libxkbfile-devel", "libxkbui-devel", "libxrender-devel", "libxres-devel", "libxshmfence-devel", "libxtst-devel", "libxv-devel", "libxxf86dga-devel", "mesa-devel", "nettle-devel", "openssl-devel", "pixman-devel", "xcb-util-devel", "xcb-util-image-devel", "xcb-util-keysyms-devel", "xcb-util-renderutil-devel", "xcb-util-wm-devel", "xkbcomp-devel", "xorgproto", "xtrans"]
 checkdeps = ["xkeyboard-config"]
@@ -29,7 +32,7 @@ rundeps = ["!xserver-xorg", "font-misc-misc", "font-cursor-misc", "font-alias", 
 options = ["!check"]
 
 source = [
-    { url = "https://github.com/X11Libre/xserver/archive/refs/tags/xlibre-xserver-25.2.4.tar.gz", sha256 = "e7d73947858b822bad93e331d48d86476fd44c986b274f2363e7bf217511a381" },
+    { url = "https://github.com/X11Libre/xserver/archive/refs/tags/xlibre-xserver-25.3.0.tar.gz", sha256 = "8a14ffea18a107be6c15c2227943f71076e658ee0d519361b5ead76c5db72766" },
 ]
 
 environment = '''

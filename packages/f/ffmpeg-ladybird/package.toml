@@ -10,21 +10,24 @@
 # wait before the layout transition of an exported image).
 # Left out against Ladybird's list: the vcpkg port's other patches (Windows, macOS, MSVC, bin2c for cross builds) do not matter here.
 name = "ffmpeg-ladybird"
-version = "9.0.2"
+version = "9.1"
 # r2 (2026-12-06): no /usr/share/ffmpeg: r1 installed the example sources at ffmpeg's own paths, so the two could not be
 # installed together (the devel images failed on it). The examples come with ffmpeg.
 # r3 (2026-12-22): r2 failed in libavutil/hwcontext_vulkan.c: vulkan-headers 1.4.371 no longer has VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME; same fix as the ffmpeg recipe (see setup).
-release = 3
+# 2026-12-25: 9.0.2 -> 9.1 (upstream minor release; the pre-rebuild update batch). Not built.
+release = 1
 summary = "FFmpeg 9 with only the decoders Ladybird uses (libraries suffixed -ladybird)"
 license = "LGPL-2.1-or-later"
 homepage = "https://ffmpeg.org"
-patches = ["0100-ladybird-symbol-version-nodes.patch", "0101-vulkan-decode-dpb-distinct-no-drm-modifiers.patch", "0102-vulkan-av1-clear-unused-ref-frame-mvs.patch", "0103-vulkan-dont-skip-switch-layout-in-prepare-frame.patch", "0104-vulkan-wait-for-decode-before-export-layout-transition.patch"]
+# 9.1: 0101, 0103 and 0104 are gone: FFmpeg 9.1 has them (0103 and 0104 apply in reverse; 0101's change is in ff_vk_decode_init's
+#   DPB setup, moved), and Ladybird 2026.52.0's own port of 9.1 carries only 0100 and 0102, identical to these.
+patches = ["0100-ladybird-symbol-version-nodes.patch", "0102-vulkan-av1-clear-unused-ref-frame-mvs.patch"]
 hostdeps = ["nasm", "perl", "pkgconf", "shaderc", "glslang"]
 builddeps = ["dav1d-devel", "libdrm-devel", "libva-devel", "libvpx-devel", "opus-devel", "vulkan-headers", "vulkan-loader-devel", "zlib-ng-compat-devel"]
 options = ["!check"]
 
 source = [
-    { url = "https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz", sha256 = "8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e" },
+    { url = "https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz", sha256 = "1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433" },
 ]
 
 environment = '''

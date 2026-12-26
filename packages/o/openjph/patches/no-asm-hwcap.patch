@@ -1,10 +1,15 @@
+musl: <sys/auxv.h> already defines the HWCAP_* constants (bits/hwcap.h); <asm/hwcap.h> defines them
+again. On 64-bit ARM only <sys/auxv.h> is included (as Chimera does). Regenerated for 0.33.0.
+
 --- a/src/core/others/ojph_arch.cpp
 +++ b/src/core/others/ojph_arch.cpp
-@@ -173,7 +173,6 @@ namespace ojph {
-       #if defined(__aarch64__) || defined(_M_ARM64) // 64-bit ARM
+@@ -178,9 +178,6 @@
+       #if defined(__aarch64__) || defined(_M_ARM64) || defined(_M_ARM64EC) // 64-bit ARM
  
          #include <sys/auxv.h>
--        #include <asm/hwcap.h>
+-        #ifdef OJPH_OS_LINUX
+-          #include <asm/hwcap.h>
+-        #endif
  
          bool init_cpu_ext_level(int& level) {
-           unsigned long hwcaps = getauxval(AT_HWCAP);
+           #ifdef OJPH_OS_LINUX

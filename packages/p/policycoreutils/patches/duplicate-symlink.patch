@@ -1,13 +1,18 @@
---- a/policycoreutisestatus/Makefile
+Leaves out the /usr/sbin/sestatus compatibility symlink: sestatus is installed once, as /usr/bin/sestatus.
+Regenerated for 3.12.1: upstream now makes the link only when BINDIR and SBINDIR differ, which they do here
+(the recipe passes SBINDIR=/usr/sbin).
+
+--- a/sestatus/Makefile
 +++ b/sestatus/Makefile
-@@ -28,10 +28,6 @@ install: all
+@@ -28,11 +28,6 @@
  	[ -d $(DESTDIR)$(MANDIR)/man5 ] || mkdir -p $(DESTDIR)$(MANDIR)/man5
  	-mkdir -p $(DESTDIR)$(BINDIR)
  	-mkdir -p $(DESTDIR)$(SBINDIR)
+-ifneq ($(BINDIR),$(SBINDIR))
 -	# Some tools hard code /usr/sbin/sestatus ; add a compatibility symlink
--	# install will overwrite a symlink, so create the symlink before calling
--	# install to allow distributions with BINDIR == SBINDIR
+-	# install will overwrite a symlink, so create it before installing.
 -	ln -sf --relative $(DESTDIR)$(BINDIR)/sestatus $(DESTDIR)$(SBINDIR)
+-endif
  	install -m 755 sestatus $(DESTDIR)$(BINDIR)
  	install -m 644 sestatus.8 $(DESTDIR)$(MANDIR)/man8
  	install -m 644 sestatus.conf.5 $(DESTDIR)$(MANDIR)/man5

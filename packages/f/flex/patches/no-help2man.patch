@@ -1,24 +1,27 @@
---- a/doc/Makefile.in.orig	2017-05-17 09:26:34.592412829 +0200
-+++ b/doc/Makefile.in	2017-05-17 09:27:07.176392146 +0200
-@@ -241,7 +241,6 @@ GETTEXT_MACRO_VERSION = @GETTEXT_MACRO_V
- GMSGFMT = @GMSGFMT@
- GMSGFMT_015 = @GMSGFMT_015@
- GREP = @GREP@
--HELP2MAN = @HELP2MAN@
- INDENT = @INDENT@
- INSTALL = @INSTALL@
- INSTALL_DATA = @INSTALL_DATA@
-@@ -872,11 +871,8 @@ uninstall-man: uninstall-man1
- .PRECIOUS: Makefile
+Use the prebuilt doc/flex.1 of the release: never regenerate it with help2man (not a build dependency).
+Rebased 2026-12-25 for 2.7.26: the rule now has no prerequisites and no commands.
+
+--- a/doc/Makefile.in
++++ b/doc/Makefile.in
+@@ -909,19 +909,8 @@
+ # page generation. 'help2man' strips directory prefix ("./") from the
+ # usage string, but not file extensions.
  
- 
--flex.1: $(top_srcdir)/configure.ac $(top_srcdir)/src/flex.skl $(top_srcdir)/src/options.c $(top_srcdir)/src/options.h | $(FLEX)
--	$(HELP2MAN) --name='$(PACKAGE_NAME)' --section=1 \
--	--source='The Flex Project' --manual='Programming' \
--	--output=$@ $(FLEX) \
--	|| rm -f $@
+-flex.1: $(top_srcdir)/configure.ac $(top_srcdir)/src/cpp-flex.skl $(top_srcdir)/src/options.c $(top_srcdir)/src/options.h
+-	( cd $(top_builddir)/src && \
+-	  prog_name=`echo '$(FLEX)' | sed 's|^$(top_builddir)/src/||'` && \
+-	  $(MAKE) $(AM_MAKEFLAGS) $$prog_name \
+-	)
+-	$(INSTALL) -m 700 $(FLEX) flex$(EXEEXT)
+-	$(HELP2MAN) \
+-	--name='$(PACKAGE_NAME)' \
+-	--section=1 \
+-	--source='The Flex Project' \
+-	--manual='Programming' \
+-	--output=$@ \
+-	./flex
++# FenrirOS: the release's prebuilt flex.1 is used as it is (no help2man in the build).
 +flex.1:
-+	$(INSTALL) -Dm644 doc/flex.1 $(DESTDIR)/usr/share/man/man1/flex.1
  
  # Tell versions [3.59,3.63) of GNU make to not export all variables.
  # Otherwise a system limit (for SysV at least) may be exceeded.

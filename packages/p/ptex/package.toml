@@ -4,25 +4,27 @@
 # libPtex.so and libPtex.a. The project links its tools and tests with Ptex_static when the static library is built; the sed makes that Ptex_dynamic,
 # so they link the shared library as before. ptex.pc gets Libs.private: -lz (libPtex.a needs zlib, and the file named no private library).
 name = "ptex"
-version = "2.4.3"
-release = 3
+version = "2.5.4"
+# 2026-12-25: 2.4.3 -> 2.5.4 (upstream minor release; the pre-rebuild update batch). Not built.
+release = 1
 summary = "Texture mapping library"
 license = "BSD-3-Clause"
 homepage = "https://ptex.us"
 patches = ["ver.patch"]
 hostdeps = ["cmake", "ninja", "doxygen", "pkgconf"]
-builddeps = ["zlib-ng-compat-devel"]
+# 2.5: Ptex compresses with libdeflate instead of zlib (find_package(libdeflate REQUIRED)).
+builddeps = ["libdeflate-devel"]
 
 source = [
-    { url = "https://github.com/wdas/ptex/archive/refs/tags/v2.4.3.tar.gz", sha256 = "435aa2ee1781ff24859bd282b7616bfaeb86ca10604b13d085ada8aa7602ad27" },
+    { url = "https://github.com/wdas/ptex/archive/refs/tags/v2.5.4.tar.gz", sha256 = "435c116ea5bbe6f0054f8227e204d255b2d91bf35786b007c77a894c729c1fbc" },
 ]
 
 setup = '''
 sed -i 's/set(PTEX_LIBRARY Ptex_static)/set(PTEX_LIBRARY Ptex_dynamic)/' CMakeLists.txt
 ! grep -q 'set(PTEX_LIBRARY Ptex_static)' CMakeLists.txt
-# ptex.pc names no private libraries: a static link (pkg-config --static) needs zlib, which libPtex.a does not carry
-sed -i 's/^Libs: -L"${libdir}" -l@PTEX_OUTPUT_NAME@$/&\nLibs.private: -lz/' src/build/ptex.pc.in
-grep -q '^Libs.private: -lz$' src/build/ptex.pc.in
+# ptex.pc names no private libraries: a static link (pkg-config --static) needs libdeflate, which libPtex.a does not carry
+sed -i 's/^Libs: -L"${libdir}" -l@PTEX_OUTPUT_NAME@$/&\nLibs.private: -ldeflate/' src/build/ptex.pc.in
+grep -q '^Libs.private: -ldeflate$' src/build/ptex.pc.in
 %cmake \
     -DPTEX_BUILD_SHARED_LIBS=ON \
     -DPTEX_BUILD_STATIC_LIBS=ON
