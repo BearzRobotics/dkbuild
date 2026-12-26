@@ -1,0 +1,45 @@
+# groff's X11 parts: gxditview (previews troff output in a window; `groff -X`) and xtotroff (makes groff font files from X fonts),
+# with gxditview's application defaults and FontMap-X11. Packaged 2026-12-25 (the user: build the parts that were left out): groff
+# was built --without-x. A recipe of its own because building them in groff would make a cycle (groff -> libxaw -> libxmu -> libxt
+# -> libsm -> util-linux -> asciidoctor -> ruby -> rust -> curl -> openldap -> groff), as avahi-ui is split from avahi. The same
+# groff source, configured with X; only these files are packaged (the rest is groff's). Not built yet.
+name = "groff-x11"
+version = "1.25.0"
+release = 1
+summary = "X11 previewer for groff output (gxditview, xtotroff)"
+license = "GPL-3.0-or-later"
+homepage = "https://www.gnu.org/software/groff"
+hostdeps = ["pkgconf", "perl", "bison", "texinfo"]
+builddeps = ["uchardet-devel", "libx11-devel", "libxaw-devel", "libxmu-devel", "libxt-devel"]
+rundeps = ["groff"]
+options = ["!check"]
+
+source = [
+    { url = "https://ftp.gnu.org/gnu/groff/groff-1.25.0.tar.gz", sha256 = "24d103a07eb79e418963bce206c8771b649871f83bda2fd4c2e65529c1c56921" },
+]
+
+setup = '''
+%configure \
+    --with-x \
+    --with-appdefdir=/usr/share/X11/app-defaults
+'''
+build = '''
+%make
+'''
+install = '''
+%make_install DESTDIR=/tmp/groff-all
+a=/tmp/groff-all
+# only what groff itself (built --without-x) does not ship
+for p in usr/bin/gxditview usr/bin/xtotroff usr/share/X11/app-defaults usr/share/groff/*/font/FontMap-X11 \
+         usr/share/man/man1/gxditview.1 usr/share/man/man1/xtotroff.1; do
+    for f in $a/$p; do
+        [ -e "$f" ] || continue
+        r=${f#$a}
+        mkdir -p "$pkgdir$(dirname "$r")"
+        cp -a "$f" "$pkgdir$r"
+    done
+done
+test -x "$pkgdir/usr/bin/gxditview"
+test -d "$pkgdir/usr/share/X11/app-defaults"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/groff-x11/COPYING"
+'''

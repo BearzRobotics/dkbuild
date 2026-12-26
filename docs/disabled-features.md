@@ -14,6 +14,8 @@ for now: it is written here with the reason, and in the recipe, so it can be bro
 | gdb | translations (`--disable-nls`) | 2026-12-25 | gdb is not translated; the only catalogs it would install are bfd.mo and opcodes.mo, which binutils ships (a file conflict) | not needed |
 | avr-binutils, avr-gcc, binutils-*-elf/-eabi, gcc-*-elf/-eabi, newlib-* | translations (`--disable-nls`) | 2026-12-25 | the catalogs have the native binutils' and gcc's names (bfd.mo, gcc.mo, ...): the packages would conflict | if they ever install under a target prefix |
 | avr-binutils, binutils-*-elf/-eabi | debuginfod (`--without-debuginfod`) | 2026-12-25 | debuginfod servers carry the debug info of distribution packages, not of bare-metal firmware | not needed |
+| libapparmor | Python and Perl bindings (`--without-python --without-perl`) | 2026-12-25 | FenrirOS uses SELinux; the library is there only because Lomiri programs link it, and the bindings are for AppArmor's own tools, which are not built | if AppArmor is ever offered |
+| util-linux | translated manual pages (po4a) | 2026-12-25 | po4a (a Perl tool with several Perl modules) is not in the tree yet; the English pages and the program translations are built | package po4a |
 | gegl | FFmpeg ops (`-Dlibav=disabled`) | 2026-12-25 | upstream's own default is off (meson_options.txt: "see: issue 324"); GIMP does not need them | when upstream turns them on |
 | gegl | mrg (`-Dmrg=disabled`) | 2026-12-25 | mrg has no releases (git only); it is for the gegl program's UI | a release of mrg, or the maintainer opts a snapshot in |
 | gegl | documentation (`-Ddocs=false`) | 2026-12-25 | the GEGL website (HTML operation reference), not manual pages | if wanted offline |

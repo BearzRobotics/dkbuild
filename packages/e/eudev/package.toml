@@ -13,7 +13,8 @@
 # 2026-12-17: 3.3.0 -> 3.3.2 (patch release)
 name = "eudev"
 version = "3.3.2"
-release = 1
+# r2 (2026-12-25, the user: build the parts that were left out): the manual pages (udev(7), udevadm(8), hwdb(7), ...).
+release = 2
 triggers = ["/usr/lib/udev/hwdb.d", "/etc/udev/hwdb.d"]
 summary = "Device manager (udev)"
 license = "GPL-2.0-or-later"
@@ -26,7 +27,7 @@ source = [
 ]
 
 setup = '''
-%configure --bindir=/usr/bin --sbindir=/usr/sbin --libdir=/usr/lib --libexecdir=/usr/lib --with-rootprefix=/usr --disable-manpages \
+%configure --bindir=/usr/bin --sbindir=/usr/sbin --libdir=/usr/lib --libexecdir=/usr/lib --with-rootprefix=/usr --enable-manpages \
     --enable-rule-generator --with-nobody-group=nogroup
 '''
 build = '''
@@ -36,4 +37,6 @@ install = '''
 %make_install
 LD_LIBRARY_PATH="$pkgdir/usr/lib" "$pkgdir/usr/bin/udevadm" hwdb --update --root="$pkgdir"
 test -s "$pkgdir/etc/udev/hwdb.bin"
+# r2: the manual pages (the release ships them made; --enable-manpages installs them)
+test -f "$pkgdir/usr/share/man/man8/udevadm.8"
 '''
