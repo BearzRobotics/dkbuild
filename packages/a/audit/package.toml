@@ -1,16 +1,21 @@
-# Linux Audit userspace: libaudit, auditd, auditctl, ausearch (needed by the SELinux tools): without Python and Go bindings, AppArmor and io_uring; auditd is not started by anything (no dinit service here yet). Needed by the Lomiri stack, version 4.2.1. Recipe written after Alpine
+# Linux Audit userspace: libaudit, auditd, auditctl, ausearch (needed by the SELinux tools): with Python bindings (r2), without Go bindings and AppArmor; auditd is not started by anything (no dinit service here yet). Needed by the Lomiri stack, version 4.2.1. Recipe written after Alpine
 # Linux's testing/audit (MIT-licensed APKBUILD and patches; the software's licence is LGPL-2.1-or-later).
 # Not built (queued, wip/queue): expect first-build fixes.
 # 2026-12-17: 4.2.1 -> 4.2.2 (patch release); both patches still apply
 name = "audit"
 version = "4.2.2"
-release = 1
+# r2 (2026-12-25, the user: build the parts that were left out): the Python bindings (audit and auparse modules, made with SWIG)
+#   in the subpackage audit-python: semanage (selinux-python's seobject) imports `audit` and crashed without it. io_uring on: tables
+#   that let auditctl and ausearch name io_uring operations (no library; the kernel headers). Still off, with reasons in
+#   docs/disabled-features.md: Go (one source file copied into the old GOPATH layout, which Go modules do not read) and AppArmor
+#   (FenrirOS uses SELinux).
+release = 2
 summary = "Linux Audit userspace: libaudit, auditd, auditctl, ausearch (needed by the SELinux tools)"
 license = "LGPL-2.1-or-later"
 homepage = "https://github.com/linux-audit/audit-userspace"
 patches = ["0003-all-get-rid-of-strndupa.patch", "fix-basename.patch"]
-hostdeps = ["make", "pkgconf", "autoconf", "automake", "libtool"]
-builddeps = ["libcap-ng-devel", "linux-headers"]
+hostdeps = ["make", "pkgconf", "autoconf", "automake", "libtool", "python", "swig"]
+builddeps = ["libcap-ng-devel", "linux-headers", "python-devel"]
 options = ["!check"]
 
 source = [
@@ -19,11 +24,19 @@ source = [
 
 setup = '''
 autoreconf -fvi
-%configure --runstatedir=/run --disable-zos-remote --enable-shared=audit --with-arm --with-aarch64 --with-libcap-ng=yes --with-python3=no --with-golang=no --with-apparmor=no --with-io_uring=no
+%configure --runstatedir=/run --disable-zos-remote --enable-shared=audit --with-arm --with-aarch64 --with-libcap-ng=yes --with-python3=yes --with-golang=no --with-apparmor=no --with-io_uring=yes
 '''
 build = '''
 %make
 '''
 install = '''
 %make_install
+# r2: the bindings semanage needs
+ls "$pkgdir"/usr/lib/python3*/site-packages/audit.py
+ls "$pkgdir"/usr/lib/python3*/site-packages/auparse*.so
 '''
+
+[subpackages.python]
+summary = "Python bindings of libaudit and libauparse"
+paths = ["/usr/lib/python3*"]
+depends = ["python"]
