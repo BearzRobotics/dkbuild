@@ -63,7 +63,13 @@ and 6c; `dkinstaller` writes them itself).
 - **Kernel command line:** `root=` (`/dev/...`, `UUID=`, `LABEL=`, `PARTUUID=`),
   `rootfstype=`, `rootflags=` (`subvol=@` for btrfs), `ro`/`rw`, `init=`,
   `resume=`, `rd.break=<stage>`, `rd.shell`, `rd.luks.uuid=` / `rd.luks.name=`,
-  `rd.lvm`, `rd.md`.
+  `rd.lvm`, `rd.md`. Everything the kernel does not take itself (`single`, the words after `--`) is handed to the
+  installed system's init as arguments, `KEY=value` words in its environment.
+- **Modules that must not load** (dkinitramfs r9, 2026-12-26): `modprobe.blacklist=MOD,MOD` (also `MOD:MOD`) keeps them out of
+  the initramfs (init loads the storage drivers with `modprobe -b`) and of the installed system: the names are written to
+  `/run/modprobe.d/kernel-cmdline-blacklist.conf`, and that `/run` is the installed system's (early-filesystems mounts it only
+  when it is not there). `module_blacklist=MOD,MOD` is the kernel's own word: it refuses to load them at all. The system's
+  `/usr/lib/modprobe.d` and `/etc/modprobe.d` are copied into the image, so a blacklist there applies before the root is mounted too.
 - **Hooks:** `pre-mount` and `post-mount` directories in the image, so a feature
   is a small script plus the tools it needs, and a missing tool is a build error
   of the image, not a boot failure.

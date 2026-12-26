@@ -223,6 +223,11 @@ for f in modules.builtin modules.builtin.modinfo modules.order; do [ -f "$MODDIR
 DEPMOD=$(command -v depmod 2> /dev/null) || DEPMOD=/usr/sbin/depmod
 [ -x "$DEPMOD" ] || die "depmod is needed"
 "$DEPMOD" -b "$R" "$RELEASE" || die "depmod failed"
+# the system's modprobe settings, so that modprobe here does what it does after boot: a module blacklisted there is not loaded
+# here either (init loads the storage drivers with modprobe -b), and options= lines apply
+for d in /usr/lib/modprobe.d /etc/modprobe.d; do
+    for f in "$ROOT$d"/*.conf; do [ -f "$f" ] && add_file "$d/${f##*/}"; done
+done
 # the device drivers init loads when the root is not there yet
 if [ -s "$W/devmods" ]; then sed 's|.*/||; s|\.ko$||' "$W/devmods" | sort -u > "$R/etc/modules.devices"; else : > "$R/etc/modules.devices"; fi
 echo "$RELEASE" > "$R/etc/release"
@@ -260,7 +265,8 @@ for base in "$ROOT/usr/lib/dkinitramfs/hooks" "$ROOT/etc/dkinitramfs/hooks"; do
             needs=$(sed -n 's/^#needs: *//p' "$h")
             for need in $needs; do
                 [ -x "$ROOT$need" ] || die "hook ${h##*/} needs $need, which is not in $ROOT/"
-                add_binary "$need"
+                # already in (the program list has lvm too): copying it again over the read-only copy fails unless root
+                [ -e "$R$need" ] || [ -L "$R$need" ] || add_binary "$need"
             done
         done
     done

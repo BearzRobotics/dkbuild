@@ -55,6 +55,9 @@ cat > "$W/tiny/sbin/init" <<'INIT'
 read -r cmdline < /proc/cmdline
 echo "DKTEST-INIT-OK $cmdline"
 echo "DKTEST-ARGS [$*] FOO=${FOO:-unset}"
+# what modprobe.blacklist= left in /run for the installed system (dash has no cat)
+bl=''; if [ -f /run/modprobe.d/kernel-cmdline-blacklist.conf ]; then while read -r l; do bl="$bl$l;"; done < /run/modprobe.d/kernel-cmdline-blacklist.conf; fi
+echo "DKTEST-BLACKLIST [$bl]"
 # the hand-over: init must have /dev/console as its input and output
 console=no
 [ /proc/$$/fd/0 -ef /dev/console ] && [ /proc/$$/fd/1 -ef /dev/console ] && console=yes
@@ -95,12 +98,17 @@ run sata "-device ahci,id=ahci -drive file=$W/ext4.img,if=none,id=s0,format=raw 
 run usb "-device qemu-xhci -drive file=$W/ext4.img,if=none,id=u0,format=raw -device usb-storage,drive=u0" "root=UUID=$UUID rootwait" 90; expect usb "DKTEST-INIT-OK" "root=UUID= on a USB stick (rootwait)"
 run part "-drive file=$W/gpt.img,if=virtio,format=raw" "root=PARTUUID=$PUUID rootwait"; expect part "DKTEST-INIT-OK" "root=PARTUUID= (GPT partition)"
 run args "$VIRTIO" "root=UUID=$UUID rootwait FOO=bar single -- --quiet -t extra"; expect args "DKTEST-ARGS \\[single --quiet -t extra\\] FOO=bar" "the kernel's leftover arguments and variables reach the real init"
+run bl "$VIRTIO" "root=UUID=$UUID rootwait modprobe.blacklist=foo:bar,baz_qux"; expect bl "DKTEST-BLACKLIST \\[blacklist foo;blacklist bar;blacklist baz_qux;\\]" "modprobe.blacklist= (with : and ,) reaches the installed system in /run/modprobe.d"
 run rw "$VIRTIO" "root=UUID=$UUID rootwait rw"; expect rw "DKTEST-INIT-OK" "rw is accepted"
 run fstype "$VIRTIO" "root=/dev/vda rootfstype=ext4 rootwait"; expect fstype "DKTEST-INIT-OK" "rootfstype= is used"
 echo "== what it says when it cannot"
 run missing "$VIRTIO" "root=UUID=00000000-0000-0000-0000-000000000000 rootdelay=3" 40; expect missing "cannot find the root device" "a root that is not there: the reason"; expect missing "a shell follows" "a root that is not there: a shell, not a hang or a panic"
 run noroot "$VIRTIO" "rootwait" 30; expect noroot "no root= on the kernel command line" "no root=: the reason"
 run noinit "-drive file=$W/noinit.img,if=virtio,format=raw" "root=/dev/vda rootwait" 40; expect noinit "has no /sbin/init" "a root without /sbin/init: the reason"
+# every common storage driver is built into the kernel (ahci, nvme, virtio_blk, usb-storage); VMware's PVSCSI is a module
+PVSCSI="-device pvscsi,id=pv -drive file=$W/ext4.img,if=none,id=p0,format=raw -device scsi-hd,drive=p0,bus=pv.0"
+run pvscsi "$PVSCSI" "root=LABEL=dkroot rootwait"; expect pvscsi "DKTEST-INIT-OK" "root=LABEL= on PVSCSI (a driver that is a module, loaded by init)"
+run blpv "$PVSCSI" "root=LABEL=dkroot rootdelay=6 modprobe.blacklist=vmw_pvscsi" 50; expect blpv "cannot find the root device" "modprobe.blacklist=vmw_pvscsi keeps that driver out (the root on PVSCSI is not found)"
 run brk "$VIRTIO" "root=UUID=$UUID rootwait rd.break=mount" 30; expect brk "rd.break=mount" "rd.break=mount stops before mounting"
 echo; [ "$fail" -eq 0 ] && echo "all dkinitramfs tests passed" || echo "$fail dkinitramfs test(s) FAILED"
 exit "$fail"

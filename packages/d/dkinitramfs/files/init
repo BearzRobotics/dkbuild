@@ -6,6 +6,8 @@
 #   rd.shell          a shell before anything is mounted
 #   rd.break=STAGE    a shell at premount (before the root is looked for), mount (found, not mounted) or pre-switch (mounted, before the hand-over)
 #   rd.debug          every command is printed
+#   modprobe.blacklist=MOD,MOD   modules that are not loaded, here and in the installed system (modprobe's own word; MOD:MOD works too)
+#   module_blacklist=MOD,MOD     the kernel's: it refuses to load them at all, whoever asks
 # When the root cannot be found or mounted, it says why and gives a shell on the console (exit tries again); it never hangs silently.
 #
 # The shell is dash; the programs are the system's own (util-linux, coreutils, kmod).
@@ -18,7 +20,7 @@ mount -t tmpfs -o mode=0755,nosuid,nodev tmpfs /run
 [ -c /dev/console ] && exec < /dev/console > /dev/console 2>&1
 [ -e /dev/fd ] || ln -s /proc/self/fd /dev/fd
 
-root='' rootfstype='' rootflags='' rwmode=ro initprog=/sbin/init rootwait='' rootdelay='' rd_shell='' rd_break='' rd_debug='' quiet=''
+root='' rootfstype='' rootflags='' rwmode=ro initprog=/sbin/init rootwait='' rootdelay='' rd_shell='' rd_break='' rd_debug='' quiet='' blacklist=''
 for arg in $(cat /proc/cmdline); do
     case $arg in
         root=*) root=${arg#root=} ;;
@@ -33,9 +35,17 @@ for arg in $(cat /proc/cmdline); do
         rd.break=*) rd_break=${arg#rd.break=} ;;
         rd.debug) rd_debug=1 ;;
         quiet) quiet=1 ;;
+        modprobe.blacklist=*) blacklist="$blacklist ${arg#modprobe.blacklist=}" ;;
     esac
 done
 [ -n "$rd_debug" ] && set -x
+# modprobe.blacklist=: modprobe reads the word itself, but only with commas between the names. Written out as a modprobe.d file
+# in /run, the names are kept from here on with either separator: the installed system keeps this /run (switch_root takes it
+# along), and its udev and modprobe read /run/modprobe.d too. The driver loop below asks modprobe to honour it (-b).
+if [ -n "$blacklist" ]; then
+    mkdir -p /run/modprobe.d
+    for m in $(echo "$blacklist" | tr ',:' '  '); do echo "blacklist $m"; done > /run/modprobe.d/kernel-cmdline-blacklist.conf
+fi
 say() { echo "dkinitramfs: $*"; }
 info() { [ -n "$quiet" ] || say "$*"; }
 
@@ -77,10 +87,11 @@ load_devices() {
     info "the root is not there yet: loading the storage and USB drivers"
     # the Hyper-V drivers only under Hyper-V: elsewhere their bus refuses to load, and each of them then fills the screen with "Unknown symbol"
     hyperv=''
-    modprobe -q hv_vmbus 2> /dev/null && hyperv=1
+    modprobe -b -q hv_vmbus 2> /dev/null && hyperv=1
     while read -r m; do
         case $m in hv_* | *hyperv*) [ -n "$hyperv" ] || continue ;; esac
-        modprobe -q "$m" 2> /dev/null
+        # -b: a module blacklisted (modprobe.blacklist=, the system's modprobe.d) is not loaded by name either
+        modprobe -b -q "$m" 2> /dev/null
     done < /etc/modules.devices
 }
 
