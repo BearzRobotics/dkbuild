@@ -1,0 +1,59 @@
+# Caddy of a build machine that sits behind a reverse proxy (installed as /etc/caddy/Caddyfile by
+# contrib/build-server/install-dinit.sh --repo-port PORT, which fills in the port and the repository folder).
+# The proxy (the Caddy of the machine with the website) holds the names and the certificates and forwards
+# repo.fenriros.dev here over plain HTTP on the home network:
+#     repo.fenriros.dev {
+#         reverse_proxy BUILD-MACHINE-ADDRESS:@PORT@
+#     }
+# So this Caddy gets no certificates and needs no names: it answers on @PORT@ for any Host header, and the firewall lets
+# only the proxy reach that port. The packages are signed (Packages.adb and every .apk), so apk checks them whatever the
+# transport. Contrib/build-server/Caddyfile.in is the other design: this machine facing the internet itself.
+{
+	# no admin interface (it would listen on localhost:2019)
+	admin off
+	# plain HTTP only: TLS ends at the proxy
+	auto_https off
+	# the proxy's address is the client's; keep the visitor's from X-Forwarded-For in the logs
+	servers {
+		trusted_proxies static private_ranges
+		client_ip_headers X-Forwarded-For
+	}
+}
+
+http://:@PORT@ {
+	# Two channels (docs/repositories.md): unstable is the repository as dkbuild writes it. Until the first stable snapshot is
+	# promoted (contrib/promote-stable.dksh), /stable/ serves the same files (2026-12-16, the user); then point its root at the
+	# snapshot's stable/current. The old address /x86_64/... is unstable, so machines set up before the channels keep
+	# working. Only <arch>/ below each root and robots.txt are served: no listing, no other folders.
+	handle_path /unstable/* {
+		root * @REPO@
+		@notrepo not path /x86_64/*
+		respond @notrepo 404
+		file_server
+	}
+	handle_path /stable/* {
+		root * @REPO@
+		@notrepo not path /x86_64/*
+		respond @notrepo 404
+		file_server
+	}
+	handle /x86_64/* {
+		root * @REPO@
+		file_server
+	}
+	handle /robots.txt {
+		root * @REPO@
+		file_server
+	}
+	handle {
+		respond 404
+	}
+	header X-Content-Type-Options nosniff
+	log {
+		output file /var/log/caddy/repo-access.log {
+			roll_size 50MiB
+			roll_keep 20
+			roll_keep_for 2160h
+		}
+	}
+}

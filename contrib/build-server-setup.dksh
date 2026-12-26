@@ -131,7 +131,9 @@ fn systemStep(what, argv) {
 	act(what, argv)
 }
 
-const vars = {BASE: base, USER: user, DOMAIN: domain, REPOHOST: repohost, MEM: mem}
+# TREE and HOME: the service templates are shared with install-dinit.sh, which serves other layouts; here the tree is
+# base/src and the build account's home is base
+const vars = {BASE: base, USER: user, DOMAIN: domain, REPOHOST: repohost, MEM: mem, TREE: "${base}/src", HOME: base}
 
 # ---- 0. what this machine is ---------------------------------------------------------------------------------------
 say("build server setup: base ${base}, account ${user}, site ${domain} and www.${domain}, repository ${repohost}")
@@ -236,6 +238,7 @@ for (f in ["dkbuild-cgroup", "dkbuild-world"]) {
 	putFile("/etc/dinit.d/${f}", render(file.read("${treeDir}/contrib/build-server/dinit.d/${f}"), vars), "644")
 }
 putFile("/etc/dinit.d/dkbuild-cgroup.sh", file.read("${treeDir}/contrib/build-server/dinit.d/dkbuild-cgroup.sh"), "755")
+putFile("/etc/dinit.d/dkbuild-world.sh", render(file.read("${treeDir}/contrib/build-server/dinit.d/dkbuild-world.sh"), vars), "755")
 putFile("/etc/dkbuild/env", render(file.read("${treeDir}/contrib/build-server/dinit.d/dkbuild.env"), vars), "644")
 putFile("/etc/dkbuild/cgroup.conf", "# the memory limit of the build group (dkbuild-cgroup service); leave room for the system\nMEMORY_MAX=${mem}\n", "644")
 

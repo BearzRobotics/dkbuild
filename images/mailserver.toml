@@ -1,0 +1,64 @@
+# PRIVATE: the ISO of the project's own mail and web server (the user, 2026-12-25). Not for release: it names addresses of the home network. NOT built or tested.
+# images/server.toml with the server's software on the disc: mox (mail), prosody (XMPP), Caddy and zine (the website, and the reverse proxy that sends
+# repo.fenriros.dev to the build server), and docker (moby, compose). The machine gets the static address 192.168.1.167, set while installing.
+# Its packages come from the build server over the home network (the http lines below), not from repo.fenriros.dev: that name will lead to this machine's own
+# Caddy, which does not exist before the install, and reaching our own public name from inside needs the router to hairpin. The packages and the index are
+# signed with the project key and apk checks them over HTTP too. The build server lets the home network (192.168.1.0/24) reach port 8080 (contrib/build-server/install-dinit.sh --proxy).
+# Nothing of the server's software is enabled: mox needs `mox quickstart`, prosody and Caddy their configuration, docker is enabled when it is wanted
+# (dinitctl enable mox | prosody | caddy | docker). The rest as images/server.toml (base list kept in step by hand).
+name     = "mailserver"
+arch     = "x86_64"
+hostname = "fenriros-mail"
+label    = "FENRIROS_MAIL"
+packages = [
+    "base", "base-net", "dksysconf", "openssh", "openssh-server", "curl", "linux", "kernel-keep", "dkinitramfs", "live-initramfs", "dkinstaller",
+    "firmware-linux-meta", "cpu-microcode", "cron-maintenance", "base-doc", "man-pages-posix", "dkman", "msedit",
+    # dkconsole on the virtual terminals, with util-terminal (the user, 2026-12-17)
+    "dkconsole", "util-terminal",
+    # ZFS on every ISO (the user, 2026-12-13): the installer offers it when these are on the disc
+    "zfs", "zfs-initramfs",
+    # the guard: firewall, SELinux, intrusion bans, audit, time, logs
+    "firewalld", "libselinux", "policycoreutils", "selinux-python", "selinux-policy-targeted", "fail2ban", "audit", "logrotate", "sysklogd", "chrony", "server-config",
+    # boot loaders, as on the other discs (2026-12-19: without them the installer refused GRUB and systemd-boot on a UEFI disk)
+    "dklilo", "dklilo-doc", "grub", "grub-i386-pc", "grub-x86_64-efi", "grub-doc", "systemd-boot", "efibootmgr",
+    # disks and hardware: look at their health and temperatures
+    "btrfs-progs", "smartmontools", "lm-sensors", "nvme-cli", "hdparm", "pciutils", "usbutils", "dmidecode", "iproute2", "iputils", "net-tools",
+    "htop", "ncdu", "lsof", "strace", "tmux", "rsync", "vim",
+    # the server's own software (the user, 2026-12-25); none of it enabled
+    "mox", "mox-doc", "prosody", "prosody-doc", "caddy", "zine", "git",
+    "moby", "moby-doc", "docker-cli", "docker-compose", "docker-buildx",
+]
+unwanted = ["networkmanager"]
+services = ["udevd", "udev-trigger", "udev-settle", "modules", "keymap", "sysctl", "dhcpcd", "syslogd", "crond", "chronyd", "firewalld", "fail2ban", "auditd", "audit-rules"]
+issue    = """
+FenrirOS mail server \\r (\\l)
+Install with:  sudo dkinstall   (choose ssh by key, and paste your public key)
+Live user: live  (no password; sudo works).
+"""
+target_issue = """
+FenrirOS server \\n (\\l)
+Authorised use only. ssh by public key. Failed logins are logged and banned.
+"""
+# dkconsole on tty2 to tty6 (the user, 2026-12-17); tty1 and the serial console stay on agetty, so a server whose dkconsole fails can still be logged into.
+console       = "dkconsole"
+console_first = 2
+console_vts   = 6
+# The build server on the home network (192.168.1.173, port 8080, plain HTTP; the packages are signed). stable serves the same files as unstable until the
+# first snapshot is promoted (docs/repositories.md). The public address is kept as a comment, for a machine that is moved off the home network.
+repositories = [
+    "http://192.168.1.173:8080/stable/x86_64/Packages.adb",
+    "# the public address of the same repository (through this machine's own Caddy once it serves repo.fenriros.dev):",
+    "#https://repo.fenriros.dev/stable/x86_64/Packages.adb",
+]
+target_repositories = [
+    "http://192.168.1.173:8080/stable/x86_64/Packages.adb",
+    "# the public address of the same repository (through this machine's own Caddy once it serves repo.fenriros.dev):",
+    "#https://repo.fenriros.dev/stable/x86_64/Packages.adb",
+]
+output    = ["iso"]
+autologin = "live"
+
+[[users]]
+name     = "live"
+groups   = ["wheel", "video", "render", "audio", "input", "plugdev"]
+password = "empty"
