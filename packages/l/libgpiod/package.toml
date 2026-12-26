@@ -2,30 +2,38 @@
 # cports is BSD-2-Clause, Copyright (c) Chimera Linux contributors.
 # needed by: avrdude (programming over the GPIO pins of a Raspberry Pi-like board).
 name = "libgpiod"
-version = "2.2.2"
-release = 2
+version = "2.3.2"
+# 2026-12-25: 2.2.2 -> 2.3.2 (upstream minor release; the pre-rebuild update batch). Not built.
+release = 1
 summary = "C library and tools for the linux GPIO character device"
 license = "LGPL-2.1-or-later"
 homepage = "https://git.kernel.org/pub/scm/libs/libgpiod/libgpiod.git"
 # r2 (2026-12-18): the build ran the base image's /usr/bin/help2man with the tree's perl 5.44, which has no Locale::gettext ("Can't locate Locale/gettext.pm"); help2man is a hostdep now, and brings perl-locale-gettext for 5.44.
-hostdeps = ["autoconf-archive", "automake", "help2man", "linux-headers", "pkgconf", "libtool"]
+hostdeps = ["help2man", "linux-headers", "meson", "ninja", "pkgconf"]
+builddeps = ["libedit-devel"]
 
 source = [
-    { url = "https://git.kernel.org/pub/scm/libs/libgpiod/libgpiod.git/snapshot/libgpiod-2.2.2.tar.gz", sha256 = "d0b1380c3cbabbb49b82f709b3288376d98347d4436613407d19cc4cbbfc45a6" },
+    { url = "https://git.kernel.org/pub/scm/libs/libgpiod/libgpiod.git/snapshot/libgpiod-2.3.2.tar.gz", sha256 = "ca9bf015b809bd2b368557fa6401527f4be139fa4b23028b4214bf364139cafd" },
 ]
 
 setup = '''
-autoreconf -if -W none
-%configure \
-    --enable-tools=yes
+# 2.3 builds with meson (autotools is gone). As before: the library and the tools; now also gpioset's interactive mode
+# (libedit) and the C++ bindings. Not built, as before: the GLib bindings and gpio-manager (a D-Bus service, with its
+# systemd unit), and the tests (they need the gpio-sim kernel module and root).
+%meson \
+    -Dtools=enabled \
+    -Dgpioset-interactive=enabled \
+    -Dbindings-cxx=enabled \
+    -Dbindings-glib=disabled \
+    -Ddbus=disabled \
+    -Dintrospection=disabled \
+    -Dsystemd=disabled \
+    -Dtests=disabled
 '''
 build = '''
-%make
-'''
-check = '''
-%make check
+%meson_build
 '''
 install = '''
-%make_install
+%meson_install
 install -Dm644 COPYING "$pkgdir/usr/share/licenses/libgpiod/COPYING"
 '''
