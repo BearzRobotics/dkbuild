@@ -20,8 +20,12 @@ source = [
     { url = "https://ftp.gnu.org/gnu/sed/sed-4.10.tar.xz", sha256 = "b8e72182b2ec96a3574e2998c47b7aaa64cc20ce000d8e9ac313cc07cecf28c7" },
 ]
 
+# 2026-12-26: AUTOPOINT=true, as in guile r2. configure.ac names gettext 0.19.2, so autopoint -f copied that
+# version's m4 files (threadlib.m4, wint_t.m4, ...) over the tarball's newer gnulib ones, and autoconf stopped with
+# "undefined or overquoted macro: gl_ANYTHREADLIB_EARLY / gl_PTHREADLIB / gl_WEAK_SYMBOLS / gl_TYPE_WINT_T_PREREQ".
 setup = '''
-autoreconf -if -W none
+AUTOPOINT=true autoreconf -if -W none
+grep -q 'gl_ANYTHREADLIB_EARLY' m4/threadlib.m4
 %configure \
     --enable-acl \
     gl_cv_func_working_acl_get_file=yes \
