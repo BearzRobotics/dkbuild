@@ -33,7 +33,11 @@ version = "23.1.8"
 # The description no longer says "X86 and AMDGPU targets" (every backend has been built since r2).
 # It is built against binutils' plugin-api.h (the linker plugin interface, GPL-3.0-or-later; only the header is used,
 # as Arch, Debian and Fedora build it), taken from the binutils release tarball the binutils recipe uses.
-release = 2
+# r3 (2026-12-26): LLVMgold.so moves from llvm-clang to the main package. LLVMExports.cmake (llvm-devel) imports it
+# as the target LLVMgold and stops when the file is missing, so a build root with llvm and llvm-devel but not
+# llvm-clang failed to configure (spirv-llvm-translator 23.1.4-r2). llvm-clang depends on llvm, so clang still
+# finds the plugin for LTO with mold.
+release = 3
 summary = "LLVM libraries and tools"
 description = "LLVM with Clang, LLD, compiler-rt, libunwind, libc++abi and libc++ (every LLVM backend, experimental ones too)."
 license = "Apache-2.0 WITH LLVM-exception"
@@ -146,7 +150,8 @@ test -f "$pkgdir/usr/lib/LLVMgold.so"
 # with clang, which cannot link without it.
 [subpackages.clang]
 summary = "C and C++ compiler"
-paths   = ["/usr/bin/clang*", "/usr/bin/cc", "/usr/bin/c++", "/usr/lib/libclang*", "/usr/lib/LLVMgold.so", "/usr/lib/clang", "/usr/libexec", "/usr/share/clang", "/usr/share/man/man1/clang.1"]
+paths   = ["/usr/bin/clang*", "/usr/bin/cc", "/usr/bin/c++", "/usr/lib/libclang*", "/usr/lib/clang", "/usr/libexec", "/usr/share/clang", "/usr/share/man/man1/clang.1"]
+depends = ["llvm"]
 
 [subpackages.lld]
 summary = "LLVM linker"
