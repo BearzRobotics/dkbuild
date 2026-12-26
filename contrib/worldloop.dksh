@@ -8,10 +8,16 @@
 # it. With OOMPolicy=continue only the compiler dies, and that one package fails.
 # Logs: work/world<n>.log, work/prune<n>.log, one summary line per pass in work/worldloop.log.
 # DKBUILD_FAST_WORK (build roots on a faster disk) is taken from the environment; unset, they go in work/.
+# DKBUILD_PARALLEL is how many builds run at once (world -P; default 1). Big recipes (jobs:N) run alone whatever it says.
 
 cd "${sys.scriptDir()}/.."
 mkdir -p work
 env.DKBUILD_FAST_WORK = "DKBUILD_FAST_WORK" in env ? env.DKBUILD_FAST_WORK : ""
+const parallel = "DKBUILD_PARALLEL" in env && env.DKBUILD_PARALLEL != "" ? env.DKBUILD_PARALLEL : "1"
+if (!regex('^[1-9][0-9]*$').test(parallel)) {
+	file.write("work/worldloop.err", "DKBUILD_PARALLEL must be a number from 1, not ${parallel}\n")
+	exit(1)
+}
 # repo/x86_64 may be a link to another disk: do not start when it leads nowhere
 if (!isDir("repo/x86_64/")) {
 	file.write("work/worldloop.err", "repo/x86_64 is missing (disk not mounted?)\n")
@@ -38,7 +44,7 @@ const last = n + 16
 while (n <= last) {
 	set +e
 	./zig-out/bin/dkbuild prune &> "work/prune${n}.log"
-	./zig-out/bin/dkbuild world --keep-going --color=always &> "work/world${n}.log"
+	./zig-out/bin/dkbuild world -P "${parallel}" --keep-going --color=always &> "work/world${n}.log"
 	const rc = status()
 	set -e
 	const failed = int($(grep -ac BuildFailed "work/world${n}.log" || true))

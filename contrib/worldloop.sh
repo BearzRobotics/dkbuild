@@ -8,9 +8,12 @@
 # it. With OOMPolicy=continue only the compiler dies, and that one package fails.
 # Logs: work/world<n>.log, work/prune<n>.log, one summary line per pass in work/worldloop.log.
 # DKBUILD_FAST_WORK (build roots on a faster disk) is taken from the environment; unset, they go in work/.
+# DKBUILD_PARALLEL is how many builds run at once (world -P; default 1). Big recipes (jobs:N) run alone whatever it says.
 cd "$(dirname "$0")/.." || exit 1
 mkdir -p work
 export DKBUILD_FAST_WORK="${DKBUILD_FAST_WORK-}"
+parallel=${DKBUILD_PARALLEL:-1}
+case $parallel in 0* | *[!0-9]*) echo "DKBUILD_PARALLEL must be a number from 1, not $parallel" > work/worldloop.err; exit 1 ;; esac
 # repo/x86_64 may be a link to another disk: do not start when it leads nowhere
 [ -d repo/x86_64/ ] || { echo "repo/x86_64 is missing (disk not mounted?)" > work/worldloop.err; exit 1; }
 # Wait for whatever builds or prunes in this tree: dkbuild holds this lock while it does. (A search of the process
@@ -33,7 +36,7 @@ done
 last=$((n+16))
 while [ "$n" -le "$last" ]; do
     ./zig-out/bin/dkbuild prune > "work/prune$n.log" 2>&1
-    ./zig-out/bin/dkbuild world --keep-going --color=always > "work/world$n.log" 2>&1
+    ./zig-out/bin/dkbuild world -P "$parallel" --keep-going --color=always > "work/world$n.log" 2>&1
     rc=$?
     echo "pass $n exit=$rc failed=$(grep -ac BuildFailed "work/world$n.log")" >> work/worldloop.log
     [ "$rc" -eq 0 ] && break

@@ -12,6 +12,7 @@
 #     --tree DIR    the dkbuild tree (default: the one this script is in)
 #     --user NAME   the account the builds run as (default: the tree's owner); its home holds the signing key
 #     --mem SIZE    memory limit of the build group (default: the RAM less 4 GiB, so the system keeps some)
+#     --parallel N  builds at once in the world loop (default 1; big recipes, jobs:N, run alone anyway)
 #     --root DIR    write under DIR instead of / (to look at the result)
 #
 #   The repository behind a reverse proxy (this machine builds; another machine's Caddy holds the names and the
@@ -35,6 +36,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 tree=$(cd "$here/../.." && pwd)
 user=
 mem=
+parallel=1
 prefix=
 apply=false
 port=
@@ -45,12 +47,13 @@ while [ $# -gt 0 ]; do
     case $1 in
     --apply) apply=true ;;
     --enable) enable=true ;;
-    --tree | --user | --mem | --root | --repo-port | --proxy)
+    --tree | --user | --mem | --parallel | --root | --repo-port | --proxy)
         [ $# -ge 2 ] || die "$1 needs a value"
         case $1 in
         --tree) tree=$2 ;;
         --user) user=$2 ;;
         --mem) mem=$2 ;;
+        --parallel) parallel=$2 ;;
         --root) prefix=$2 ;;
         --repo-port) port=$2 ;;
         --proxy) proxy=$2 ;;
@@ -77,6 +80,7 @@ fi
 for v in "$tree" "$user" "$home" "$mem"; do
     case $v in *[!A-Za-z0-9._/-]*) die "'$v' has characters other than letters, digits and . _ / -" ;; esac
 done
+case $parallel in 0* | *[!0-9]* | "") die "--parallel takes a number from 1" ;; esac
 [ -z "$prefix" ] || [ -d "$prefix" ] || die "--root $prefix is not a folder"
 repo=
 if [ -n "$port" ]; then
@@ -98,7 +102,7 @@ if $apply && [ -z "$prefix" ] && [ "$(id -u)" != 0 ]; then
     die "--apply writes to /etc: run it as root (sudo $0 --apply)"
 fi
 
-echo "tree $tree, account $user (home $home), memory limit $mem"
+echo "tree $tree, account $user (home $home), memory limit $mem, $parallel build(s) at once"
 $apply || echo "plan only (nothing is changed; add --apply)"
 
 src=$here/dinit.d
@@ -108,7 +112,7 @@ changed=0
 
 # put TEMPLATE DEST MODE: fill in the template and write it when it differs
 put() {
-    sed -e "s|@TREE@|$tree|g" -e "s|@USER@|$user|g" -e "s|@HOME@|$home|g" -e "s|@PORT@|$port|g" -e "s|@REPO@|$repo|g" \
+    sed -e "s|@TREE@|$tree|g" -e "s|@USER@|$user|g" -e "s|@HOME@|$home|g" -e "s|@PORT@|$port|g" -e "s|@REPO@|$repo|g" -e "s|@PARALLEL@|$parallel|g" \
         "$1" > "$tmp/f"
     dest=$prefix$2
     if [ -f "$dest" ] && cmp -s "$tmp/f" "$dest"; then
