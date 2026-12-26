@@ -1,0 +1,46 @@
+# orca: GNOME's screen reader and magnifier companion (speech through speech-dispatcher, braille through brltty's BrlAPI with liblouis
+# contraction, mouse review through libwnck, math through MathCAT). Written 2026-12-26 (the user: an accessibility package).
+# Every optional piece upstream checks for is packaged and on: dasbus (required), speechd, brlapi, louis, psutil, babel, Wnck, and MathCAT
+# (on by default: the subproject subprojects/mathcat-py is a Rust Python extension built with cargo; its crates are vendored on the host
+# by cargodeps). Upstream pins the mathcat crate at 0.7.6-rc.3, a pre-release crate this orca release is made for.
+# Spiel speech (-Dspiel) stays off as upstream's default: upstream calls it experimental.
+# Inert: orca starts only when asked. The /etc/xdg/autostart entry runs it only in GNOME, MATE, Unity and Cinnamon sessions and only when
+# the screen-reader-enabled GSettings key is set; the systemd user unit is not used on this system. Not built yet: expect first-build fixes.
+name = "orca"
+version = "51.2"
+release = 1
+summary = "Screen reader for the GNOME desktop and other AT-SPI applications"
+license = "LGPL-2.1-or-later AND MIT"
+homepage = "https://orca.gnome.org"
+hostdeps = ["meson", "pkgconf", "python", "gettext", "itstool", "rust", "glib-devel"]
+# what meson checks by importing them in python, so they are in the build root too
+builddeps = ["at-spi2-core-devel", "python-gobject-devel", "python-devel", "gtk+3-devel", "python-dasbus", "speechd", "brltty", "liblouis",
+    "python-psutil", "python-babel", "libwnck-devel", "gstreamer-devel"]
+rundeps = ["python", "python-gobject", "at-spi2-core", "gtk+3", "python-dasbus", "speechd", "brltty", "liblouis", "python-psutil",
+    "python-babel", "libwnck", "gstreamer", "gst-plugins-base"]
+options = ["!check", "cargodeps"]
+
+source = [
+    { url = "https://download.gnome.org/sources/orca/51/orca-51.2.tar.xz", sha256 = "5051c84a2892d80ded876404dbb712b7dbf7b9276ee56fedffdf66df40f0e2d2" },
+]
+
+environment = '''
+export CARGO_HOME=/tmp/cargo-home CARGO_NET_OFFLINE=true
+'''
+setup = '''
+%meson -Dmathcat=true -Dspiel=false
+# meson only reports the optional Python modules: stop if one was not found
+for m in 'speech output: yes' 'braille output: yes' 'contracted braille: yes' 'mouse review: yes' 'system information commands: yes' \
+         'language display names: yes' 'mathcat: yes'; do
+    grep -q "$m" build/meson-logs/meson-log.txt || { echo "orca setup: no '$m'"; exit 1; }
+done
+'''
+build = '''
+%meson_build
+'''
+install = '''
+%meson_install
+test -x "$pkgdir/usr/bin/orca"
+ls "$pkgdir"/usr/lib/python3*/site-packages/orca/libmathcat_py.so
+test -d "$pkgdir/usr/share/mathcat/Rules"
+'''

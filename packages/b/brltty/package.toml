@@ -1,0 +1,53 @@
+# brltty: the braille display daemon (refreshable braille displays on the console and, through BrlAPI, for screen readers such as orca) and
+# libbrlapi, with its Python bindings (`brlapi`, Cython). Written 2026-12-26 for orca's braille output.
+# On: every braille and speech driver upstream builds, USB (libusb), HID (libudev), Bluetooth (bluez), ALSA, ICU, expat (CLDR tables),
+# liblouis contraction, GPM, polkit (BrlAPI authorization), X11 (xbrlapi and the XWindow driver), eSpeak NG and speech-dispatcher speech.
+# Off: the Java, OCaml, Lisp, Emacs, Lua and Tcl BrlAPI bindings: no package uses them; orca needs only the Python one.
+# Inert (servers ship inert): `make install` plus the messages and polkit policy only; upstream's systemd units and the udev rules that start
+# brltty when a display is plugged in (install-systemd, install-udev) are not installed, and no service is enabled. Start it with `brltty`.
+# Not built yet: expect first-build fixes.
+name = "brltty"
+version = "6.9.1"
+release = 1
+summary = "Braille display daemon and BrlAPI library"
+license = "LGPL-2.1-or-later"
+homepage = "https://brltty.app"
+hostdeps = ["pkgconf", "python", "python-cython", "python-setuptools"]
+builddeps = ["alsa-lib-devel", "bluez-devel", "dbus-devel", "espeak-ng-devel", "eudev-devel", "gpm-devel", "icu-devel", "libexpat-devel",
+    "liblouis-devel", "libusb-devel", "libx11-devel", "libxaw-devel", "libxfixes-devel", "libxt-devel", "libxtst-devel", "ncurses-devel",
+    "polkit-devel", "python-devel", "speechd-devel"]
+options = ["!check"]
+
+source = [
+    { url = "https://brltty.app/archive/brltty-6.9.1.tar.xz", sha256 = "cf4619ce1471690e4ecc5544ee6289cef6c5bdf5855a1ac8dcc63f5beedf108d" },
+]
+
+setup = '''
+%configure \
+    --disable-java-bindings \
+    --disable-ocaml-bindings \
+    --disable-lisp-bindings \
+    --disable-emacs-bindings \
+    --disable-lua-bindings \
+    --disable-tcl-bindings \
+    --disable-stripping
+# configure only warns when a library is missing (and its summary then still says "yes"): stop on the warnings for what this needs
+for w in 'icu support not available' 'polkit support not available' 'Cython compiler not found' 'Python BrlAPI bindings not included' \
+         'x11 support not available' 'Bluetooth I/O support not available' 'libudev support not available' \
+         'Human Interface Device I/O support not available' 'eSpeak-NG package not found' 'speech-dispatcher package not found'; do
+    if grep -q "WARNING: $w" config.log; then echo "brltty configure: $w"; exit 1; fi
+done
+grep -q 'pcm-package: alsa' config.log
+'''
+build = '''
+%make
+'''
+install = '''
+make INSTALL_ROOT="$pkgdir" install install-messages install-polkit
+test -f "$pkgdir/usr/lib/libbrlapi.a"
+test -x "$pkgdir/usr/bin/brltty"
+ls "$pkgdir"/usr/lib/python3*/site-packages/brlapi*.so
+# the eSpeak NG and speech-dispatcher speech drivers
+test -f "$pkgdir/usr/lib/brltty/libbrlttysen.so"
+test -f "$pkgdir/usr/lib/brltty/libbrlttyssd.so"
+'''

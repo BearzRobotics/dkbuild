@@ -1,0 +1,37 @@
+# liblouis: the braille translator and back-translator (contracted and computer braille for many languages), with its Python bindings
+# (`louis`, ctypes). Written 2026-12-26 for orca (contracted braille) and brltty (LibLouis contraction tables).
+# --enable-ucs4: 4-byte characters, so text outside the Basic Multilingual Plane (math alphanumerics, emoji) translates; Fedora and
+# Debian build it so too. The Python module is installed from python/ with pip after make has written its louis/__init__.py.
+name = "liblouis"
+version = "3.40.0"
+release = 1
+summary = "Braille translator and back-translator library"
+license = "LGPL-2.1-or-later AND GPL-3.0-or-later"
+homepage = "https://liblouis.io"
+hostdeps = ["pkgconf", "help2man", "python", "python-setuptools"]
+builddeps = ["libyaml-devel"]
+rundeps = []
+
+source = [
+    { url = "https://github.com/liblouis/liblouis/releases/download/v3.40.0/liblouis-3.40.0.tar.gz", sha256 = "0527738de38be935dca6e9e0031d4700a07cb4ccf6e078939f330268bd482231" },
+]
+
+setup = '''
+# python/louis/Makefile reads the library's soname with "source ../../liblouis/liblouis.la; sed ...": dash (/bin/sh) has no `source`,
+# and as the two are joined by ";" the module was written with an empty library name. `.` is the POSIX spelling.
+sed -i 's|source \.\./\.\./liblouis/liblouis\.la|. ../../liblouis/liblouis.la|' python/louis/Makefile.in
+grep -q '^	\. \.\./\.\./liblouis/liblouis\.la' python/louis/Makefile.in
+%configure --enable-ucs4 --enable-shared --enable-static
+'''
+build = '''
+%make
+grep -q '_loader\["liblouis\.so\.[0-9]' python/louis/__init__.py
+'''
+install = '''
+%make_install
+cd python
+python3 -m pip install --no-deps --no-build-isolation --no-index --no-compile \
+    --root "$pkgdir" --prefix /usr .
+test -f "$pkgdir"/usr/lib/python3*/site-packages/louis/__init__.py
+test -f "$pkgdir/usr/lib/liblouis.a"
+'''
