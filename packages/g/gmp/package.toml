@@ -4,7 +4,11 @@
 # dependency names (they are Chimera's) before building.
 name = "gmp"
 version = "6.3.0"
-release = 2
+# r3 (2026-12-25): --enable-fat. Without it configure tunes the assembly to the CPU of the machine that builds it: r2, built on a newer CPU,
+#   used BMI2/ADX instructions, and on the build server (Core i7-920) every program that multiplies through GMP died with SIGILL,
+#   among them coreutils' expr (static), so configure scripts computed empty numbers (libffi: FFI_VERSION_NUMBER). A fat build
+#   carries the code for every x86-64 CPU and picks one at run time (as Arch and Alpine build it). The install proves the option took.
+release = 3
 summary = "Library for arbitrary precision arithmetic"
 license = "LGPL-3.0-or-later OR GPL-2.0-or-later"
 homepage = "https://gmplib.org"
@@ -18,7 +22,8 @@ source = [
 
 setup = '''
 %configure \
-    --enable-cxx
+    --enable-cxx \
+    --enable-fat
 '''
 build = '''
 %make
@@ -28,4 +33,6 @@ check = '''
 '''
 install = '''
 %make_install
+# r3: a fat build (runtime CPU choice), not one tuned to the build machine
+grep -q '^#define WANT_FAT_BINARY 1' config.h
 '''
