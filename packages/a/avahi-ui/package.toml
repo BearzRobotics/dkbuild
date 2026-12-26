@@ -7,30 +7,39 @@
 # them on; only these parts are installed (the rest is avahi's).
 name = "avahi-ui"
 version = "0.8"
-release = 2
+# r3 (2026-12-25, the user: build the parts that were left out): the service-type database (/usr/lib/avahi/service-types.db: service
+#   types by name, for avahi-browse and avahi-discover), which avahi builds only with Python and gdbm both on: python-gdbm writes it at
+#   build time and avahi-discover reads it through dbm. And the manual pages of these programs (shipped made; xmltoman stays off).
+release = 3
 summary = "Avahi GTK dialogs, service browsers and Python bindings"
 license = "LGPL-2.1-or-later"
 homepage = "https://avahi.org"
-hostdeps = ["autoconf", "automake", "libtool", "pkgconf", "gettext", "python", "python-gobject", "python-dbus", "gobject-introspection", "glib-devel"]
-builddeps = ["avahi-devel", "dbus-devel", "libexpat-devel", "glib-devel", "libcap-devel", "libdaemon-devel", "libevent-devel", "gtk+3-devel", "gobject-introspection", "python-devel"]
-rundeps = ["avahi", "python", "python-gobject", "python-dbus", "gtk+3"]
+hostdeps = ["autoconf", "automake", "libtool", "pkgconf", "gettext", "python", "python-gobject", "python-dbus", "gobject-introspection", "glib-devel", "python-gdbm"]
+builddeps = ["avahi-devel", "dbus-devel", "gdbm-devel", "libexpat-devel", "glib-devel", "libcap-devel", "libdaemon-devel", "libevent-devel", "gtk+3-devel", "gobject-introspection", "python-devel"]
+rundeps = ["avahi", "python", "python-gdbm", "python-gobject", "python-dbus", "gtk+3"]
 options = ["!check"]
 
 source = [
     { url = "https://github.com/lathiat/avahi/releases/download/v0.8/avahi-0.8.tar.gz", sha256 = "060309d7a333d38d951bc27598c677af1796934dbd98e1024e7ad8de798fedda" },
+    # r3: the script that makes the service-type database, from the v0.8 tag; the 0.8 release tarball leaves it out (its Makefile still runs it)
+    { url = "https://raw.githubusercontent.com/lathiat/avahi/v0.8/service-type-database/build-db", sha256 = "83edd888ccc464ab032134a45b7ded3bc43cb1dda2cd921ff47b01949d98ed7c", unpack = false },
 ]
 
 setup = '''
+# r3: build-db from the v0.8 tag (missing in the release tarball). Its `import dbm` makes an SQLite file on Python 3.13 and later (dbm's
+# new default); avahi-browse reads the database with gdbm, so it is written with dbm.gnu.
+sed 's/^    import dbm$/    import dbm.gnu as dbm/' /build/sources/build-db > service-type-database/build-db
+grep -q '^    import dbm.gnu as dbm$' service-type-database/build-db
 autoreconf -if
 %configure \
     --disable-qt3 --disable-qt4 --disable-qt5 \
     --disable-gtk --enable-gtk3 \
-    --disable-dbm --disable-gdbm \
+    --disable-dbm --enable-gdbm \
     --disable-mono --disable-monodoc \
     --disable-doxygen-doc \
     --enable-python --enable-pygobject \
     --enable-introspection \
-    --disable-xmltoman --disable-manpages \
+    --disable-xmltoman --enable-manpages \
     --enable-glib --enable-gobject \
     --enable-libevent \
     --enable-compat-libdns_sd \
@@ -64,7 +73,12 @@ keep() {
 keep 'usr/lib/libavahi-ui*' 'usr/include/avahi-ui' 'usr/lib/pkgconfig/avahi-ui*' \
     'usr/bin/bssh' 'usr/bin/bvnc' 'usr/bin/bshell' 'usr/bin/avahi-discover' 'usr/bin/avahi-discover-standalone' 'usr/bin/avahi-bookmarks' \
     'usr/lib/python3*' 'usr/share/applications/*' 'usr/share/avahi/interfaces' \
-    'usr/lib/girepository-1.0' 'usr/share/gir-1.0'
+    'usr/lib/girepository-1.0' 'usr/share/gir-1.0' \
+    'usr/lib/avahi/service-types.db' 'usr/share/man/man1/bssh.1' 'usr/share/man/man1/bvnc.1' 'usr/share/man/man1/bshell.1' \
+    'usr/share/man/man1/avahi-discover.1' 'usr/share/man/man1/avahi-bookmarks.1'
 test -e "$pkgdir/usr/lib/libavahi-ui-gtk3.so"
+# r3
+test -f "$pkgdir/usr/lib/avahi/service-types.db"
+test -f "$pkgdir/usr/share/man/man1/avahi-discover.1"
 install -Dm644 LICENSE "$pkgdir/usr/share/licenses/avahi-ui/LICENSE"
 '''

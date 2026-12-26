@@ -2,21 +2,22 @@
 # Avahi: zero-configuration networking (mDNS/DNS-SD). CUPS uses it to find
 # network printers and to share its own. The daemon, avahi-utils (browse,
 # resolve) and the client libraries with the libdns_sd compatibility layer.
-# Not built yet: the GTK 3 browser, the Python tools and GObject
-# introspection (no GTK 3, python-dbus or gobject-introspection in the tree
-# yet); manual pages need xmltoman.
+# The GTK 3 browser, the Python tools and GObject introspection are the recipe avahi-ui (same source).
 # 2026-12-20 (the user): the dinit service files are installed in /usr/lib/dinit.d (they were in /etc/dinit.d, which is for the
 # administrator: overrides and the boot.d links that enable a service).
 name = "avahi"
 version = "0.8"
-release = 3
+# r4 (2026-12-25, the user: build the parts that were left out): the manual pages (avahi-daemon, avahi-browse, ...; the release ships them
+#   made, so xmltoman stays off) and gdbm: avahi-browse shows service types by name ("_ipp._tcp" -> "Internet Printer") from the
+#   database avahi-ui installs, and prints the raw type when it is absent.
+release = 4
 summary = "Multicast DNS service discovery"
 license = "LGPL-2.1-or-later"
 homepage = "https://avahi.org"
 # Security patches from Alpine Linux (aports, 3.23-stable main/avahi), added 2026-11-27: CVE-2021-3468.patch, CVE-2021-3502.patch, CVE-2023-1981.patch, CVE-2023-38469.patch, CVE-2023-38470.patch, CVE-2023-38471.patch, CVE-2023-38472.patch, CVE-2023-38473.patch, CVE-2024-52616.patch, CVE-2024-52615.patch
 patches = ["libevent.patch", "CVE-2021-3468.patch", "CVE-2021-3502.patch", "CVE-2023-1981.patch", "CVE-2023-38469.patch", "CVE-2023-38470.patch", "CVE-2023-38471.patch", "CVE-2023-38472.patch", "CVE-2023-38473.patch", "CVE-2024-52616.patch", "CVE-2024-52615.patch"]
 hostdeps = ["automake", "gettext-devel", "glib-devel", "libtool", "pkgconf"]
-builddeps = ["dbus-devel", "libexpat-devel", "glib-devel", "libcap-devel", "libdaemon-devel", "libevent-devel"]
+builddeps = ["dbus-devel", "gdbm-devel", "libexpat-devel", "glib-devel", "libcap-devel", "libdaemon-devel", "libevent-devel"]
 # groupadd and useradd (shadow) and the files they edit (base-files) must be there before pre-install runs
 rundeps = ["base-files", "shadow", "dbus"]
 options = ["!check"]
@@ -30,12 +31,12 @@ autoreconf -if
 %configure \
     --disable-qt3 --disable-qt4 --disable-qt5 \
     --disable-gtk --disable-gtk3 \
-    --disable-dbm --disable-gdbm \
+    --disable-dbm --enable-gdbm \
     --disable-mono --disable-monodoc \
     --disable-doxygen-doc \
     --disable-python --disable-pygobject \
     --disable-introspection \
-    --disable-xmltoman --disable-manpages \
+    --disable-xmltoman --enable-manpages \
     --enable-glib --enable-gobject \
     --enable-libevent \
     --enable-compat-libdns_sd \
@@ -57,4 +58,6 @@ install = '''
 # avahi-daemon goes in /usr/sbin (it installs there); the service runs it.
 install -Dm644 $pkgfiles/avahi-daemon "$pkgdir/usr/lib/dinit.d/avahi-daemon"
 install -Dm644 LICENSE "$pkgdir/usr/share/licenses/avahi/LICENSE"
+# r4
+test -f "$pkgdir/usr/share/man/man8/avahi-daemon.8"
 '''
