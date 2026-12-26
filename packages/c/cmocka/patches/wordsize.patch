@@ -1,17 +1,13 @@
---- cmocka-1.1.5/include/cmocka.h.orig
-+++ cmocka-1.1.5/include/cmocka.h
-@@ -57,12 +57,9 @@
-  */
+musl defines __WORDSIZE only in <sys/reg.h>; without it `__WORDSIZE == 64` is false on x86_64 and cmocka
+prints 64-bit values with "ll". From the 1.1 wordsize.patch (Chimera/Alpine), moved to cmocka_private.h for 2.0.
+
+--- a/include/cmocka_private.h	2025-12-04 04:20:32.000000000 -0500
++++ b/include/cmocka_private.h	2026-12-25 21:48:27.990327270 -0500
+@@ -103,6 +103,7 @@
  
- /* If __WORDSIZE is not set, try to figure it out and default to 32 bit. */
-+#include <sys/reg.h>
- #ifndef __WORDSIZE
--# if (defined(__x86_64__) && !defined(__ILP32__)) || defined(__sparc_v9__) || defined(__sparcv9)
--#  define __WORDSIZE 64
--# else
--#  define __WORDSIZE 32
--# endif
-+#error __WORDSIZE not defined
- #endif
+ #else /* _WIN32 */
  
- #ifdef DOXYGEN
++#include <sys/reg.h> /* __WORDSIZE on musl */
+ #ifndef __PRI64_PREFIX
+ # if __WORDSIZE == 64
+ #  define __PRI64_PREFIX "l"

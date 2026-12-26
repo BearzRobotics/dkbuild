@@ -3,27 +3,32 @@
 # DRAFT, made by `dkbuild import-cbuild`: review every "TODO(cbuild)" and the
 # dependency names (they are Chimera's) before building.
 name = "lmdb"
-version = "0.9.36"
-release = 2
+version = "1.0.4"
+# 2026-12-25: 0.9.36 -> 1.0.4 (upstream major release; the user: majors before the world). Not built.
+release = 1
 summary = "Lightning Memory-Mapped Database Manager"
 license = "OLDAP-2.8"
 homepage = "http://www.lmdb.tech/doc"
-patches = ["fuckingmakefiles.patch"]
+# 1.0 (2026-12-25): fuckingmakefiles.patch is gone. lmdb 1.0's Makefile builds and installs the versioned shared library itself
+#   (liblmdb.so.1.0, soname liblmdb.so.1) and writes lmdb.pc, which is installed in place of files/lmdb.pc (that one said 0.9.32).
+#   What the patch still did, the compiler and our flags in place of the Makefile's `CC = gcc` and `CFLAGS`, is given on the make
+#   command line (no source edit). CFLAGS, not XCFLAGS: XCFLAGS is copied into lmdb.pc's Cflags.
 hostdeps = ["pkgconf"]
 
 # Tests are off: mtest (`mdb_strerror: symbol not found`: it loads a different liblmdb than the one just built) failed in the sandbox build (2026-11-18). Not investigated.
 options = ["!check"]
 
 source = [
-    { url = "https://git.openldap.org/openldap/openldap/-/archive/LMDB_0.9.36/openldap-LMDB_0.9.36.tar.gz", sha256 = "90a595ea500074af61b213464452d8d212405261094667a686357467ae7b57b9" },
+    { url = "https://git.openldap.org/openldap/openldap/-/archive/LMDB_1.0.4/openldap-LMDB_1.0.4.tar.gz", sha256 = "4d90544e2cbd45797fb6386ab9145523c8cf5d756d6902799d748b6189cc3f4c" },
 ]
 
 build = '''
 # the library's Makefile is in libraries/liblmdb
-%make -C libraries/liblmdb
+%make -C libraries/liblmdb CC="$CC" AR="${AR:-llvm-ar}" CFLAGS="$CFLAGS -pthread" LDFLAGS="$LDFLAGS -pthread" prefix=/usr
+grep -q '^Version: 1\.' libraries/liblmdb/lmdb.pc
 '''
 check = '''
-%make -C libraries/liblmdb test
+%make -C libraries/liblmdb test CC="$CC" AR="${AR:-llvm-ar}" CFLAGS="$CFLAGS -pthread" LDFLAGS="$LDFLAGS -pthread" prefix=/usr
 '''
 install = '''
 %make_install -C libraries/liblmdb \
@@ -32,5 +37,5 @@ install = '''
     prefix=/usr
 install -Dm644 libraries/liblmdb/LICENSE "$pkgdir/usr/share/licenses/lmdb/LICENSE"
 install -Dm644 libraries/liblmdb/COPYRIGHT "$pkgdir/usr/share/licenses/lmdb/COPYRIGHT"
-install -Dm644 $pkgfiles/lmdb.pc "$pkgdir/usr/lib/pkgconfig/lmdb.pc"
+install -Dm644 libraries/liblmdb/lmdb.pc "$pkgdir/usr/lib/pkgconfig/lmdb.pc"
 '''

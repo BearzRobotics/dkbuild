@@ -4,18 +4,24 @@
 # r3: dependencies on this tree's packages, not Chimera's names (built against the image's copies before).
 # r4: static libraries too (in nvme-cli-static), for fully static programs on musl.
 name = "nvme-cli"
-version = "2.16"
-release = 4
+version = "3.3"
+# 2026-12-25: 2.16 -> 3.3 (upstream major release; the user: majors before the world). Not built.
+release = 1
 summary = "NVMe management command line interface"
 license = "GPL-2.0-or-later"
 homepage = "https://github.com/linux-nvme/nvme-cli"
-patches = ["basename.patch"]
+# 3.x: basename.patch is gone: plugins/netapp/netapp-nvme.c includes <libgen.h> now, so basename() is declared on musl.
 hostdeps = ["bash", "meson", "ninja", "pkgconf"]
-builddeps = ["libnvme-devel", "linux-headers", "util-linux-devel", "zlib-ng-compat-devel"]
+# 3.x carries libnvme in its own tree and builds it as libnvme3 (-lnvme3, /usr/include/libnvme3, libnvme3.pc): no file clashes with the
+#   libnvme 1.x package, which libblockdev, lvm2, NetworkManager and nwipe still use; libnvme-devel is no longer a build dependency here.
+#   Its optional libraries are declared (all in the tree): json-c (JSON output; its meson lookup would otherwise try a download), OpenSSL
+#   and keyutils (TLS PSKs for fabrics), liburing, libkmod, libarchive. nvme-discoverd and nvme-keysd need libsystemd (Type=notify-reload,
+#   varlink): they are systemd services and are not built here.
+builddeps = ["linux-headers", "util-linux-devel", "zlib-ng-compat-devel", "json-c-devel", "openssl-devel", "keyutils-devel", "liburing-devel", "kmod-devel", "libarchive-devel"]
 options = ["!check"]
 
 source = [
-    { url = "https://github.com/linux-nvme/nvme-cli/archive/refs/tags/v2.16.tar.gz", sha256 = "989682ed7b250a2c7a8127e362ffc5d29f5c370127abe405be09c73216da2b97" },
+    { url = "https://github.com/linux-nvme/nvme-cli/archive/refs/tags/v3.3.tar.gz", sha256 = "41cb53ccc6aa2c7678fefef5a047f7920f0c31dee34e3cc96ea4389d236d6fe5" },
 ]
 
 setup = '''
