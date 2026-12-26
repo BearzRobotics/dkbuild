@@ -129,11 +129,19 @@ put() {
 }
 
 printf '# the memory limit of the build group (dkbuild-cgroup service); leave room for the system\nMEMORY_MAX=%s\n' "$mem" > "$tmp/cgroup.conf"
+# dinit reads a service description and its env-file when it loads the service, not at each start: a change to
+# these needs `dinitctl reload` (cgroup.conf and the .sh files are read at each start, so they do not)
+loaded=$changed
 put "$src/dkbuild-cgroup" /etc/dinit.d/dkbuild-cgroup 644
 put "$src/dkbuild-cgroup.sh" /etc/dinit.d/dkbuild-cgroup.sh 755
+reload_cgroup=$((changed - loaded))
+loaded=$changed
 put "$src/dkbuild-world" /etc/dinit.d/dkbuild-world 644
 put "$src/dkbuild-world.sh" /etc/dinit.d/dkbuild-world.sh 755
+loaded_world=$((changed - loaded))
+loaded=$changed
 put "$src/dkbuild.env" /etc/dkbuild/env 644
+reload_world=$((loaded_world + changed - loaded))
 put "$tmp/cgroup.conf" /etc/dkbuild/cgroup.conf 644
 
 # step WHAT COMMAND...: a change to the running system, made only with --apply and not under --root
@@ -207,6 +215,18 @@ elif ! $apply; then
 fi
 [ -f "$home/.config/dkbuild/signing.rsa" ] || [ -n "$prefix" ] || echo "note: no $home/.config/dkbuild/signing.rsa: the build cannot sign"
 [ -x "$tree/zig-out/bin/dkbuild" ] || echo "note: $tree/zig-out/bin/dkbuild is missing: run zig build in the tree first"
+if [ "$reload_world" -gt 0 ] || [ "$reload_cgroup" -gt 0 ]; then
+    which=
+    [ "$reload_cgroup" -gt 0 ] && which="dkbuild-cgroup"
+    [ "$reload_world" -gt 0 ] && which="${which:+$which and }dkbuild-world"
+    if $apply; then
+        echo "NOTE: $which changed; dinit keeps the description and env file it loaded. Before the next start:"
+    else
+        echo "NOTE: $which would change; after --apply, before the next start:"
+    fi
+    [ "$reload_world" -gt 0 ] && echo "        dinitctl stop dkbuild-world; dinitctl reload dkbuild-world"
+    [ "$reload_cgroup" -gt 0 ] && echo "        dinitctl reload dkbuild-cgroup   (while it is stopped)"
+fi
 [ -z "$port" ] || $enable || echo "caddy:          dinitctl enable caddy        (starts it now and at every boot)"
 echo "start a build:  dinitctl start dkbuild-world    (as root; logs: $tree/work/world<n>.log and /var/log/dkbuild-world.log)"
 echo "stop it:        dinitctl stop dkbuild-world      (dkbuild-cgroup stays up; stopping it ends the compilers left)"
