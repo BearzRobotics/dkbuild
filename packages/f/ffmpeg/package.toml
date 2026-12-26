@@ -21,18 +21,28 @@
 # gone. This is a choice between two backends, not a feature turned off: the same Vulkan filters are built either way.
 # !libs-main (2026-11-27, SPEC.md 5.7): what is left in the main package (presets, examples) is the ffmpeg program's.
 name = "ffmpeg"
-version = "8.1.3"
-release = 20
+version = "9.1"
+# 9.1 (2026-12-25, the user: ffmpeg too, before the world): 8.1.3 -> 9.1. New sonames (libavcodec.so.63 and so on): the ~60 recipes
+#   that build on FFmpeg are rebuilt by the world, and deprecated APIs are gone, so some of them may need fixes then.
+#   - The Vulkan shaders are compiled at build time by a glslc/glslangValidator program (configure's probe_glslc), not by linking
+#     libshaderc or libglslang: those two options are gone. shaderc (its glslc) is a hostdep now, spirv-headers a builddep (the swscale
+#     SPIR-V backend); shaderc-devel and glslang-devel are no longer linked. The r9 choice between the two libraries is moot.
+#   - CELT decoding was removed upstream (--disable-libcelt is gone with it; Opus's CELT is not affected).
+#   - patches/oapv-1.1-api.patch is upstream (FFmpeg c54710db21 is in 9.1) and dropped; the other six apply as they are.
+#   - New in 9.1 and not enabled: libfdk_xhe_aac (fdk-aac is non-free, incompatible with --enable-gpl, as libfdk_aac already was) and
+#     libonnxruntime (the ONNX Runtime DNN backend: onnxruntime is not in the tree yet).
+#   Not built.
+release = 1
 summary = "Decoding, encoding and streaming software"
 license = "GPL-3.0-or-later"
 homepage = "https://ffmpeg.org"
-patches = ["add-av_stream_get_first_dts-for-chromium.patch", "clang-ppc4xx.patch", "fp.patch", "oapv-1.1-api.patch", "posix-ioctl.patch", "vapoursynth-script.patch", "zoneslice-muloverflow.patch"]
-hostdeps = ["nasm", "perl", "pkgconf"]
-builddeps = ["alsa-lib-devel", "bzip2-devel", "codec2-devel", "dav1d-devel", "davs2-devel", "flite-devel", "fontconfig-devel", "freetype-devel", "fribidi-devel", "glslang-devel", "gmp-devel", "gsm-devel", "harfbuzz-devel", "kvazaar-devel", "ladspa-sdk", "lame-devel", "lcms2-devel", "libaom-devel", "libaribb24-devel", "libaribcaption-devel", "libass-devel", "libbluray-devel", "libbs2b-devel", "libcdio-devel", "libcdio-paranoia-devel", "libdc1394-devel", "libdrm-devel", "libdvdnav-devel", "libdvdread-devel", "libgme-devel", "giflib-devel", "libavc1394-devel", "libiec61883-devel", "libjpeg-turbo-devel", "libpng-devel", "libraw1394-devel", "libtiff-devel", "libilbc-devel", "libjxl-devel", "liblc3-devel", "libmodplug-devel", "libmysofa-devel", "libopenmpt-devel", "libplacebo-devel", "libpulse-devel", "librist-devel", "librsvg-devel", "libssh-devel", "libtheora-devel", "libva-devel", "libvdpau-devel", "libvidstab-devel", "libvmaf-devel", "libvorbis-devel", "libvpl-devel", "libvpx-devel", "libwebp-devel", "libxcb-devel", "libxext-devel", "libxfixes-devel", "libxml2-devel", "libxvmc-devel", "lilv-devel", "nv-codec-headers", "oapv-devel", "ocl-icd-devel", "opencolorio-devel", "opencore-amr-devel", "openh264-devel", "openjpeg-devel", "openssl-devel", "opus-devel", "pipewire-devel", "qrencode-devel", "quirc-devel", "rabbitmq-c-devel", "rav1e-devel", "rtmpdump-devel", "rubberband-devel", "samba-devel", "sdl2-compat-devel", "shaderc-devel", "shine-devel", "snappy-devel", "sndio", "sndio-devel", "soxr-devel", "speex-devel", "srt-devel", "svt-av1-devel", "svt-jpeg-xs-devel", "tesseract-devel", "twolame-devel", "uavs3d-devel", "v4l-utils-devel", "vapoursynth-devel", "vo-amrwbenc-devel", "vulkan-headers", "vulkan-loader-devel", "vvenc-devel", "whisper.cpp-devel", "x264-devel", "x265-devel", "xavs2-devel", "xvidcore-devel", "zeromq-devel", "zimg-devel", "zlib-ng-compat-devel", "zvbi-devel"]
+patches = ["add-av_stream_get_first_dts-for-chromium.patch", "clang-ppc4xx.patch", "fp.patch", "posix-ioctl.patch", "vapoursynth-script.patch", "zoneslice-muloverflow.patch"]
+hostdeps = ["nasm", "perl", "pkgconf", "shaderc"]
+builddeps = ["alsa-lib-devel", "bzip2-devel", "codec2-devel", "dav1d-devel", "davs2-devel", "flite-devel", "fontconfig-devel", "freetype-devel", "fribidi-devel", "gmp-devel", "gsm-devel", "harfbuzz-devel", "kvazaar-devel", "ladspa-sdk", "lame-devel", "lcms2-devel", "libaom-devel", "libaribb24-devel", "libaribcaption-devel", "libass-devel", "libbluray-devel", "libbs2b-devel", "libcdio-devel", "libcdio-paranoia-devel", "libdc1394-devel", "libdrm-devel", "libdvdnav-devel", "libdvdread-devel", "libgme-devel", "giflib-devel", "libavc1394-devel", "libiec61883-devel", "libjpeg-turbo-devel", "libpng-devel", "libraw1394-devel", "libtiff-devel", "libilbc-devel", "libjxl-devel", "liblc3-devel", "libmodplug-devel", "libmysofa-devel", "libopenmpt-devel", "libplacebo-devel", "libpulse-devel", "librist-devel", "librsvg-devel", "libssh-devel", "libtheora-devel", "libva-devel", "libvdpau-devel", "libvidstab-devel", "libvmaf-devel", "libvorbis-devel", "libvpl-devel", "libvpx-devel", "libwebp-devel", "libxcb-devel", "libxext-devel", "libxfixes-devel", "libxml2-devel", "libxvmc-devel", "lilv-devel", "nv-codec-headers", "oapv-devel", "ocl-icd-devel", "opencolorio-devel", "opencore-amr-devel", "openh264-devel", "openjpeg-devel", "openssl-devel", "opus-devel", "pipewire-devel", "qrencode-devel", "quirc-devel", "rabbitmq-c-devel", "rav1e-devel", "rtmpdump-devel", "rubberband-devel", "samba-devel", "sdl2-compat-devel", "shine-devel", "snappy-devel", "sndio", "sndio-devel", "soxr-devel", "speex-devel", "srt-devel", "svt-av1-devel", "svt-jpeg-xs-devel", "tesseract-devel", "twolame-devel", "uavs3d-devel", "v4l-utils-devel", "vapoursynth-devel", "vo-amrwbenc-devel", "vulkan-headers", "spirv-headers", "vulkan-loader-devel", "vvenc-devel", "whisper.cpp-devel", "x264-devel", "x265-devel", "xavs2-devel", "xvidcore-devel", "zeromq-devel", "zimg-devel", "zlib-ng-compat-devel", "zvbi-devel"]
 options = ["!libs-main", "!check"]
 
 source = [
-    { url = "https://ffmpeg.org/releases/ffmpeg-8.1.3.tar.xz", sha256 = "7138d28c96d9d3e3af4ee3d8cad72741f8ffb40da90c1112235dea3ecd3178a3" },
+    { url = "https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz", sha256 = "1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433" },
 ]
 
 environment = '''
@@ -45,7 +55,7 @@ sed -i '/^static const VulkanOptExtension optional_device_exts\[\] = {/i #ifndef
 grep -q '^#define VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME "VK_KHR_portability_subset"' libavutil/hwcontext_vulkan.c
 # Not enabled, with reasons: chromaprint and opencv are built on FFmpeg (a dependency
 # cycle); OSS (indev/outdev) needs <sys/soundcard.h>, which musl does not have and
-# nothing here uses; celt is superseded by Opus and has no package.
+# nothing here uses.
 # The toolchain is the environment's ($CC and friends).
 ./configure --cc="$CC" --cxx="$CXX" --ld="$CC" --ar="${AR:-llvm-ar}" --nm="${NM:-llvm-nm}" --host-cc="$CC" --host-ld="$CC" \
     --prefix=/usr \
@@ -57,7 +67,6 @@ grep -q '^#define VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME "VK_KHR_portability_s
     --disable-stripping \
     --enable-alsa \
     --disable-indev=oss \
-    --disable-libcelt \
     --enable-libspeex \
     --disable-outdev=oss \
     --enable-sndio \
@@ -89,7 +98,6 @@ grep -q '^#define VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME "VK_KHR_portability_s
     --enable-librsvg \
     --enable-librtmp \
     --enable-librubberband \
-    --enable-libshaderc \
     --enable-libsoxr \
     --enable-libsvtav1 \
     --enable-libtheora \
