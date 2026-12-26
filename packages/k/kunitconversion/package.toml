@@ -2,12 +2,14 @@
 # cports is BSD-2-Clause, Copyright (c) Chimera Linux contributors.
 name = "kunitconversion"
 version = "6.32.0"
-release = 1
+# r2 (2026-12-25, the user: build the parts that were left out): the Python bindings (made with PySide6's shiboken6), in the
+#   subpackage kunitconversion-python; they were off with no reason given.
+release = 2
 summary = "KDE Converting physical units"
 license = "LGPL-2.1-or-later"
 homepage = "https://community.kde.org/Frameworks"
-hostdeps = ["cmake", "extra-cmake-modules", "gettext", "ninja"]
-builddeps = ["ki18n-devel", "qt6-qttools-devel"]
+hostdeps = ["cmake", "extra-cmake-modules", "gettext", "ninja", "python"]
+builddeps = ["ki18n-devel", "qt6-qttools-devel", "pyside6-devel", "python-devel"]
 
 source = [
     { url = "https://download.kde.org/stable/frameworks/6.32/kunitconversion-6.32.0.tar.xz", sha256 = "af5e72a5cf7ee3d036e045441fc84a5e9c142be6d46bd36c1490d1cec5e7ecfd" },
@@ -15,7 +17,7 @@ source = [
 
 setup = '''
 %cmake \
-    -DBUILD_PYTHON_BINDINGS=OFF
+    -DBUILD_PYTHON_BINDINGS=ON
 '''
 build = '''
 %cmake_build
@@ -23,3 +25,8 @@ build = '''
 install = '''
 %cmake_install
 '''
+
+[subpackages.python]
+summary = "Python bindings of kunitconversion (PySide6)"
+paths = ["/usr/lib/python3*"]
+depends = ["pyside6"]

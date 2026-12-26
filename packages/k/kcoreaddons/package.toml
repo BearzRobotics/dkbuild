@@ -4,12 +4,14 @@
 # dependency names (they are Chimera's) before building.
 name = "kcoreaddons"
 version = "6.32.0"
-release = 1
+# r2 (2026-12-25, the user: build the parts that were left out): the Python bindings (made with PySide6's shiboken6), in the
+#   subpackage kcoreaddons-python; they were off with no reason given.
+release = 2
 summary = "Qt6 addon library with a collection of non-GUI utilities"
 license = "LGPL-2.0-or-later AND (LGPL-2.1-only OR LGPL-3.0-only)"
 homepage = "https://community.kde.org/Frameworks"
-hostdeps = ["cmake", "extra-cmake-modules", "ninja", "pkgconf"]
-builddeps = ["qt6-qtbase-devel", "qt6-qtdeclarative-devel", "qt6-qttools-devel"]
+hostdeps = ["cmake", "extra-cmake-modules", "ninja", "pkgconf", "python"]
+builddeps = ["qt6-qtbase-devel", "qt6-qtdeclarative-devel", "qt6-qttools-devel", "pyside6-devel", "python-devel"]
 
 source = [
     { url = "https://download.kde.org/stable/frameworks/6.32/kcoreaddons-6.32.0.tar.xz", sha256 = "f7373a77afae97099de4359fba13987b46618ccb952f94ddc11c9d31277fe651" },
@@ -17,7 +19,7 @@ source = [
 
 setup = '''
 %cmake \
-    -DBUILD_PYTHON_BINDINGS=OFF
+    -DBUILD_PYTHON_BINDINGS=ON
 '''
 build = '''
 %cmake_build
@@ -25,3 +27,8 @@ build = '''
 install = '''
 %cmake_install
 '''
+
+[subpackages.python]
+summary = "Python bindings of kcoreaddons (PySide6)"
+paths = ["/usr/lib/python3*"]
+depends = ["pyside6"]

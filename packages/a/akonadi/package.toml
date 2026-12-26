@@ -2,12 +2,14 @@
 # cports is BSD-2-Clause, Copyright (c) Chimera Linux contributors.
 name = "akonadi"
 version = "26.08.3"
-release = 1
+# r2 (2026-12-25, the user: build the parts that were left out): the Python bindings (made with PySide6's shiboken6), in the
+#   subpackage akonadi-python; they were off with no reason given.
+release = 2
 summary = "KDE storage service for PIM data"
 license = "LGPL-2.1-or-later"
 homepage = "https://userbase.kde.org/Akonadi"
-hostdeps = ["cmake", "extra-cmake-modules", "gettext", "libxslt", "ninja", "pkgconf"]
-builddeps = ["kaccounts-integration-devel", "kconfig-devel", "kconfigwidgets-devel", "kcoreaddons-devel", "kcrash-devel", "ki18n-devel", "kiconthemes-devel", "kitemmodels-devel", "kwindowsystem-devel", "kxmlgui-devel", "libaccounts-qt-devel", "qt6-qtdeclarative-devel", "qt6-qttools-devel", "sqlite-devel", "xz-devel"]
+hostdeps = ["cmake", "extra-cmake-modules", "gettext", "libxslt", "ninja", "pkgconf", "python"]
+builddeps = ["kaccounts-integration-devel", "kconfig-devel", "kconfigwidgets-devel", "kcoreaddons-devel", "kcrash-devel", "ki18n-devel", "kiconthemes-devel", "kitemmodels-devel", "kwindowsystem-devel", "kxmlgui-devel", "libaccounts-qt-devel", "qt6-qtdeclarative-devel", "qt6-qttools-devel", "sqlite-devel", "xz-devel", "pyside6-devel", "python-devel"]
 checkdeps = ["dbus"]
 rundeps = ["qt6-qtbase"]
 
@@ -21,7 +23,7 @@ export LDFLAGS="${LDFLAGS} -Wl,-z,stack-size=0x200000"
 '''
 setup = '''
 %cmake \
-    -DBUILD_PYTHON_BINDINGS=OFF \
+    -DBUILD_PYTHON_BINDINGS=ON \
     -DDATABASE_BACKEND=SQLITE \
     -DINSTALL_APPARMOR=OFF
 '''
@@ -32,3 +34,8 @@ install = '''
 %cmake_install
 rm -rf "$pkgdir/usr/lib/systemd"
 '''
+
+[subpackages.python]
+summary = "Python bindings of akonadi (PySide6)"
+paths = ["/usr/lib/python3*"]
+depends = ["pyside6"]

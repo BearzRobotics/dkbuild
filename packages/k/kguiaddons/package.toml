@@ -4,12 +4,14 @@
 # dependency names (they are Chimera's) before building.
 name = "kguiaddons"
 version = "6.32.0"
-release = 1
+# r2 (2026-12-25, the user: build the parts that were left out): the Python bindings (made with PySide6's shiboken6), in the
+#   subpackage kguiaddons-python; they were off with no reason given.
+release = 2
 summary = "KDE addons to QtGui"
 license = "LGPL-2.1-only OR LGPL-3.0-only"
 homepage = "https://community.kde.org/Frameworks"
-hostdeps = ["cmake", "extra-cmake-modules", "ninja", "pkgconf"]
-builddeps = ["plasma-wayland-protocols", "qt6-qtbase-devel", "qt6-qttools-devel", "qt6-qtwayland-devel", "wayland-protocols"]
+hostdeps = ["cmake", "extra-cmake-modules", "ninja", "pkgconf", "python"]
+builddeps = ["plasma-wayland-protocols", "qt6-qtbase-devel", "qt6-qttools-devel", "qt6-qtwayland-devel", "wayland-protocols", "pyside6-devel", "python-devel"]
 
 source = [
     { url = "https://download.kde.org/stable/frameworks/6.32/kguiaddons-6.32.0.tar.xz", sha256 = "ea1bf879d181e498d1786451234a0e58827f35cfb4c667661412cd551741e81a" },
@@ -17,7 +19,7 @@ source = [
 
 setup = '''
 %cmake \
-    -DBUILD_PYTHON_BINDINGS=OFF
+    -DBUILD_PYTHON_BINDINGS=ON
 '''
 build = '''
 %cmake_build
@@ -25,3 +27,8 @@ build = '''
 install = '''
 %cmake_install
 '''
+
+[subpackages.python]
+summary = "Python bindings of kguiaddons (PySide6)"
+paths = ["/usr/lib/python3*"]
+depends = ["pyside6"]
