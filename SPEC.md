@@ -249,6 +249,13 @@ release, or a `snapshot:git` source (below), which is a checksummed tarball.
 - A tarball entry is `{ url, sha256 }`. The file is downloaded once into the
   source cache, named by its checksum, and the build fails if the checksum
   doesn't match.
+- A new version's checksum is not known before its download: the recipe carries
+  the placeholder (64 zeros). `dkbuild fetch` then downloads the file once, keeps
+  it in the cache under the checksum it has, and reports that checksum (the fetch
+  fails until the recipe has it). It also records which checksum the URL had
+  (`cache/sources/by-url/`), so another recipe with the same new URL (the LLVM
+  sub-projects share one tarball), or a second fetch, is answered from the cache
+  without downloading again.
 - A `{ git, tag }` or `{ git, commit }` entry would clone at that tag or
   commit, resolve a tag to its commit on first fetch and record it in a
   `package.lock` next to the recipe, so later builds use exactly that commit.

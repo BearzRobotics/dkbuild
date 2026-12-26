@@ -122,6 +122,71 @@ pub fn cachePath(arena: Allocator, cache: []const u8, sha256: []const u8) ![]con
     return std.fs.path.join(arena, &.{ cache, "sources", sha256 });
 }
 
+/// The checksum a recipe carries while its checksum is not known yet: a new upstream release, or a new snapshot.
+pub const placeholder_sha256 = "0000000000000000000000000000000000000000000000000000000000000000";
+
+/// Path of the record that says which checksum the download of `url` had (cache/sources/by-url/<sha256 of the URL>).
+fn urlRecordPath(arena: Allocator, cache: []const u8, url: []const u8) ![]const u8 {
+    var h: [32]u8 = undefined;
+    Sha256.hash(url, &h, .{});
+    return std.fmt.allocPrint(arena, "{s}/sources/by-url/{s}", .{ cache, std.fmt.bytesToHex(h, .lower) });
+}
+
+/// A tarball whose recipe carries the placeholder checksum (a version bump): it is downloaded once, kept in the cache
+/// under the checksum it has, and that checksum is reported (error.BadChecksum, as a new snapshot is) for the recipe.
+/// The URL's checksum is recorded, so another recipe with the same new URL (the LLVM sub-projects share one tarball),
+/// or the same recipe fetched again, is answered from the cache instead of downloading it again. The lock is on the
+/// URL: two fetches of it wait for each other.
+fn newRelease(arena: Allocator, io: std.Io, cache: []const u8, url: []const u8, message: *[]const u8) Error!Status {
+    const held = keyLock(arena, io, cache, "url", url) catch return error.DownloadFailed;
+    defer held.release(io);
+    const record = try urlRecordPath(arena, cache, url);
+    if (std.Io.Dir.cwd().readFileAlloc(io, record, arena, .limited(128))) |text| {
+        const sha = std.mem.trim(u8, text, " \n");
+        if (validSha256(sha)) {
+            if (hashFile(io, try cachePath(arena, cache, sha))) |have| {
+                if (std.mem.eql(u8, &have, sha)) {
+                    message.* = try std.fmt.allocPrint(arena, "{s} has sha256 {s} (downloaded before, in the cache): put that checksum in the recipe", .{ url, sha });
+                    return error.BadChecksum;
+                }
+            } else |_| {}
+        }
+    } else |_| {}
+
+    const dir = try std.fs.path.join(arena, &.{ cache, "sources" });
+    std.Io.Dir.cwd().createDirPath(io, try std.fs.path.join(arena, &.{ dir, "by-url" })) catch |err| {
+        message.* = try std.fmt.allocPrint(arena, "cannot create {s}/by-url: {s}", .{ dir, @errorName(err) });
+        return error.DownloadFailed;
+    };
+    const tmp = try std.fmt.allocPrint(arena, "{s}.part", .{record});
+    const res = std.process.run(arena, io, .{
+        .argv = &.{ "curl", "--fail", "--location", "--silent", "--show-error", "--retry", "4", "--retry-delay", "3", "--retry-all-errors", "--output", tmp, url },
+    }) catch |err| {
+        message.* = try std.fmt.allocPrint(arena, "cannot run curl: {s}", .{@errorName(err)});
+        return error.DownloadFailed;
+    };
+    const ok = switch (res.term) {
+        .exited => |c| c == 0,
+        else => false,
+    };
+    if (!ok) {
+        message.* = try std.fmt.allocPrint(arena, "download of {s} failed: {s}", .{ url, std.mem.trim(u8, res.stderr, "\n ") });
+        std.Io.Dir.cwd().deleteFile(io, tmp) catch {};
+        return error.DownloadFailed;
+    }
+    const got = hashFile(io, tmp) catch |err| {
+        message.* = try std.fmt.allocPrint(arena, "cannot read downloaded file: {s}", .{@errorName(err)});
+        return error.DownloadFailed;
+    };
+    try std.Io.Dir.cwd().rename(tmp, std.Io.Dir.cwd(), try cachePath(arena, cache, &got), io);
+    // the record last, and whole (a rename): a record always names a file that is there
+    const rec_tmp = try std.fmt.allocPrint(arena, "{s}.new", .{record});
+    std.Io.Dir.cwd().writeFile(io, .{ .sub_path = rec_tmp, .data = &got }) catch {};
+    std.Io.Dir.cwd().rename(rec_tmp, std.Io.Dir.cwd(), record, io) catch {};
+    message.* = try std.fmt.allocPrint(arena, "{s} has sha256 {s} (downloaded and kept in the cache): put that checksum in the recipe", .{ url, &got });
+    return error.BadChecksum;
+}
+
 /// Make sure one source is in the cache with a matching checksum.
 /// `message` gets a human-readable reason on failure.
 pub fn fetchOne(arena: Allocator, io: std.Io, cache: []const u8, src: recipe.Source, message: *[]const u8) Error!Status {
@@ -131,6 +196,8 @@ pub fn fetchOne(arena: Allocator, io: std.Io, cache: []const u8, src: recipe.Sou
             return error.Unsupported;
         },
         .tarball => |t| {
+            if (std.mem.eql(u8, t.sha256, placeholder_sha256) and !std.mem.startsWith(u8, t.url, "snapshot:"))
+                return newRelease(arena, io, cache, t.url, message);
             const held = keyLock(arena, io, cache, "source", t.sha256) catch return error.DownloadFailed;
             defer held.release(io);
             if (!validSha256(t.sha256)) {
@@ -353,6 +420,35 @@ fn snapshotSandbox(arena: Allocator, io: std.Io, root: []const u8, kind: []const
     const st = std.Io.Dir.cwd().statFile(io, made, .{ .follow_symlinks = false }) catch return error.SnapshotFailed;
     if (st.kind != .file) return error.SnapshotFailed;
     try std.Io.Dir.cwd().rename(made, std.Io.Dir.cwd(), atmp, io);
+}
+
+test "a placeholder checksum: downloaded once, kept under the checksum it has, answered from the record after" {
+    var st = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer st.deinit();
+    const a = st.allocator();
+    const io = std.testing.io;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const base = try tmp.dir.realPathFileAlloc(io, ".", a);
+    try tmp.dir.writeFile(io, .{ .sub_path = "release.tar", .data = "new release" });
+    const url = try std.fmt.allocPrint(a, "file://{s}/release.tar", .{base});
+    const cache = try std.fmt.allocPrint(a, "{s}/cache", .{base});
+    var want: [32]u8 = undefined;
+    Sha256.hash("new release", &want, .{});
+    const sha = std.fmt.bytesToHex(want, .lower);
+    const src: recipe.Source = .{ .tarball = .{ .url = url, .sha256 = placeholder_sha256 } };
+    var msg: []const u8 = "";
+    try std.testing.expectError(error.BadChecksum, fetchOne(a, io, cache, src, &msg));
+    try std.testing.expect(std.mem.indexOf(u8, msg, &sha) != null and std.mem.indexOf(u8, msg, "downloaded and kept") != null);
+    try std.testing.expectEqualStrings(&sha, &(try hashFile(io, try cachePath(a, cache, &sha))));
+    // the URL is gone: the second fetch (another recipe with the same new URL) is answered from the record
+    try tmp.dir.deleteFile(io, "release.tar");
+    msg = "";
+    try std.testing.expectError(error.BadChecksum, fetchOne(a, io, cache, src, &msg));
+    try std.testing.expect(std.mem.indexOf(u8, msg, &sha) != null and std.mem.indexOf(u8, msg, "downloaded before") != null);
+    // a damaged cache file is not trusted: it is downloaded again (and here that fails)
+    try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = try cachePath(a, cache, &sha), .data = "damaged" });
+    try std.testing.expectError(error.DownloadFailed, fetchOne(a, io, cache, src, &msg));
 }
 
 test "validSha256" {
