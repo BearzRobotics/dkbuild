@@ -2,16 +2,17 @@
 # Code's LLDB extensions talk to). Built standalone from the same
 # llvm-project source against the installed LLVM and Clang (LLDB supports
 # this), as Arch packages it: no LLVM rebuild. Version locked to `llvm`.
-# No Python scripting yet (needs SWIG), no libedit line editing (not in the
-# tree yet).
+# With Python and Lua scripting (SWIG bindings: `script`, the `lldb` Python module) and libedit line editing (r6).
 name = "lldb"
 version = "23.1.5"
-release = 5
+# r6 (2026-12-25, the user: build the parts that were left out): Python and Lua scripting and libedit, off because SWIG and libedit
+#   were not in the tree; both are now. Python scripting is what most LLDB data formatters and IDE front ends use.
+release = 6
 summary = "Next generation, high-performance debugger (LLVM)"
 license = "Apache-2.0 WITH LLVM-exception"
 homepage = "https://lldb.llvm.org"
-hostdeps = ["cmake", "ninja", "python", "llvm", "llvm-clang"]
-builddeps = ["llvm-devel", "llvm-libcxx-devel", "libxml2-devel", "ncurses-devel", "xz-devel", "zlib-ng-compat-devel"]
+hostdeps = ["cmake", "ninja", "python", "swig", "llvm", "llvm-clang"]
+builddeps = ["llvm-devel", "llvm-libcxx-devel", "libedit-devel", "libxml2-devel", "lua-devel", "ncurses-devel", "python-devel", "xz-devel", "zlib-ng-compat-devel"]
 options = ["!check", "jobs:10"]
 
 source = [
@@ -23,7 +24,7 @@ cmake -S lldb -B build -G Ninja \
     -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_BUILD_TYPE=Release \
     -DLLVM_DIR=/usr/lib/cmake/llvm -DClang_DIR=/usr/lib/cmake/clang \
     -DLLVM_TABLEGEN_EXE=/usr/bin/llvm-tblgen \
-    -DLLDB_ENABLE_PYTHON=OFF -DLLDB_ENABLE_LUA=OFF -DLLDB_ENABLE_LIBEDIT=OFF \
+    -DLLDB_ENABLE_PYTHON=ON -DLLDB_ENABLE_LUA=ON -DLLDB_ENABLE_LIBEDIT=ON \
     -DLLDB_ENABLE_CURSES=ON -DLLDB_ENABLE_LZMA=ON -DLLDB_ENABLE_LIBXML2=ON \
     -DLLDB_INCLUDE_TESTS=OFF
 '''
@@ -33,4 +34,6 @@ nice -n 10 ninja -C build -j$jobs
 install = '''
 DESTDIR=$pkgdir ninja -C build install
 install -Dm644 LICENSE.TXT "$pkgdir/usr/share/licenses/lldb/LICENSE.TXT"
+# r6: the Python module is installed (ON makes CMake fail when Python, Lua, SWIG or libedit is missing)
+ls -d "$pkgdir"/usr/lib/python3*/site-packages/lldb
 '''
