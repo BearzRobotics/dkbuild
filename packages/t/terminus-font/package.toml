@@ -5,7 +5,9 @@
 # /etc/fonts/conf.avail but not enabled: link it into /etc/fonts/conf.d to use Terminus in fontconfig applications.
 name = "terminus-font"
 version = "4.49.1"
-release = 1
+# r2 (2026-12-26, the user): Debian-style names for the console fonts, as console-setup ships them on Debian and Ubuntu
+# (Uni2-Terminus32x16, Uni2-TerminusBold16, ...): links to upstream's ter-v* files, which carry every code page.
+release = 2
 summary = "Terminus bitmap font (Linux console PSF and X11 PCF)"
 license = "OFL-1.1"
 homepage = "https://terminus-font.sourceforge.net"
@@ -24,4 +26,18 @@ install = '''
 make DESTDIR="$pkgdir" install
 install -Dm644 75-yes-terminus.conf "$pkgdir/etc/fonts/conf.avail/75-yes-terminus.conf"
 install -Dm644 OFL.TXT "$pkgdir/usr/share/licenses/terminus-font/OFL.TXT"
+# r2: Debian-style aliases (console-setup's names: <charset>-Terminus[Bold]<height>x<width>, with 14 and 16, which are
+# 8 wide, written by height alone). ter-v is the full set, the nearest to Debian's Uni2; the per-code-page fonts
+# (ter-1, ter-2, ...) get no Debian names, as their coverage is not quite Debian's. There is no 12-pixel bold.
+cd "$pkgdir/usr/share/consolefonts"
+for s in 12:6 14:8 16:8 18:10 20:10 22:11 24:12 28:14 32:16; do
+    h=${s%:*}; w=${s#*:}
+    case $h in 14|16) dim=$h ;; *) dim=${h}x$w ;; esac
+    ln -s "ter-v${h}n.psf.gz" "Uni2-Terminus$dim.psf.gz"
+    [ -e "ter-v${h}b.psf.gz" ] && ln -s "ter-v${h}b.psf.gz" "Uni2-TerminusBold$dim.psf.gz"
+done
+n=0
+for f in Uni2-Terminus*.psf.gz; do [ -L "$f" ] && [ -e "$f" ] || exit 1; n=$((n + 1)); done
+test "$n" -eq 17
+test "$(readlink Uni2-TerminusBold32x16.psf.gz)" = ter-v32b.psf.gz
 '''
