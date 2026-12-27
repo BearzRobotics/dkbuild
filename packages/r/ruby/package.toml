@@ -35,6 +35,11 @@ case "$arch" in
     x86_64|aarch64) jit="--enable-yjit --enable-zjit" ;;
     *) jit="--disable-yjit --disable-zjit" ;;  # no JIT backend for other CPUs
 esac
+# file.c's struct rb_file_id (new in 4.1) uses the kernel's __u32/__u64, which glibc's <sys/stat.h>
+# brings in with struct statx; musl's statx uses uint32_t/uint64_t and has no <linux/types.h>
+# (r1: unknown type name '__u32'). Same widths, so the standard types.
+sed -i -e 's/^    __u32 dev\[2\];$/    uint32_t dev[2];/' -e 's/^    __u64 \(ino\|mnt_id\);$/    uint64_t \1;/' file.c
+if grep -q '__u[36][24]' file.c; then exit 1; fi
 autoreconf -if -W none
 %configure \
     --enable-shared \
