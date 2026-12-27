@@ -1,3 +1,14 @@
+# Brave: dropped (2026-12-27)
+
+The recipe (package.toml, files/, patches/) was moved here from packages/b/brave on 2026-12-27, at the user's request. It
+built (1.99.57, in the repository), but a browser built from source is broken where it matters: without Brave's own API
+keys, which Brave does not give to builds made outside its own, Sync does not work and web extensions cannot be installed
+(found in another session with the user). A browser that cannot install extensions or sync is not worth shipping, nor
+the cost of building it (a full Chromium plus brave-core).
+
+To bring it back, the keys problem has to be solved first. The recipe was last at 1.99.57 and is kept as it was; it will
+need updating against packages/c/chromium. dkbuild reads only packages/, so nothing here is built.
+
 # Brave: survey (2026-11-11), before the recipe
 
 Target: Brave 1.99.56 (release channel), Chromium 157.0.8103.50: the same

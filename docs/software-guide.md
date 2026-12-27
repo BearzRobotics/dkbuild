@@ -19,13 +19,13 @@ Stalwart is the all-in-one choice (SMTP, IMAP, JMAP, calendars, contacts). The c
 
 | Package | Version | What it is | Used for |
 |---|---|---|---|
-| [stalwart](https://stalw.art) | 1.1.0 | Mail and collaboration server (SMTP, IMAP, JMAP, CalDAV, CardDAV) | SMTP, IMAP, POP3, JMAP, CalDAV and CardDAV in one program (the first choice) |
+| [stalwart](https://stalw.art) | 1.3.2 | Mail and collaboration server (SMTP, IMAP, JMAP, CalDAV, CardDAV) | SMTP, IMAP, POP3, JMAP, CalDAV and CardDAV in one program (the first choice) |
 | [postfix](https://www.postfix.org) | 3.11.7 | Fast, secure and flexible mail transfer agent | the classic SMTP server |
 | [dovecot](https://www.dovecot.org) | 2.4.5 | IMAP and POP3 server | IMAP/POP3 mailboxes (with Pigeonhole for Sieve filters) |
-| [rspamd](https://rspamd.com) | 4.2.3 | Spam filtering system | spam filtering and DKIM signing |
+| [rspamd](https://rspamd.com) | 4.3.4 | Spam filtering system | spam filtering and DKIM signing |
 | [opensmtpd](https://www.opensmtpd.org) | 7.9.0_p0 | Secure, simple SMTP server from OpenBSD | a small alternative SMTP server |
-| [exim](https://www.exim.org) | 4.100.2 | Message transfer agent | another SMTP server, very configurable |
-| [mox](https://www.xmox.nl) | 0.0.17 | Modern full-featured mail server (SMTP, IMAP, webmail) | a complete mail server in one Go program |
+| [exim](https://www.exim.org) | 4.100.3 | Message transfer agent | another SMTP server, very configurable |
+| [mox](https://www.xmox.nl) | 0.0.18 | Modern full-featured mail server (SMTP, IMAP, webmail) | a complete mail server in one Go program |
 | [clamav](https://www.clamav.net) | 1.5.5 | Antivirus engine and scanner | virus scanning for mail and files |
 | [listmonk](https://listmonk.app) | 6.2.0 | Self-hosted newsletter and mailing list manager | newsletters and mailing lists |
 
@@ -36,9 +36,9 @@ Stalwart is the all-in-one choice (SMTP, IMAP, JMAP, calendars, contacts). The c
 | Package | Version | What it is | Used for |
 |---|---|---|---|
 | [roundcube](https://roundcube.net) | 1.7.7 | Browser-based IMAP webmail client | the standard webmail |
-| [snappymail](https://snappymail.eu) | 3.0.1 | Simple, modern and fast webmail client | a fast, light webmail (fork of RainLoop) |
+| [snappymail](https://snappymail.eu) | 3.3.3.1 | Simple, modern and fast webmail client | a fast, light webmail (fork of RainLoop) |
 | [sogo](https://www.sogo.nu) | 5.12.14 | Groupware server: webmail, calendars, contacts, CalDAV/CardDAV, ActiveSync | webmail, calendars and contacts for Outlook-style groupware |
-| [radicale](https://radicale.org) | 3.9.2 | Simple CalDAV and CardDAV server | small CalDAV/CardDAV server (calendars and contacts) |
+| [radicale](https://radicale.org) | 3.9.4 | Simple CalDAV and CardDAV server | small CalDAV/CardDAV server (calendars and contacts) |
 
 
 ## Mail: desktop clients
@@ -46,10 +46,10 @@ Stalwart is the all-in-one choice (SMTP, IMAP, JMAP, calendars, contacts). The c
 
 | Package | Version | What it is | Used for |
 |---|---|---|---|
-| [thunderbird](https://www.thunderbird.net) | 161.0 | Thunderbird mail client | the mail client of Mozilla |
+| [thunderbird](https://www.thunderbird.net) | 162.0 | Thunderbird mail client | the mail client of Mozilla |
 | [betterbird](https://www.betterbird.eu) | 153.7.0 | Fine-tuned version of Mozilla Thunderbird | Thunderbird with extra features |
 | [evolution](https://gitlab.gnome.org/GNOME/evolution) | 3.62.2 | Mail, calendar and address book suite | GNOME mail, calendar and contacts |
-| [aerc](https://aerc-mail.org) | 0.22.0 | Terminal email client | mail in the terminal |
+| [aerc](https://aerc-mail.org) | 0.22.1 | Terminal email client | mail in the terminal |
 | [neomutt](https://neomutt.org) | 20260616 | Command-line mail reader | mail in the terminal (mutt, extended) |
 
 
@@ -59,10 +59,10 @@ Run an app behind nginx or Caddy; PHP apps use php-fpm.
 
 | Package | Version | What it is | Used for |
 |---|---|---|---|
-| [nginx](https://nginx.org) | 1.30.8 | Advanced load balancer, web server, and reverse proxy | web server and reverse proxy |
+| [nginx](https://nginx.org) | 1.31.11 | Advanced load balancer, web server, and reverse proxy | web server and reverse proxy |
 | [caddy](https://caddyserver.com) | 2.11.9 | Extensible HTTP server with automatic HTTPS | web server with automatic HTTPS |
-| [httpd](https://httpd.apache.org) | 2.4.71 | Apache HTTP Server | the Apache web server |
-| [haproxy](https://www.haproxy.org) | 3.4.9 | TCP/HTTP reverse proxy for high availability environments | load balancer and TCP/HTTP proxy |
+| [httpd](https://httpd.apache.org) | 2.4.72 | Apache HTTP Server | the Apache web server |
+| [haproxy](https://www.haproxy.org) | 3.5.2 | TCP/HTTP reverse proxy for high availability environments | load balancer and TCP/HTTP proxy |
 | [php](https://www.php.net) | 8.4.27 | HTML-embedded scripting language | PHP (the version most PHP apps here run on) |
 | [php8.5](https://www.php.net) | 8.5.12 | HTML-embedded scripting language (PHP 8.5, beside php) | PHP 8.5, beside the main PHP (Firefly III) |
 
@@ -73,11 +73,11 @@ Run an app behind nginx or Caddy; PHP apps use php-fpm.
 | Package | Version | What it is | Used for |
 |---|---|---|---|
 | [mariadb](https://mariadb.org) | 13.0.2 | MariaDB database server and client | MySQL-compatible database |
-| [postgresql](https://www.postgresql.org) | 16.15 | Sophisticated object-relational database system | the PostgreSQL database |
+| [postgresql](https://www.postgresql.org) | 19.0 | Sophisticated object-relational database system | the PostgreSQL database |
 | [sqlite](https://sqlite.org) | 3.54.1 | SQL database engine | the embedded database |
-| [valkey](https://valkey.io) | 9.1.4 | Key-value data store, a Redis fork (also provides redis-*) | Redis-compatible key-value store and cache |
+| [valkey](https://valkey.io) | 9.2.2 | Key-value data store, a Redis fork (also provides redis-*) | Redis-compatible key-value store and cache |
 | [memcached](https://memcached.org) | 1.6.45 | Distributed in-memory key-value cache | simple memory cache |
-| [openldap](https://www.openldap.org) | 2.6.13 | FOSS implementation of the Lightweight Directory Access Protocol | directory server (LDAP): users, groups, logins |
+| [openldap](https://www.openldap.org) | 2.7.2 | FOSS implementation of the Lightweight Directory Access Protocol | directory server (LDAP): users, groups, logins |
 
 
 ## Files, sync and collaboration
@@ -85,15 +85,15 @@ Run an app behind nginx or Caddy; PHP apps use php-fpm.
 
 | Package | Version | What it is | Used for |
 |---|---|---|---|
-| [nextcloud](https://nextcloud.com) | 35.0.3 | Self-hosted file sync and share server | files, calendars, contacts and office in the browser |
-| [syncthing](https://syncthing.net) | 2.1.7 | Continuous file synchronization program | peer-to-peer file sync, no server |
-| [samba](https://www.samba.org) | 4.23.13 | SMB/CIFS file, print, and login server for Unix | Windows file and print sharing, and Active Directory-style domains |
-| [nfs-utils](https://linux-nfs.org) | 2.8.2 | Utilities for managing NFS | NFS file sharing for Unix hosts |
+| [nextcloud](https://nextcloud.com) | 35.0.4 | Self-hosted file sync and share server | files, calendars, contacts and office in the browser |
+| [syncthing](https://syncthing.net) | 2.2.0 | Continuous file synchronization program | peer-to-peer file sync, no server |
+| [samba](https://www.samba.org) | 4.25.4 | SMB/CIFS file, print, and login server for Unix | Windows file and print sharing, and Active Directory-style domains |
+| [nfs-utils](https://linux-nfs.org) | 3.2.1 | Utilities for managing NFS | NFS file sharing for Unix hosts |
 | [euro-office-documentserver](https://github.com/Euro-Office/DocumentServer) | 9.3.7.1 | Euro-Office Document Server: online office editors | office documents in the browser (editing server for Nextcloud and others) |
-| [collabora-online](https://www.collaboraonline.com) | 25.04.9.4 | Collabora Online: LibreOffice in the browser (coolwsd) | LibreOffice in the browser |
+| [collabora-online](https://www.collaboraonline.com) | 25.04.9.5 | Collabora Online: LibreOffice in the browser (coolwsd) | LibreOffice in the browser |
 | [libreoffice](https://www.libreoffice.org) | 26.8.3.1 | Free office suite | the office suite |
-| [bookstack](https://www.bookstackapp.com) | 26.09.3 | Wiki for organising and storing documentation | a wiki for documentation |
-| [cups](https://openprinting.github.io/cups) | 2.4.20 | Common Unix Printing System | printing |
+| [bookstack](https://www.bookstackapp.com) | 26.12.1 | Wiki for organising and storing documentation | a wiki for documentation |
+| [cups](https://openprinting.github.io/cups) | 2.4.21 | Common Unix Printing System | printing |
 
 
 ## Help desk, business and finance
@@ -101,16 +101,16 @@ Run an app behind nginx or Caddy; PHP apps use php-fpm.
 
 | Package | Version | What it is | Used for |
 |---|---|---|---|
-| [osticket](https://osticket.com) | 1.18.4 | Web-based help desk ticketing system | support tickets |
-| [glpi](https://glpi-project.org) | 12.0.2 | IT asset management and service desk | IT asset management and help desk |
-| [freescout](https://freescout.net) | 1.8.252 | Lightweight help desk and shared mailbox | shared mailbox help desk |
-| [znuny](https://www.znuny.org) | 7.3.8 | Service management and ticketing system (OTRS community edition) | ticket system (OTRS fork) |
-| [zammad](https://zammad.org) | 7.2.3 | Web-based help desk and customer support system | support and ticket system |
-| [suitecrm](https://suitecrm.com) | 8.10.2 | Customer relationship management | customer relationship management |
-| [invoiceshelf](https://invoiceshelf.com) | 2.4.8 | Self-hosted invoicing and expense tracking | invoicing |
-| [solidinvoice](https://solidinvoice.co) | 3.1.3 | Simple invoicing for small businesses and freelancers | invoicing |
-| [firefly-iii](https://www.firefly-iii.org) | 6.7.12 | Personal finance manager | personal finance |
-| [gnucash](https://gnucash.org) | 5.17 | Double-entry accounting program | desktop bookkeeping |
+| [osticket](https://osticket.com) | 1.18.5 | Web-based help desk ticketing system | support tickets |
+| [glpi](https://glpi-project.org) | 12.0.3 | IT asset management and service desk | IT asset management and help desk |
+| [freescout](https://freescout.net) | 1.8.256 | Lightweight help desk and shared mailbox | shared mailbox help desk |
+| [znuny](https://www.znuny.org) | 7.5.2 | Service management and ticketing system (OTRS community edition) | ticket system (OTRS fork) |
+| [zammad](https://zammad.org) | 7.3.1 | Web-based help desk and customer support system | support and ticket system |
+| [suitecrm](https://suitecrm.com) | 8.10.4 | Customer relationship management | customer relationship management |
+| [invoiceshelf](https://invoiceshelf.com) | 2.4.9 | Self-hosted invoicing and expense tracking | invoicing |
+| [solidinvoice](https://solidinvoice.co) | 3.1.4 | Simple invoicing for small businesses and freelancers | invoicing |
+| [firefly-iii](https://www.firefly-iii.org) | 6.7.24 | Personal finance manager | personal finance |
+| [gnucash](https://gnucash.org) | 5.18 | Double-entry accounting program | desktop bookkeeping |
 
 
 ## Passwords and identity
@@ -118,11 +118,11 @@ Run an app behind nginx or Caddy; PHP apps use php-fpm.
 
 | Package | Version | What it is | Used for |
 |---|---|---|---|
-| [vaultwarden](https://github.com/dani-garcia/vaultwarden) | 1.37.5 | Bitwarden-compatible password server (Rust) | a Bitwarden-compatible password server |
-| [passbolt](https://www.passbolt.com) | 5.17.0 | Open-source password manager for teams (server) | team password manager |
+| [vaultwarden](https://github.com/dani-garcia/vaultwarden) | 1.38.0 | Bitwarden-compatible password server (Rust) | a Bitwarden-compatible password server |
+| [passbolt](https://www.passbolt.com) | 5.19.0 | Open-source password manager for teams (server) | team password manager |
 | [authelia](https://www.authelia.com) | 4.39.28 | Authentication and authorization server and portal (SSO, 2FA, OIDC) | login portal and two-factor in front of web apps |
-| [openldap](https://www.openldap.org) | 2.6.13 | FOSS implementation of the Lightweight Directory Access Protocol | directory server (LDAP) |
-| [heimdal](https://heimdal.software) | 7.8.0 | Implementation of the Kerberos authentication protocol | Kerberos single sign-on |
+| [openldap](https://www.openldap.org) | 2.7.2 | FOSS implementation of the Lightweight Directory Access Protocol | directory server (LDAP) |
+| heimdal | - | (not in the tree) | Kerberos single sign-on |
 
 
 ## Source code and CI
@@ -130,9 +130,9 @@ Run an app behind nginx or Caddy; PHP apps use php-fpm.
 
 | Package | Version | What it is | Used for |
 |---|---|---|---|
-| [gitea](https://about.gitea.com) | 28.3.0 | Self-hosted Git service | self-hosted Git service |
-| [forgejo](https://forgejo.org) | 17.0.2 | Self-hosted Git forge (Gitea fork) | self-hosted Git service (Gitea's community fork) |
-| [woodpecker](https://woodpecker-ci.org) | 3.20.1 | Container-based CI engine (server, agent and cli) | continuous integration |
+| [gitea](https://about.gitea.com) | 28.5.0 | Self-hosted Git service | self-hosted Git service |
+| [forgejo](https://forgejo.org) | 17.0.5 | Self-hosted Git forge (Gitea fork) | self-hosted Git service (Gitea's community fork) |
+| [woodpecker](https://woodpecker-ci.org) | 3.21.0 | Container-based CI engine (server, agent and cli) | continuous integration |
 | [git](https://git-scm.com) | 2.56.1 | Fast, distributed version control system | version control |
 
 
@@ -142,13 +142,13 @@ Incus is the container and VM manager here, with Proxmox VE as the full web-mana
 
 | Package | Version | What it is | Used for |
 |---|---|---|---|
-| [incus](https://linuxcontainers.org/incus) | 7.7.0 | System container and virtual machine manager | system containers and virtual machines |
-| [lxc](https://linuxcontainers.org) | 6.0.4 | Linux containers | Linux containers |
-| [lxcfs](https://linuxcontainers.org/lxcfs) | 6.0.6 | FUSE filesystem for container resource views | container-aware /proc files for LXC and Incus |
-| [podman](https://podman.io) | 6.1.4 | Container and image management tool | containers without a daemon |
-| [moby](https://mobyproject.org) | 29.9.3 | Docker container engine (dockerd) | the Docker engine |
-| [qemu](https://qemu.org) | 11.0.1 | Generic machine emulator and virtualizer | virtual machines |
-| [libvirt](https://libvirt.org) | 12.8.0 | API, daemon, and management tool for virtualization | VM management |
+| [incus](https://linuxcontainers.org/incus) | 7.8.0 | System container and virtual machine manager | system containers and virtual machines |
+| [lxc](https://linuxcontainers.org) | 7.0.0 | Linux containers | Linux containers |
+| [lxcfs](https://linuxcontainers.org/lxcfs) | 7.0.0 | FUSE filesystem for container resource views | container-aware /proc files for LXC and Incus |
+| [podman](https://podman.io) | 6.2.1 | Container and image management tool | containers without a daemon |
+| [moby](https://mobyproject.org) | 29.10.2 | Docker container engine (dockerd) | the Docker engine |
+| [qemu](https://qemu.org) | 11.2.0 | Generic machine emulator and virtualizer | virtual machines |
+| [libvirt](https://libvirt.org) | 12.10.0 | API, daemon, and management tool for virtualization | VM management |
 | [proxmox-ve](https://www.proxmox.com/en/proxmox-virtual-environment) | 9.2 | Proxmox Virtual Environment (meta package) | the Proxmox virtualization platform |
 
 
@@ -157,12 +157,12 @@ Incus is the container and VM manager here, with Proxmox VE as the full web-mana
 
 | Package | Version | What it is | Used for |
 |---|---|---|---|
-| [restic](https://restic.net) | 0.19.1 | Fast, secure, efficient backup program | encrypted backups |
+| [restic](https://restic.net) | 0.20.0 | Fast, secure, efficient backup program | encrypted backups |
 | [borgbackup](https://www.borgbackup.org) | 1.4.5 | Deduplicating backup program with compression and encryption | deduplicating backups |
 | [kopia](https://kopia.io) | 0.23.1 | Fast, secure, encrypted backups with a web UI | backups with a web UI |
-| [rclone](https://rclone.org) | 1.76.0 | Rsync for cloud storage | sync with cloud storage |
+| [rclone](https://rclone.org) | 1.76.1 | Rsync for cloud storage | sync with cloud storage |
 | [rsync](https://rsync.samba.org) | 3.5.2 | Fast incremental file transfer tool | file copy and mirroring |
-| [filezilla](https://filezilla-project.org) | 3.71.1 | FTP, FTPS and SFTP client | FTP/SFTP client |
+| [filezilla](https://filezilla-project.org) | 3.72.1 | FTP, FTPS and SFTP client | FTP/SFTP client |
 
 
 ## Networking: DNS, DHCP, VPN
@@ -170,15 +170,15 @@ Incus is the container and VM manager here, with Proxmox VE as the full web-mana
 
 | Package | Version | What it is | Used for |
 |---|---|---|---|
-| [unbound](https://nlnetlabs.nl/projects/unbound/about) | 1.26.2 | Validating, recursive, and caching DNS resolver | caching DNS resolver |
-| [bind](https://www.isc.org/bind) | 9.20.30 | ISC DNS server | authoritative and recursive DNS server |
+| [unbound](https://nlnetlabs.nl/projects/unbound/about) | 1.26.3 | Validating, recursive, and caching DNS resolver | caching DNS resolver |
+| [bind](https://www.isc.org/bind) | 9.20.32 | ISC DNS server | authoritative and recursive DNS server |
 | [dnsmasq](https://www.thekelleys.org.uk/dnsmasq/doc.html) | 2.93 | DNS, DHCP, RA, TFTP and PXE server | small DNS and DHCP server |
-| [kea](https://www.isc.org/kea/) | 3.2.1 | ISC Kea DHCPv4/DHCPv6 server suite | DHCP server |
-| [adguardhome](https://adguard.com/adguard-home/overview.html) | 0.107.80 | Network-wide DNS ad and tracker blocker | DNS ad and tracker blocking for the network |
+| [kea](https://www.isc.org/kea/) | 3.3.4 | ISC Kea DHCPv4/DHCPv6 server suite | DHCP server |
+| [adguardhome](https://adguard.com/adguard-home/overview.html) | 1.0.3 | Network-wide DNS ad and tracker blocker | DNS ad and tracker blocking for the network |
 | [pi-hole](https://pi-hole.net) | 6.6 | Network-wide DNS ad blocker (FTL, web interface, scripts) | DNS ad blocking |
 | [wireguard-tools](https://www.wireguard.com) | 1.0.20260223 | Next generation secure network tunnel - tools for configuration | WireGuard VPN |
-| [openvpn](https://openvpn.net) | 2.7.9 | Open source VPN daemon | OpenVPN |
-| [headscale](https://headscale.net) | 0.29.8 | Open source, self-hosted Tailscale control server | self-hosted control server for a WireGuard mesh |
+| [openvpn](https://openvpn.net) | 2.7.10 | Open source VPN daemon | OpenVPN |
+| [headscale](https://headscale.net) | 0.29.9 | Open source, self-hosted Tailscale control server | self-hosted control server for a WireGuard mesh |
 | [chrony](https://chrony-project.org) | 4.9 | NTP client and server | time synchronization |
 | [openssh](https://www.openssh.com) | 10.6_p2 | OpenSSH client and server | remote login (client and server) |
 
@@ -191,7 +191,7 @@ Incus is the container and VM manager here, with Proxmox VE as the full web-mana
 | [firewalld](https://firewalld.org) | 2.5.2 | Dynamic firewall daemon with D-Bus interface (nftables) | the firewall manager (nftables) |
 | [nftables](http://netfilter.org/projects/nftables) | 1.1.7 | Netfilter nftables userspace tools | the packet filter |
 | [fail2ban](https://www.fail2ban.org) | 1.1.1 | Bans hosts that cause repeated authentication failures | bans addresses that fail logins |
-| [crowdsec](https://www.crowdsec.net) | 1.8.2 | Collaborative behaviour-detection engine and Local API (crowdsec, cscli) | shared-intelligence intrusion blocking |
+| [crowdsec](https://www.crowdsec.net) | 1.8.3 | Collaborative behaviour-detection engine and Local API (crowdsec, cscli) | shared-intelligence intrusion blocking |
 
 
 ## Monitoring
@@ -199,11 +199,11 @@ Incus is the container and VM manager here, with Proxmox VE as the full web-mana
 
 | Package | Version | What it is | Used for |
 |---|---|---|---|
-| [zabbix](https://www.zabbix.com) | 8.0.0 | Enterprise-class monitoring solution | server monitoring and alerts |
-| [uptime-kuma](https://uptime.kuma.pet) | 2.5.11 | Self-hosted monitoring tool with status pages | status and uptime page |
-| [prometheus](https://prometheus.io) | 3.16.0 | Monitoring system and time series database | metrics |
-| [grafana](https://grafana.com) | 13.3.1 | Observability and data visualization platform | dashboards |
-| [webmin](https://webmin.com) | 2.670 | Web-based system administration | web-based system administration |
+| [zabbix](https://www.zabbix.com) | 8.0.1 | Enterprise-class monitoring solution | server monitoring and alerts |
+| [uptime-kuma](https://uptime.kuma.pet) | 2.5.13 | Self-hosted monitoring tool with status pages | status and uptime page |
+| [prometheus](https://prometheus.io) | 3.17.0 | Monitoring system and time series database | metrics |
+| [grafana](https://grafana.com) | 13.4.1 | Observability and data visualization platform | dashboards |
+| [webmin](https://webmin.com) | 2.680 | Web-based system administration | web-based system administration |
 | [htop](https://htop.dev) | 3.5.3 | Interactive process viewer | process viewer |
 | [btop](https://github.com/aristocratos/btop) | 1.4.8 | TUI monitor of system resources | resource monitor |
 
@@ -213,9 +213,9 @@ Incus is the container and VM manager here, with Proxmox VE as the full web-mana
 
 | Package | Version | What it is | Used for |
 |---|---|---|---|
-| [ansible](https://ansible.com) | 14.6.0 | Configuration management and multinode orchestration framework (community collections) | configuration management |
-| [opentofu](https://opentofu.org) | 1.13.10 | Tool for building, changing and versioning infrastructure | infrastructure as code (Terraform fork) |
-| [helm](https://helm.sh) | 4.3.2 | Kubernetes package manager | Kubernetes package manager |
+| [ansible](https://ansible.com) | 15.1.0 | Configuration management and multinode orchestration framework (community collections) | configuration management |
+| [opentofu](https://opentofu.org) | 1.13.13 | Tool for building, changing and versioning infrastructure | infrastructure as code (Terraform fork) |
+| [helm](https://helm.sh) | 4.3.3 | Kubernetes package manager | Kubernetes package manager |
 
 
 ## Messaging, chat and notifications
@@ -224,8 +224,8 @@ Incus is the container and VM manager here, with Proxmox VE as the full web-mana
 | Package | Version | What it is | Used for |
 |---|---|---|---|
 | [mosquitto](https://mosquitto.org) | 2.1.4 | Eclipse Mosquitto MQTT broker and client libraries | MQTT message broker (IoT, smart home) |
-| [ntfy](https://ntfy.sh) | 2.37.2 | Send push notifications to your phone or desktop with HTTP PUT/POST | push notifications to phones |
-| [transmission](https://transmissionbt.com) | 4.1.4 | BitTorrent client | BitTorrent client and daemon |
+| [ntfy](https://ntfy.sh) | 2.39.0 | Send push notifications to your phone or desktop with HTTP PUT/POST | push notifications to phones |
+| [transmission](https://transmissionbt.com) | 4.1.5 | BitTorrent client | BitTorrent client and daemon |
 
 
 ## Media
@@ -234,8 +234,8 @@ Incus is the container and VM manager here, with Proxmox VE as the full web-mana
 | Package | Version | What it is | Used for |
 |---|---|---|---|
 | [jellyfin](https://jellyfin.org) | 12.4.0 | Media server (movies, shows, music, photos) | media server |
-| [blender](https://www.blender.org) | 5.1.2 | 3D creation suite | 3D and animation |
-| [ffmpeg](https://ffmpeg.org) | 8.1.3 | Decoding, encoding and streaming software | audio and video conversion library and tools |
+| [blender](https://www.blender.org) | 5.3.1 | 3D creation suite | 3D and animation |
+| [ffmpeg](https://ffmpeg.org) | 9.1 | Decoding, encoding and streaming software | audio and video conversion library and tools |
 | [vlc](https://www.videolan.org/vlc) | 3.0.24 | Media player program | media player |
 
 
@@ -244,8 +244,7 @@ Incus is the container and VM manager here, with Proxmox VE as the full web-mana
 
 | Package | Version | What it is | Used for |
 |---|---|---|---|
-| [firefox](https://www.mozilla.org/firefox) | 161.0 | Mozilla Firefox web browser | web browser |
-| [brave](https://brave.com) | 1.99.57 | Brave web browser | web browser |
+| [firefox](https://www.mozilla.org/firefox) | 162.0 | Mozilla Firefox web browser | web browser |
 | [electron](https://www.electronjs.org) | 42.11.18 | Electron cross-platform desktop toolkit | runtime for desktop web apps |
 | [geogebra](https://www.geogebra.org) | 5.4_git20261111 | GeoGebra Classic 5: dynamic mathematics for graphing, geometry, algebra and 3D | mathematics |
 | [remmina](https://remmina.org) | 1.4.44 | Remote desktop client (RDP, VNC, SPICE, SSH, ...) | remote desktop client |
@@ -257,16 +256,16 @@ Incus is the container and VM manager here, with Proxmox VE as the full web-mana
 
 | Package | Version | What it is | Used for |
 |---|---|---|---|
-| [vim](https://www.vim.org) | 9.2.1434 | Vi-style text editor | the vim editor |
-| [neovim](https://neovim.io) | 0.12.6 | Fork of Vim aiming to improve user experience, plugins and GUIs | the Neovim editor |
+| [vim](https://www.vim.org) | 9.2.1600 | Vi-style text editor | the vim editor |
+| [neovim](https://neovim.io) | 0.13.0 | Fork of Vim aiming to improve user experience, plugins and GUIs | the Neovim editor |
 | [helix](https://helix-editor.com) | 25.07.1 | Modal terminal text editor with tree-sitter and LSP support | modal editor |
 | [micro](https://micro-editor.github.io) | 2.0.15 | Modern and intuitive terminal-based text editor | easy terminal editor |
-| [ttt](https://github.com/eugenioenko/ttt) | 1.11.0 | Terminal text editor that feels like a GUI | terminal text editor |
-| [kate](https://apps.kde.org/kate) | 26.08.3 | KDE Advanced Text Editor | KDE's editor |
-| [zed](https://zed.dev) | 1.29.3 | High-performance, multiplayer code editor (GPUI, Rust) | the Zed editor |
+| [ttt](https://github.com/eugenioenko/ttt) | 2.0.0 | Terminal text editor that feels like a GUI | terminal text editor |
+| [kate](https://apps.kde.org/kate) | 26.12.0 | KDE Advanced Text Editor | KDE's editor |
+| [zed](https://zed.dev) | 1.34.0 | High-performance, multiplayer code editor (GPUI, Rust) | the Zed editor |
 | [code-oss](https://github.com/microsoft/vscode) | 1.138.0 | Code - OSS, the open-source build of Visual Studio Code | the open build of VS Code |
 | [zig-ide](https://github.com/kritarkri/Zig-IDE) | 1.4.0 | Independent desktop IDE for the Zig language (Monaco editor, ZLS integration) | IDE for Zig |
-| [zls](https://github.com/zigtools/zls) | 0.17.0 | Zig language server | Zig language server |
+| [zls](https://github.com/zigtools/zls) | 0.17.1 | Zig language server | Zig language server |
 | [abiword](https://gitlab.gnome.org/World/AbiWord) | 3.0.8 | Word processor | word processor |
 | [cmark](https://github.com/commonmark/cmark) | 0.31.2 | C implementation of the CommonMark markdown specification | CommonMark parser |
 | [cmark-gfm](https://github.com/github/cmark-gfm) | 0.29.0.14 | CommonMark parser with the GitHub Flavored Markdown extensions | CommonMark with GitHub's extensions |
@@ -287,4 +286,4 @@ Incus is the container and VM manager here, with Proxmox VE as the full web-mana
 
 | Package | Version | What it is | Used for |
 |---|---|---|---|
-| [ollama](https://ollama.com) | 0.40.15 | Run large language models locally, with Vulkan GPU support | run language models locally |
+| [ollama](https://ollama.com) | 0.40.26 | Run large language models locally, with Vulkan GPU support | run language models locally |

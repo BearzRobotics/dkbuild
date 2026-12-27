@@ -18,8 +18,8 @@ Requested software that is not a recipe yet, and what each needs (2026-11-10):
 - geogebra: written 2026-11-11 as packages/g/geogebra (Classic 5, Gradle, gradledeps) with apache-ant, jna, javagiac and jogamp for its native parts (musl builds on java.library.path instead of the glibc ones in its Maven jars).
 - euro-office: an OnlyOffice fork (~30 repositories; core builds V8 and Qt
   pieces with downloads). A snapshot of its build-tools checkout first.
-- brave: chromium (here in wip) plus brave-core on top; with electron's snapshot
-  tooling, a `snapshot:brave` for brave-browser's gclient checkout.
+- brave: written and built (1.99.57), then dropped on 2026-12-27 and moved back to wip/brave: without
+  Brave's API keys, a build of our own cannot sync or install web extensions. See wip/brave/NOTES.md.
 - pdfium: a gclient checkout like Chromium's (snapshot:electron's approach).
 - mattercontrol: no longer builds for Linux (net6.0-windows, WinForms). Options:
   Wine, or the old 1.7.x on Mono (no Mono in the tree).
