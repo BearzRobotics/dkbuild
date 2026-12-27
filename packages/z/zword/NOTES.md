@@ -18,11 +18,9 @@ an MCP server (stdio or streamable HTTP) for agents.
 - Not enabled: the `mimalloc` feature (off upstream; more memory for less CPU) and `bench-switches`
   (benchmark-only).
 
-## Not packaged yet
+## The desktop client
 
-The desktop client, `gui/` (zword-gui, egui), is a separate Cargo project with its own Cargo.lock.
-Upstream calls it a preview and releases it for Windows only. It would be its own recipe
-(`cargolock=gui` with its lock file in files/).
+The GUI, `gui/`, is its own recipe: `zword-gui` (a separate Cargo project with its own Cargo.lock).
 
 ## History
 

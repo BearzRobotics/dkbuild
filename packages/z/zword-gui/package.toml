@@ -1,0 +1,50 @@
+# cf. NOTES.md
+name = "zword-gui"
+version = "0.2.6"
+release = 1
+summary = "Desktop client for the zword reverse engineering engine (preview)"
+license = "Apache-2.0 AND OFL-1.1"
+homepage = "https://github.com/sai2fast/zword"
+hostdeps = ["rust"]
+# Wayland, X11, EGL/GL and xkbcommon are loaded at run time (dlopen), so they are not found by the
+# library scan: named here. File dialogs go through the desktop portal.
+rundeps = ["zword", "wayland-libs", "libxkbcommon-libs", "libx11", "libxcursor", "libxrandr", "libxi",
+    "libglvnd", "mesa", "fontconfig", "xdg-desktop-portal", "xdg-desktop-portal-gtk"]
+options = ["!check", "cargodeps", "cargolock=gui"]
+
+source = [
+    { url = "https://github.com/sai2fast/zword/archive/refs/tags/v0.2.6.tar.gz", sha256 = "fff8aa5f7cb39e8726bdd34202ba3e8bb59111e9f220a6e98cbca3f8b35e4832" },
+]
+
+environment = '''
+export CARGO_HOME=/tmp/cargo-home CARGO_NET_OFFLINE=true
+'''
+build = '''
+# gui/ is its own Cargo project (own [workspace] and Cargo.lock: files/Cargo.lock, the same file)
+cd gui
+cargo build --release --frozen --offline -j $jobs --bin zword-gui
+'''
+install = '''
+install -Dm755 gui/target/release/zword-gui "$pkgdir/usr/bin/zword-gui"
+# it finds the engine beside itself, then on PATH: zword-mcp is /usr/bin/zword-mcp (package zword)
+install -Dm644 gui/assets/zword-window.png "$pkgdir/usr/share/icons/hicolor/256x256/apps/zword-gui.png"
+mkdir -p "$pkgdir/usr/share/applications"
+cat > "$pkgdir/usr/share/applications/zword-gui.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=Zword
+GenericName=Reverse Engineering
+Comment=Inspect, decompile and annotate binaries with the zword engine
+Exec=zword-gui %f
+Icon=zword-gui
+Terminal=false
+Categories=Development;Debugger;
+StartupWMClass=zword-gui
+EOF
+grep -q '^StartupWMClass=zword-gui$' "$pkgdir/usr/share/applications/zword-gui.desktop"
+install -Dm644 gui/README.md "$pkgdir/usr/share/doc/zword-gui/README.md"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/zword-gui/LICENSE"
+# the fonts built into the program (Inter, JetBrains Mono: OFL-1.1) and AccessKit's Chromium-derived code
+install -m644 gui/assets/fonts/Inter-OFL.txt gui/assets/fonts/JetBrainsMono-OFL.txt gui/licenses/AccessKit-LICENSE.chromium \
+    "$pkgdir/usr/share/licenses/zword-gui/"
+'''
