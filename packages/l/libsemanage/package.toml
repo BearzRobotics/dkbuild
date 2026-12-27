@@ -4,6 +4,8 @@
 name = "libsemanage"
 version = "3.12.1"
 # 2026-12-25: 3.11 -> 3.12.1 (upstream minor release; the pre-rebuild update batch). Not built.
+# 2026-12-27: src/modules.c calls access() without <unistd.h>, which glibc brings in through another header and musl
+# does not ("call to undeclared function 'access'"); the include is added after <fcntl.h> by sed.
 release = 1
 summary = "SELinux policy management library (libsemanage)"
 license = "LGPL-2.0-or-later"
@@ -18,7 +20,8 @@ source = [
 ]
 
 setup = '''
-true
+sed -i 's|^#include <fcntl.h>$|#include <fcntl.h>\n#include <unistd.h>|' src/modules.c
+grep -q '^#include <unistd.h>$' src/modules.c
 '''
 build = '''
 make -j$jobs PYTHON=python3
