@@ -27,7 +27,7 @@ repository follows them; the maintainer's decision always wins.
 
 ## Doing a task
 
-- Look at a similar recipe first; copy its conventions (header comment, dated notes, release bump when a recipe changes).
+- Look at a similar recipe first; copy its conventions (header comment, release bump when a recipe changes); history and background notes go in `NOTES.md` beside `package.toml` (see `docs/recipe-brief.md`).
 - Check `ls packages/*/NAME` before creating a directory; other work may be in progress.
 - Report what you did and what you could not check. Nothing you wrote has been built until the maintainer's build says so: do not claim it works.
 - Commits end with the co-author line your tool prescribes, so the history shows what was written with AI help.
