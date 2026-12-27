@@ -12,6 +12,8 @@ homepage = "https://github.com/jbeder/yaml-cpp"
 # 0.9.0: unbundle-gtest.patch is gone: upstream has YAML_USE_SYSTEM_GTEST now (the tests link the system gtest/gmock).
 hostdeps = ["cmake", "ninja", "pkgconf"]
 builddeps = ["gtest-devel"]
+# 2026-12-27: C++17 (-DCMAKE_CXX_STANDARD=17). Without it the library and the tests are C++11, and the system gtest needs C++17
+# ("C++ versions less than C++17 are not supported"). Upstream sets C++11 only when CMAKE_CXX_STANDARD is not defined.
 
 source = [
     { url = "https://github.com/jbeder/yaml-cpp/archive/refs/tags/yaml-cpp-0.9.0.tar.gz", sha256 = "25cb043240f828a8c51beb830569634bc7ac603978e0f69d6b63558dadefd49a" },
@@ -19,6 +21,7 @@ source = [
 
 setup = '''
 %cmake -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+    -DCMAKE_CXX_STANDARD=17 \
     -DYAML_CPP_BUILD_TESTS=ON \
     -DYAML_USE_SYSTEM_GTEST=ON \
     -DYAML_BUILD_SHARED_LIBS=ON
