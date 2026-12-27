@@ -506,6 +506,8 @@ pub fn depsKey(arena: Allocator, io: std.Io, tarball_sha256: []const u8, patch_d
 /// A cache filled before lists had such names holds only `<sha256>.list`. The first recipe with extra inputs to
 /// ask for its own takes a copy, so nothing is downloaded again; `<sha256>.adopted` records that, so that after a
 /// later edit the new name is fetched. A recipe without extra inputs does not use a list another has taken.
+/// A `<sha256>.list` such a recipe fetches now is its own, not an old cache: `<sha256>.own` records that, and no
+/// recipe with extra inputs takes it (zword-gui, whose own Cargo.lock is an extra input, took zword's crates).
 pub fn adoptList(arena: Allocator, io: std.Io, cache: []const u8, dir: []const u8, tarball_sha256: []const u8, key: []const u8) !void {
     const cwd = std.Io.Dir.cwd();
     const at = struct {
@@ -514,16 +516,21 @@ pub fn adoptList(arena: Allocator, io: std.Io, cache: []const u8, dir: []const u
         }
     }.f;
     const marker = try at(arena, cache, dir, tarball_sha256, ".adopted");
+    const own = try at(arena, cache, dir, tarball_sha256, ".own");
+    const plain = try at(arena, cache, dir, tarball_sha256, ".list");
     const taken = if (cwd.access(io, marker, .{})) |_| true else |_| false;
     if (std.mem.eql(u8, key, tarball_sha256)) {
         // its list was another recipe's: fetch this one's own
         if (taken) {
-            cwd.deleteFile(io, try at(arena, cache, dir, tarball_sha256, ".list")) catch {};
+            cwd.deleteFile(io, plain) catch {};
             cwd.deleteFile(io, marker) catch {};
         }
+        // no list: the one fetched next is this recipe's own
+        if (cwd.access(io, plain, .{})) |_| {} else |_| try cwd.writeFile(io, .{ .sub_path = own, .data = "" });
         return;
     }
     if (taken) return;
+    if (cwd.access(io, own, .{})) |_| return else |_| {}
     if (cwd.access(io, try at(arena, cache, dir, key, ".list"), .{})) |_| return else |_| {}
     const list = cwd.readFileAlloc(io, try at(arena, cache, dir, tarball_sha256, ".list"), arena, .limited(1 << 24)) catch return;
     if (cwd.readFileAlloc(io, try at(arena, cache, dir, tarball_sha256, ".config.toml"), arena, .limited(1 << 22))) |cfg_text| {
@@ -563,6 +570,12 @@ test "depsKey and adoptList: lists follow what decides them, and an old cache is
     // a recipe without extra inputs does not use the list that was taken
     try adoptList(a, io, base, "cargodeps", sha, sha);
     try std.testing.expectError(error.FileNotFound, tmp.dir.access(io, "cargodeps/" ++ sha ++ ".list", .{}));
+    // that recipe fetches its own list now: no recipe with extra inputs takes it
+    try tmp.dir.writeFile(io, .{ .sub_path = "cargodeps/" ++ sha ++ ".list", .data = "plain recipe's own" });
+    const k3 = try depsKey(a, io, sha, base, &.{}, &.{ "cargolock", "gui", "another lock" });
+    try adoptList(a, io, base, "cargodeps", sha, k3);
+    try std.testing.expectError(error.FileNotFound, tmp.dir.access(io, try std.fmt.allocPrint(a, "cargodeps/{s}.list", .{k3}), .{}));
+    try std.testing.expectEqualStrings("plain recipe's own", try tmp.dir.readFileAlloc(io, "cargodeps/" ++ sha ++ ".list", a, .limited(100)));
 }
 
 /// The crates' list name for a recipe's source: see depsKey.
