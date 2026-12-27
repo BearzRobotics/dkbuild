@@ -8,7 +8,8 @@
 # (need asciidoc and the DocBook toolchain).
 name = "zeromq"
 version = "4.3.5"
-release = 5
+# r6 (2026-12-27): see the test_mock_pub_sub note above setup.
+release = 6
 summary = "ZeroMQ messaging library"
 license = "MPL-2.0"
 homepage = "https://zeromq.org"
@@ -28,9 +29,15 @@ source = [
 #   include is added in front of the file's first one by sed.
 # - --disable-Werror: the default -Werror turns clang's -Wmissing-braces on
 #   proxy.cpp's "stats_proxy stats = {0};" into an error (a warning only upstream).
+# - r6: test_mock_pub_sub gave its SUB socket 1 ms to attach the pipe after the handshake ("we need more time
+#   here", the test says) before one non-blocking recv; on a loaded machine the subscription was then never
+#   sent and the test blocked on its raw socket until the alarm killed it (world pass 9, three builds running).
+#   It now waits SETTLE_TIME (300 ms), the settle delay of zeromq's other tests. The library is unchanged.
 setup = '''
 sed -i 's|^#include <vector>|#include <new>\n#include <vector>|' src/polling_util.hpp
 sed -i '0,/^#include/s||#include <algorithm>\n#include|' src/curve_client_tools.hpp
+sed -i 's|^        msleep (1);$|        msleep (SETTLE_TIME);|' tests/test_mock_pub_sub.cpp
+grep -q '^        msleep (SETTLE_TIME);$' tests/test_mock_pub_sub.cpp
 export CONFIG_SHELL=/bin/bash
 bash %configure \
     --disable-Werror \
