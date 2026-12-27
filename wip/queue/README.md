@@ -18,6 +18,9 @@ fixed there.
   with shellcheck).
 - Move with `git mv wip/queue/packages/x/name packages/x/name` and update this file.
 
+## 2026-12-27: moved to packages/ (not built)
+bun, bun-bootstrap, rust-nightly: Bun 1.5.0 for rscode (it runs VS Code's extension host on Bun).
+
 ## 2026-12-06: moved to packages/ (not built)
 ahmia-crawler, ahmia-index, ahmia-site, apache-tika, cgltf, cockpit, elasticsearch, embree, enforza-cockpit, ispc,
 libieee1284, lucene, marginalia-search, mitcad, mitcad-cycles, mitcad-occt, net-cpp, nutch, oidn, onionshare,
