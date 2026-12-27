@@ -1,0 +1,34 @@
+# cf. NOTES.md
+name = "zword"
+version = "0.2.6"
+release = 1
+summary = "Reverse engineering engine for AI agents: decompiler CLI and MCP server"
+license = "Apache-2.0"
+homepage = "https://github.com/sai2fast/zword"
+hostdeps = ["rust"]
+options = ["!check", "cargodeps"]
+
+source = [
+    { url = "https://github.com/sai2fast/zword/archive/refs/tags/v0.2.6.tar.gz", sha256 = "fff8aa5f7cb39e8726bdd34202ba3e8bb59111e9f220a6e98cbca3f8b35e4832" },
+]
+
+environment = '''
+export CARGO_HOME=/tmp/cargo-home CARGO_NET_OFFLINE=true
+'''
+build = '''
+# upstream's release build: the dist profile (fat LTO, one codegen unit), only the two user programs (docs/install.md);
+# build.rs takes the commit for --version from build-commit.txt, which git archive fills in
+grep -q '^[0-9a-f]\{40\}$' build-commit.txt
+cargo build --profile dist --frozen --offline -j $jobs --bin zword --bin zword-mcp
+'''
+install = '''
+install -Dm755 target/dist/zword "$pkgdir/usr/bin/zword"
+install -Dm755 target/dist/zword-mcp "$pkgdir/usr/bin/zword-mcp"
+install -Dm644 README.md "$pkgdir/usr/share/doc/zword/README.md"
+install -Dm644 CHANGELOG.md "$pkgdir/usr/share/doc/zword/CHANGELOG.md"
+install -m644 docs/*.md "$pkgdir/usr/share/doc/zword/"
+test -f "$pkgdir/usr/share/doc/zword/cli-reference.md"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/zword/LICENSE"
+# the licences of vendored code upstream ships with its archives (iced-x86, yaxpeax-arm, rust-analyzer parts)
+cp -r licenses/cargo "$pkgdir/usr/share/licenses/zword/third-party"
+'''
