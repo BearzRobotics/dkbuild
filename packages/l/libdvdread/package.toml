@@ -7,7 +7,10 @@ version = "7.1.1"
 # 2026-12-25: 6.1.3 -> 7.1.1 (upstream major release; the user: majors before the world). Not built.
 # 2026-12-27: 7.x builds with meson; the autotools files are gone (autoreconf stopped: "'configure.ac' is required").
 # --with-libdvdcss is now -Dlibdvdcss=enabled. Upstream has no test suite any more; the install step checks what it made.
-release = 1
+# r2 (2026-12-27): the public header dvd_filesystem.h defines off64_t for glibc, MSVC and the BSDs only. A program that includes
+# sys/types.h before it (libdvdnav 7.0.0) gets no off64_t on musl, since the header's own _LARGEFILE64_SOURCE comes too late:
+# "unknown type name 'off64_t'". musl's off_t is always 64 bits, as on the BSDs, so Linux without glibc takes the BSD branch.
+release = 2
 summary = "DVD access library"
 license = "GPL-2.0-or-later"
 homepage = "https://www.videolan.org/developers/libdvdread.html"
@@ -19,6 +22,9 @@ source = [
 ]
 
 setup = '''
+# r2: off64_t for musl in the public header (see above)
+sed -i 's/^#elif defined(__APPLE__) || defined(__FreeBSD__)/#elif defined(__linux__) || defined(__APPLE__) || defined(__FreeBSD__)/' src/dvdread/dvd_filesystem.h
+grep -q '^#elif defined(__linux__) || defined(__APPLE__)' src/dvdread/dvd_filesystem.h
 %meson \
     -Dlibdvdcss=enabled
 '''
