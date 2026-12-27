@@ -1,0 +1,37 @@
+# cf. NOTES.md
+name = "tsrs"
+version = "7.1.0"
+release = 1
+summary = "Rust port of the TypeScript 7 type checker and language server"
+license = "Apache-2.0"
+homepage = "https://github.com/oxc-project/tsrs"
+hostdeps = ["rust"]
+options = ["!check", "cargodeps"]
+
+source = [
+    { url = "https://github.com/oxc-project/tsrs/archive/refs/tags/v7.1.0.tar.gz", sha256 = "0af12acc0eef1c48799b087c0f168be6222dd1e952a06981838033156e5f8c77" },
+]
+
+environment = '''
+export CARGO_HOME=/tmp/cargo-home CARGO_NET_OFFLINE=true
+'''
+build = '''
+# noembed: the default libraries (lib.*.d.ts) are read from the binary's directory, as in upstream's npm packages
+cargo build --release --frozen --offline -j $jobs -p tsrs_cli --features noembed
+'''
+install = '''
+# upstream's npm layout (npm/build.mjs): the binary with the default libraries beside it, which it reads from there
+install -Dm755 target/release/tsrs "$pkgdir/usr/lib/tsrs/tsrs"
+install -m644 crates/tsrs_vfs/libs/*.d.ts "$pkgdir/usr/lib/tsrs/"
+test -f "$pkgdir/usr/lib/tsrs/lib.es5.d.ts"
+mkdir -p "$pkgdir/usr/bin"
+ln -s ../lib/tsrs/tsrs "$pkgdir/usr/bin/tsrs"
+# and what build.mjs writes beside them: LICENSE, NOTICE.txt and the package.json fields of a platform package (rscode's
+# packager reads its version and repository, and LICENSE, for the licence notices)
+install -m644 LICENSE "$pkgdir/usr/lib/tsrs/LICENSE"
+install -m644 NOTICE "$pkgdir/usr/lib/tsrs/NOTICE.txt"
+printf '{\n  "name": "@tsrs/linux-x64-musl",\n  "version": "%s",\n  "license": "Apache-2.0",\n  "repository": {\n    "type": "git",\n    "url": "git+https://github.com/oxc-project/tsrs.git"\n  }\n}\n' "$version" > "$pkgdir/usr/lib/tsrs/package.json"
+grep -q "\"version\": \"$version\"" "$pkgdir/usr/lib/tsrs/package.json"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/tsrs/LICENSE"
+install -Dm644 NOTICE "$pkgdir/usr/share/licenses/tsrs/NOTICE"
+'''
