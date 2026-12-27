@@ -72,6 +72,13 @@ echo "building with $("$boot/bin/rustc" --version) from $boot"
 sed -i 's/link_self_contained: LinkSelfContainedDefault::InferredForMusl,/link_self_contained: LinkSelfContainedDefault::False,/' \
     compiler/rustc_target/src/spec/base/linux_musl.rs
 grep -q 'LinkSelfContainedDefault::False' compiler/rustc_target/src/spec/base/linux_musl.rs
+# Patch 0002 (Chimera's, from 1.100.1 on) also deletes crt_objects::pre_musl_self_contained and
+# post_musl_self_contained, which only these self-contained lists call; not self-contained, they
+# are never used, so drop the two lines and the import (rustc_target, r1: E0425).
+sed -i -e '/_link_objects_self_contained: crt_objects::\(pre\|post\)_musl_self_contained(),/d' \
+    -e 's/^use crate::spec::{Env, LinkSelfContainedDefault, TargetOptions, base, crt_objects};/use crate::spec::{Env, LinkSelfContainedDefault, TargetOptions, base};/' \
+    compiler/rustc_target/src/spec/base/linux_musl.rs
+if grep -q crt_objects compiler/rustc_target/src/spec/base/linux_musl.rs; then exit 1; fi
 cat > bootstrap.toml <<EOF
 change-id = 163731
 

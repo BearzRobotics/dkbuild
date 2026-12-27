@@ -49,6 +49,10 @@ it so recipes can keep asking for that name.
 
 Newest first.
 
+- 2026-12-27: r1 first build failed in rustc_target (E0425): Chimera's 1.100.1 patch 0002 also deletes
+  crt_objects::pre_musl_self_contained and post_musl_self_contained, which upstream's base/linux_musl.rs still
+  calls. Ours is not self-contained (link_self_contained = False), so those lists are unused: the setup sed
+  drops the two lines and the crt_objects import.
 - 2026-12-27: 1.99.1 -> 1.101.0 (the user: rscode needs Rust >= 1.100). Built with rust-bootstrap 1.100.1, not
   through a 1.100 package: setup picks the compiler src/stage0 names (see Updating). LLVM: 1.101 needs LLVM >= 22
   (check_llvm_version), so llvm22 stays. The notes moved out of package.toml.
