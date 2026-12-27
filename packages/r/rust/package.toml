@@ -1,40 +1,15 @@
-# Rust 1.99.1 built from source, against llvm22 (rustc's bootstrap wants LLVM
-# >= 21; the tree's LLVM is 23, which Rust is not tested with, and llvm22 is
-# already here for zig). Adapted from Chimera Linux's main/rust (BSD-2-Clause,
-# Copyright (c) Chimera Linux contributors): 11 of its 16 patches, the ones
-# that do not need Chimera's own targets or cross builds (patches/, each
-# applies in order to the 1.99.1 source).
-#
-# Self-hosted (`selfhost`): the first build runs on rust-bootstrap (upstream's
-# prebuilt toolchain, stage0deps); every later one on the previous `rust`
-# package. Nothing else is downloaded: the source tarball has its crates in
-# vendor/ and the build runs offline (locked-deps, vendor).
-#
-# What changes against the prebuilt rust this replaces:
-#  - the compiler and tools are linked dynamically to musl and libunwind
-#    (crt-static = false for the host), as proc macros require; programs built
-#    with it still default to upstream's static musl (crt-static) as before;
-#  - LLVM (llvm22) is linked into librustc_driver statically, so a new LLVM
-#    in the tree never breaks rustc;
-#  - rust-lld is not built: the system lld links (patch 0012);
-#  - wasm32-unknown-unknown is built here (rust-wasm). The WASI targets need
-#    a wasi-libc package that does not exist yet.
-# rustc-dev (the compiler's rlibs, for rustc_private: Chromium's crubit) is part
-# of this package, as in Chimera; `rustc-dev` is an empty group that depends on
-# it so recipes can keep asking for that name.
+# cf. NOTES.md
 name = "rust"
-version = "1.99.1"
-release = 11
+version = "1.101.0"
+release = 1
 summary = "Rust programming language: rustc, cargo and the standard library"
 license = "MIT OR Apache-2.0"
 homepage = "https://www.rust-lang.org"
-hostdeps = ["python", "cmake", "pkgconf", "llvm", "llvm-clang", "llvm-lld", "curl-devel"]
+hostdeps = ["python", "cmake", "pkgconf", "llvm", "llvm-clang", "llvm-lld", "curl-devel", "rust-bootstrap"]
 stage0deps = ["rust-bootstrap"]
 builddeps = ["llvm22", "llvm-libcxx-devel", "zlib-ng-compat-devel", "zlib-ng-compat-static",
              "zstd-devel", "zstd-static", "openssl-devel", "curl-devel", "libssh2-devel"]
 rundeps = ["llvm-clang", "llvm-lld", "musl-devel", "llvm-libunwind"]
-# rust-libs, up to 1.99.1-r7, held only the link /usr/lib/librustc_driver-*.so, which is back in rust (SPEC 5.7);
-# a system that has it can still upgrade
 replaces = ["rust-libs"]
 options = ["!check", "!strip", "!lto", "selfhost", "jobs:8"]
 patches = [
@@ -51,7 +26,7 @@ patches = [
 ]
 
 source = [
-    { url = "https://static.rust-lang.org/dist/rustc-1.99.1-src.tar.xz", sha256 = "6451598a99e77f07571960f6b21d577399d3a30f33e80cbd2e3a4aae6535d265" },
+    { url = "https://static.rust-lang.org/dist/rustc-1.101.0-src.tar.xz", sha256 = "cbf1722005834f9a35d2154c8030a20a948da03c5299d6aa33dbca82ea43a04a" },
 ]
 
 environment = '''
@@ -62,14 +37,19 @@ export LIBSSH2_SYS_USE_PKG_CONFIG=1 LIBZ_SYS_STATIC=0
 export CARGO_HOME=$PWD/.cargo
 '''
 setup = '''
-# the compiler to build with: the previous rust in /usr, or (the first build)
-# the bootstrap toolchain
-if [ -x /usr/bin/rustc ]; then
-    boot=/usr
-else
-    boot=/usr/lib/rust-bootstrap
-fi
-test -x "$boot/bin/rustc" && test -x "$boot/bin/cargo"
+# the compiler to build with: the one src/stage0 names (rustc N builds with N-1). The previous rust in /usr when it is
+# that version, else rust-bootstrap (upstream's prebuilt toolchain of that version), so that a jump of several
+# versions is one build; neither: stop and say which version to give rust-bootstrap (NOTES.md)
+want=$(sed -n 's/^compiler_version=\([0-9]*\.[0-9]*\).*/\1/p' src/stage0)
+test -n "$want"
+boot=
+for b in /usr /usr/lib/rust-bootstrap; do
+    [ -x "$b/bin/rustc" ] && [ -x "$b/bin/cargo" ] || continue
+    have=$("$b/bin/rustc" --version | sed -n 's/^rustc \([0-9]*\.[0-9]*\).*/\1/p')
+    if [ "$have" = "$want" ]; then boot=$b; break; fi
+done
+[ -n "$boot" ] || { echo "no rustc $want to build with: set rust-bootstrap to $want.x" >&2; exit 1; }
+echo "building with $("$boot/bin/rustc" --version) from $boot"
 # Upstream's prebuilt std (stage0) unwinds through libgcc_s, so linking the
 # bootstrap tool and every host build script and proc macro asks for -lgcc_s.
 # LLVM's libunwind has the same _Unwind_* functions; rust-bootstrap only links
@@ -93,7 +73,7 @@ sed -i 's/link_self_contained: LinkSelfContainedDefault::InferredForMusl,/link_s
     compiler/rustc_target/src/spec/base/linux_musl.rs
 grep -q 'LinkSelfContainedDefault::False' compiler/rustc_target/src/spec/base/linux_musl.rs
 cat > bootstrap.toml <<EOF
-change-id = 160100
+change-id = 163731
 
 [llvm]
 ninja = false
