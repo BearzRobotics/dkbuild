@@ -1,14 +1,7 @@
-# Follows the DKRescue post's build of coreutils 9.6.
-# r2: static libraries too (in coreutils-static), for fully static programs on musl.
-# r2 (2026-11-29, the user: the foundational repair tools are static where it makes sense): the programs are linked statically. stdbuf's preload library has to stay shared, so it is built first, with the usual flags, and the programs after it with -static. Not built yet.
-# r3 (2026-11-29): the libraries it links are declared (they came from the build image, which has no static libcrypto).
-# r4: libgmp linked by name in the static link.
-# r5: env stays dynamic. Programs read the loader path in /usr/bin/env to learn which C library the system uses: Zig took a
-# static one to mean glibc, and native builds failed (zig-0.17.1 in the rebuild). busybox env covers a broken C library.
+# cf. NOTES.md
 name = "coreutils"
 version = "9.13"
-# 2026-12-25: 9.12 -> 9.13 (upstream minor release; the pre-rebuild update batch). Not built.
-release = 1
+release = 2
 summary = "GNU core utilities"
 license = "GPL-3.0-or-later"
 homepage = "https://www.gnu.org/software/coreutils"
@@ -20,7 +13,9 @@ source = [
 ]
 
 setup = '''
-%configure --enable-install-program=hostname --enable-no-install-program=kill,uptime
+# gettext 0.18.2's check (m4/gettext.m4) wants glibc's _nl_msg_cat_cntr and turned NLS off on musl; see NOTES.md
+%configure --enable-install-program=hostname --enable-no-install-program=kill,uptime \
+    gt_cv_func_gnugettext3_libc=yes
 '''
 build = '''
 # libstdbuf.so first: -shared with -static gives a library that crashes
@@ -32,6 +27,8 @@ rm src/env
 '''
 install = '''
 %make_install
+# the translations were made (NOTES.md)
+ls "$pkgdir"/usr/share/locale/*/LC_MESSAGES/coreutils.mo > /dev/null
 mkdir -p "$pkgdir/usr/sbin" "$pkgdir/usr/share/man/man8"
 mv "$pkgdir/usr/bin/chroot" "$pkgdir/usr/sbin/chroot"
 mv "$pkgdir/usr/share/man/man1/chroot.1" "$pkgdir/usr/share/man/man8/chroot.8"
@@ -44,5 +41,5 @@ for f in "$pkgdir"/usr/bin/* "$pkgdir"/usr/sbin/*; do
     [ "$f" = "$pkgdir/usr/bin/env" ] && continue
     if llvm-readelf -l "$f" | grep -q INTERP; then echo "$f is not static" >&2; exit 1; fi
 done
-llvm-readelf -l "$pkgdir/usr/bin/env" | grep -q INTERP || { echo "env must stay dynamic (see r5 above)" >&2; exit 1; }
+llvm-readelf -l "$pkgdir/usr/bin/env" | grep -q INTERP || { echo "env must stay dynamic (see NOTES.md)" >&2; exit 1; }
 '''
