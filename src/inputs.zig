@@ -34,8 +34,9 @@ pub const Record = struct {
     /// The build script with dkbuild's macros expanded (build.scriptHash): a
     /// change to a macro (`%configure`) rebuilds what uses it.
     script: ?Hex = null,
-    /// Which `ownHash` `inputs` is: 1, before links and executable bits counted; 2 since.
-    scheme: u8 = 2,
+    /// Which `ownHash` `inputs` is: 1, before links and executable bits counted; 2, with them; 3, with package.toml's
+    /// comments and blank lines left out (outside strings), so that notes can be moved or reworded without a rebuild.
+    scheme: u8 = 3,
 };
 
 /// What a build produced, two ways (outputHash).
@@ -117,20 +118,25 @@ fn hashBytesInto(h: *Sha256, data: []const u8, label: []const u8) void {
 /// Symbolic links (with their targets) and executable bits count too: both change what is built. A recipe with
 /// neither hashes as it did before they counted.
 pub fn ownHash(arena: Allocator, io: std.Io, root: []const u8, name: []const u8, arch: []const u8) !Hex {
-    return ownHashAs(arena, io, root, name, arch, true);
+    return ownHashAs(arena, io, root, name, arch, 3);
 }
 
-/// The hash as records of scheme 1 hold it.
-fn ownHashWithout(arena: Allocator, io: std.Io, root: []const u8, name: []const u8, arch: []const u8) !Hex {
-    return ownHashAs(arena, io, root, name, arch, false);
+/// The hash as records of an older scheme hold it.
+fn ownHashScheme(arena: Allocator, io: std.Io, root: []const u8, name: []const u8, arch: []const u8, scheme: u8) !Hex {
+    return ownHashAs(arena, io, root, name, arch, scheme);
 }
 
-/// A record made before links and modes counted is compared the old way: if that matches, its `inputs` become
-/// today's `own`, so that nothing is rebuilt or called edited just for the change of scheme.
-pub fn adopt(arena: Allocator, io: std.Io, root: []const u8, name: []const u8, arch: []const u8, own: Hex, rec: *Record) !void {
-    if (rec.scheme >= 2) return;
-    const old = try ownHashWithout(arena, io, root, name, arch);
-    if (std.mem.eql(u8, &old, &rec.inputs)) rec.inputs = own;
+/// A record of an older scheme is compared the old way: if that matches, its `inputs` become today's `own` and it is
+/// of today's scheme, so that nothing is rebuilt or called edited just for the change of scheme. Returns whether it
+/// was taken over that way, so that the caller can write it back: a record of scheme 2 can only be compared while the
+/// recipe's comments are as they were when it was built.
+pub fn adopt(arena: Allocator, io: std.Io, root: []const u8, name: []const u8, arch: []const u8, own: Hex, rec: *Record) !bool {
+    if (rec.scheme >= 3) return false;
+    const old = try ownHashScheme(arena, io, root, name, arch, rec.scheme);
+    if (!std.mem.eql(u8, &old, &rec.inputs)) return false;
+    rec.inputs = own;
+    rec.scheme = 3;
+    return true;
 }
 
 const Line = struct { start: usize, end: usize, header: bool };
@@ -139,6 +145,13 @@ const Line = struct { start: usize, end: usize, header: bool };
 /// the line, returns those open at its end. Single-line strings ("..." with backslash escapes, '...' without) and
 /// comments are skipped, so a quote or a # inside them changes nothing.
 pub fn scanQuotes(line: []const u8, open_in: ?[]const u8) ?[]const u8 {
+    return scanLine(line, open_in).open;
+}
+
+/// What scanQuotes finds, and where the line's comment starts, if it has one outside strings.
+const Scanned = struct { open: ?[]const u8, comment: ?usize };
+
+fn scanLine(line: []const u8, open_in: ?[]const u8) Scanned {
     var open = open_in;
     var k: usize = 0;
     while (k < line.len) {
@@ -157,7 +170,7 @@ pub fn scanQuotes(line: []const u8, open_in: ?[]const u8) ?[]const u8 {
             k += 3;
             continue;
         }
-        if (c == '#') break;
+        if (c == '#') return .{ .open = open, .comment = k };
         if (c == '"' or c == '\'') {
             k += 1;
             while (k < line.len and line[k] != c) : (k += 1) {
@@ -168,7 +181,36 @@ pub fn scanQuotes(line: []const u8, open_in: ?[]const u8) ?[]const u8 {
         }
         k += 1;
     }
-    return open;
+    return .{ .open = open, .comment = null };
+}
+
+/// `text` without its comments and blank lines, as scheme 3 hashes it. Only what TOML reads is left: a comment
+/// outside strings goes with the spaces before it, and a line left empty goes entirely. Strings are kept byte for
+/// byte, so the build scripts (multi-line strings) keep their own shell comments: those are part of the script.
+pub fn withoutComments(arena: Allocator, text: []const u8) Allocator.Error![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    var start: usize = 0;
+    var open: ?[]const u8 = null;
+    while (start < text.len) {
+        const nl = std.mem.indexOfScalarPos(u8, text, start, '\n');
+        const end = if (nl) |n| n + 1 else text.len;
+        const line = text[start..end];
+        const in_string = open != null;
+        const scanned = scanLine(line, open);
+        open = scanned.open;
+        start = end;
+        if (scanned.comment) |c| {
+            const kept = std.mem.trimEnd(u8, line[0..c], " \t");
+            // a line that was only a comment goes, unless it began inside a string (then the string ended on it)
+            if (kept.len == 0 and !in_string) continue;
+            try out.appendSlice(arena, kept);
+            try out.append(arena, '\n');
+            continue;
+        }
+        if (!in_string and std.mem.trim(u8, line, " \t\r\n").len == 0) continue;
+        try out.appendSlice(arena, line);
+    }
+    return out.toOwnedSlice(arena);
 }
 
 /// `text` without the [arch.<other>] sections. A section is its header, what follows up to the next one, and the
@@ -220,6 +262,20 @@ test "scanQuotes: quotes and # inside single-line strings change nothing" {
     try std.testing.expect(scanQuotes("b ''' # c", "'''") == null);
 }
 
+test "scheme 3: comments and blank lines outside strings are left out, strings stay byte for byte" {
+    var st = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer st.deinit();
+    const a = st.allocator();
+    const bare = "name = \"x\"\nversion = \"1\"\nurl = \"https://h/a#frag\"\nsetup = '''\n# a shell comment stays\n\nsed -i 's/#x/y/' f\n'''\n[subpackages.y]\nsummary = 'a # b'\n";
+    const noted = "# the header: what x is\n# 2026-12-27: notes\n\nname = \"x\"   # trailing\nversion = \"1\"\n\n# above the url\nurl = \"https://h/a#frag\"\nsetup = '''\n# a shell comment stays\n\nsed -i 's/#x/y/' f\n'''  # after the script\n\n[subpackages.y]   # the y part\nsummary = 'a # b'\n";
+    try std.testing.expectEqualStrings(bare, try withoutComments(a, bare));
+    try std.testing.expectEqualStrings(bare, try withoutComments(a, noted));
+    // a change to what TOML reads still shows, and so does one to a script's own comment
+    try std.testing.expect(!std.mem.eql(u8, bare, try withoutComments(a, "name = \"z\"\n")));
+    const script_comment = "setup = '''\n# a shell comment changed\n'''\n";
+    try std.testing.expectEqualStrings(script_comment, try withoutComments(a, script_comment));
+}
+
 test "a recipe's hash text leaves out other architectures' tables, byte for byte" {
     var st = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer st.deinit();
@@ -237,7 +293,8 @@ test "a recipe's hash text leaves out other architectures' tables, byte for byte
     try std.testing.expectEqualStrings(base ++ arm ++ sub, try archView(a, base ++ x86 ++ arm ++ sub, "aarch64"));
 }
 
-fn ownHashAs(arena: Allocator, io: std.Io, root: []const u8, name: []const u8, arch: []const u8, with_modes: bool) !Hex {
+fn ownHashAs(arena: Allocator, io: std.Io, root: []const u8, name: []const u8, arch: []const u8, scheme: u8) !Hex {
+    const with_modes = scheme >= 2;
     var h = Sha256.init(.{});
     const base = try recipe.dirPath(arena, root, name);
     // package.toml as `arch` sees it: without the [arch.*] tables of other architectures, and without the patches
@@ -245,7 +302,8 @@ fn ownHashAs(arena: Allocator, io: std.Io, root: []const u8, name: []const u8, a
     var foreign: []const []const u8 = &.{};
     var with_tests = false;
     if (Dir.cwd().readFileAlloc(io, try std.fs.path.join(arena, &.{ base, "package.toml" }), arena, .limited(64 << 20))) |text| {
-        hashBytesInto(&h, try archView(arena, text, arch), "package.toml");
+        const seen = try archView(arena, text, arch);
+        hashBytesInto(&h, if (scheme >= 3) try withoutComments(arena, seen) else seen, "package.toml");
         foreign = try recipe.foreignPatches(arena, text, arch);
         with_tests = try recipe.textHasOption(arena, text, "recipetests");
     } else |err| if (err != error.FileNotFound) return err;
@@ -690,8 +748,8 @@ test "links and executable bits are inputs; records from before still match (SS-
     try tmp.dir.writeFile(io, .{ .sub_path = "packages/x/x/files/run.sh", .data = "#!/bin/sh\n" });
     const root = try tmp.dir.realPathFileAlloc(io, ".", a);
     const plain = try ownHash(a, io, root, "x", "x86_64");
-    // with neither, the hash is what it always was
-    try std.testing.expectEqualSlices(u8, &plain, &(try ownHashWithout(a, io, root, "x", "x86_64")));
+    // with neither, the hash is what scheme 2 made (scheme 3 differs only in package.toml's comments)
+    try std.testing.expectEqualSlices(u8, &(try ownHashScheme(a, io, root, "x", "x86_64", 2)), &(try ownHashScheme(a, io, root, "x", "x86_64", 1)));
     try tmp.dir.setFilePermissions(io, "packages/x/x/files/run.sh", .fromMode(0o755), .{});
     const executable = try ownHash(a, io, root, "x", "x86_64");
     try std.testing.expect(!std.mem.eql(u8, &plain, &executable));
@@ -702,22 +760,54 @@ test "links and executable bits are inputs; records from before still match (SS-
     try tmp.dir.symLink(io, "other", "packages/x/x/files/active", .{});
     try std.testing.expect(!std.mem.eql(u8, &linked, &(try ownHash(a, io, root, "x", "x86_64"))));
     // a record from before (no scheme line) that matches the old way is taken as up to date
-    const old_way = try ownHashWithout(a, io, root, "x", "x86_64");
+    const old_way = try ownHashScheme(a, io, root, "x", "x86_64", 1);
     const old_text = try std.fmt.allocPrint(a, "version: 1-r1\ninputs: {s}\ndeps: {s}\n", .{ &old_way, &old_way });
     var rec = (try parse(a, old_text)).?;
     const now = try ownHash(a, io, root, "x", "x86_64");
-    try adopt(a, io, root, "x", "x86_64", now, &rec);
+    try std.testing.expect(try adopt(a, io, root, "x", "x86_64", now, &rec));
     try std.testing.expectEqualSlices(u8, &now, &rec.inputs);
+    try std.testing.expectEqual(@as(u8, 3), rec.scheme);
     // a new record is not: its hash already covers modes
     var new = (try parse(a, try format(a, .{ .version = "1-r1", .inputs = old_way, .deps = old_way }))).?;
-    try adopt(a, io, root, "x", "x86_64", now, &new);
+    try std.testing.expect(!try adopt(a, io, root, "x", "x86_64", now, &new));
     try std.testing.expect(!std.mem.eql(u8, &now, &new.inputs));
     // and an old record of a recipe whose files changed since still differs
     try tmp.dir.writeFile(io, .{ .sub_path = "packages/x/x/files/run.sh", .data = "#!/bin/sh\nedited\n" });
     var stale = (try parse(a, old_text)).?;
     const after = try ownHash(a, io, root, "x", "x86_64");
-    try adopt(a, io, root, "x", "x86_64", after, &stale);
+    try std.testing.expect(!try adopt(a, io, root, "x", "x86_64", after, &stale));
     try std.testing.expect(!std.mem.eql(u8, &after, &stale.inputs));
+}
+
+test "scheme 2 records are taken over while they match, and then comments change nothing" {
+    var st = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer st.deinit();
+    const a = st.allocator();
+    const io = std.testing.io;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.createDirPath(io, "packages/x/x");
+    try tmp.dir.createDirPath(io, "profiles");
+    try tmp.dir.writeFile(io, .{ .sub_path = "profiles/x86_64.toml", .data = "cflags = \"-O2\"\n" });
+    try tmp.dir.writeFile(io, .{ .sub_path = "packages/x/x/package.toml", .data = "# 2026-12-27: a long note\nname = \"x\"\nrelease = 1\n" });
+    const root = try tmp.dir.realPathFileAlloc(io, ".", a);
+    const built = try ownHashScheme(a, io, root, "x", "x86_64", 2);
+    const old_text = try std.fmt.allocPrint(a, "version: 1-r1\ninputs: {s}\ndeps: {s}\nscheme: 2\n", .{ &built, &built });
+    var rec = (try parse(a, old_text)).?;
+    const now = try ownHash(a, io, root, "x", "x86_64");
+    try std.testing.expect(try adopt(a, io, root, "x", "x86_64", now, &rec));
+    try std.testing.expectEqual(@as(u8, 3), (try parse(a, try format(a, rec))).?.scheme);
+    // the note moves to NOTES.md (not hashed): the same inputs
+    try tmp.dir.writeFile(io, .{ .sub_path = "packages/x/x/package.toml", .data = "# cf. NOTES.md\nname = \"x\"\nrelease = 1\n" });
+    try tmp.dir.writeFile(io, .{ .sub_path = "packages/x/x/NOTES.md", .data = "# x\n\n2026-12-27: a long note\n" });
+    try std.testing.expectEqualSlices(u8, &rec.inputs, &(try ownHash(a, io, root, "x", "x86_64")));
+    // a real change still shows
+    try tmp.dir.writeFile(io, .{ .sub_path = "packages/x/x/package.toml", .data = "name = \"x\"\nrelease = 2\n" });
+    try std.testing.expect(!std.mem.eql(u8, &rec.inputs, &(try ownHash(a, io, root, "x", "x86_64"))));
+    // a scheme 2 record left behind cannot be compared once the comments moved: that is why adopt's result is
+    // written back before anyone edits them
+    var late = (try parse(a, old_text)).?;
+    try std.testing.expect(!try adopt(a, io, root, "x", "x86_64", now, &late));
 }
 
 test "a symbol's version is part of a library's interface (BC-22)" {

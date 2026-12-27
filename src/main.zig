@@ -504,7 +504,13 @@ pub fn main(init: std.process.Init) !void {
             const pkg_path = try std.fmt.allocPrint(arena, "{s}/repo/{s}/{s}-{s}.apk", .{ root, opts.arch, r.name, ver });
             const rec_text = std.Io.Dir.cwd().readFileAlloc(init.io, rec_path, arena, .limited(1 << 16)) catch null;
             var rec = if (rec_text) |txt| try inputs.parse(arena, txt) else null;
-            if (rec) |*known| try inputs.adopt(arena, init.io, root, r.name, opts.arch, own[idx], known);
+            // A record of an older scheme that still matches is written back in today's: scheme 2 can only be checked
+            // while the recipe's comments are as they were built, and this run holds the tree's lock.
+            if (rec) |*known| if (try inputs.adopt(arena, init.io, root, r.name, opts.arch, own[idx], known)) {
+                sched.replaceFile(arena, init.io, rec_path, try inputs.format(arena, known.*)) catch |err| {
+                    std.debug.print("warning: cannot write {s}: {s}\n", .{ rec_path, @errorName(err) });
+                };
+            };
             const exists = if (std.Io.Dir.cwd().access(init.io, pkg_path, .{})) |_| true else |_| false;
             var job: sched.Job = .{
                 .idx = idx,
@@ -654,7 +660,7 @@ pub fn main(init: std.process.Init) !void {
             var rec = (try inputs.parse(arena, txt)) orelse continue;
             if (!std.mem.eql(u8, rec.version, ver) or rec.output == null) continue;
             const own = try inputs.ownHash(arena, init.io, root, r.name, arch);
-            try inputs.adopt(arena, init.io, root, r.name, arch, own, &rec);
+            _ = try inputs.adopt(arena, init.io, root, r.name, arch, own, &rec);
             if (std.mem.eql(u8, &rec.inputs, &own)) continue;
             n += 1;
             if (!bump) {

@@ -897,8 +897,13 @@ Next to each built package dkbuild writes `repo/<arch>/<name>.dkhash`:
 - `inputs`: a hash of the recipe's **own inputs** (`package.toml`, everything
   under `patches/`, `files/` and `scripts/` with their symbolic links and
   executable bits, and the architecture profile). `scheme: 2` in the record says
-  links and modes are counted; an older record is compared the old way, so the
-  change rebuilt nothing;
+  links and modes are counted; `scheme: 3` (2026-12-27) that `package.toml` is
+  hashed without its comments and blank lines (outside strings: the build
+  scripts keep their own shell comments), so notes can be moved to `NOTES.md` or
+  reworded without a rebuild. An older record is compared the old way, so a
+  change of scheme rebuilds nothing; `pkg` and `world` write a record that still
+  matches back in scheme 3 when they plan, since scheme 2 can only be checked
+  while the recipe's comments are as they were built;
 - `deps`: a hash of its **build root**: the in-tree packages laid into it from
   `repo/` (`tree.needs`: its `hostdeps` and `builddeps`, and what those need to
   build and run), each by name and by what it produced (`output` for the tools

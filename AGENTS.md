@@ -16,7 +16,7 @@ repository follows them; the maintainer's decision always wins.
 2. **Offline builds.** The network is used only when fetching sources. Everything a build would download (crates, npm packages, git submodules, firmware) is a `source` entry with a sha256 or is vendored.
 3. **Build the library, do not disable the feature.** Package an optional dependency instead of `--disable-X`, unless there is a stated reason (licence, platform) written in the recipe.
 4. **Libraries ship `-static` too.** Never `--disable-static` without a stated reason.
-5. **Every change to upstream source is explained** in a comment in the recipe (sed or `.patch`, both fine) and followed by a `grep -q`/`test` that proves it took effect.
+5. **Every change to upstream source is explained**, next to the sed in the build script or in the recipe's `NOTES.md` for a `.patch` (both fine) and followed by a `grep -q`/`test` that proves it took effect.
 6. **Releases only.** No pre-releases or git snapshots unless the maintainer opts a package in. Say so in the recipe when one is.
 7. **Servers ship inert**: no enabled services, no default credentials, no active sites or cron jobs. Setup is a separate, explicit step.
 8. **Shell**: our own scripts are POSIX `sh` checked with `shellcheck -s dash`, or `dksh`. Upstream scripts are not rewritten.

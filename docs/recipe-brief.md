@@ -19,10 +19,9 @@ You write package recipes (`packages/<letter>/<name>/package.toml`, plus `patche
 - **Notes go in `NOTES.md`** (2026-12-27, the user: some recipes have so many notes that the recipe is hard to read). Beside
   `package.toml`, `packages/<l>/<name>/NOTES.md` holds the package's history and background: version updates and what changed in
   them, release bumps and why, how a problem was found, surveys, what was tried. Newest first, dated. `package.toml` keeps only
-  short comments that explain the line they sit on (why a sed, a patch, a flag or a disabled feature), and the header line saying
-  what the package is. NOTES.md is not hashed (dkbuild hashes `package.toml`, `patches/`, `files/` and `scripts/`), so writing to
-  it rebuilds nothing. Moving the notes out of an existing `package.toml` does count as a change: do it when the recipe changes for
-  another reason anyway (a version update, a fix), not on its own.
+  a comment pointing to it (`# cf. NOTES.md`). Notes inside the build scripts (shell comments next to a sed) are part of the script
+  and stay there. NOTES.md is not hashed, and since 2026-12-27 (record scheme 3, SPEC.md 7.2) neither are `package.toml`'s
+  comments and blank lines, so writing or moving notes rebuilds nothing. Changing a shell comment inside a script still does.
 - Every source edit (sed or patch) gets a comment saying why. Package libraries rather than disabling features: if an optional dependency is missing from the tree, check `ls packages/*/<name>` and `wip/queue/packages/*/<name>`; write that dependency's recipe too if it is small/moderate, otherwise list it in the report. Only disable a feature for a stated reason (licence, platform, download-at-runtime, proprietary).
 - Tests: the sandbox has no network, no display, no /run/lock, limited namespaces; use `options = ["!check"]` with a comment when the suite cannot run there; otherwise run it.
 - Heavy builds (Chromium/Electron-size, Rust GUI): `options = [..., "jobs:12"]` like electron/firefox.
@@ -32,6 +31,6 @@ You write package recipes (`packages/<letter>/<name>/package.toml`, plus `patche
 
 ## Report (under 250 words)
 For each package: path, version, whether `check` and `fetch` passed, fetch size if big, what you expect to break on musl/libc++, optional deps you could not package, anything unsure. No claims about builds: nothing was built.
-- Editing a recipe that is already built, even a comment, marks it as changed (`dkbuild outdated`): bump `release` only for a real change, and leave comments of built recipes alone otherwise.
+- Editing a recipe that is already built marks it as changed (`dkbuild outdated`): bump `release` only for a real change. A comment or blank line outside the build scripts does not count (record scheme 3, 2026-12-27); a shell comment inside a script does, since it is part of the script.
 - The embedded helper scripts (snapshots, lock generators, store helpers) are in `src/scripts/`.
 - **dinit services** (2026-12-20): a package installs its service files in `/usr/lib/dinit.d` (`install -Dm644 $pkgfiles/NAME "$pkgdir/usr/lib/dinit.d/NAME"`), and the scripts they run beside them (`command = /usr/lib/dinit.d/NAME.sh`). `/etc/dinit.d` belongs to the administrator: `boot` and `boot.d` (the links that enable a service; link to the full path `/usr/lib/dinit.d/NAME`), their own services, and copies of a package's service they changed (dinit reads `/etc/dinit.d` first, so a copy replaces the package's). A README that tells the user to edit a service says to copy it to `/etc/dinit.d` first. Never `sed -i` a service file in `/usr/lib/dinit.d` from a package script. A service the installer rewrites per machine (`keymap`) is the exception and stays in `/etc/dinit.d`.
