@@ -1,10 +1,6 @@
-# zvbi: library and tools for the vertical blanking interval of analogue and
-# digital TV (Teletext, closed captions, WSS) from V4L2 and DVB devices.
-# GStreamer's teletextdec (gst-plugins-bad) decodes Teletext subtitles with it.
-# The licence terms differ by file (COPYING.md lists them).
+# cf. NOTES.md
 name = "zvbi"
 version = "0.2.47"
-# 2026-12-25: 0.2.46 -> 0.2.47 (upstream patch release; the pre-rebuild update batch). Not built.
 release = 1
 summary = "Teletext and closed caption decoding library (VBI)"
 license = "GPL-2.0-or-later AND LGPL-2.0-or-later AND LGPL-2.1-or-later AND BSD-2-Clause AND MIT"
@@ -18,6 +14,11 @@ source = [
 ]
 
 setup = '''
+# src/Makefile.am: both font rules (ccfont2.xbm, wstfont2.xbm) compile the helper xbmfont-tmp, run it and delete it, so
+# under make -j one deletes it while the other runs it (r1: "./xbmfont-tmp: not found"). Each gets its own name ($@.gen).
+sed -i '/^\t/s/xbmfont-tmp/$@.gen/g' src/Makefile.am
+test "$(grep -c '^	.*xbmfont-tmp' src/Makefile.am)" = 0
+test "$(grep -c '\$@\.gen' src/Makefile.am)" = 6
 # the tag archive has no configure (its autogen.sh would also run it)
 autoreconf -fi
 %configure \
