@@ -1,77 +1,6 @@
-# The DKDE desktop: panel, session, setup, and the apps (term, files, settings,
-# edit, calc, calendar, clock, color, charmap, parted, snip, tasks, view, pdf).
-# Zig dependencies (zig-gobject bindings, zig-wayland, dkconsole, pdf-zig, dkman,
-# toml-zig) are fetched on the host (option `zigdeps`).
-#
-# 0.3.9-rc17 (2026-12-17, the user's own release, queued by the dkde session): config lock files move to XDG_RUNTIME_DIR (or /tmp/dkde-UID); apps no longer write window sizes or timestamps
-# into configs; a new [window-memory] in dkde.toml with a Settings switch. Users with old width/height/maximized lines in their configs must delete them to have sizes remembered. No new
-# build or run-time dependencies; this recipe passes its own absolute DESTDIR to `zig build install`, so the relative-DESTDIR note of the dkde session does not apply.
-# 0.3.9-rc16 (2026-12-17, the user's own release, queued by the dkde session): adds `dkde-theme palette [FILE]` (colour worksheet; a PNG name needs ImageMagick, optional); no new build or
-# run-time dependencies. rc14/rc15's packaging/build.sh chmod'ed $PREFIX instead of $DESTDIR$PREFIX; this recipe never runs build.sh (only `zig build install`), so no build root or package was touched.
-#
-# Only the programs and data (`zig build install`) are packaged. dkde's
-# packaging/build.sh also writes a greetd login screen and PAM files; this
-# system logs in on dkconsole and has no PAM, so those are not part of this package.
-#
-# 0.3.9-rc1 (2026-12-01, the user gave the release; upstream marks it a release candidate, for testing on real hardware): every remaining
-# audit finding fixed except 12 in the PDF reader (they wait for the new pdf-zig); calculator, hex editor, calendar and Help work away
-# from the window; Take Ownership for drives (udisks); the previous session's logs are kept; the login screen no longer lists X11
-# sessions that expect it to start the X server. Recipe unchanged otherwise (the tarball still has zig-pkg/).
-# 0.3.8 (2026-11-29, the user gave the release; upstream marks it a pre-release, for testing on real hardware): more audit
-# fixes, among them a compositor and panel message loop upstream thinks likely behind desktop freezes.
-# 0.3.7 (2026-11-29, the user: include it; upstream marks it a pre-release): fixes from a code audit, one of them for data
-# loss when dkde-parted shrank ext2/3/4 (0.1.0 to 0.3.6). Licence now GPL-2.0-or-later (was MIT). util-unix and util-core
-# are no longer dependencies; udisks is optional (Files mounts removable drives with it): in desktop-dkde.
-# 0.3.6 (2026-11-27, the user gave the release): the release tarball, which has zig-pkg/. It replaces the pin to commit
-# 48f21b6 (0.3.6_pre20261127), made for console switching.
-# Upstream calls 0.3.6 a pre-release: dkde-compositor is now the default of the session and the login screen (labwc is
-# the backup), not tried by upstream on a real boot; if the login screen fails, in /etc/greetd/config.toml:
-# command = "env DKDE_GREETER_COMPOSITOR=labwc dkde-greeter-session". A plain `zig build` now builds the compositor and
-# window manager too: left out here (their own recipes). Not packaged: dkde-xcomp, the X11 compositing manager
-# (src/xcomp). Not built.
-# 0.3.5 (2026-11-21): Shut Down and Restart go through loginctl (logind/elogind) when it runs, so no password is asked; without logind nothing changes.
-# 0.3.4 (2026-11-20): dkde-calc fixes (finance solves no longer crash, missed roots), calculator answers checked against mpmath/scipy/sympy,
-# new Learn courses (Networking, Statistics, Electronics, Finance, Differential Equations) and Formulas groups. New Zig dependencies util-unix 0.4.0 and
-# util-core 0.1.0 (libraries, fetched with zigdeps; the packages util-unix/util-core are not run-time dependencies), dkman 0.5.1.
-# 0.3.3 (2026-11-18): login screen session picker, dkde-calc Learn and Geometry, dinit fixes (tasks, panel, files); compiled GSettings schemas are made by dkde itself.
-# 0.3.2 (2026-11-16): upstream now packages dkde-compositor and dkde-wm from the same tarball: they are the separate recipes
-# dkde-compositor and dkde-wm here (this one still builds only the main programs).
-# 0.3.1 (2026-11-16): the main build now links libxcb and libxcb-randr (src/x11desktop: the panel, snip and tools on X11); builddeps libxcb-devel.
-# dkde-compositor (wlroots) and dkde-wm (XCB) are separate packages in the same tarball (src/compositor, src/xwm): not built here.
-# 0.3.0: dkde-snap (Super+Z snap layouts), calculator Show Work, dsolve, taylor, laplace. 0.2.0: archives
-# (libarchive), MTP/PTP, servers, Network, Online accounts; the source tarball
-# is named dkde-v<version>.tar.gz.
-# NOT BUILT YET: needs gtk4, gtk4-layer-shell, wayland, cairo, pango, glib and the
-# Zig dependency fetch to have been run (`dkbuild fetch dkde`).
-# 0.3.9-rc2 (2026-12-02, the user gave the release; a release candidate again): the fixes found on the first real test machine (Wi-Fi in Settings, polkit prompts, Services on dinit,
-# errors that say why, games that grab the mouse, a crash when a screen is unplugged), a smaller snap overlay, an icons-only taskbar, a first Software app.
-# 0.3.9-rc3 (2026-12-05, the user gave the release; a release candidate again): round 2 of upstream's bug hunt (Task Manager, Calculator, Calendar, Snip fixes; Screenshot toolbar
-# stays beside the selection). Only the version changed in build.zig.zon: no new dependency or build option.
-# r2 (2026-12-06, the user): the login screen is its own package, dkde-greeter (at the end), so that greetd and the other
-# desktops' images do not bring in all of DKDE. style.css goes with it (the greeter reads it, as every DKDE program does),
-# so dkde depends on dkde-greeter. Not built.
-# 0.3.9_rc7 (2026-12-09, the user opted in to the pre-release; replaces rc5 and rc6): PDF fixes, a NOTICE file (shipped in /usr/share/doc/dkde), and the use of dkconsole 0.7.0-rc2.
-# No new dependency or build option (upstream checked an offline build).
+# cf. NOTES.md
 name = "dkde"
-# 0.3.9_rc9 (2026-12-11, the dkde session for the user): the compositor no longer aborts on exit; adds dkde-run.
-# 0.3.9_rc8 (2026-12-10, the dkde session for the user; a release candidate, opted in): dkde-pdf links HarfBuzz; pactl optional. Not tried by upstream on a real desktop.
-# 0.3.9_rc15 (2026-12-16, the dkde session): touch screens in dkde-compositor; the login screen shows and follows the keyboard layout (the session script adds grp:alt_shift_toggle when there are several layouts and no grp: option); the padlock password is held in a locked page; background decode/writes in the panel wallpaper, dkde-edit, dkde-hex, dkde-snip; the panel socket caps commands at 4096 bytes. Not tested upstream: dkde-xcomp, real touch hardware, the login screen on real hardware.
-# 0.3.9_rc14 (2026-12-16, the user gave the release): compositor effects (open/close styles, weather, shadows, night light, cube desktop switch...) on Wayland and X11, VPN on the Network page (WireGuard/OpenVPN via NetworkManager plug-ins), dkde-pointer/dkde-stream musl crash fixed. The installed session scripts (dkde-session, dkde-run, dkde-reload, dkde-seatd, dkde-greeter-session, dkde-greeter-start) are now #!/usr/bin/dksh: dksh (0.14 or newer) is a run-time dependency of dkde and of dkde-greeter.
-# 0.3.9_rc13 (2026-12-13, the dkde session for the user): X11 menus, flyouts and popovers without black boxes, Ctrl+Alt+Delete power window, local GIO fallback when the session bus cannot start gvfs,
-#   the greeter remembers each account's last session (needs /var/cache/dkde-greeter/users: dkde-greeter.conf tmpfiles, r2), new users get the device groups, task manager, low-battery behaviour, windows remember their place.
-#   libxcb-damage is built by our libxcb, so xcb/damage.h (dkde-xcomp) is there; the dkde session's own machine lacked it.
-# 0.3.9_rc10 (2026-12-11, the dkde session for the user; a release candidate, opted in): Qt windows get their buttons, Kvantum graphics, a UI restyle.
-# 0.3.9_rc18 (2026-12-18, the dkde session's release; a release candidate, opted in): audit fixes, no new build dependencies.
-# 0.3.9_rc19 (2026-12-19, the dkde session's release; a release candidate, opted in): a new Software app, a network time switch; no new build dependencies.
-# 0.3.9_rc20 (2026-12-19, the dkde session's release; a release candidate, opted in): dkde-files lists unmounted internal partitions; a Files page in Settings.
-# 0.3.9_rc21 (2026-12-20, the dkde session's release; a release candidate, opted in): dkde-compositor implements wlr-output-power-management and dkde-idle blanks screens by power mode (no output disable, so amdgpu keeps video after idle screen-off; not yet validated on amdgpu hardware); PDF arrow-key scrolling, pinned Brave one taskbar button, terminal follows colour-scheme changes, dkde-theme pack/install. No new build dependencies.
-# 0.3.9_rc22 (2026-12-20, the dkde session's release; supersedes rc21; a release candidate, opted in): Files renames in place, "Show in folder" from browsers (dkde-files --service answers org.freedesktop.FileManager1; share/dbus-1/services/dkde-files.FileManager1.service, installed by the build, needs /usr/bin/env), Default apps tells same-named apps apart; screen-off by power mode still not checked on amdgpu hardware.
-# 0.3.9_rc23 (2026-12-20, the dkde session's release; supersedes rc22; a release candidate, opted in): only a debug log line in dkde-term's paste (DKDE_LOG=debug), to track down a right-click Paste that gave old highlighted text.
-# 0.3.9_rc24 (2026-12-21, the dkde session's release; supersedes rc23; a release candidate, opted in): clipboard logging only: dkde-term logs each clipboard/primary change, paste and failed paste; dkde-compositor logs each selection request.
-# 0.3.9_rc25 (2026-12-21, the dkde session's release; supersedes rc24; a release candidate, opted in): D-Bus as the standard for program messages (org.dkde.Panel, dkde-reload styles), Clock font setting, built-in dksh profile in Settings, Num Lock on by default, Super+C centres a window, terminal osc52-notice setting, terminal click/selection logging. No new build dependencies.
-# 0.3.9_rc27 (2026-12-23, the dkde session's release; supersedes rc25 (rc26 was never packaged); a release candidate, opted in): dkde-edit (12 editor features), tiling layouts in the compositor and dkde-wm, CalDAV "Find my calendars", dkde-help find; new data/snip.toml and snip.toml(5), both covered by the usual install; no new build dependencies. The tarball carries the Zig dependencies; its checksum is the dkde session's, checked by fetch.
-# 0.3.9_rc28 (2026-12-24, the dkde session's release; a release candidate, opted in): same tarball for dkde, dkde-compositor, dkde-wm and dkde-xcomp (they move together). New: wl-clipboard is a runtime dependency (dkde-term uses wl-copy/wl-paste); dkde-compositor needs pango and cairo (pangocairo, X11 title bars); the dinit services move to /lib/dinit.d in upstream packaging/build.sh, which this recipe never runs; dkde-calendar.desktop takes %f.
-version = "0.3.9_rc28"
+version = "0.3.9_rc32"
 release = 1
 summary = "A Wayland desktop shell in Zig on GTK4 and labwc"
 license = "GPL-2.0-or-later"
@@ -79,16 +8,11 @@ homepage = "https://github.com/BearzRobotics/dkde"
 archs = ["x86_64"]
 hostdeps = ["zig", "pkgconf"]
 builddeps = ["gtk4-devel", "gtk4-layer-shell-devel", "wayland-devel", "wayland-protocols", "glib-devel", "cairo-devel", "pango-devel", "harfbuzz-devel", "gdk-pixbuf-devel", "graphene-devel", "libarchive-devel", "fontconfig-devel", "libxcb-devel"]
-# The desktop treats optional dependencies as runtime ones, so it is fully functional:
-# gvfs (Files: phones, cameras, servers, Google Drive), gnome-online-accounts (Settings:
-# Online accounts, calendars) and NetworkManager (Settings > Network, the full page; without
-# it Settings falls back to wpa_cli and dhcpcd.conf).
-# util-linux: dkde-files runs lsblk -J for unmounted partitions (NTFS mounts with the kernel's own ntfs3)
 rundeps = ["dkde-greeter", "dksh", "wl-clipboard", "labwc", "seatd", "dbus", "polkit", "gvfs", "gnome-online-accounts", "networkmanager", "util-linux"]
 options = ["zigdeps", "!check"]
 
 source = [
-    { url = "https://github.com/BearzRobotics/dkde/releases/download/v0.3.9-rc28/dkde-v0.3.9-rc28.tar.gz", sha256 = "73ea130e0174f1a46984797bcb14a51d3af8dd99160a5f9500d4134cfd813f74" },
+    { url = "https://github.com/BearzRobotics/dkde/releases/download/v0.3.9-rc32/dkde-v0.3.9-rc32.tar.gz", sha256 = "644e458a29e35b7f98f24256bcd2cbd1893ed4982db7b26d4f838049e1fb9a68" },
 ]
 
 install = '''
@@ -104,8 +28,6 @@ install -Dm644 LICENSE "$pkgdir/usr/share/licenses/dkde/LICENSE"
 install -Dm644 $pkgfiles/dkde-greeter-tmpfiles.conf "$pkgdir/usr/lib/tmpfiles.d/dkde-greeter.conf"
 '''
 
-# What greetd runs: dkde-greeter-session starts a compositor in kiosk mode (dkde-compositor when it is installed, which it is
-# not without DKDE; else labwc) with dkde-greeter in it.
 [subpackages.greeter]
 summary = "DKDE login screen for greetd"
 paths = ["/usr/bin/dkde-greeter", "/usr/bin/dkde-greeter-session", "/usr/bin/dkde-greeter-start", "/usr/share/dkde/labwc-greeter", "/usr/share/dkde/style.css", "/usr/share/dkde/greeter.toml", "/usr/lib/tmpfiles.d/dkde-greeter.conf"]

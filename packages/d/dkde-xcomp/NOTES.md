@@ -1,0 +1,13 @@
+# dkde-xcomp
+
+dkde-xcomp: DKDE's X11 compositing manager (XCB Composite, Damage and XFixes; EGL and GLES2): window opacity, fades, blur, the desktop cube, colour filters and zoom for dkde-wm. It composes only while a setting needs it; `dkde-session --x11` starts it. A separate Zig package inside the dkde tarball (src/xcomp), which dkde's top build does not build: built there against the tarball's vendored toml-zig (zig-pkg/, offline: --system). It shares code with src/compositor. Same source and version as dkde. In desktop-dkde, not desktop-dkde-core (the user, 2026-11-28: a rescue disc does not need it). Not built.
+
+## History (newest first)
+
+- 0.3.9_rc32 (2026-12-27, the user: released): same tarball for dkde, dkde-compositor, dkde-wm and dkde-xcomp (they move together). rc29-rc32: PDF Find and the OCR scan in the page helper, Files asks gvfs servers less on the window's thread, dkde-term's dkconsole mode removed (so the dkconsole Zig dependency is gone from build.zig.zon), session.env for console and ssh logins, audit fixes. No new system library (the linkSystemLibrary lists of rc28 and rc32 are the same); upstream packaging/build.sh (SEAT=, dinit services) is still not run by these recipes. Not built.
+- 0.3.9_rc28 (2026-12-24, the dkde session's release; a release candidate, opted in): same tarball for dkde, dkde-compositor, dkde-wm and dkde-xcomp (they move together). New: wl-clipboard is a runtime dependency (dkde-term uses wl-copy/wl-paste); dkde-compositor needs pango and cairo (pangocairo, X11 title bars); the dinit services move to /lib/dinit.d in upstream packaging/build.sh, which this recipe never runs; dkde-calendar.desktop takes %f.
+- 0.3.9_rc27 (2026-12-23, the dkde session's release; supersedes rc20; a release candidate, opted in): no change of its own (same source tarball as dkde); same tarball as dkde 0.3.9_rc27, no new build dependencies. These parts were still rc20 beside dkde rc27.
+- 0.3.9_rc20 (2026-12-19, the dkde session's release; a release candidate, opted in): dkde-files lists unmounted internal partitions; a Files page in Settings.
+- 0.3.9_rc19 (2026-12-19, the dkde session's release; a release candidate, opted in): a new Software app, a network time switch; no new build dependencies.
+- 0.3.9_rc18 (2026-12-18, the dkde session's release): the same tarball as dkde (crash fixes; this recipe had stayed at rc2).
+- 0.3.9-rc2 (2026-12-02, the user gave the release; a release candidate again): the fixes found on the first real test machine (Wi-Fi in Settings, polkit prompts, Services on dinit, errors that say why, games that grab the mouse, a crash when a screen is unplugged), a smaller snap overlay, an icons-only taskbar, a first Software app.
