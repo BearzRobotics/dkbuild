@@ -1,8 +1,7 @@
-# The release's -Source tarball carries its meson subprojects (imgui, implot,
-# vulkan-headers), so nothing is downloaded.
+# cf. NOTES.md
 name = "mangohud"
 version = "0.8.4"
-release = 1
+release = 2
 summary = "Vulkan/OpenGL overlay: FPS, temperatures, load"
 license = "MIT"
 homepage = "https://github.com/flightlessmango/MangoHud"
@@ -28,4 +27,7 @@ build = '''
 install = '''
 %meson_install
 install -Dm644 LICENSE "$pkgdir/usr/share/licenses/mangohud/LICENSE"
+# FenrirOS installs python3 only, not "python": scripts that name python on their first line name python3 (dktest)
+for f in $(grep -rlE '^#!/usr/bin/(env )?python$' "$pkgdir"); do sed -i -E '1s|^(#!/usr/bin/(env )?)python$|\1python3|' "$f"; done
+for f in $(grep -rlE '^#!/usr/bin/(env )?python$' "$pkgdir"); do if head -n1 "$f" | grep -qE '^#!/usr/bin/(env )?python$'; then echo "$f: still names python"; exit 1; fi; done
 '''

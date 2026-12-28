@@ -1,10 +1,7 @@
-# libsearpc: simple C RPC framework over JSON (from Seafile); dosemu2 builds its optional
-# `searpc` plugin against it. Autotools, needs glib and json-glib.
-# UNVERIFIED: the v3.3-latest tag (a moving tag upstream) is pinned by hash.
-# r2: builddeps jansson (configure: "Package requirements (jansson >= 2.2.1) were not met").
+# cf. NOTES.md
 name = "libsearpc"
 version = "3.3_git"
-release = 3
+release = 4
 summary = "C RPC framework over JSON (Seafile)"
 license = "LGPL-3.0-or-later"
 homepage = "https://github.com/haiwen/libsearpc"
@@ -25,4 +22,7 @@ build = '''
 '''
 install = '''
 %make_install
+# FenrirOS installs python3 only, not "python": scripts that name python on their first line name python3 (dktest)
+for f in $(grep -rlE '^#!/usr/bin/(env )?python$' "$pkgdir"); do sed -i -E '1s|^(#!/usr/bin/(env )?)python$|\1python3|' "$f"; done
+for f in $(grep -rlE '^#!/usr/bin/(env )?python$' "$pkgdir"); do if head -n1 "$f" | grep -qE '^#!/usr/bin/(env )?python$'; then echo "$f: still names python"; exit 1; fi; done
 '''
