@@ -1,11 +1,6 @@
-# perf: the Linux performance counters and tracing tool (perf stat, record, report, top, trace), built from the kernel source tree's tools/perf. Added
-# 2026-12-02 (the user: yacc, wget, perf, ltrace and bear). Versions follow the kernel (7.3.6). A first recipe for musl and clang: without the
-# scripting languages (perl, python), libunwind, NUMA, the TUI (slang) and GTK, BPF skeletons, LLVM, Capstone, libpfm4, libdw debuginfod and SDT;
-# with ELF and DWARF (elfutils), libtraceevent, zlib, xz and zstd. The kernel config (general.config) gives it what it needs: PERF_EVENTS,
-# FUNCTION_TRACER, KPROBES, UPROBES; kernel.perf_event_paranoid and kptr_restrict (base-files' sysctl file) decide what a plain user may see.
+# cf. NOTES.md
 name = "perf"
 version = "7.4"
-# 2026-12-25: 7.3.8 -> 7.4 (upstream minor release; the pre-rebuild update batch). Not built.
 release = 1
 summary = "Linux performance analysis tool"
 license = "GPL-2.0-only"
@@ -31,4 +26,7 @@ make LLVM=1 WERROR=0 prefix=/usr lib=lib DESTDIR="$pkgdir" \
     NO_LIBPYTHON=1 NO_LIBPERL=1 NO_LIBUNWIND=1 NO_LIBNUMA=1 NO_SLANG=1 NO_GTK2=1 NO_LIBBABELTRACE=1 NO_LIBCAP=1 NO_LIBAUDIT=1 \
     NO_JVMTI=1 NO_LIBLLVM=1 NO_CAPSTONE=1 NO_LIBPFM4=1 NO_LIBDEBUGINFOD=1 NO_SDT=1 NO_LIBBPF=1 BUILD_BPF_SKEL=0 install
 install -Dm644 ../../COPYING "$pkgdir/usr/share/licenses/perf/COPYING"
+# FenrirOS installs python3 only, not "python": scripts that name python on their first line name python3 (dktest)
+for f in $(grep -rlE '^#!/usr/bin/(env )?python$' "$pkgdir"); do sed -i -E '1s|^(#!/usr/bin/(env )?)python$|\1python3|' "$f"; done
+for f in $(grep -rlE '^#!/usr/bin/(env )?python$' "$pkgdir"); do if head -n1 "$f" | grep -qE '^#!/usr/bin/(env )?python$'; then echo "$f: still names python"; exit 1; fi; done
 '''

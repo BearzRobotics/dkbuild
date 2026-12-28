@@ -1,10 +1,7 @@
-# LTTng userspace tracing library (liblttng-ust). The .NET runtime's CMake
-# build requires its headers on Linux (lttng/tracepoint.h) for the runtime's
-# event tracing (the libcoreclrtraceptprovider), so it is built rather than
-# switched off in dotnet.
+# cf. NOTES.md
 name = "lttng-ust"
 version = "2.16.0"
-release = 2
+release = 3
 summary = "LTTng userspace tracer library"
 license = "LGPL-2.1-only AND GPL-2.0-only AND MIT"
 homepage = "https://lttng.org"
@@ -29,4 +26,7 @@ build = '''
 '''
 install = '''
 %make_install
+# FenrirOS installs python3 only, not "python": scripts that name python on their first line name python3 (dktest)
+for f in $(grep -rlE '^#!/usr/bin/(env )?python$' "$pkgdir"); do sed -i -E '1s|^(#!/usr/bin/(env )?)python$|\1python3|' "$f"; done
+for f in $(grep -rlE '^#!/usr/bin/(env )?python$' "$pkgdir"); do if head -n1 "$f" | grep -qE '^#!/usr/bin/(env )?python$'; then echo "$f: still names python"; exit 1; fi; done
 '''

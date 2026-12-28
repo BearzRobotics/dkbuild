@@ -1,11 +1,7 @@
-# Imported from Chimera Linux cports: main/libpsl/template.py
-# cports is BSD-2-Clause, Copyright (c) Chimera Linux contributors.
-# needed by: curl (the Public Suffix List: no cookies for a whole domain such as
-# co.uk). International names through libidn2, not ICU.
-# r2: static libraries too (in libpsl-static), for fully static programs on musl.
+# cf. NOTES.md
 name = "libpsl"
 version = "0.23.3"
-release = 6
+release = 7
 summary = "Public Suffix List library"
 license = "MIT"
 homepage = "https://rockdaboot.github.io/libpsl"
@@ -27,4 +23,7 @@ build = '''
 install = '''
 %meson_install
 install -Dm644 COPYING "$pkgdir/usr/share/licenses/libpsl/COPYING"
+# FenrirOS installs python3 only, not "python": scripts that name python on their first line name python3 (dktest)
+for f in $(grep -rlE '^#!/usr/bin/(env )?python$' "$pkgdir"); do sed -i -E '1s|^(#!/usr/bin/(env )?)python$|\1python3|' "$f"; done
+for f in $(grep -rlE '^#!/usr/bin/(env )?python$' "$pkgdir"); do if head -n1 "$f" | grep -qE '^#!/usr/bin/(env )?python$'; then echo "$f: still names python"; exit 1; fi; done
 '''
