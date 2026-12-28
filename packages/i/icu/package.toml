@@ -10,7 +10,7 @@ name = "icu"
 version = "79.1"
 # 2026-12-25 (the user: majors before the world): 78.3 -> 79.1 (Unicode 17 data, CLDR 48). The sonames follow the major (libicuuc.so.79),
 #   so every package linking ICU is rebuilt; the world rebuilds the tree. Not built.
-release = 2
+release = 3
 summary = "Unicode and globalization libraries (ICU)"
 license = "ICU"
 homepage = "https://icu.unicode.org"
@@ -23,6 +23,10 @@ source = [
 ]
 
 setup = '''
+# build.patch (Chimera's) fixes the data directory in putil.cpp; it must name this version's, where the icu package
+# installs icudt*.dat: 79.1 r1/r2 looked in /usr/share/icu/78.3 and found no data (every collation, locale and format
+# call failed: Node's localeCompare in bun's build)
+grep -q "^#define ICU_DATA_DIR \"/usr/share/icu/$version\"\$" source/common/putil.cpp
 cd source
 %configure \
     --with-data-packaging=archive \
