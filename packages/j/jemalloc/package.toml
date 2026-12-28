@@ -1,14 +1,10 @@
-# Imported from Chimera Linux cports: /tmp/claude-1000/-stuff-git-dkbuild/d8b7a1e7-c48c-4fe9-b3a3-e71798cac65d/scratchpad/cports-full/main/jemalloc/template.py
-# cports is BSD-2-Clause, Copyright (c) Chimera Linux contributors.
+# cf. NOTES.md
 name = "jemalloc"
 version = "5.4.0"
-# 2026-12-25: 5.3.0 -> 5.4.0 (upstream minor release; the pre-rebuild update batch). Not built.
 release = 1
 summary = "General purpose allocator library"
 license = "BSD-2-Clause"
 homepage = "https://jemalloc.net"
-# 5.4.0: exceptionspec.patch is gone: upstream has it (a *-*-linux-musl* host case in configure.ac, and
-#   JEMALLOC_SYS_NOTHROW empty on non-glibc Linux).
 patches = ["pkgconf-ver.patch", "skiptest.patch"]
 hostdeps = ["automake", "libtool", "pkgconf"]
 
@@ -18,8 +14,12 @@ source = [
 
 setup = '''
 ./autogen.sh
-%configure \
+# musl's sbrk() exists but refuses to grow the heap (any nonzero increment is ENOMEM), so jemalloc's DSS allocation
+# cannot work; configure only checks that the function exists. Telling it sbrk is absent turns DSS off, as on systems
+# without sbrk; test_dss_primary_alloc_real_sbrk then skips instead of failing ("Expected primary DSS allocation").
+ac_cv_func_sbrk=no %configure \
     --with-lg-hugepage=21
+grep -q '/\* #undef JEMALLOC_DSS \*/' include/jemalloc/internal/jemalloc_internal_defs.h
 '''
 build = '''
 %make
