@@ -131,6 +131,21 @@ same setup today (`contrib/caddy/Caddyfile`, a systemd user unit); the server's 
 While a world build runs, the index changes and old files are pruned: a client can briefly see an index that names a file that is gone. Serving a published copy
 of `repo/` instead of the live one is the next step before real users.
 
+## The build status (fenriros.dev/packages/status/)
+
+`dkbuild pkg` and `dkbuild world` write `work/status/status.json` when a build starts and when one ends (`src/status.zig`):
+what builds now, what the run still plans and what is queued, the last 100 results (a failed build with the last 40 lines of
+its log, never the whole log), and a check of the repository: every dependency in `Packages.adb` that no package provides,
+with the packages that need it (read with the apk of `rootfs/dkrescue`, after a build at most every two minutes). The file
+is replaced whole (`.part`, then a rename), so a reader never sees half of it; results carry over from one run to the next.
+
+Caddy serves that one file at `/status/status.json` of the repository address (`Caddyfile.backend.in` and `Caddyfile.in`:
+any origin may read it, `Cache-Control: no-cache`), and the site's page `/packages/status/` (fenriros-web,
+`assets/status.js`) reads it every minute and says whether this is a good time to update: when packages need something no
+package provides (a library has a new soname and what links it is not rebuilt yet), an upgrade can leave programs that do
+not start. With SELinux, Caddy (`httpd_t`) reads only `httpd_sys_content_t`, so `install-dinit.sh` labels `work/status`
+in its `dkbuild_repo` module, as it does the repository.
+
 ## The setup script and the services
 
 `contrib/build-server-setup.dksh` (a dksh script, from the dkbuild tree) sets the machine up after the install. As root it prints a plan and changes nothing; `--apply`
