@@ -17,11 +17,13 @@ mkdir -p ${T}/withapk ${T}/noapk
 file.write("${T}/os-fenrir", "ID=fenriros\nPRETTY_NAME=\"FenrirOS\"\n")
 file.write("${T}/os-other", "ID=ubuntu\nPRETTY_NAME=\"Ubuntu 24.04\"\n")
 file.write("${T}/withapk/apk", "#!/bin/sh\n[ \"$1\" = info ] && echo base-files\nexit 0\n")
-chmod 755 ${T}/withapk/apk
-# a PATH with the programs the tool needs but no apk, and one with the stub apk added
+# an apk that has nothing installed: on a FenrirOS host /usr/bin/apk is there and has base-files, so leaving apk off PATH is not enough
+file.write("${T}/noapk/apk", "#!/bin/sh\nexit 1\n")
+chmod 755 ${T}/withapk/apk ${T}/noapk/apk
+# a PATH with the programs the tool needs and a stub apk that has base-files, or one that has nothing
 const base = "/usr/bin:/bin"
 fn report(osfile, withApk, ...more) {
-	const p = withApk ? "${T}/withapk:${base}" : base
+	const p = withApk ? "${T}/withapk:${base}" : "${T}/noapk:${base}"
 	return capture(env PATH=$p dksh $tool --sections system --yes --os-release $osfile @more)
 }
 

@@ -98,6 +98,7 @@ pub const pkg =
     \\    --reuse-root         continue ONE package's build in the tree an earlier --keep-root or --reuse-root left in
     \\                         work/NAME/ (patch and setup steps are skipped; they already ran). Exactly one NAME; not
     \\                         with --twice. Without a kept tree it builds clean and keeps the tree.
+    \\    --queue-child        not for hand use: the pkg a run starts for the names queued with enqueue
     \\
     \\EXAMPLES:
     \\    dkbuild pkg zstd                       build zstd and what it needs
@@ -203,6 +204,8 @@ const texts = [_]struct { name: []const u8, text: []const u8 }{
     \\OPTIONS:
     \\    -v, --verbose        list the packages asked for and show the run as it happens; otherwise only the log has it
     \\    --date               also keep an ISO as out/archive/FenrirOS-vN-NAME-YYYYMMDD-HHMM.iso (N: file RELEASE, default 0)
+    \\    --tag TEXT           keep it as out/archive/FenrirOS-vN-NAME-TEXT-YYYYMMDD-HHMM.iso (implies --date; TEXT: 1 to 40 of
+    \\                         letters, digits and - _ . +)
     \\
     \\EXAMPLES:
     \\    dkbuild image images/base.toml

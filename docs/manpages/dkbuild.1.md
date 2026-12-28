@@ -24,7 +24,7 @@ dkbuild pkg [-j N] [-P N] [--key FILE] [--keep-root | --reuse-root] [--no-check]
 
 dkbuild world [-j N] [-P N] [--key FILE] [--keep-root] [--no-check] [--stage2] [--keep-going] [--force] [--twice] [--dry-run] [--arch=ARCH] [--color=WHEN]
 
-dkbuild image [-v | --verbose] [--date] FILE.toml
+dkbuild image [-v | --verbose] [--date] [--tag TEXT] FILE.toml
 
 dkbuild discs [--media M] [--key FILE] FILE.toml
 
@@ -39,6 +39,8 @@ dkbuild hackage-lock FREEZE-FILE [-o FILE]
 dkbuild python-lock INPUT [-o FILE]
 
 dkbuild yarn-lock YARN.LOCK [-o FILE]
+
+dkbuild licenses [--json FILE] [--check]
 
 dkbuild upstream [--all] [--refresh] [--notify] [NAME]...
 
@@ -57,7 +59,7 @@ There is no **shell** command (SPEC.md 10).
 
 Help: **dkbuild --help** (or **-h**, or **dkbuild help**) lists the commands; **dkbuild COMMAND --help** (or **dkbuild help COMMAND**) shows that command's options, defaults, examples and exit statuses. Explicit help is written to standard output and the exit status is 0; it reads no tree, takes no lock and needs no network. A wrong command line (no command, an unknown command, a missing operand, an unknown option) prints the same text on standard error and exits with status 2.
 
-Two more arguments exist for dkbuild's own use and are not commands to run by hand: **crate-key DIR** (prints the store key of one vendored crate; the cargo vendoring script calls it) and the sandbox entry point that dkbuild starts by running itself again inside a namespace.
+Two more arguments exist for dkbuild's own use and are not commands to run by hand: **crate-key DIR** (prints the store key of one vendored crate; the cargo vendoring script calls it) and the sandbox entry point that dkbuild starts by running itself again inside a namespace. Likewise **pkg --queue-child** is the **pkg** that a run starts for the names queued with **enqueue**: it ends with status 75 when more is queued, so the run that started it builds old and new names together.
 
 HOW A BUILD FLOWS
 
@@ -127,6 +129,9 @@ Reports recipes that have a newer upstream release. It changes no recipe. **upst
 
 Pre-releases are never reported unless a package has **prerelease = true** there. They are recognised by words (alpha, beta, rc, dev, pre, preview, snapshot, nightly, test, canary) and, for git tags, directory listings, SourceForge and GNOME, by numbers: a part after the first that is 90-99 or 900-999 with no release among the nine numbers below it (2.4.99 after 2.4.4), unless the recipe's version is already numbered that way. A pre-release that only a forge's release page marks as one is not recognised: use **ignore**.
 
+licenses
+Judges every recipe's **license** (an SPDX expression) against the licences the FSF and OSI accept: free or not. **licenses.toml** at the top of the tree holds reviewed verdicts that win over the licence. A licence the list does not know is reported as unclassified. **--json FILE** writes {package, license, status, reason} for every recipe and its declared subpackages; **--check** exits 1 when any licence is unclassified. Changes no recipe, uses no network.
+
 graph
 Prints the build order for the named packages. A dependency that no recipe provides is an error.
 
@@ -193,6 +198,9 @@ image
 
 --date
 : For an image that makes an ISO: also keep it as **out/archive/FenrirOS-vN-NAME-YYYYMMDD-HHMM.iso** (N is the first line of the file **RELEASE** at the top of the tree, 0 without one), so the next run does not replace it. Fails after the image was made when the copy cannot be kept.
+
+--tag TEXT
+: Keep the ISO as **out/archive/FenrirOS-vN-NAME-TEXT-YYYYMMDD-HHMM.iso** (implies **--date**). TEXT is 1 to 40 letters, digits and - _ . + (it is part of a file name).
 
 discs
 --media M

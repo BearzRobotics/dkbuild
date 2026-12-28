@@ -58,6 +58,7 @@ Any other option is an error.
 | selfhost | A compiler built with itself: the build root also gets this recipe's newest package in **repo/** |
 | jobs:N | At most N parallel jobs for this recipe; with **-P**, it builds alone |
 | meta | A meta-package: no source and no steps, only dependencies |
+| recipetests | Lay every recipe's **test.toml** into the build root as **/dkbuild/tests/RECIPE.toml**, for a package that ships the runtime tests (dktest) |
 | rootlayout | May install outside **/usr /etc /var /opt /boot** |
 | !repo-iso | Left out of repository discs |
 | !libs-main | Do not make **-libs** depend on the main package; for a library that works without the files left there (SPEC.md 5.7) |
