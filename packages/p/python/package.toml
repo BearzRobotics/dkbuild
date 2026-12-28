@@ -1,11 +1,4 @@
-# Follows the DKRescue post's build of python 3.14.3; the importer's draft of
-# Chimera's recipe was not used.
-# util-linux-bootstrap: libuuid from the starting root (python -> util-linux -> eudev -> kmod -> ... -> python).
-# util-linux-devel, zstd-devel declared: the old build image had what the build uses; without it the feature was left out
-# silently (2026-11-30, comparing the rebuild's packages with the old ones).
-# 2026-12-17: 3.14.10 -> 3.15.3 (final release; sha256 equals the one in python.org's Python-3.15.3.tar.xz.spdx.json).
-# Everything in the tree that names the version was checked: audiotube (now asks pkg-config), libsigrokdecode (python-3.15-embed).
-# The system libraries it finds are unchanged (expat 2.11.0, openssl 3.5, sqlite 3.54, libffi, zstd).
+# cf. NOTES.md
 name = "python"
 version = "3.15.3"
 # r2 (2026-12-25, the user: build the parts that were left out): _decimal (with the system mpdecimal, a new recipe; `decimal` was the slow
@@ -13,7 +6,7 @@ version = "3.15.3"
 #   unnoticed: the install step now checks the modules that need a library were built. Two more are recipes of their own, built from
 #   this source, because their libraries would make a cycle here: python-gdbm (_gdbm, _dbm: gdbm -> gettext -> libxml2 -> icu -> python)
 #   and python-tkinter (_tkinter: tk -> libx11 -> libxcb, which builds with python).
-release = 4
+release = 5
 summary = "Python programming language"
 license = "Python-2.0.1"
 homepage = "https://www.python.org"
@@ -34,6 +27,9 @@ build = '''
 # already has a pip (one made from the tree does): it found it "already satisfied", and the package had no pip3.
 install = '''
 %make_install
+# /usr/bin/python names python3, as python-is-python3 does on Debian: scripts with #!/usr/bin/env python run (the maintainer's choice, 2026-12-28)
+ln -s python3 "$pkgdir/usr/bin/python"
+test "$(readlink "$pkgdir/usr/bin/python")" = python3 && test -e "$pkgdir/usr/bin/python"
 # 3.15.3 (2026-12-17): the build root's own pip belongs to the OLD python (python3.14 site-packages), so the new ./python found no pip ("No module named pip", first
 # build). The bundled wheel is runnable itself: it is put on PYTHONPATH and pip installs itself from it.
 PYTHONPATH="$(echo Lib/ensurepip/_bundled/pip-*.whl)" LD_LIBRARY_PATH="$PWD" ./python -m pip install --ignore-installed --no-deps --no-index --no-compile \
