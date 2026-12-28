@@ -26,6 +26,11 @@ environment = '''
 export RANLIB=true
 '''
 setup = '''
+# pkgs/sqlite3.55.0 with a system SQLite includes "qrf.h", which nothing puts on the include path, and never
+# builds qrf.c, the Query Result Formatter, which libsqlite3 does not contain (r1: 'qrf.h' file not found).
+# qrf.c uses only sqlite3.h: compile it in, as the bundled-SQLite branch beside it does.
+sed -i 's|^#include "qrf.h"$|#include "../compat/sqlite3/qrf.c"|' pkgs/sqlite3.55.0/generic/tclsqlite3.c
+test "$(grep -c '^#include "../compat/sqlite3/qrf.c"$' pkgs/sqlite3.55.0/generic/tclsqlite3.c)" = 2
 cd unix
 autoreconf -if -W none
 %configure \
