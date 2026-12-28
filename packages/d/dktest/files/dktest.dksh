@@ -503,6 +503,9 @@ fn checkScripts(pkg, files) {
 
 fn checkLinks(pkg, files) {
 	var problems = []
+	# a link into /etc that leads nowhere is the administrator's file, not written yet: servers ship inert, so a package may
+	# point at the configuration that its setup step makes (bookstack's .env -> /etc/bookstack/env). Shown as a warning.
+	var unconfigured = []
 	var seen = 0
 	for (f in files) {
 		if (!isLink(f)) {
@@ -515,11 +518,19 @@ fn checkLinks(pkg, files) {
 				target = file.readLink(f)
 			} catch (e) {
 			}
-			list.push(problems, "${f} -> ${target}: leads nowhere")
+			const abs = path.clean(text.startsWith(target, "/") ? target : path.join(path.dir(f), target))
+			if (text.startsWith(abs, "/etc/")) {
+				list.push(unconfigured, "${f} -> ${target}: not there until the package is configured")
+			} else {
+				list.push(problems, "${f} -> ${target}: leads nowhere")
+			}
 		}
 	}
 	if (seen == 0) {
 		return
+	}
+	if (len(unconfigured) > 0) {
+		report("generic", pkg, "links into /etc", "warned", text.join(unconfigured, "\n"))
 	}
 	if (len(problems) > 0) {
 		report("generic", pkg, "links", "failed", text.join(problems, "\n"))

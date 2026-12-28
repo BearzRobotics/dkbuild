@@ -23,7 +23,7 @@ There are two kinds of check.
 
 - **libraries**: each program and each library in a lib directory loads with every library it needs. musl's loader lists them; nothing of the program runs. A missing library fails, and so does a program with a symbol nothing provides. A library whose only trouble is symbols it does not link itself is a warning (shown with **-v**): a plugin gets them from the program that loads it.
 - **interpreters**: each script in a bin directory names an interpreter that is there (for **#!/usr/bin/env NAME**, a NAME on PATH).
-- **links**: each symbolic link the package installs leads somewhere.
+- **links**: each symbolic link the package installs leads somewhere. A link into /etc that leads nowhere is a warning: it names a configuration file that is written when the package is set up.
 - **pkg-config**: each .pc file resolves with all it requires (when pkg-config is installed).
 
 **Package tests** are written for each package in TOML (see TEST FILES). Each test is a few lines of **sh** run in a new empty directory that is also its HOME and TMPDIR, with standard input from /dev/null, LC_ALL=C.UTF-8, NO_COLOR=1 and TERM=dumb. A test passes when its exit status and output are what the file says.
