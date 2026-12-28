@@ -1,13 +1,7 @@
-# contour: a modern, GPU-accelerated terminal emulator (Qt6) and the reference implementation of the Unicode core and grapheme-clustering
-# modes that terminal-comparison measures. Added 2026-12-05 (the user: terminal-comparison measures it, and dkconsole is compared with it).
-# The project fetches its third-party libraries with CPM; here CONTOUR_USE_CPM=OFF and they are packages: libunicode, boxed-cpp,
-# reflection-cpp, ms-gsl (new), yaml-cpp, freetype, harfbuzz, fontconfig, cairo, libssh2, openssl. core-cpp is vendored in the tarball.
-# Off: utempter (not packaged: no utmp records), systemd (dinit), the benchmark tool (needs termbench-pro), the tests (Catch2).
-# Contour is built against private Qt headers (QRhi, QWaylandWindow for blur/shadow) and must run against the Qt minor release it was
-# built with: when qt6-qtbase changes its minor version, rebuild it (the world does, as it builds against qt6). UNTESTED: not built.
+# cf. NOTES.md
 name = "contour"
 version = "0.8.0.9335"
-release = 1
+release = 2
 summary = "Modern, GPU-accelerated terminal emulator (Qt6)"
 license = "Apache-2.0"
 homepage = "https://contour-terminal.org"
@@ -28,7 +22,7 @@ setup = '''
     -DCONTOUR_WITH_SYSTEMD=OFF \
     -DCONTOUR_INSTALL_TOOLS=OFF \
     -DLIBTERMINAL_BUILD_BENCH_HEADLESS=OFF \
-    -DCONTOUR_PACKAGE_TERMINFO=ON \
+    -DCONTOUR_PACKAGE_TERMINFO=OFF \
     -DCONTOUR_BUILD_STATIC=OFF
 '''
 build = '''
@@ -36,5 +30,7 @@ build = '''
 '''
 install = '''
 %cmake_install
+# the terminfo entry "contour" comes from ncurses (CONTOUR_PACKAGE_TERMINFO=OFF above)
+test ! -e "$pkgdir/usr/share/terminfo/c/contour"
 install -Dm644 LICENSE.txt "$pkgdir/usr/share/licenses/contour/LICENSE.txt"
 '''
