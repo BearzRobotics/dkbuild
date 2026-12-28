@@ -139,7 +139,7 @@ its log, never the whole log), and a check of the repository: every dependency i
 with the packages that need it (read with the apk of `rootfs/dkrescue`, after a build at most every two minutes). The file
 is replaced whole (`.part`, then a rename), so a reader never sees half of it; results carry over from one run to the next.
 
-Some dependencies stay missing for months (a package that needs electron or wine, not built yet). So when a run ends, what
+Some dependencies stay missing for months (a package that needs electron or wine, not built yet). So when a world run ends, what
 is missing then is kept as `known_missing`, and the checks after it mark a missing dependency `new` only when it is not on
 that list, or when it is a soname that moved (`so:libicuuc.so.78` missing while `so:libicuuc.so.79` is there). `new_broken`
 counts the packages with a new one; that, not `broken`, is what the page warns on.

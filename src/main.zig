@@ -548,7 +548,7 @@ pub fn main(init: std.process.Init) !void {
             if (rc != 0) std.process.exit(rc);
             return;
         }
-        const res = try sched.run(arena, init.io, t, jobs.items, outputs, opts, parallel, keep_going);
+        const res = try sched.run(arena, init.io, t, jobs.items, outputs, opts, parallel, keep_going, is_world);
         const failed_names = res.failed;
         const skipped_names = res.skipped;
         writeRunSummary(arena, init.io, root, opts.arch, t, if (is_world) "world" else "pkg", jobs.items, failed_names, unbumped.items, skipped_names);

@@ -8,7 +8,7 @@
 //! apk of rootfs/dkrescue, as contrib/web-data.dksh does, so it needs no apk on the host.
 //!
 //! Not every missing dependency means "wait": some were never packaged (a package that needs electron, which is not
-//! built yet), and they stay missing for months. So a run that ends records what is missing then (`known_missing`),
+//! built yet), and they stay missing for months. So a world run that ends records what is missing then (`known_missing`),
 //! and the next checks call new only what is not on that list, or a library whose soname moved (`so:libicuuc.so.78`
 //! missing while `so:libicuuc.so.79` is there: its users are not rebuilt yet). The website warns on new ones only.
 //!
@@ -74,7 +74,7 @@ pub const Status = struct {
     /// newest first
     recent: []const Result = &.{},
     repo: ?Repo = null,
-    /// what was missing when the last run ended; null before one has
+    /// what was missing when the last world run ended; null before one has
     known_missing: ?[]const []const u8 = null,
 };
 

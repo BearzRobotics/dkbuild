@@ -240,7 +240,8 @@ fn recordResult(arena: Allocator, io: Io, opts: build.Options, st: *status.Statu
     st.recent = status.prepend(arena, st.recent, r);
 }
 
-pub fn run(arena: Allocator, io: Io, t: tree.Tree, jobs: []Job, outputs: []?inputs.Produced, opts: build.Options, parallel: usize, keep_going: bool) !Result {
+/// `world`: a world run that ends sets the status file's baseline of missing dependencies (a `pkg` builds only part of the tree).
+pub fn run(arena: Allocator, io: Io, t: tree.Tree, jobs: []Job, outputs: []?inputs.Produced, opts: build.Options, parallel: usize, keep_going: bool, world: bool) !Result {
     const n = jobs.len;
     const waits = try waitLists(arena, t, jobs);
     const state = try arena.alloc(State, n);
@@ -423,8 +424,8 @@ pub fn run(arena: Allocator, io: Io, t: tree.Tree, jobs: []Job, outputs: []?inpu
         }
         writeStatus(io, opts, &st, jobs, state, since, announced, qdir);
     }
-    // the run has ended: what is missing now is the baseline the next checks call new against (status.zig)
-    if (!interrupted) if (status.checkRepo(arena, io, opts.root, opts.arch, st.known_missing)) |c| {
+    // a world has ended: what is missing now is the baseline the next checks call new against (status.zig)
+    if (world and !interrupted) if (status.checkRepo(arena, io, opts.root, opts.arch, st.known_missing)) |c| {
         st.known_missing = c.names;
         if (status.checkRepo(arena, io, opts.root, opts.arch, st.known_missing)) |again| st.repo = again.repo;
         writeStatus(io, opts, &st, jobs, state, since, announced, qdir);
