@@ -83,6 +83,7 @@ done
 case $parallel in 0* | *[!0-9]* | "") die "--parallel takes a number from 1" ;; esac
 [ -z "$prefix" ] || [ -d "$prefix" ] || die "--root $prefix is not a folder"
 repo=
+status=
 if [ -n "$port" ]; then
     case $port in '' | *[!0-9]*) die "--repo-port takes a number" ;; esac
     [ "$port" -ge 1 ] && [ "$port" -le 65535 ] || die "--repo-port $port is not a port"
@@ -90,6 +91,9 @@ if [ -n "$port" ]; then
     repo=$(readlink -f "$tree/repo/x86_64") || die "$tree/repo/x86_64 leads nowhere (disk not mounted?)"
     repo=$(dirname "$repo")
     case $repo in *[!A-Za-z0-9._/-]*) die "'$repo' has characters other than letters, digits and . _ / -" ;; esac
+    # dkbuild's status.json (work/status), also read directly
+    status=$(readlink -f "$tree/work")/status || die "$tree/work leads nowhere"
+    case $status in *[!A-Za-z0-9._/-]*) die "'$status' has characters other than letters, digits and . _ / -" ;; esac
 fi
 if [ -n "$proxy" ]; then
     [ -n "$port" ] || die "--proxy needs --repo-port"
@@ -112,7 +116,7 @@ changed=0
 
 # put TEMPLATE DEST MODE: fill in the template and write it when it differs
 put() {
-    sed -e "s|@TREE@|$tree|g" -e "s|@USER@|$user|g" -e "s|@HOME@|$home|g" -e "s|@PORT@|$port|g" -e "s|@REPO@|$repo|g" -e "s|@PARALLEL@|$parallel|g" \
+    sed -e "s|@TREE@|$tree|g" -e "s|@USER@|$user|g" -e "s|@HOME@|$home|g" -e "s|@PORT@|$port|g" -e "s|@REPO@|$repo|g" -e "s|@STATUS@|$status|g" -e "s|@PARALLEL@|$parallel|g" \
         "$1" > "$tmp/f"
     dest=$prefix$2
     if [ -f "$dest" ] && cmp -s "$tmp/f" "$dest"; then
@@ -171,13 +175,16 @@ if [ -n "$port" ]; then
     # policy has no rule for a folder like /mnt/dkbuild. The rule is a small CIL module, not `semanage fcontext`: semanage
     # needs the audit package's Python bindings, which FenrirOS does not build (packages/a/audit). dkbuild writes new
     # packages inside repo/<arch> (.part, then a rename there), so they take the folder's label and one relabel is enough.
+    # The same for work/status (status.json, written there the same way): made here, so that it has the label from the start.
     if [ -d "$prefix/sys/fs/selinux" ] || { $live && [ -d /sys/fs/selinux ]; }; then
-        printf '; the package repository, served by Caddy (contrib/build-server/install-dinit.sh)\n(filecon "%s(/.*)?" any (system_u object_r httpd_sys_content_t ((s0) (s0))))\n' "$repo" > "$tmp/cil"
+        printf '; the package repository and the build status, served by Caddy (contrib/build-server/install-dinit.sh)\n(filecon "%s(/.*)?" any (system_u object_r httpd_sys_content_t ((s0) (s0))))\n(filecon "%s(/.*)?" any (system_u object_r httpd_sys_content_t ((s0) (s0))))\n' "$repo" "$status" > "$tmp/cil"
         before=$changed
         put "$tmp/cil" /etc/dkbuild/dkbuild_repo.cil 644
         if [ "$changed" != "$before" ] || { $live && ! semodule -l 2> /dev/null | grep -qx dkbuild_repo; }; then
             step "SELinux: install the module dkbuild_repo ($repo is web content)" semodule -i /etc/dkbuild/dkbuild_repo.cil
             step "SELinux: restorecon -R $repo" restorecon -R "$repo"
+            [ -d "$status" ] || step "make $status" install -d -o "$user" -m 755 "$status"
+            step "SELinux: restorecon -R $status" restorecon -R "$status"
         else
             echo "ok: SELinux module dkbuild_repo"
         fi
