@@ -3,8 +3,9 @@
 `prosody` is a small XMPP (Jabber) server written in Lua. XMPP is an open chat protocol: you and your friends use any XMPP program (Gajim, Conversations, Dino, Monal, Profanity) and no company
 can lock you out. FenrirOS does not install or enable it: there is no configuration, no virtual host and no account until you make them.
 
-**Status (2026-12-17).** The package is written (Prosody 13.0.8), but this page has not been followed on a real machine yet. The steps come from the package's notes and Prosody's documentation,
-<https://prosody.im/doc/>. If something does not work, run `sudo dkreport` and send it with what you typed.
+**Status (2026-12-28).** Prosody 13.0.8 was tried on a test machine: `prosodyctl check config` passes with the example configuration below, and the server starts and answers an XMPP
+client on port 5222. A server reachable from the internet (DNS, certificates, accounts, other servers) has not been set up from this page yet; the steps for that come from the package's notes and
+Prosody's documentation, <https://prosody.im/doc/>. If something does not work, run `sudo dkreport` and send it with what you typed.
 
 ## Before you start
 
@@ -23,11 +24,16 @@ sudo apk add prosody
 The configuration is not installed in `/etc` on purpose: the upstream example enables a host called `localhost`. Copy it and edit your copy:
 
 ```sh
-sudo cp /usr/share/doc/prosody/prosody.cfg.lua.dist /etc/prosody/prosody.cfg.lua
+sudo cp /usr/share/prosody/prosody.cfg.lua.dist /etc/prosody/prosody.cfg.lua
 sudo chgrp prosody /etc/prosody/prosody.cfg.lua
 sudo chmod 640 /etc/prosody/prosody.cfg.lua
 sudo $EDITOR /etc/prosody/prosody.cfg.lua
 ```
+
+Keep the `.lua` ending: Prosody picks the configuration's format from the file name, and `prosodyctl --config FILE.dist` fails with "No parser for dist".
+
+The example ends with a `VirtualHost "localhost"` section. Every option below a `VirtualHost` line belongs to that host, so global options (ports, `log`, `admins`, `pidfile`) go above the first
+`VirtualHost`; `prosodyctl check config` names the ones in the wrong place ("options set under localhost that should be in the global section").
 
 In the file, set at least:
 
@@ -48,7 +54,8 @@ sudo firewall-cmd --permanent --add-port=5222/tcp --add-port=5269/tcp && sudo fi
 sudo dinitctl enable prosody
 ```
 
-The service runs `prosody -F` as the user `prosody` (the `daemonize` option must stay off), with its data in `/var/lib/prosody`. Log in from a client with `you@example.org`.
+The service runs `prosody -F` (in the foreground) as the user `prosody`. Leave `daemonize` out of the configuration: the service needs Prosody in the foreground, and Prosody 13 calls the
+option deprecated in favour of `-F` and `-D`. It keeps its data in `/var/lib/prosody`. Log in from a client with `you@example.org`.
 
 ## Afterwards
 

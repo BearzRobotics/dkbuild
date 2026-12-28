@@ -3,9 +3,9 @@
 FenrirOS does not need containers and does not push them: nothing here is installed or enabled by default, no user is added to a `docker` group, and no service starts by itself. This page is for
 the people who want them anyway. Pick one tool from the table, install it, and follow its section.
 
-**Status (2026-12-16).** The packages are written and most were built, but none of this has been tested end to end on a FenrirOS machine yet, and some of the current versions are still waiting for
-the build machine (`apk search NAME` shows what the repository has now). Commands below follow the packages' own notes; if one does not work, run `sudo dkreport` and send it with what you
-typed.
+**Status (2026-12-28).** Docker was tried on a test machine with SELinux enforcing: `containerd` and `dockerd` 29.9.3 started by hand as root, chose the `overlayfs`
+storage driver, and `docker run hello-world` pulled and ran its image; `docker compose version` (5.7.1) and `docker buildx version` (0.39.1) answered. The dinit services, rootless Docker, Podman,
+Incus and Distrobox have not been tried yet. `apk search NAME` shows what the repository has now. If a command below does not work, run `sudo dkreport` and send it with what you typed.
 
 | You want | Use | Packages |
 |---|---|---|
@@ -61,6 +61,8 @@ container. FenrirOS creates the group empty and adds nobody. If you want it anyw
 
 Settings go in `/etc/docker/daemon.json`; none is shipped (`man dockerd`). Docker opens the ports you publish itself, in the firewall's rules: a port published with `-p` can be reachable even when
 firewalld does not list it. To have Docker use nftables instead of iptables, put `{"firewall-backend": "nftables"}` in `daemon.json`. Check what is exposed with `docker ps` and `sudo nft list ruleset`.
+
+The first start makes a network bridge, `docker0` (172.17.0.1/16). Removing the packages leaves it until the next boot; `sudo ip link del docker0` removes it at once.
 
 ### Rootless Docker
 

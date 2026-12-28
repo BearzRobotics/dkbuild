@@ -21,6 +21,13 @@ The repository (`https://repo.fenriros.dev`) has two channels, and `/etc/apk/rep
 To follow unstable, remove the `#` in front of the `.../unstable/x86_64/Packages.adb` line and run `apk update && apk upgrade`. To go back, put the `#` back and run `apk update && apk upgrade --available`.
 `apk upgrade` only updates what is installed; it never adds a package. A package that a newer `base` depends on, such as `dksysconf`, is added when `base` itself is upgraded.
 
+To use another repository once, without changing `/etc/apk/repositories` (a build server on your own network, say), name it on the command line. `--repositories-file /dev/null` leaves the listed
+ones out, so the packages can only come from that server:
+
+```sh
+sudo apk --repositories-file /dev/null -X http://192.168.1.10:8080/x86_64/Packages.adb upgrade
+```
+
 ## Everyday commands
 
 ```sh
@@ -43,6 +50,11 @@ Desktop applications that are not packaged here come from Flathub (flatpak.md).
 - The boot loader on the disk and `/boot/dklilo.conf`.
 - Files you changed in `/etc`: the new version is left beside yours as `FILE.apk-new`.
 - Kernels you built yourself.
+
+## Upgrading over SSH
+
+A large upgrade replaces OpenSSH, its libraries and the C library while it runs, and the connection it runs in can drop. On a machine you reach over SSH, start the upgrade inside `tmux` or
+`screen` (`apk add tmux`), so that it goes on when the connection drops and you can attach to it again (`tmux attach`). Logging in again works once the upgrade is done.
 
 ## After an upgrade
 

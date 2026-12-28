@@ -3,8 +3,9 @@
 `mox` is a complete mail server in one program: SMTP in and out, IMAP, a webmail, an admin page, SPF, DKIM, DMARC, MTA-STS, a junk filter and its own certificates (ACME). It needs no Docker and
 no other mail software. FenrirOS does not install or enable it: nothing runs until you do the steps below.
 
-**Status (2026-12-17).** The package is written (mox 0.0.17), but this page has not been followed on a real machine yet. The commands come from the package's own notes and from mox's
-documentation, <https://www.xmox.nl/>. If something does not work, run `sudo dkreport` and send it with what you typed.
+**Status (2026-12-28).** mox 0.0.17 is packaged and the program runs on a test machine (`mox version`, `mox example`), but this page's setup has not been followed on a
+real mail server yet. The commands come from the package's own notes and from mox's documentation, <https://www.xmox.nl/>. If something does not work, run `sudo dkreport` and send it with what you
+typed.
 
 ## Before you start
 

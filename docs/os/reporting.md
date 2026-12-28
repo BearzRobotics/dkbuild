@@ -21,3 +21,30 @@ sudo dkreport --advanced --sections boot,selinux,desktop --out report.txt
 Sections (`system` and `hardware` are the simple report; the rest need `--advanced`): `system`, `hardware`, `storage`, `graphics`, `packages`, `services`, `logs`, `boot`, `network`, `desktop` (the DKDE session logs), `selinux`. The kernel messages and the audit log need root. `man dkreport` has every option.
 
 Put the report in the issue (the templates ask for it) and say what you did before the problem. The specification, with what is not done yet, is `docs/diagnostic-report.md` in the dkbuild tree.
+
+## Checking that packages work: dktest
+
+Before you report that a program does not start, `dktest` can say why. It tests the packages installed on this machine and changes nothing: it uses no network and runs no test as root unless
+you run it as root.
+
+```sh
+sudo apk add dktest
+dktest                       # every installed package
+dktest newsboat mpv          # only these
+dktest --profile server      # the packages of a profile: base, dev, desktop, server
+dktest -v newsboat           # also what passed, warnings and skipped tests
+```
+
+For every package it checks that each program and library finds the libraries and symbols it needs, that each script names an interpreter that is installed, that each link leads somewhere, and
+that each pkg-config file resolves. Some packages also have tests of their own (for example, that clang compiles and runs a small C program). A failure names the file and the reason, for example:
+
+```
+FAILED: newsboat generic: libraries
+        /usr/bin/newsboat: Error loading shared library libstfl.so.0: No such file or directory
+```
+
+Put that output in your report: it usually names the package to fix. Exit status 0 means everything passed, 1 that something failed. `man dktest` has every option and how to write tests of your
+own (in `/etc/dktest/tests.d`).
+
+A run of `dktest` over every package of the repository, on a test machine in December 2026, found over thirty such faults (missing library links, scripts that asked for `python`, links that led
+nowhere); they are fixed in the recipes, and the packages are replaced as the build server rebuilds them.
