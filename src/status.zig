@@ -7,6 +7,11 @@
 //! moved to a new soname while what links it has not been rebuilt yet). That last part reads Packages.adb with the
 //! apk of rootfs/dkrescue, as contrib/web-data.dksh does, so it needs no apk on the host.
 //!
+//! Not every missing dependency means "wait": some were never packaged (a package that needs electron, which is not
+//! built yet), and they stay missing for months. So a run that ends records what is missing then (`known_missing`),
+//! and the next checks call new only what is not on that list, or a library whose soname moved (`so:libicuuc.so.78`
+//! missing while `so:libicuuc.so.79` is there: its users are not rebuilt yet). The website warns on new ones only.
+//!
 //! Only the tail of a failed build's log is published, not whole logs.
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -34,14 +39,25 @@ pub const Result = struct {
     /// failed: the end of its log
     log_tail: ?[]const u8 = null,
 };
-pub const Missing = struct { dependency: []const u8, dependents: usize, examples: []const []const u8 };
+pub const Missing = struct {
+    dependency: []const u8,
+    dependents: usize,
+    examples: []const []const u8,
+    /// not missing when the last run ended, or a library whose soname moved
+    new: bool = false,
+};
 pub const Repo = struct {
     checked: i64,
     packages: usize,
     /// packages with at least one dependency nothing provides
     broken: usize,
+    /// packages with at least one new missing dependency: the reason to wait before updating
+    new_broken: usize = 0,
+    /// new ones first, then most dependents first
     missing: []const Missing,
 };
+/// A repository check, and every missing dependency's name (for `known_missing`; `Repo.missing` is cut short).
+pub const Check = struct { repo: Repo, names: []const []const u8 };
 pub const Status = struct {
     format: u32 = 1,
     updated: i64 = 0,
@@ -58,6 +74,8 @@ pub const Status = struct {
     /// newest first
     recent: []const Result = &.{},
     repo: ?Repo = null,
+    /// what was missing when the last run ended; null before one has
+    known_missing: ?[]const []const u8 = null,
 };
 
 pub fn dirPath(arena: Allocator, root: []const u8) Allocator.Error![]const u8 {
@@ -141,8 +159,8 @@ pub fn prepend(arena: Allocator, old: []const Result, r: Result) []const Result 
 }
 
 /// The repository check: `apk adbdump` of repo/<arch>/Packages.adb (rootfs/dkrescue's apk, through its own loader),
-/// then every dependency that no package or `provides` entry names. Null when it cannot be read.
-pub fn checkRepo(gpa_arena: Allocator, io: Io, root: []const u8, arch: []const u8) ?Repo {
+/// then every dependency that no package or `provides` entry names, new or in `known`. Null when it cannot be read.
+pub fn checkRepo(gpa_arena: Allocator, io: Io, root: []const u8, arch: []const u8, known: ?[]const []const u8) ?Check {
     // the dump and its maps in an arena of their own (megabytes, after every build); only the result is kept
     var tmp = std.heap.ArenaAllocator.init(std.heap.page_allocator);
     defer tmp.deinit();
@@ -157,18 +175,28 @@ pub fn checkRepo(gpa_arena: Allocator, io: Io, root: []const u8, arch: []const u
         .exited => |c| if (c != 0) return null,
         else => return null,
     }
-    const found = parseDump(arena, now(io), res.stdout) catch return null;
-    return copyRepo(gpa_arena, found) catch null;
+    const found = parseDump(arena, now(io), res.stdout, known) catch return null;
+    return copyCheck(gpa_arena, found) catch null;
 }
 
-fn copyRepo(a: Allocator, r: Repo) Allocator.Error!Repo {
+fn copyCheck(a: Allocator, c: Check) Allocator.Error!Check {
+    const r = c.repo;
     const missing = try a.alloc(Missing, r.missing.len);
     for (r.missing, missing) |m, *out| {
         const ex = try a.alloc([]const u8, m.examples.len);
         for (m.examples, ex) |e, *o| o.* = try a.dupe(u8, e);
-        out.* = .{ .dependency = try a.dupe(u8, m.dependency), .dependents = m.dependents, .examples = ex };
+        out.* = .{ .dependency = try a.dupe(u8, m.dependency), .dependents = m.dependents, .examples = ex, .new = m.new };
     }
-    return .{ .checked = r.checked, .packages = r.packages, .broken = r.broken, .missing = missing };
+    const names = try a.alloc([]const u8, c.names.len);
+    for (c.names, names) |n, *o| o.* = try a.dupe(u8, n);
+    return .{ .repo = .{ .checked = r.checked, .packages = r.packages, .broken = r.broken, .new_broken = r.new_broken, .missing = missing }, .names = names };
+}
+
+/// `so:libicuuc.so.78` -> `so:libicuuc.so.`: what every soname of that library starts with. Null for others.
+fn sonameStem(dep: []const u8) ?[]const u8 {
+    if (!std.mem.startsWith(u8, dep, "so:")) return null;
+    const i = std.mem.lastIndexOf(u8, dep, ".so.") orelse return null;
+    return dep[0 .. i + ".so.".len];
 }
 
 /// The name a dependency or provides entry stands for: `so:libz.so.1`, `foo` of `foo>=1.2`, `cmd:x` of `cmd:x=1`.
@@ -179,7 +207,7 @@ fn depName(s: []const u8) []const u8 {
 
 /// `apk adbdump` of an index: `  - name: X` starts a package; `    depends:` and `    provides:` open lists of
 /// `      - item` lines.
-pub fn parseDump(arena: Allocator, checked: i64, dump: []const u8) !Repo {
+pub fn parseDump(arena: Allocator, checked: i64, dump: []const u8, known: ?[]const []const u8) !Check {
     const Sec = enum { none, depends, provides };
     var provided: std.StringHashMapUnmanaged(void) = .empty;
     const Dep = struct { pkg: []const u8, dep: []const u8 };
@@ -211,12 +239,20 @@ pub fn parseDump(arena: Allocator, checked: i64, dump: []const u8) !Repo {
             .none => {},
         }
     }
+    // libraries some soname of which is there: one of theirs missing is a soname that moved
+    var stems: std.StringHashMapUnmanaged(void) = .empty;
+    var pit = provided.keyIterator();
+    while (pit.next()) |k| if (sonameStem(k.*)) |stem| try stems.put(arena, stem, {});
+    var old: std.StringHashMapUnmanaged(void) = .empty;
+    if (known) |list| for (list) |k| try old.put(arena, k, {});
     // missing dependency -> its dependents
     var by: std.StringArrayHashMapUnmanaged(std.ArrayList([]const u8)) = .empty;
     var broken: std.StringHashMapUnmanaged(void) = .empty;
+    var new_broken: std.StringHashMapUnmanaged(void) = .empty;
     for (deps.items) |d| {
         if (provided.contains(d.dep)) continue;
         try broken.put(arena, d.pkg, {});
+        if (isNew(d.dep, known != null, &old, &stems)) try new_broken.put(arena, d.pkg, {});
         const g = try by.getOrPut(arena, d.dep);
         if (!g.found_existing) g.value_ptr.* = .empty;
         // a package lists a dependency once; the same one twice is harmless to count once
@@ -225,15 +261,25 @@ pub fn parseDump(arena: Allocator, checked: i64, dump: []const u8) !Repo {
     var missing: std.ArrayList(Missing) = .empty;
     for (by.keys(), by.values()) |dep, list| {
         const ex = list.items[0..@min(list.items.len, examples_max)];
-        try missing.append(arena, .{ .dependency = dep, .dependents = list.items.len, .examples = ex });
+        try missing.append(arena, .{ .dependency = dep, .dependents = list.items.len, .examples = ex, .new = isNew(dep, known != null, &old, &stems) });
     }
     std.mem.sort(Missing, missing.items, {}, struct {
         fn lt(_: void, a: Missing, b: Missing) bool {
+            if (a.new != b.new) return a.new;
             if (a.dependents != b.dependents) return a.dependents > b.dependents;
             return std.mem.lessThan(u8, a.dependency, b.dependency);
         }
     }.lt);
-    return .{ .checked = checked, .packages = packages, .broken = broken.count(), .missing = missing.items[0..@min(missing.items.len, missing_max)] };
+    return .{
+        .repo = .{ .checked = checked, .packages = packages, .broken = broken.count(), .new_broken = new_broken.count(), .missing = missing.items[0..@min(missing.items.len, missing_max)] },
+        .names = by.keys(),
+    };
+}
+
+/// New: a soname that moved, or (once a run has ended) not missing when it ended.
+fn isNew(dep: []const u8, have_known: bool, old: *const std.StringHashMapUnmanaged(void), stems: *const std.StringHashMapUnmanaged(void)) bool {
+    if (sonameStem(dep)) |stem| if (stems.contains(stem)) return true;
+    return have_known and !old.contains(dep);
 }
 
 test "parseDump: a dependency nothing provides is missing; provides, versions and conflicts are understood" {
@@ -262,13 +308,42 @@ test "parseDump: a dependency nothing provides is missing; provides, versions an
         \\    depends: # 1 items
         \\      - so:libicuuc.so.79
     ;
-    const r = try parseDump(a, 7, dump);
+    const c = try parseDump(a, 7, dump, null);
+    const r = c.repo;
     try std.testing.expectEqual(@as(usize, 4), r.packages);
     try std.testing.expectEqual(@as(usize, 2), r.broken);
     try std.testing.expectEqual(@as(usize, 1), r.missing.len);
     try std.testing.expectEqualStrings("so:libicuuc.so.78", r.missing[0].dependency);
     try std.testing.expectEqual(@as(usize, 2), r.missing[0].dependents);
     try std.testing.expectEqualStrings("app", r.missing[0].examples[0]);
+    // so.79 is there: so.78 is a soname that moved, new with or without a list of known gaps
+    try std.testing.expect(r.missing[0].new);
+    try std.testing.expectEqual(@as(usize, 2), r.new_broken);
+    try std.testing.expectEqual(@as(usize, 1), c.names.len);
+}
+
+test "parseDump: a gap missing when the last run ended is not new; one that appeared since is" {
+    var st = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer st.deinit();
+    const a = st.allocator();
+    const dump =
+        \\packages: # 2 items
+        \\  - name: chat
+        \\    depends: # 1 items
+        \\      - electron
+        \\  - name: viewer
+        \\    depends: # 1 items
+        \\      - libgone
+    ;
+    const first = (try parseDump(a, 1, dump, null)).repo;
+    try std.testing.expectEqual(@as(usize, 2), first.broken);
+    try std.testing.expectEqual(@as(usize, 0), first.new_broken);
+    const r = (try parseDump(a, 2, dump, &.{"electron"})).repo;
+    try std.testing.expectEqual(@as(usize, 2), r.broken);
+    try std.testing.expectEqual(@as(usize, 1), r.new_broken);
+    try std.testing.expectEqualStrings("libgone", r.missing[0].dependency);
+    try std.testing.expect(r.missing[0].new);
+    try std.testing.expect(!r.missing[1].new);
 }
 
 test "lastLines and prepend" {

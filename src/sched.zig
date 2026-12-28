@@ -271,7 +271,7 @@ pub fn run(arena: Allocator, io: Io, t: tree.Tree, jobs: []Job, outputs: []?inpu
     const since = try arena.alloc(i64, n);
     @memset(since, 0);
     var repo_checked: i64 = st.run_started;
-    if (status.checkRepo(arena, io, opts.root, opts.arch)) |r| st.repo = r;
+    if (status.checkRepo(arena, io, opts.root, opts.arch, st.known_missing)) |c| st.repo = c.repo;
     writeStatus(io, opts, &st, jobs, state, since, announced, qdir);
 
     var failed: std.ArrayList([]const u8) = .empty;
@@ -418,11 +418,17 @@ pub fn run(arena: Allocator, io: Io, t: tree.Tree, jobs: []Job, outputs: []?inpu
             // the index changed: is the repository still consistent? (at most every two minutes)
             if (status.now(io) - repo_checked >= 120) {
                 repo_checked = status.now(io);
-                if (status.checkRepo(arena, io, opts.root, opts.arch)) |checked| st.repo = checked;
+                if (status.checkRepo(arena, io, opts.root, opts.arch, st.known_missing)) |checked| st.repo = checked.repo;
             }
         }
         writeStatus(io, opts, &st, jobs, state, since, announced, qdir);
     }
+    // the run has ended: what is missing now is the baseline the next checks call new against (status.zig)
+    if (!interrupted) if (status.checkRepo(arena, io, opts.root, opts.arch, st.known_missing)) |c| {
+        st.known_missing = c.names;
+        if (status.checkRepo(arena, io, opts.root, opts.arch, st.known_missing)) |again| st.repo = again.repo;
+        writeStatus(io, opts, &st, jobs, state, since, announced, qdir);
+    };
     return .{ .failed = failed.items, .skipped = skipped.items, .interrupted = interrupted };
 }
 
