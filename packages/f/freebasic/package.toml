@@ -1,23 +1,7 @@
-# FreeBASIC: a BASIC compiler (QuickBASIC-compatible dialect plus modern
-# features), with its runtime, graphics library (X11 and OpenGL) and headers.
-#
-# FreeBASIC's gcc backend turns BASIC into C, compiles it with gcc, assembles
-# with as and links with ld, taking crtbegin.o and libgcc from gcc. Ported to
-# FenrirOS's LLVM toolchain instead of requiring GCC:
-# - its tool names become cc (clang), fbc-as (files/fbc-as: clang's integrated
-#   assembler behind GNU as's options, so it always reads what clang writes)
-#   and ld (LLD), and the dynamic linker musl's (setup: sed on fbc.bas, each
-#   change checked);
-# - crtbegin*.o, crtend*.o, libgcc.a and libgcc_eh.a in FreeBASIC's own lib
-#   directory, which fbc searches before asking the compiler, are links to
-#   compiler-rt's and LLVM libunwind's (found through cc at build time).
-# The build: the bootstrap fbc (the compiler shipped as C) is built with
-# clang, then compiles the patched compiler, told GCC=cc, AS=fbc-as and musl's
-# loader. ncurses: fbc links -ltinfo, which ncurses provides (a linker script
-# to the wide library).
+# cf. NOTES.md
 name = "freebasic"
 version = "1.10.1"
-release = 4
+release = 5
 summary = "BASIC compiler (QuickBASIC-compatible) with graphics library"
 license = "GPL-2.0-or-later AND LGPL-2.1-or-later WITH FreeBASIC-exception AND GFDL-1.2-only"
 homepage = "https://www.freebasic.net"
@@ -86,7 +70,12 @@ rtdir=$(dirname "$rt")
 for d in lib/freebasic/linux-*; do
     ln -sf "$rt" $d/libgcc.a
     ln -sf /usr/lib/libunwind.a $d/libgcc_eh.a
-    for o in crtbegin.o crtbeginS.o crtend.o crtendS.o; do ln -sf "$rtdir/$o" $d/$o; done
+    # compiler-rt's start and end objects are clang_rt.crtbegin-ARCH.o and clang_rt.crtend-ARCH.o (one each, PIC): fbc asks for
+    # gcc's names, the S ones for shared objects
+    a=${rt##*builtins-}; a=${a%.a}
+    for o in crtbegin crtbeginS; do ln -sf "$rtdir/clang_rt.crtbegin-$a.o" $d/$o.o; done
+    for o in crtend crtendS; do ln -sf "$rtdir/clang_rt.crtend-$a.o" $d/$o.o; done
+    for o in crtbegin crtbeginS crtend crtendS; do test -e $d/$o.o; done
 done
 # 3. the patched compiler, runtime and graphics library, by the bootstrap one
 # (made from the shipped C, so it is told -fno-addrsig itself, given the
@@ -102,7 +91,12 @@ rtdir=$(dirname "$rt")
 for d in "$pkgdir"/usr/lib/freebasic/linux-*; do
     ln -sf "$rt" $d/libgcc.a
     ln -sf /usr/lib/libunwind.a $d/libgcc_eh.a
-    for o in crtbegin.o crtbeginS.o crtend.o crtendS.o; do ln -sf "$rtdir/$o" $d/$o; done
+    # compiler-rt's start and end objects are clang_rt.crtbegin-ARCH.o and clang_rt.crtend-ARCH.o (one each, PIC): fbc asks for
+    # gcc's names, the S ones for shared objects
+    a=${rt##*builtins-}; a=${a%.a}
+    for o in crtbegin crtbeginS; do ln -sf "$rtdir/clang_rt.crtbegin-$a.o" $d/$o.o; done
+    for o in crtend crtendS; do ln -sf "$rtdir/clang_rt.crtend-$a.o" $d/$o.o; done
+    for o in crtbegin crtbeginS crtend crtendS; do test -e $d/$o.o; done
 done
 install -Dm755 /dkbuild/files/fbc-as "$pkgdir/usr/bin/fbc-as"
 install -Dm644 doc/fbc.1 "$pkgdir/usr/share/man/man1/fbc.1"

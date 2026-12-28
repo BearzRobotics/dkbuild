@@ -1,17 +1,13 @@
-# foo2zjs: drivers for printers that speak ZjStream, ZjStream-LAVA, OAK,
-# QPDL, SLX, HIPERC, HBPL and DDST (many HP LaserJet 1000-series, Minolta,
-# Samsung, Oki, Xerox, Dell, Lexmark models). OpenPrinting's master at
-# 2026-08-19. Not packaged: the firmware some USB models load at power-on
-# (its getweb script downloads it from the vendors).
+# cf. NOTES.md
 name = "foo2zjs"
 version = "20200505_git20260819"
-release = 8
+release = 9
 summary = "Drivers for ZjStream and similar printers"
 license = "GPL-2.0-or-later"
 homepage = "https://github.com/OpenPrinting/foo2zjs"
 hostdeps = ["bc", "ghostscript"]
 builddeps = ["cups-devel", "foomatic-db"]
-rundeps = ["bc", "ghostscript", "cups-filters", "foomatic-db"]
+rundeps = ["bc", "ghostscript", "cups-filters", "foomatic-db", "lcms2"]
 options = ["!check"]
 
 source = [
@@ -34,6 +30,12 @@ mkdir -p "$pkgdir/usr/share/ppd" "$pkgdir/usr/share/foomatic/db/source"
 make PREFIX="$pkgdir/usr" DESTDIR="$pkgdir" FOODB="$pkgdir/usr/share/foomatic/db/source" LPuid= LPgid= \
     install-prog install-extra install-crd install-foo install-ppd install-filter install-man
 install -Dm644 COPYING "$pkgdir/usr/share/licenses/foo2zjs/COPYING"
+# the Makefile links with $(PREFIX) in the target, which is $pkgdir/usr here: the links point at /usr instead
+find "$pkgdir" -type l | while read -r l; do
+    t=$(readlink "$l")
+    case $t in "$pkgdir"/*) ln -sfn "${t#"$pkgdir"}" "$l" ;; esac
+done
+test -z "$(find "$pkgdir" -type l -lname "$pkgdir/*")"
 # foomatic-db has these already; two packages cannot own one file
 (cd "$pkgdir" && find usr/share/foomatic/db/source -type f) | while read -r f; do
     if [ -e "/$f" ]; then rm "$pkgdir/$f"; fi

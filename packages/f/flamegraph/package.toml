@@ -1,13 +1,7 @@
-# flamegraph (requested 2026-12-12): Brendan Gregg's FlameGraph scripts: stackcollapse-*.pl turn the output of perf, DTrace, bpftrace, gdb... into
-# folded stacks and flamegraph.pl draws the SVG (`perf script | stackcollapse-perf.pl | flamegraph.pl > out.svg`). Perl and awk scripts, CDDL-1.0.
-# The version is the upstream master commit 41fee1f9 (2024-10-20): upstream has one tag, v1.0 (2017), long before the scripts people use today, so this
-# tracks the commit on purpose (like msedit and thefuck). The scripts keep their names (`flamegraph.pl`, `stackcollapse-perf.pl`, ...), in /usr/bin.
-# Not installed: stackcollapse-xdebug.php (needs php), the test and record scripts, the demos and the example data. stackcollapse-chrome-tracing.py needs
-# python and is installed; the package does not depend on it, because every other script runs with perl or awk alone.
-# perf (the `perf` package here) is built without libperl, which these scripts do not need: they read the text of `perf script`.
+# cf. NOTES.md
 name = "flamegraph"
 version = "1.0_git20241020"
-release = 1
+release = 2
 summary = "Stack trace visualizer: flame graphs from perf, bpftrace, DTrace and other profilers"
 license = "CDDL-1.0"
 homepage = "https://github.com/brendangregg/FlameGraph"
@@ -25,4 +19,7 @@ for f in *.pl *.awk stackcollapse-chrome-tracing.py; do
 done
 install -Dm644 README.md "$pkgdir/usr/share/doc/flamegraph/README.md"
 install -Dm644 docs/cddl1.txt "$pkgdir/usr/share/licenses/flamegraph/cddl1.txt"
+# FenrirOS installs python3 only, not "python": scripts that name python on their first line name python3 (dktest)
+for f in $(grep -rlE '^#!/usr/bin/(env )?python$' "$pkgdir"); do sed -i -E '1s|^(#!/usr/bin/(env )?)python$|\1python3|' "$f"; done
+for f in $(grep -rlE '^#!/usr/bin/(env )?python$' "$pkgdir"); do if head -n1 "$f" | grep -qE '^#!/usr/bin/(env )?python$'; then echo "$f: still names python"; exit 1; fi; done
 '''
