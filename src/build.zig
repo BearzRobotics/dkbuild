@@ -231,12 +231,19 @@ pub fn script(arena: Allocator, r: recipe.Recipe, ctx: macro.Context, srcdir: []
     // npm installs offline from the shared store (npmdeps.zig): npm-offline.js
     // makes a private npm cache whose content is the store, indexed by the
     // lockfiles' tarball URLs.
-    if (contains(r.options, "npmdeps"))
-        try s.appendSlice(arena,
-            \\node /dkbuild/npm-offline.js /tmp/npm-cache $(find /build -path /build/sources -prune -o -name package-lock.json -not -path '*/node_modules/*' -print)
+    // The lockfiles the recipe's npmskip= options leave out of the fetch (test fixtures) are left out here too: their
+    // tarballs are not in the store (bun r1: npm-offline.js failed on every one). No text is added without npmskip.
+    if (contains(r.options, "npmdeps")) {
+        var excl: std.ArrayList(u8) = .empty;
+        for (try npmdeps.recipeSkips(arena, r.options)) |g| try excl.appendSlice(arena, try std.fmt.allocPrint(arena, " -not -path '{s}'", .{g}));
+        try s.appendSlice(arena, try std.fmt.allocPrint(arena,
+            \\node /dkbuild/npm-offline.js /tmp/npm-cache $(find /build -path /build/sources -prune -o -name package-lock.json -not -path '*/node_modules/*'{0s} -print)
             \\export npm_config_cache=/tmp/npm-cache npm_config_offline=true npm_config_audit=false npm_config_fund=false npm_config_update_notifier=false
             \\# pnpm (pnpm-lock.yaml): the store served as a registry on 127.0.0.1
-            \\pnpm_locks=$(find /build -path /build/sources -prune -o -name pnpm-lock.yaml -not -path '*/node_modules/*' -print)
+            \\pnpm_locks=$(find /build -path /build/sources -prune -o -name pnpm-lock.yaml -not -path '*/node_modules/*'{0s} -print)
+            \\
+        , .{excl.items}));
+        try s.appendSlice(arena,
             \\# yarn 2+ (the recipe's files/yarn.package-lock.json, from dkbuild yarn-lock):
             \\# the same registry
             \\yarn_locks=$(ls /dkbuild/files/*yarn.package-lock.json 2>/dev/null || true)
@@ -263,6 +270,7 @@ pub fn script(arena: Allocator, r: recipe.Recipe, ctx: macro.Context, srcdir: []
             \\fi
             \\
         );
+    }
     // yarn 2+ (`yarnberry`, with npmdeps): the two line continuations in the block above are written as
     // `\\` (these literals are raw), so dash ran `export \` and stopped ("export: \: bad variable name").
     // Corrected only for the recipes that use yarn: the block is part of every npmdeps script hash.
@@ -2638,6 +2646,23 @@ test "script runs setup, build, check, install in order with macros expanded" {
     try std.testing.expect(su < b and b < c and c < i);
     try std.testing.expect(std.mem.indexOf(u8, s, "DESTDIR=$pkgdir install") != null);
     try std.testing.expect(std.mem.indexOf(u8, s, "==> patch") == null);
+}
+
+test "npmskip: the lockfiles the fetch leaves out are not indexed in the build either; no npmskip, the same text" {
+    var st = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer st.deinit();
+    const a = st.allocator();
+    const p: profile.Profile = .{ .arch = "x86_64", .triple = "x86_64-fenriros-linux-musl", .cpu = "x86-64", .zig_target = "x86_64-linux-musl", .zig_cpu = "baseline", .kernel_arch = "x86" };
+    var r: recipe.Recipe = .{ .name = "t", .version = "1", .release = 1, .summary = "s", .license = "MIT", .source = &.{}, .install = "x", .options = &.{"npmdeps"} };
+    var bad: []const u8 = "";
+    const plain = try script(a, r, .{ .target = p, .host = p }, "/build/t-1", .{ .root = "." }, &bad);
+    // the text every npmdeps recipe without npmskip had before (it is part of their script hash)
+    try std.testing.expect(std.mem.indexOf(u8, plain, "-name package-lock.json -not -path '*/node_modules/*' -print)\nexport npm_config_cache") != null);
+    try std.testing.expect(std.mem.indexOf(u8, plain, "-name pnpm-lock.yaml -not -path '*/node_modules/*' -print)\n# yarn 2+") != null);
+    r.options = &.{ "npmdeps", "npmskip=*/test/*", "npmskip=*/WebKit-*/*" };
+    const skipped = try script(a, r, .{ .target = p, .host = p }, "/build/t-1", .{ .root = "." }, &bad);
+    try std.testing.expect(std.mem.indexOf(u8, skipped, "-name package-lock.json -not -path '*/node_modules/*' -not -path '*/test/*' -not -path '*/WebKit-*/*' -print)") != null);
+    try std.testing.expect(std.mem.indexOf(u8, skipped, "-name pnpm-lock.yaml -not -path '*/node_modules/*' -not -path '*/test/*' -not -path '*/WebKit-*/*' -print)") != null);
 }
 
 test "the script hash does not depend on --no-check" {
