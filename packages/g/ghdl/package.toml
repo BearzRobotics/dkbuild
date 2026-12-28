@@ -1,22 +1,15 @@
-# GHDL: VHDL simulator and synthesis front end (VHDL-87 to VHDL-2019), with
-# libghdl (for language servers and pyGHDL) and synthesis (ghdl --synth, and
-# the Yosys plugin's base). Written in Ada: built with GCC's GNAT (gcc, in
-# /usr/lib/gcc16), the mcode backend (generates x86_64 code in memory; no
-# LLVM or GCC sources needed). Programs link GNAT's runtime from
-# /usr/lib/gcc16/lib (rpath).
+# cf. NOTES.md
 name = "ghdl"
 version = "6.0.0"
-release = 7
+release = 8
 summary = "VHDL simulator and synthesis front end"
 license = "GPL-2.0-or-later"
 homepage = "https://ghdl.github.io/ghdl/"
 archs = ["x86_64"]
-hostdeps = ["gcc", "gcc-ada", "binutils", "make"]
+hostdeps = ["gcc", "gcc-ada", "binutils", "make", "patchelf"]
 builddeps = ["zlib-ng-compat-devel"]
 rundeps = ["gcc", "gcc-ada"]
 options = ["!check", "!lto", "gcc"]
-# both link GCC 16's runtime, private to /usr/lib/gcc16: no package provides those names, so the dependencies
-# on gcc and gcc-ada are written out instead
 noscan = ["usr/bin/ghdl", "usr/lib/libghdl-*.so"]
 
 source = [
@@ -37,6 +30,14 @@ make -j$jobs
 install = '''
 make DESTDIR="$pkgdir" install
 install -Dm644 COPYING.md "$pkgdir/usr/share/licenses/ghdl/COPYING.md"
+# libghdl links GNAT's runtime, libgnat-16.so, which is in GCC's adalib directory: the rpath the gcc option gives
+# (/usr/lib/gcc16/lib) does not reach it, so the library did not load (dktest). Its own rpath names adalib as well.
+adalib=$(dirname "$(gcc -print-libgcc-file-name)")/adalib
+test -e "$adalib/libgnat-16.so"
+for l in "$pkgdir"/usr/lib/libghdl-*.so; do
+    patchelf --add-rpath "$adalib" "$l"
+    readelf -d "$l" | grep -q "$adalib"
+done
 '''
 
 [subpackages.libs]

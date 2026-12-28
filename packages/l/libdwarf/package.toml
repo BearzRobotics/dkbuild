@@ -1,9 +1,7 @@
-# libdwarf: DWARF debug information reader. Wanted by cpptrace (stack traces with line numbers), which Ladybird uses; 2.3.3 is Ladybird's pin.
+# cf. NOTES.md
 name = "libdwarf"
 version = "2.3.3"
-# r2 (2026-12-06): libdwarf.a was not position independent despite PIC_ALWAYS: upstream sets the property to a generator
-# expression, which CMake does not evaluate there (cpptrace's link failed on it). setup writes the plain value.
-release = 2
+release = 3
 summary = "Library to read and write DWARF debugging information"
 license = "LGPL-2.1-only"
 homepage = "https://github.com/davea42/libdwarf-code"
@@ -21,9 +19,14 @@ setup = '''
 # go into shared objects.
 sed -i 's|POSITION_INDEPENDENT_CODE $<$<BOOL:${PIC_ALWAYS}>:ON>|POSITION_INDEPENDENT_CODE ${PIC_ALWAYS}|' src/lib/libdwarf/CMakeLists.txt
 grep -q 'POSITION_INDEPENDENT_CODE ${PIC_ALWAYS}' src/lib/libdwarf/CMakeLists.txt
+# The headers go in /usr/include/libdwarf, as most distributions put them: /usr/include/dwarf.h is elfutils' (libdw), a different
+# header of the same name. The CMake targets follow CMAKE_INSTALL_INCLUDEDIR; libdwarf.pc names ${prefix}/include itself.
+sed -i 's|^includedir="${prefix}/include"$|includedir="${prefix}/include/libdwarf"|' src/lib/libdwarf/libdwarf.pc.in
+grep -q '^includedir="${prefix}/include/libdwarf"$' src/lib/libdwarf/libdwarf.pc.in
 %cmake \
     -DINSTALL_STATIC_LIBRARIES=ON -DPIC_ALWAYS=ON -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
-    -DBUILD_DWARFDUMP=OFF
+    -DBUILD_DWARFDUMP=OFF \
+    -DCMAKE_INSTALL_INCLUDEDIR=include/libdwarf
 '''
 build = '''
 %cmake_build
@@ -33,4 +36,5 @@ install = '''
 install -Dm644 COPYING "$pkgdir/usr/share/licenses/libdwarf/COPYING"
 install -Dm644 src/lib/libdwarf/LIBDWARFCOPYRIGHT "$pkgdir/usr/share/licenses/libdwarf/LIBDWARFCOPYRIGHT"
 install -Dm644 src/lib/libdwarf/LGPL.txt "$pkgdir/usr/share/licenses/libdwarf/LGPL.txt"
+test -f "$pkgdir/usr/include/libdwarf/dwarf.h" && test ! -e "$pkgdir/usr/include/dwarf.h"
 '''
