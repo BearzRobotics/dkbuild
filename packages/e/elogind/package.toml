@@ -44,6 +44,8 @@ environment = '''
 export CFLAGS="${CFLAGS} -U_FORTIFY_SOURCE"
 '''
 setup = '''
+# -Dnss-elogind=false: an NSS module works only with glibc's NSS; musl has neither NSS nor <nss.h>, so it could not
+# be built or used here (257: on by default). gshadow.patch keeps user-record-nss.c, which userdb.c needs (NOTES.md).
 %meson \
     --libexecdir=/usr/lib/elogind \
     -Dman=disabled \
@@ -59,6 +61,7 @@ setup = '''
     -Daudit=enabled \
     -Dacl=enabled \
     -Dtests=false \
+    -Dnss-elogind=false \
     -Dmode=release
 '''
 build = '''

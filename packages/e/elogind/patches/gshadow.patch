@@ -1,14 +1,56 @@
-just like the other part it's already patched in, not actually used
+musl has no gshadow.h and no NSS. elogind 257 includes <gshadow.h> unconditionally
+(upstream issue elogind/elogind#362; main now ships systemd's stub as src/include/musl/gshadow.h)
+and compiles user-record-nss.c only with the NSS module, though userdb.c, linked into
+logind and pam_elogind, calls it. Add the stub here and always compile user-record-nss.c,
+so the module can be off (-Dnss-elogind=false).
 --
-diff --git a/src/shared/user-record-nss.h b/src/shared/user-record-nss.h
-index 7a41be7..3a970a6 100644
---- a/src/shared/user-record-nss.h
-+++ b/src/shared/user-record-nss.h
-@@ -2,7 +2,6 @@
+--- a/src/shared/user-record-nss.h	2026-12-27 22:14:14.456067879 -0500
++++ b/src/shared/user-record-nss.h	2026-12-27 22:14:15.042399416 -0500
+@@ -2,7 +2,7 @@
  #pragma once
  
  #include <grp.h>
 -#include <gshadow.h>
++#include "gshadow.h" /* musl has no gshadow: systemd's stub (src/include/musl/gshadow.h) */
  #include <pwd.h>
  #include <shadow.h>
  
+--- a/src/shared/meson.build	2026-12-27 22:14:14.456141890 -0500
++++ b/src/shared/meson.build	2026-12-27 22:14:15.072399492 -0500
+@@ -279,9 +279,8 @@
+         'xml.c',
+ )
+ 
+-if get_option('nss-elogind') != false
+-	shared_sources += files('user-record-nss.c')
+-endif
++# userdb.c (always built) calls into user-record-nss.c: needed without the NSS module too (musl)
++shared_sources += files('user-record-nss.c')
+ 
+ #endif // 0
+ 
+--- a/src/shared/gshadow.h	1969-12-31 19:00:00.000000000 -0500
++++ b/src/shared/gshadow.h	1969-12-31 19:00:00.000000000 -0500
+@@ -0,0 +1,22 @@
++/* SPDX-License-Identifier: LGPL-2.1-or-later */
++#pragma once
++
++#include <errno.h>
++#include <stddef.h>
++
++struct sgrp {
++        char *sg_namp;
++        char *sg_passwd;
++        char **sg_adm;
++        char **sg_mem;
++};
++
++static inline int getsgnam_r(
++                const char *__name,
++                struct sgrp *__result_buf,
++                char *__buffer,
++                size_t __buflen,
++                struct sgrp **__result) {
++
++        return EOPNOTSUPP; /* this function returns positive errno in case of error. */
++}
