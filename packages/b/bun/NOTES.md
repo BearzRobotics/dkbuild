@@ -52,6 +52,9 @@ own (test/cli/install/migration/pnpm/.../pnpm-lock.yaml, which is not a lockfile
 
 Newest first.
 
+- 2026-12-27: r1 second failure, in setup: it checked for compiler_builtins among std-vendor's crates, but it is a
+  path crate of library/ now (library/compiler-builtins). The check is that every crates.io package of std's
+  library/Cargo.lock is in the vendored directory.
 - 2026-12-27: r1 first build failed before bun's own build: dkbuild's build prologue indexed the test fixtures'
   package-lock.json files that npmskip leaves out of the fetch ("not in the store"). Fixed in dkbuild (the build
   honours npmskip too); the recipe is unchanged.

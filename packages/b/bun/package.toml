@@ -76,7 +76,13 @@ for d in "$all"/*; do crate "$d"; done > /tmp/vendor-index
 for d in /usr/lib/rust-nightly/lib/rustlib/std-vendor/*; do
     grep -qx "$(crate "$d")" /tmp/vendor-index || ln -s "$d" "$all/$(basename "$d")"
 done
-ls "$all" | grep -q '^compiler_builtins'
+# every crates.io package of std's own lock is there (what -Zbuild-std needs; compiler_builtins is a path crate of
+# library/ now, not in std-vendor: r1 checked for it there)
+for d in "$all"/*; do crate "$d"; done > /tmp/vendor-index
+awk '/^\[\[package\]\]/{n="";v=""} /^name = /{n=$3} /^version = /{v=$3} /^source = "registry\+/{gsub(/"/,"",n);gsub(/"/,"",v);print n" "v}' \
+    /usr/lib/rust-nightly/lib/rustlib/src/rust/library/Cargo.lock | while read -r l; do
+    grep -qx "$l" /tmp/vendor-index || { echo "std needs $l, not vendored" >&2; exit 1; }
+done
 mkdir -p "$CARGO_HOME"
 cat > "$CARGO_HOME/config.toml" <<EOF2
 [source.crates-io]
