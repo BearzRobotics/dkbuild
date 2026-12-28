@@ -1,10 +1,13 @@
 # FenrirOS server (v0, 2026-12-14, the user: "a FenrirOS-v0-server toml"; NOT built or tested): a text-console live disc that installs with `dkinstall` onto a server
 # (BIOS or UEFI). No desktop, no compilers: the base system, ssh, the firewall, SELinux, fail2ban, the audit daemon, time, log rotation and the tools for looking after
-# a machine that runs unattended. `dkbuild image --date images/server.toml` keeps it as out/archive/FenrirOS-v0-server-<stamp>.iso.
+# a machine that runs unattended, and the standard server software (below), not enabled. `dkbuild image --date images/server.toml` keeps it as out/archive/FenrirOS-v0-server-<stamp>.iso.
 # What makes it a server rather than the base image: firewalld, fail2ban (sshd and recidive jails), auditd with a rule set, longer log retention, ssh logging at VERBOSE
 # (all in the package server-config), chrony, SELinux with the targeted policy, and the disk and hardware tools (smartmontools, nvme-cli, lm-sensors).
-# What it does not do: open a port besides ssh (a web server, for instance Caddy, is a package you add; the maintainers' build server is images/buildserver.toml), set a
-# password or a key (choose ssh by key in the installer's SSH screen), or enable a service that is not on the list below.
+# The standard server software is on it but not enabled (2026-12-28): Caddy, zine, mox, prosody, coturn and docker. `dinitctl enable caddy` (and so on) once its
+# configuration is written; docs/build-server.md, "The server image", says what each needs first.
+# What it does not do: open a port besides ssh (the firewall opens nothing for the services above: `firewall-cmd --permanent --add-service=...` when one is
+# enabled; the maintainers' build server is images/buildserver.toml), set a password or a key (choose ssh by key in the installer's SSH screen), or enable a
+# service that is not on the list below.
 name     = "server"
 arch     = "x86_64"
 hostname = "fenriros-server"
@@ -23,6 +26,13 @@ packages = [
     # disks and hardware: look at their health and temperatures
     "btrfs-progs", "smartmontools", "lm-sensors", "nvme-cli", "hdparm", "pciutils", "usbutils", "dmidecode", "iproute2", "iputils", "net-tools",
     "htop", "ncdu", "lsof", "strace", "tmux", "rsync", "vim",
+    # the standard server software (the user, 2026-12-28: "a generic server with standard server software installed"), as on images/mailserver.toml; installed,
+    # none of it enabled (servers ship inert): the web (Caddy, and zine for static sites), mail (mox), XMPP (prosody with its community modules, coturn for
+    # audio and video calls through NAT, Converse.js as the web client Caddy can serve) and containers (docker: moby, its CLI, compose and buildx)
+    "caddy", "zine", "git",
+    "mox", "mox-doc",
+    "prosody", "prosody-doc", "prosody-modules", "coturn", "converse-js",
+    "moby", "moby-doc", "docker-cli", "docker-compose", "docker-buildx",
 ]
 unwanted = ["networkmanager"]
 services = ["udevd", "udev-trigger", "udev-settle", "modules", "keymap", "sysctl", "dhcpcd", "syslogd", "crond", "chronyd", "firewalld", "fail2ban", "auditd", "audit-rules"]

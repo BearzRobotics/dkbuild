@@ -1,7 +1,7 @@
 # FenrirOS for the dedicated build server and package repository (written 2026-12-09, NOT built or tested): a text-console live disc that installs with `dkinstall`
 # onto the old i7 machine (BIOS or early UEFI, SATA boot disk, the build tree on a second disk). For the maintainers only: it holds no keys and no secrets,
 # but its settings (buildserver-config) assume ssh keys, and it is made to be reachable from the internet (Caddy). See docs/build-server.md.
-# What is in it: the base system and the development tools dkbuild needs on a host (docs/setup-ubuntu.md lists them by Ubuntu name), SELinux with the targeted
+# What is in it: the base system, the development tools dkbuild needs on a host (docs/setup-ubuntu.md lists them by Ubuntu name) and what its tests run, SELinux with the targeted
 # policy, firewalld, Caddy for the repository and the site, chrony, cron, monitoring tools. No desktop, no greeter.
 name     = "buildserver"
 arch     = "x86_64"
@@ -19,6 +19,12 @@ packages = [
     # the sandbox's sub-id ranges (shadow: newuidmap, newgidmap). dkbuild itself is NOT installed from the repository: the server builds the checkout
     # in /srv/dkbuild/src with zig, so the program always matches the recipes beside it (the package is a pinned snapshot of GitHub master).
     "ca-certificates", "tar", "xz", "zstd", "unzip", "lzip", "openssl", "shadow",
+    # what dkbuild's tests (tests/) and its scripts (contrib/, tools/) run, so that the whole suite runs on the server (the user, 2026-12-28): dksh for the
+    # .dksh tests and scripts, shellcheck for the sh ones, the ISO boot tests (QEMU with OVMF for UEFI, swtpm, ncat from nmap for the guest's answers, mtools
+    # and dosfstools for the EFI partition), the secure boot test (sbsigntools), the initramfs tests (cpio, mdadm, lvm2, cryptsetup, e2fsprogs), the site
+    # (zine, nodejs for its scripts' checks, jq), clang for the C tests, and gh for pull requests and releases (docs/build-server.md: gh without a desktop)
+    "dksh", "shellcheck", "edk2-ovmf", "swtpm", "nmap", "dosfstools", "sbsigntools", "cpio", "mdadm", "lvm2", "cryptsetup", "e2fsprogs",
+    "zine", "nodejs", "jq", "llvm-clang", "gh",
     # the server: firewall, SELinux, repository site, time, the settings that tie them together
     "firewalld", "libselinux", "policycoreutils", "selinux-python", "selinux-policy-targeted", "caddy", "fail2ban", "audit", "logrotate", "sysklogd", "chrony", "server-config", "buildserver-config",
     # disks and hardware (a 2010 board: look at its health, and its temperatures)

@@ -57,6 +57,8 @@ it, and keep a backup of the private key that is offline and encrypted (as today
 - The base system, `dksysconf`, the kernel with `kernel-keep` and `dkinitramfs`, all firmware, microcode.
 - **To build:** `base-devel`, GCC, Zig 0.17.1, Rust, Go, Python, `patch`, `git`, `xorriso`, `squashfs-tools`, `mtools`, `syslinux`, QEMU (the ISO tests), `tmux`, `rsync`.
   `docs/setup-ubuntu.md` lists what `dkbuild` needs on a host by Ubuntu name; the package names are the same idea.
+- **To test:** what `tests/` and the scripts in `contrib/` and `tools/` run, so the whole suite runs here: `dksh`, `shellcheck`, `edk2-ovmf` and `swtpm` (the ISO
+  boot tests in QEMU), `nmap` (ncat), `dosfstools`, `sbsigntools`, `cpio`, `mdadm`, `lvm2`, `cryptsetup`, `e2fsprogs`, `zine`, `nodejs`, `jq`, `llvm-clang` and `gh`.
 - **The server:** firewalld, SELinux with the targeted policy, Caddy, chrony, cron, `buildserver-config`.
 - **The machine:** btrfs-progs, smartmontools, lm-sensors, nvme-cli, hdparm, pciutils, htop, ncdu and so on.
 - **Not in it:** a desktop, a greeter, NetworkManager (dhcpcd gives the address), and any key or password. Do not copy the signing key into an image.
@@ -109,7 +111,10 @@ and `dkbuild discs` copies the file onto the repo ISO for offline installs. Afte
 
 `images/server.toml` (image name `server`; `dkbuild image --date images/server.toml` keeps it as `out/archive/FenrirOS-v0-server-<stamp>.iso`) is the general server: the base system with ssh,
 firewalld, SELinux, fail2ban, auditd, chrony, logrotate, ZFS and the disk and hardware tools, and **no desktop, no compilers and no open port but ssh**. It enables firewalld, fail2ban, auditd and audit-rules.
-A web server (Caddy) is a package you add. `images/buildserver.toml` is the maintainers' machine: the same guard (`server-config`) plus the build tools, Caddy and `buildserver-config`.
+The standard server software is installed and **not enabled** (2026-12-28): Caddy and zine (web), mox (mail), prosody with prosody-modules, coturn and Converse.js
+(XMPP), and docker (moby, docker-cli, compose, buildx). Each needs its configuration before `dinitctl enable NAME`, and a firewall opening
+(`firewall-cmd --permanent --add-service=http` and so on): Caddy its Caddyfile, mox `mox quickstart`, prosody `/etc/prosody/prosody.cfg.lua` and certificates,
+coturn `/etc/turnserver.conf` with a shared secret that prosody's mod_turn_external is given. `images/buildserver.toml` is the maintainers' machine: the same guard (`server-config`) plus the build tools, Caddy and `buildserver-config`.
 Neither image has been built or booted.
 
 ## The package repository and the site (Caddy)
@@ -193,6 +198,24 @@ cd /srv/dkbuild/src && zig build --release=safe
 Builds take days. On the development PC the world loop is a systemd user unit (`systemd-run --user --unit=dkworld`, see `contrib/worldloop.dksh`); FenrirOS has no
 systemd, so on the server it is the dinit service `dkbuild-world` above (`dinitctl start dkbuild-world`; stop it with `dinitctl stop dkbuild-world`). `smartctl -a` on the
 disks, `sensors` for temperatures: a machine that runs for days should be looked at. `chronyd` keeps the time (the build logs and signatures use it).
+
+## gh without a desktop
+
+`gh` (in the image) logs in without a browser on the server: it shows a one-time code, and you type it in a browser on any other device.
+
+```sh
+gh auth login --hostname github.com --git-protocol https --web
+#   ! First copy your one-time code: ABCD-1234
+#   Press Enter to open https://github.com/login/device in your browser...
+```
+
+Press Enter (there is no browser to open; gh says so and waits), open **https://github.com/login/device** on the PC or the phone, type the code and approve. gh then
+finishes on the server. `gh auth setup-git` makes git use the same login for `git push` over https; `gh auth status` shows who is logged in.
+
+Without a desktop there is no keyring (no Secret Service), so gh keeps the token in `~/.config/gh/hosts.yml`, readable by the build user only (mode 600; check it with
+`ls -l ~/.config/gh`). Whoever can read that file can push as you: keep the build user's home closed, and if the server is ever given away or compromised, revoke the
+token under GitHub's Settings, Applications (or `gh auth logout`). For a narrower token, make a fine-grained personal access token limited to the repositories the server
+pushes to, and give it to gh on standard input instead of the code: `gh auth login --with-token < token.txt`, then delete `token.txt`.
 
 ## Managing it from another machine (ssh, no tools on the server)
 
