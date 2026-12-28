@@ -6,15 +6,21 @@ summary = "NFS client library"
 license = "LGPL-2.1-or-later"
 homepage = "https://github.com/sahlberg/libnfs"
 hostdeps = ["pkgconf", "automake", "libtool"]
-builddeps = ["krb5-devel"]
+builddeps = ["krb5-devel", "gnutls-devel", "linux-headers"]
 
 source = [
     { url = "https://github.com/sahlberg/libnfs/archive/libnfs-8.1.0.tar.gz", sha256 = "7a8c39bed7678b84ac0ab4607b64b5ce44e14c1bbe463cc072314ff4e75754ae" },
 ]
 
 setup = '''
+# libtool archives of the build image (libgnutls.la, libcurl.la ...) name /usr/lib/libidn2.la, which nothing ships (no package
+# has .la files), and libtool stops at the link of libnfs.la with -lgnutls (r1). Removed, libtool takes the plain -l names.
+find /usr/lib -name '*.la' -delete
+! find /usr/lib -name '*.la' | grep -q .
 autoreconf -if -W none
-%configure
+# RPC-with-TLS (GnuTLS and kernel kTLS): built, and configure fails if a part is missing instead of leaving it out
+%configure \
+    --enable-tls
 '''
 build = '''
 %make
