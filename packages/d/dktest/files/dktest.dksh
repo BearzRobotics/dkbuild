@@ -176,7 +176,7 @@ if (sys.which("apk") == null) {
 	die("needs apk (this is for FenrirOS)")
 }
 var installed = {}
-for (n in @(apk info)) {
+for (n in @(apk --no-network info)) {
 	installed[n] = true
 }
 
@@ -202,7 +202,7 @@ fn profileFile(name) {
 # The packages a meta package depends on (`apk info -R`; from the repositories when it is not installed): names only, without
 # version constraints, and without so:/cmd:/pc: names, which stand for files.
 fn metaDeps(name) {
-	var r = capture(apk info -R $name)
+	var r = capture(apk --no-network info -R $name)
 	if (r.status != 0) {
 		return null
 	}
@@ -341,12 +341,13 @@ fn report(kind, pkg, name, outcome, detail = "", seconds = 0.0) {
 
 # ---- generic checks ----
 
-# the files of each package: one apk call for many packages
+# the files of each package: one apk call for many packages. Every apk call here has --no-network: dktest uses no network
+# (without it apk refreshes the repository indexes first, and warns once per call when they cannot be reached)
 fn fileLists(names) {
 	var lists = {}
 	for (chunk in list.chunk(names, 200)) {
 		var current = null
-		for (line in @(apk info -L @chunk)) {
+		for (line in @(apk --no-network info -L @chunk)) {
 			if (text.endsWith(line, " contains:")) {
 				# "NAME-VERSION-rN contains:": the name is the package asked for that starts it
 				var head = text.trimSuffix(line, " contains:")

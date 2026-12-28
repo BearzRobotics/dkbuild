@@ -49,3 +49,14 @@ The first run on the build server found:
 - scripts of libpsl, llvm (`scan-view`) and perf name `python`, which FenrirOS does not install (only `python3`); `xorriso-tcltk`
   needs `wish` (tk), `xkeystone` (xrandr) needs `nickle`.
 - `dkinitramfs --list` failed for a user who is not root: a program both the program list and a hook ask for was copied twice.
+
+The first run on the test machine (2026-12-28, 1610 packages, 2253 checks) found 8 failures:
+
+- fuse's `/usr/bin/mount.fuse` pointed at `mount.fuse3` beside it; meson installs that in /usr/sbin (fuse r5).
+- `/usr/lib/libncurses++w.so` in ncurses-devel led to a library in ncurses-cxx, which nothing installed with it
+  (ncurses r6: ncurses-cxx is `with_main`, so ncurses-devel depends on it).
+- scripts naming `python`: libpsl r7, lttng-ust r3, perf 7.4 and pyside6 r4 point them at python3 after install. llvm's
+  `scan-view` waits for llvm's next rebuild: a release bump of llvm alone would rebuild it and what builds against it.
+- xrandr's `xkeystone` needs nickle: nickle is packaged, and xkeystone is in xrandr-keystone, which depends on it (r3).
+
+dktest itself called apk without `--no-network`, so every query tried to refresh the repository indexes (dktest r2).
