@@ -1,12 +1,7 @@
-# Imported from Chimera Linux cports: main/fuse/template.py
-# cports is BSD-2-Clause, Copyright (c) Chimera Linux contributors.
-# needed by: ntfs-3g, e2fsprogs (fuse2fs), and later flatpak and sshfs. fusermount3
-# is setuid root, as upstream installs it.
-# r2: static libraries too (in fuse-static), for fully static programs on musl.
-# r3: fusermount3 is setuid root (PKG-02): normal users could not make FUSE mounts.
+# cf. NOTES.md
 name = "fuse"
 version = "3.18.3"
-release = 4
+release = 5
 summary = "Filesystem in USErspace"
 license = "GPL-2.0-or-later AND LGPL-2.1-or-later"
 homepage = "https://github.com/libfuse/libfuse"
@@ -40,7 +35,9 @@ rm -rf "$pkgdir/etc/init.d/fuse3"
 mkdir -p "$pkgdir/usr/bin"
 ln -sf fusermount3 "$pkgdir/usr/bin/fusermount"
 mkdir -p "$pkgdir/usr/bin"
-ln -sf mount.fuse3 "$pkgdir/usr/bin/mount.fuse"
+# meson installs mount.fuse3 in /usr/sbin, not beside this link
+ln -sf ../sbin/mount.fuse3 "$pkgdir/usr/bin/mount.fuse"
+test -e "$pkgdir/usr/bin/mount.fuse"
 # mount(8) looks for its helpers only in /sbin (here /usr/sbin), /sbin/fs.d and /sbin/fs: mount.fuse3 is
 # installed in /usr/sbin by meson, and `mount -t fuse` needs the plain name there too
 mkdir -p "$pkgdir/usr/sbin"
