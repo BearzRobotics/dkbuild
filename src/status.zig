@@ -202,7 +202,8 @@ pub fn parseDump(arena: Allocator, checked: i64, dump: []const u8) !Repo {
             continue;
         }
         if (!std.mem.startsWith(u8, line, "      - ")) continue;
-        const item = std.mem.trim(u8, line["      - ".len..], " ");
+        // adbdump writes YAML: a value that starts with '!' is quoted ('!postfix')
+        const item = std.mem.trim(u8, std.mem.trim(u8, line["      - ".len..], " "), "'");
         if (item.len == 0) continue;
         switch (sec) {
             .provides => try provided.put(arena, depName(item), {}),
@@ -243,10 +244,11 @@ test "parseDump: a dependency nothing provides is missing; provides, versions an
         \\packages: # 4 items
         \\  - name: app
         \\    version: 1-r1
-        \\    depends: # 4 items
+        \\    depends: # 5 items
         \\      - so:libicuuc.so.78
         \\      - lib>=2
         \\      - !old
+        \\      - '!quoted'
         \\      - cmd:sh
         \\  - name: lib
         \\    version: 2-r1
