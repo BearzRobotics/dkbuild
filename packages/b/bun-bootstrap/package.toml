@@ -21,6 +21,9 @@ unzip -q /build/sources/bun-linux-x64-musl.zip -d /tmp/bunzip
 install -Dm755 /tmp/bunzip/bun-linux-x64-musl/bun "$pkgdir/usr/lib/bun-bootstrap/libexec/bun"
 install -Dm755 $pkgfiles/bun "$pkgdir/usr/lib/bun-bootstrap/bin/bun"
 # the seed starts at all (its musl loader and libstdc++ are found), and is the version this package says
-"$pkgdir/usr/lib/bun-bootstrap/bin/bun" --version | grep -qx '1\.4\.4'
+# the wrapper execs the installed path, which is not there before the package is installed (r1: not found): the
+# binary from $pkgdir with the wrapper's library path, and the wrapper names that binary
+LD_LIBRARY_PATH=/usr/lib/gcc16/lib "$pkgdir/usr/lib/bun-bootstrap/libexec/bun" --version | grep -qx '1\.4\.4'
+grep -q '^exec /usr/lib/bun-bootstrap/libexec/bun "\$@"$' "$pkgdir/usr/lib/bun-bootstrap/bin/bun"
 install -Dm644 /build/sources/LICENSE.md "$pkgdir/usr/share/licenses/bun-bootstrap/LICENSE.md"
 '''

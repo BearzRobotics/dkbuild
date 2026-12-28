@@ -15,4 +15,7 @@ C++ runtime, see gcc's recipe notes, r5) and runs the real binary. The build of 
 
 Newest first.
 
+- 2026-12-27: r1 first build failed in its install check: it ran the wrapper from $pkgdir, which execs
+  /usr/lib/bun-bootstrap/libexec/bun, not there before the package is installed. The check runs that binary from
+  $pkgdir with the wrapper's library path, and checks the wrapper names it.
 - 2026-12-27: moved from wip/queue to packages/ with bun (for rscode). The notes moved out of package.toml.
