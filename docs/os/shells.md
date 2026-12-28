@@ -9,9 +9,9 @@ FenrirOS has four shells. They do different jobs, and you can use more than one:
 | dash | `/bin/sh` | runs the system's scripts (`#!/bin/sh`) |
 | util-unix sh | `/opt/util-unix/bin/sh` | optional: a strict POSIX shell written in Zig |
 
-dash and dksh are statically linked, and so is util-unix's sh (Zig builds static unless it links dynamic libraries), so they can be used for recovery when the
-system's libraries are damaged (recovery.md). **bash is dynamically linked**: it loads builtins at run time (`enable -f`), and a static musl program cannot load a
-library. The same is true of zsh and ksh93 (below). If the C library is the problem, use dash.
+dash, bash and dksh are statically linked, and so is util-unix's sh (Zig builds static unless it links dynamic libraries), so all of them can be used for
+recovery when the system's libraries are damaged (recovery.md). bash is static again from bash 5.3-r11 on: it cannot load builtins at run time (`enable -f`),
+since a static musl program cannot load a library. zsh and ksh93 are dynamic (below).
 
 ## Which one to use
 

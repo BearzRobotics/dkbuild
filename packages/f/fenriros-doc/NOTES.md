@@ -7,6 +7,8 @@ r13 (2026-12-20, the user): the manual's services section: packages install thei
 
 ## History (newest first)
 
+- 1 r16 (2026-12-28): recovery.md and shells.md: bash is static again from bash 5.3-r11 (the user), so it is a recovery
+  shell like dash and dksh, and loads no builtins at run time. Not built.
 - 1 r16 (2026-12-28): the handbook from what a test machine showed (2026-12-28): prosody.md gives the example
   configuration at /usr/share/prosody (it moved there with prosody r2; the copy command failed) and says where global
   options go; containers.md and mox.md say what was tried; updating.md has using a repository once with -X, and
