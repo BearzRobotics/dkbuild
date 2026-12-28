@@ -1,18 +1,7 @@
-# STFL: Structured Terminal Forms Language/Library, needed by newsboat. The
-# original (clifford.at) is gone from its server; this is Newsboat's fork,
-# which its README points to (version 0.24 plus fixes, snapshot of the master
-# branch, 2024-12-24; it has no tags or releases).
-# The Makefile hardcodes `CC = gcc -pthread` and its flags with `+=`: both are
-# set on the make command line instead (CFLAGS gets the include path,
-# _GNU_SOURCE and -fPIC the Makefile would add). The shared and the static
-# library are both built and installed by its install target.
-# The Perl, Python and Ruby (SWIG) bindings are not built: the Makefile only
-# enables them when `swig` is found, and swig is deliberately not a build
-# dependency here: the Python one is for Python 2, and nothing in the tree uses
-# the others.
+# cf. NOTES.md
 name = "stfl"
 version = "0.24"
-release = 3
+release = 4
 summary = "Structured Terminal Forms Language/Library"
 license = "LGPL-3.0-or-later"
 homepage = "https://github.com/newsboat/stfl"
@@ -24,8 +13,6 @@ source = [
     { url = "https://github.com/newsboat/stfl/archive/bbb2404580e845df2556560112c8aefa27494d66.tar.gz", sha256 = "c5e77dd2e40e14f0e68dd08df1f21cd1378d88d5001e7c1926ceb7c4a977ab86" },
 ]
 
-# r3: -DNCURSES_WIDECHAR=1: ncurses' header declares the wide-character calls (mvwaddnwstr, wget_wch, ...) only when that is set or
-# _XOPEN_SOURCE_EXTENDED is ("call to undeclared function 'mvwaddnwstr'"); this ncurses is the wide one, as r2's comment says.
 setup = '''
 # r2: stfl_internals.h includes <ncursesw/ncurses.h>, the Debian-style location of the
 # wide-character headers; this system's ncurses (wide-only, see the ncurses package)
@@ -40,4 +27,9 @@ build = '''
 install = '''
 make prefix=/usr libdir=lib DESTDIR="$pkgdir" install
 install -Dm644 COPYING "$pkgdir/usr/share/licenses/stfl/COPYING"
+# the Makefile installs libstfl.so.0.24 and the development link, not the soname link the loader looks for (libstfl.so.0)
+soname=$(readelf -d "$pkgdir/usr/lib/libstfl.so.$version" | sed -n 's/.*(SONAME).*\[\(.*\)\]/\1/p')
+test "$soname" = libstfl.so.0
+ln -sf "libstfl.so.$version" "$pkgdir/usr/lib/$soname"
+test -e "$pkgdir/usr/lib/libstfl.so.0"
 '''

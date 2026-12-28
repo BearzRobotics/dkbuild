@@ -1,9 +1,7 @@
-# OpenToonz: 2D animation (https://opentoonz.github.io). Built as upstream's doc/how_to_build_linux.md says: first its own
-# modified libtiff 4.0.3 (the system's lacks features OpenToonz uses), then toonz/sources with CMake. The crash handler's
-# backtrace is glibc's (execinfo.h); on musl it records no stack. Not built yet: expect first-build fixes.
+# cf. NOTES.md
 name = "opentoonz"
 version = "1.8.0"
-release = 1
+release = 2
 summary = "2D animation software"
 license = "BSD-3-Clause"
 homepage = "https://opentoonz.github.io/e/"
@@ -27,11 +25,13 @@ sed -i -e '/^#define _XOPEN_SOURCE 700/d' -e '/^#undef _GNU_SOURCE/d' toonz/sour
 build = '''
 # the bundled libtiff: its 2014 configure and C code need the older C standard
 (cd thirdparty/tiff-4.0.3 && CFLAGS="$CFLAGS -std=gnu17" ./configure --with-pic --disable-jbig && make -j$jobs)
+# the programs and libraries link OpenToonz's own libraries, installed in /usr/lib/opentoonz: an rpath leads there
 cmake -S toonz/sources -B build -G Ninja -DCMAKE_BUILD_TYPE=None -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib \
-    -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+    -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_INSTALL_RPATH=/usr/lib/opentoonz
 cmake --build build -j$jobs
 '''
 install = '''
 DESTDIR="$pkgdir" cmake --install build
 install -Dm644 LICENSE.txt "$pkgdir/usr/share/licenses/opentoonz/LICENSE.txt"
+readelf -d "$pkgdir/usr/bin/OpenToonz" | grep -q "R.*PATH.*/usr/lib/opentoonz"
 '''
