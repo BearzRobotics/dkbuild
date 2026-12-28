@@ -57,7 +57,7 @@ gen_require(`
 	attribute domain;
 	type getty_t, getty_exec_t, local_login_t, init_t, kernel_t;
 	type device_t, devpts_t, ptmx_t, dri_device_t, event_device_t;
-	type etc_t, var_run_t, udev_var_run_t, user_home_dir_t, user_home_t, config_home_t;
+	type etc_t, var_run_t, udev_var_run_t, user_home_dir_t, user_home_t, config_home_t, unlabeled_t;
 ')
 # the display, the keyboard and mouse, and finding them (udev's netlink socket and database)
 allow getty_t dri_device_t:chr_file { open read write ioctl getattr map };
@@ -76,6 +76,10 @@ allow getty_t var_run_t:dir { create setattr getattr search write add_name remov
 allow getty_t var_run_t:file { create open read write setattr getattr unlink rename };
 allow getty_t var_run_t:sock_file { create write unlink getattr setattr };
 allow getty_t getty_exec_t:file execute_no_trans;
+# the fallback getty while an upgrade is running: apk writes a new /sbin/agetty unlabelled (unlabeled_t) until the label trigger has run,
+# and dkconsole, latched into its fallback after crashing during the upgrade, could not run it ("denied { execute } ... tcontext=
+# system_u:object_r:unlabeled_t", the test machine, 2026-12-28): every dktty VT was left with no login at all (the user: grant it).
+allow getty_t unlabeled_t:file { getattr open read map execute execute_no_trans };
 allow getty_t etc_t:dir watch;
 # finding who logged in: it looks through /proc, and gives up silently at the first refusal
 allow getty_t domain:dir { search getattr read open };
