@@ -1,10 +1,6 @@
-# Imported from Chimera Linux cports: /tmp/claude-1000/-stuff-git-dkbuild/d8b7a1e7-c48c-4fe9-b3a3-e71798cac65d/scratchpad/cports-full/main/bind/template.py
-# cports is BSD-2-Clause, Copyright (c) Chimera Linux contributors.
-# 2026-12-20 (the user): the dinit service files are installed in /usr/lib/dinit.d (they were in /etc/dinit.d, which is for the
-# administrator: overrides and the boot.d links that enable a service).
+# cf. NOTES.md
 name = "bind"
 version = "9.20.32"
-# 2026-12-25: 9.20.30 -> 9.20.32 (upstream patch release; 9.21 is the development branch). Not built.
 release = 1
 summary = "ISC DNS server"
 license = "MPL-2.0"
@@ -39,11 +35,10 @@ grep -rq '^:test-result: PASS' --include=*.trs .
 install = '''
 %make_install
 install -Dm644 $pkgfiles/named "$pkgdir/usr/lib/dinit.d/named"
-# get rid of hard links
+# get rid of hard links. tsig-keygen and ddns-confgen are installed in /usr/sbin (named-checkzone and named-compilezone in /usr/bin)
 rm -rf "$pkgdir/usr/bin/named-compilezone"
-rm -rf "$pkgdir/usr/bin/ddns-confgen"
-mkdir -p "$pkgdir/usr/bin"
 ln -sf named-checkzone "$pkgdir/usr/bin/named-compilezone"
-mkdir -p "$pkgdir/usr/bin"
-ln -sf tsig-keygen "$pkgdir/usr/bin/ddns-confgen"
+rm -f "$pkgdir/usr/sbin/ddns-confgen"
+ln -sf tsig-keygen "$pkgdir/usr/sbin/ddns-confgen"
+test -e "$pkgdir/usr/bin/named-compilezone" && test -e "$pkgdir/usr/sbin/ddns-confgen" && test ! -e "$pkgdir/usr/bin/ddns-confgen"
 '''
