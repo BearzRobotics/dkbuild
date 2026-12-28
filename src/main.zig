@@ -1014,6 +1014,7 @@ test {
     _ = @import("scan.zig");
     _ = @import("inputs.zig");
     _ = @import("sched.zig");
+    _ = @import("status.zig");
     _ = @import("image.zig");
     _ = @import("discs.zig");
 }

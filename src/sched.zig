@@ -25,6 +25,7 @@ const tree = @import("tree.zig");
 const build = @import("build.zig");
 const inputs = @import("inputs.zig");
 const queue = @import("queue.zig");
+const status = @import("status.zig");
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
 
@@ -196,6 +197,49 @@ fn reaches(lists: []const std.ArrayList(usize), from: usize, to: usize, seen: []
 /// package stays as it is (SPEC.md 7.2). The tree's copy of the recipe is
 /// updated with any bump, so what builds against it looks for the new files;
 /// nothing that needs it is running yet (it waits for this build).
+/// What the status file says of this run now (status.zig): its running, planned and queued builds, written whole.
+fn writeStatus(io: Io, opts: build.Options, st: *status.Status, jobs: []const Job, state: []const State, since: []const i64, announced: []const bool, qdir: []const u8) void {
+    var tmp = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+    defer tmp.deinit();
+    const a = tmp.allocator();
+    var running: std.ArrayList(status.Running) = .empty;
+    var planned: std.ArrayList([]const u8) = .empty;
+    var total: usize = 0;
+    var undecided: usize = 0;
+    for (jobs, state, 0..) |j, s, i| switch (s) {
+        .running => running.append(a, .{ .id = j.id, .since = since[i] }) catch {},
+        .pending => if (j.certain or announced[i]) {
+            total += 1;
+            if (planned.items.len < status.planned_max) planned.append(a, j.id) catch {};
+        } else {
+            undecided += 1;
+        },
+        else => {},
+    };
+    st.updated = status.now(io);
+    st.running = running.items;
+    st.planned = planned.items;
+    st.planned_total = total;
+    st.undecided = undecided;
+    st.queued = status.queued(a, io, qdir);
+    status.write(io, opts.root, st.*);
+    // the slices above die with `tmp`: the caller's copy must not keep them
+    st.running = &.{};
+    st.planned = &.{};
+    st.queued = &.{};
+}
+
+/// A result for the status file; a failed build's log tail is read here.
+fn recordResult(arena: Allocator, io: Io, opts: build.Options, st: *status.Status, id: []const u8, result: []const u8, reason: ?[]const u8) void {
+    var r: status.Result = .{ .id = id, .result = result, .time = status.now(io), .reason = reason };
+    if (std.mem.eql(u8, result, "failed")) {
+        if (std.fmt.allocPrint(arena, "{s}/logs/{s}/{s}.log", .{ opts.root, opts.arch, id })) |log| {
+            r.log_tail = status.tail(arena, io, log, status.tail_lines);
+        } else |_| {}
+    }
+    st.recent = status.prepend(arena, st.recent, r);
+}
+
 pub fn run(arena: Allocator, io: Io, t: tree.Tree, jobs: []Job, outputs: []?inputs.Produced, opts: build.Options, parallel: usize, keep_going: bool) !Result {
     const n = jobs.len;
     const waits = try waitLists(arena, t, jobs);
@@ -220,6 +264,15 @@ pub fn run(arena: Allocator, io: Io, t: tree.Tree, jobs: []Job, outputs: []?inpu
     };
     var interrupted = false;
     const buffered = parallel > 1;
+    // the status file for the website (status.zig): results carry over from earlier runs
+    var st = status.load(arena, io, opts.root);
+    st.arch = opts.arch;
+    st.run_started = status.now(io);
+    const since = try arena.alloc(i64, n);
+    @memset(since, 0);
+    var repo_checked: i64 = st.run_started;
+    if (status.checkRepo(arena, io, opts.root, opts.arch)) |r| st.repo = r;
+    writeStatus(io, opts, &st, jobs, state, since, announced, qdir);
 
     var failed: std.ArrayList([]const u8) = .empty;
     var skipped: std.ArrayList([]const u8) = .empty;
@@ -263,6 +316,7 @@ pub fn run(arena: Allocator, io: Io, t: tree.Tree, jobs: []Job, outputs: []?inpu
                     try skipped.append(arena, r.name);
                     const why = if (state[b] == .failed) "failed" else "was skipped";
                     term.print("==> {s}: skipped, it needs {s}, which {s}\n", .{ r.name, t.recipes[jobs[b].idx].name, why });
+                    recordResult(arena, io, opts, &st, jobs[j].id, "skipped", jobs[b].id);
                     continue;
                 }
                 if (!ready) continue;
@@ -296,6 +350,7 @@ pub fn run(arena: Allocator, io: Io, t: tree.Tree, jobs: []Job, outputs: []?inpu
                     std.process.exit(1);
                 };
                 state[j] = .running;
+                since[j] = status.now(io);
                 running += 1;
                 if (buffered) term.print("--> {s}: started{s} ({d} running)\n", .{ jobs[j].id, if (heavy) ", alone" else "", running });
                 if (heavy) {
@@ -304,6 +359,7 @@ pub fn run(arena: Allocator, io: Io, t: tree.Tree, jobs: []Job, outputs: []?inpu
                 }
             }
         }
+        writeStatus(io, opts, &st, jobs, state, since, announced, qdir);
         if (running == 0) {
             if (settled and !stop) continue;
             break;
@@ -328,10 +384,12 @@ pub fn run(arena: Allocator, io: Io, t: tree.Tree, jobs: []Job, outputs: []?inpu
                     // already explained ("skipped, it needs ..."); its dependents skip too
                     state[j] = .skipped;
                     try skipped.append(arena, w.r.name);
+                    recordResult(arena, io, opts, &st, jobs[j].id, "skipped", null);
                     continue;
                 }
                 term.print("{s}: {s}\n", .{ w.r.name, @errorName(err) });
                 state[j] = .failed;
+                recordResult(arena, io, opts, &st, jobs[j].id, "failed", null);
                 try failed.append(arena, w.r.name);
                 if (!keep_going and !stop) {
                     stop = true;
@@ -356,7 +414,14 @@ pub fn run(arena: Allocator, io: Io, t: tree.Tree, jobs: []Job, outputs: []?inpu
             replaceFile(arena, io, jobs[j].rec_path, record) catch |err| {
                 term.print("warning: cannot write {s}: {s}\n", .{ jobs[j].rec_path, @errorName(err) });
             };
+            recordResult(arena, io, opts, &st, jobs[j].id, "built", null);
+            // the index changed: is the repository still consistent? (at most every two minutes)
+            if (status.now(io) - repo_checked >= 120) {
+                repo_checked = status.now(io);
+                if (status.checkRepo(arena, io, opts.root, opts.arch)) |checked| st.repo = checked;
+            }
         }
+        writeStatus(io, opts, &st, jobs, state, since, announced, qdir);
     }
     return .{ .failed = failed.items, .skipped = skipped.items, .interrupted = interrupted };
 }
