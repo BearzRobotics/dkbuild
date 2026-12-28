@@ -52,6 +52,9 @@ own (test/cli/install/migration/pnpm/.../pnpm-lock.yaml, which is not a lockfile
 
 Newest first.
 
+- 2026-12-27: r1 first build failed before bun's own build: dkbuild's build prologue indexed the test fixtures'
+  package-lock.json files that npmskip leaves out of the fetch ("not in the store"). Fixed in dkbuild (the build
+  honours npmskip too); the recipe is unchanged.
 - 2026-12-27: moved from wip/queue to packages/ for rscode (it runs VS Code's extension host on Bun). builddeps:
   libatomic-devel is libatomic-chimera-devel here (no recipe provided the first name). The notes moved out of
   package.toml.
