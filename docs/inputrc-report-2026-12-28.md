@@ -118,11 +118,13 @@ Most of these can be given back:
   dkde's source, 0.3.9-rc32; not tried).
 - **The text console**: the kernel's keymap decides (`loadkeys`); nothing in inputrc can make Ctrl+F5 send anything there.
 
-**F10 in dkde-term is a dkde bug.** dkde-term keeps its menu bar in the window, hidden (the menus are behind the ☰
-button), and GTK still moves the keyboard into that bar on F10. After F10 the cursor turns hollow and **no key reaches the
-terminal any more, not even Esc**, until you click inside it (F11 also brings it back, and switches to full screen). Found on the test machine (dkde
-0.3.9-rc28); the code is the same in rc32 (`src/term/window.zig`). It is GTK's own key, not one of the `[shortcuts]`, so
-no setting frees it; leave F10 out of macros in dkde-term until dkde fixes it.
+**F10 in dkde-term is a dkde bug.** GTK gives every window F10 for "go to the menu bar". dkde-term's menu bar is hidden
+(the menus are behind the ☰ button), so GTK finds no menu bar and moves the keyboard into the **title bar** instead:
+the "dksh" tab gets a focus ring, the cursor in the terminal turns hollow, and **no key reaches the terminal any more,
+not even Esc**, until you click inside it (F11 also brings it back, and switches to full screen). One Tab more puts the
+focus on the tab's close button, where Enter or Space closes the tab. Found on the test machine (dkde 0.3.9-rc28); the
+code is the same in rc32. It is GTK's own key, not one of the `[shortcuts]`, so no setting frees it; leave F10 out of
+macros in dkde-term until dkde fixes it. htop and mc quit on F10, so they would be hit the same way (not tried).
 
 ### What the F keys send
 
@@ -245,7 +247,7 @@ leaving it out (set-ups B, D, E) costs less than older guides say: mainly the qu
   (selinux-policy-targeted, not built yet). A console in that state comes back with
   `sudo dkconsole recovery reset --vt N` and `sudo dinitctl start dkttyN`, or a reboot. On the test machine VT 3
   was reset and works; 2 and 4 to 9 are still latched.
-- **F10 in dkde-term takes the keyboard away from the terminal** (see "Who takes which function key"): a dkde bug.
+- **F10 in dkde-term moves the keyboard into the title bar** (see "Who takes which function key"): a dkde bug.
 - **bash is being made static again** (bash 5.3-r11, not built yet), so it starts even when a library is damaged.
   inputrc behaves the same: readline is built in, and still reads `~/.inputrc` and `/etc/inputrc`.
 
