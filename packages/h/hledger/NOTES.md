@@ -34,5 +34,9 @@ the build script's comment says how that is worked around without changing ncurs
   `update-persistent.patch` (constraints: persistent >= 2.18; allow-newer: persistent:template-haskell) is dropped:
   2.0.3's cabal.project has `allow-newer: aeson, template-haskell` for every package, and the freeze, solved without
   the patch, takes persistent 2.18.1.1. Big moves in the dependencies: brick 3.1, vty 6.7, network 4.0, tls 2.7,
-  crypton 2.3, yesod-core 1.7, req 4.0; the set has only been solved, not compiled. Not built.
+  crypton 2.3, yesod-core 1.7, req 4.0; the set has only been solved, not compiled. The first build (2026-12-29)
+  failed in vty-unix with "Error loading shared library -lncursesw": the extra-lib-dirs of cabal.project.local do not
+  reach GHC's installed terminfo package, whose `tinfo` was found as /usr/lib/libtinfo.so, a linker script. The build
+  now also puts /tmp/ghc-ncurses first in LIBRARY_PATH, which GHC's loader searches before the system's directories.
+  (A fix in ghc itself, building terminfo against ncursesw, would also do; it is a GHC rebuild.) Not built.
 - 1.52.4 r1: first recipe, on Alpine's freeze for 1.52.4 on GHC 9.14.1 and its persistent 2.18 patch. Not built.

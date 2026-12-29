@@ -29,6 +29,10 @@ mkdir -p /tmp/ghc-ncurses
 for l in tinfo ncurses curses; do ln -sf /usr/lib/libncursesw.so /tmp/ghc-ncurses/lib$l.so; done
 test -e /usr/lib/libncursesw.so
 printf 'package *\n  extra-lib-dirs: /tmp/ghc-ncurses\n' > cabal.project.local
+# The extra-lib-dirs reach only the packages cabal builds; GHC's own terminfo (extra-libraries: tinfo, in GHC's
+# package database) is still looked up in the system's directories and found as the script. GHC's loader searches
+# LIBRARY_PATH before those, and the C linker reads it too (where the links are the same library).
+export LIBRARY_PATH="/tmp/ghc-ncurses${LIBRARY_PATH:+:$LIBRARY_PATH}"
 cabal v2-build -j$jobs hledger:exe:hledger hledger-ui:exe:hledger-ui hledger-web:exe:hledger-web
 '''
 check = '''
