@@ -323,6 +323,26 @@ Details and per-package notes: `docs/requests.md` and `wip/`.
     what today's triggers and install scripts do (some work belongs only to install or removal and must not be
     rerun as repair), test what apk can already rerun, and try a few existing triggers to see whether a separate
     tool makes things simpler. After the uncle's boot problems and the world rebuild.
+- **x86-64-v3 copies of hot shared libraries** (added 2026-12-29, the user: "a future roadmap for a better build
+  server"; not decided in detail). The glibc-hwcaps idea that Solus, Clear Linux and openSUSE use: a library is
+  built a second time with `-march=x86-64-v3` (AVX2, BMI2, FMA, MOVBE) and the loader picks that copy on CPUs that
+  have them; programs stay one binary, older CPUs never see the copy. Static programs are out of scope (they only
+  gain through libraries that pick their code at run time themselves).
+  - **Waits for a build server with AVX2.** The i7-920 can compile v3 code but cannot run it, so the copies'
+    test suites could not run there.
+  - **Loader:** musl has no hwcaps; it searches `/etc/ld-musl-x86_64.path` or `/lib:/usr/local/lib:/usr/lib`. Plan:
+    a small patch to `ldso/dynlink.c` that puts `/usr/lib/x86-64-v3` first when CPUID (and XGETBV, for the AVX
+    state) shows the v3 set, decided at each program start, with a test. Not a path file written at boot: a disk
+    or image moved to an older CPU would then crash every dynamic program, init included, with SIGILL.
+  - **dkbuild:** a recipe option such as `hwcaps = ["x86-64-v3"]` builds the recipe twice and puts only the shared
+    libraries (same names and sonames) in a `NAME-x86-64-v3` subpackage under `/usr/lib/x86-64-v3/`, which an
+    installer step or meta-package adds only on CPUs that have the set.
+  - **Which libraries:** by benchmark, not across the board; the usual gain is 0 to 10 %. Many hot libraries
+    already choose their code at run time (ffmpeg, x264, dav1d, OpenSSL, zlib-ng, libjpeg-turbo, pixman, OpenBLAS),
+    and work on musl and in static programs. Compilers' `target_clones` uses IFUNC, which musl lacks, so code that
+    relies on it stays at the baseline. Candidates: libvips, libpython, SQLite, the GLib/Pango/Cairo stack, image
+    libraries without their own dispatch, numerical libraries built without it.
+  - First: the loader patch and two or three libraries, measured, before more.
 - **Package deltas** (for discussion, not decided): a patch from the previous
   release of a package to the new one, to cut update downloads. The user knows
   it from the Solus project. Producing them is the easy half (a binary diff of
