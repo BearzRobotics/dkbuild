@@ -101,12 +101,52 @@ pub fn parseElf(arena: Allocator, src: anytype) Allocator.Error!?Elf {
     return out;
 }
 
-/// `Requires:` and `Requires.private:` package names of a .pc file.
+/// The `name=value` lines of a .pc file: its variables, as pkg-config reads them.
+fn pcVariables(arena: Allocator, text: []const u8) Allocator.Error!std.StringHashMapUnmanaged([]const u8) {
+    var vars: std.StringHashMapUnmanaged([]const u8) = .empty;
+    var lines = std.mem.splitScalar(u8, text, '\n');
+    while (lines.next()) |line| {
+        const eq = std.mem.indexOfScalar(u8, line, '=') orelse continue;
+        const name = std.mem.trim(u8, line[0..eq], " \t");
+        if (name.len == 0) continue;
+        for (name) |c| if (!(std.ascii.isAlphanumeric(c) or c == '_' or c == '.')) break else {
+            try vars.put(arena, name, std.mem.trim(u8, line[eq + 1 ..], " \t\r"));
+        };
+    }
+    return vars;
+}
+
+/// `s` with each `${name}` the file defines replaced by its value (values may use other variables, a few levels deep);
+/// a variable the file does not define stays as it is.
+fn pcExpand(arena: Allocator, vars: *const std.StringHashMapUnmanaged([]const u8), s: []const u8, depth: u8) Allocator.Error![]const u8 {
+    if (depth == 0 or std.mem.indexOf(u8, s, "${") == null) return s;
+    var out: std.ArrayList(u8) = .empty;
+    var i: usize = 0;
+    while (i < s.len) {
+        if (std.mem.startsWith(u8, s[i..], "${")) {
+            if (std.mem.indexOfScalarPos(u8, s, i + 2, '}')) |end| {
+                if (vars.get(s[i + 2 .. end])) |v| {
+                    try out.appendSlice(arena, try pcExpand(arena, vars, v, depth - 1));
+                    i = end + 1;
+                    continue;
+                }
+            }
+        }
+        try out.append(arena, s[i]);
+        i += 1;
+    }
+    return out.items;
+}
+
+/// `Requires:` and `Requires.private:` package names of a .pc file. Variables the file defines are expanded, as
+/// pkg-config does (gnumeric's libspreadsheet.pc: "Requires: ... ${libgoffice}" with "libgoffice=libgoffice-0.10");
+/// a variable it does not define is dropped.
 pub fn pcRequires(arena: Allocator, text_in: []const u8) Allocator.Error![]const []const u8 {
     var out: std.ArrayList([]const u8) = .empty;
     // A line ending in a backslash continues on the next (poppler's
     // "Requires.private: \" with the names below it).
     const text = try std.mem.replaceOwned(u8, arena, text_in, "\\\n", " ");
+    const vars = try pcVariables(arena, text);
     var lines = std.mem.splitScalar(u8, text, '\n');
     while (lines.next()) |line| {
         const rest_line = if (std.mem.startsWith(u8, line, "Requires.private:"))
@@ -117,7 +157,8 @@ pub fn pcRequires(arena: Allocator, text_in: []const u8) Allocator.Error![]const
             continue;
         // '#' starts a comment, as for pkg-config: nettle's hogweed.pc has
         // "Requires: # nettle" when built shared (@IF_NOT_SHARED@ is "#").
-        const rest = if (std.mem.indexOfScalar(u8, rest_line, '#')) |h| rest_line[0..h] else rest_line;
+        const unexpanded = if (std.mem.indexOfScalar(u8, rest_line, '#')) |h| rest_line[0..h] else rest_line;
+        const rest = try pcExpand(arena, &vars, unexpanded, 8);
         // "a >= 1.0, b c" -> a, b, c. A token made only of operator characters
         // swallows the version after it; "name=1.0" keeps just the name.
         var toks = std.mem.tokenizeAny(u8, rest, ", \t\r");
@@ -492,6 +533,22 @@ test "pcRequires drops versions and variables" {
     try std.testing.expectEqualStrings("zlib", r[1]);
     try std.testing.expectEqualStrings("libpng", r[2]);
     try std.testing.expectEqualStrings("freetype2", r[3]);
+}
+
+test "pcRequires expands the variables the file defines" {
+    var st = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer st.deinit();
+    const r = try pcRequires(st.allocator(),
+        \\prefix=/usr
+        \\GOFFICE_API_VER=0.10
+        \\libgoffice=libgoffice-${GOFFICE_API_VER}
+        \\Name: libspreadsheet
+        \\Requires: glib-2.0 ${libgoffice} ${undefined}
+        \\
+    );
+    try std.testing.expectEqual(@as(usize, 2), r.len);
+    try std.testing.expectEqualStrings("glib-2.0", r[0]);
+    try std.testing.expectEqualStrings("libgoffice-0.10", r[1]);
 }
 
 test "pcRequires joins continued lines" {
