@@ -1,16 +1,10 @@
-# Imported from Chimera Linux cports: work/cports/main/flex/template.py
-# cports is BSD-2-Clause, Copyright (c) Chimera Linux contributors.
-# Reviewed: no TODOs; dependency names are Chimera's and resolve from the stage 0 image until they are recipes.
-# r4: dependencies on this tree's packages, not Chimera's names (built against the image's copies before).
-# r5: static libraries too (in flex-static), for fully static programs on musl.
+# cf. NOTES.md
 name = "flex"
 version = "2.7.26"
-# 2026-12-25: 2.6.4 -> 2.7.26 (upstream minor release; the pre-rebuild update batch). Not built.
-release = 1
+release = 2
 summary = "Fast Lexical Analyzer"
 license = "custom:flex"
 homepage = "https://github.com/westes/flex"
-# 2.7.26: bmake.patch is gone: src/Makefile.in's stage1scan.c and dist-hook rules no longer use $< outside suffix rules.
 patches = ["disable-tests.patch", "no-help2man.patch"]
 hostdeps = []
 builddeps = []
@@ -24,6 +18,12 @@ environment = '''
 export CFLAGS="${CFLAGS} -D_GNU_SOURCE"
 '''
 setup = '''
+# %array scanners' yytext is YYLMAX bytes, and flex 2.7 makes the default its
+# own BUFSIZ: 1024 on musl, where 2.6.4 had 8192. checkpolicy's scanner (%array)
+# stopped at "token too large, exceeds 1024" on the SELinux policy. At least
+# 8192, as YY_READ_BUF_SIZE already is in the skeleton.
+sed -i 's|^\tctrl.yylmax = BUFSIZ;$|\tctrl.yylmax = BUFSIZ > 8192 ? BUFSIZ : 8192;|' src/main.c
+grep -q '^.ctrl.yylmax = BUFSIZ > 8192 ? BUFSIZ : 8192;$' src/main.c
 %configure ac_cv_func_malloc_0_nonnull=yes ac_cv_func_realloc_0_nonnull=yes \
     --disable-bootstrap \
     --disable-shared
