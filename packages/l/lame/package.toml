@@ -1,22 +1,23 @@
-# After Chimera Linux cports: main/lame. cports is BSD-2-Clause, Copyright (c) Chimera Linux contributors.
-# MP3 encoder. needed by: libsndfile, sox_ng.
+# cf. NOTES.md
 name = "lame"
-version = "3.100"
-release = 3
+version = "4.1"
+release = 1
 summary = "MP3 encoder"
 license = "LGPL-2.0-or-later"
 homepage = "https://lame.sourceforge.io"
-hostdeps = ["nasm"]
-builddeps = ["ncurses-devel"]
+hostdeps = ["pkgconf"]
+builddeps = ["cmocka-devel", "ncurses-devel"]
 
 source = [
-    { url = "https://downloads.sourceforge.net/sourceforge/lame/lame-3.100.tar.gz", sha256 = "ddfe36cab873794038ae2c1210557ad34857a4b6bdc515785d1da9e175b1da1e" },
+    { url = "https://downloads.sourceforge.net/sourceforge/lame/lame-4.1.tar.gz", sha256 = "9e429838b6f7d222c1c8b13aba22adf51a3dbb5e85ef835a1a9dc3d17967bb11" },
 ]
 
 setup = '''
+# --disable-decoder: libmpg123 would make a dependency cycle (cf. NOTES.md)
 %configure \
-    --enable-nasm \
-    --enable-shared
+    --enable-shared \
+    --disable-decoder \
+    --enable-unit-tests
 '''
 build = '''
 %make
@@ -26,4 +27,5 @@ make check
 '''
 install = '''
 %make_install
+test -f "$pkgdir/usr/lib/pkgconfig/lame.pc" && test -e "$pkgdir/usr/lib/libmp3lame.so.0"
 '''
