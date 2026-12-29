@@ -4,5 +4,17 @@
 # Without -F, so only a wrong type is changed. An upgrade never fails because of it.
 [ -e /sys/fs/selinux/enforce ] || exit 0
 command -v restorecon > /dev/null 2>&1 || exit 0
+# The .bin files are compiled regular expressions that only the pcre2 they were made with reads ("Regex version
+# mismatch" after a pcre2 upgrade): they are made again, which takes a fraction of a second.
+if command -v sefcontext_compile > /dev/null 2>&1; then
+	for fc in /etc/selinux/targeted/contexts/files/file_contexts /etc/selinux/targeted/contexts/files/file_contexts.homedirs; do
+		[ -f "$fc" ] || continue
+		if sefcontext_compile -o "$fc.bin.new" "$fc" 2> /dev/null; then
+			mv -f "$fc.bin.new" "$fc.bin"
+		else
+			rm -f "$fc.bin.new"
+		fi
+	done
+fi
 find "$@" -maxdepth 1 -print0 2> /dev/null | restorecon -i -0 -f - || :
 exit 0
