@@ -1,0 +1,32 @@
+Trilium Notes server on FenrirOS
+================================
+
+Installed inert: the service is not enabled and there is no account or
+password.
+
+    dinitctl enable trilium-server
+
+The service (/usr/lib/dinit.d/trilium-server) runs as the user "trilium",
+keeps its notes database and config.ini in /var/lib/trilium-server and
+listens on 127.0.0.1:8080 only (the port is config.ini's [Network] port; the
+address is the service's TRILIUM_HOST, which overrides config.ini's host).
+
+The first visitor sets the password (or connects the server to an existing
+desktop installation for sync), so open it through an SSH tunnel or a reverse
+proxy you control and finish the setup before exposing it. To listen on
+another address, copy the service to /etc/dinit.d/trilium-server (dinit reads
+/etc/dinit.d first) and change TRILIUM_HOST there.
+
+By hand, for your own user (data in ~/.local/share/trilium-data):
+
+    trilium-server
+
+Rebuild note: the server's better-sqlite3 module is compiled for the
+system Node.js; after a Node.js major update the package must be rebuilt.
+
+Outbound connections it makes on its own: the browser (or desktop window)
+asks api.github.com for the newest release (Options > Other > "Check for
+updates", on by default; turn it off there). Optional features that use the
+network when you turn them on: sync to another server, OCR (tesseract.js
+downloads its language data from its CDN the first time a language is used)
+and the AI/LLM providers you configure.

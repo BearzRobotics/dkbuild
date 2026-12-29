@@ -1,0 +1,136 @@
+# cf. NOTES.md
+name = "trilium"
+version = "0.104.1"
+release = 1
+summary = "Trilium Notes: hierarchical note-taking for a personal knowledge base"
+license = "AGPL-3.0-or-later"
+homepage = "https://triliumnotes.org"
+archs = ["x86_64", "aarch64"]
+hostdeps = ["nodejs", "nodejs-devel", "pnpm", "python", "make", "llvm-libunwind"]
+builddeps = ["electron-devel"]
+rundeps = ["electron", "hicolor-icon-theme"]
+options = ["!check", "!strip", "npmdeps"]
+
+source = [
+    { url = "https://github.com/TriliumNext/Trilium/archive/refs/tags/v0.104.1.tar.gz", sha256 = "dacfb2667d9c18326777bd499be489525a915f110cec5a7e1ef67453a7e27635" },
+]
+
+environment = '''
+export HOME=/tmp/home npm_config_audit=false npm_config_fund=false npm_config_update_notifier=false
+export ELECTRON_SKIP_BINARY_DOWNLOAD=1 CI=true
+# pnpm must not switch to the version package.json's packageManager names: that needs the network
+export npm_config_manage_package_manager_versions=false npm_config_package_manager_strict=false \
+    npm_config_pm_on_fail=ignore
+export NODE_OPTIONS=--max-old-space-size=6144
+# node-gyp (better-sqlite3) looks for a compiler named cc/c++ unless CC/CXX say otherwise
+export CC=clang CXX=clang++
+# Rust-based npm addons built for musl (rolldown and lightningcss, which vite 8 runs) link libgcc_s.so.1, which
+# this system does not have; LLVM's libunwind has the same _Unwind_* functions. A private link for this build
+# only, as in lemmy-ui and mastodon.
+mkdir -p /tmp/gccshim
+ln -sf /usr/lib/libunwind.so.1 /tmp/gccshim/libgcc_s.so.1
+export LD_LIBRARY_PATH="/tmp/gccshim${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+'''
+setup = '''
+# The packageManager fields make pnpm fetch the pnpm they name (as in element-desktop); removed with node, not
+# sed, so that no trailing comma is left behind
+for f in package.json apps/build-docs/package.json apps/web-clipper/package.json; do
+    node -e '
+const fs = require("fs");
+const f = process.argv[1];
+const p = JSON.parse(fs.readFileSync(f, "utf8"));
+delete p.packageManager;
+fs.writeFileSync(f, JSON.stringify(p, null, 2) + "\n");
+' "$f"
+    if grep -q '"packageManager"' "$f"; then exit 1; fi
+done
+echo 'pm-on-fail=ignore' >> .npmrc
+# The lockfile's one package that is not on the npm registry: @electron/node-gyp, a tarball from
+# codeload.github.com (a dependency of @electron/rebuild, which this build never runs). The fetch stored it by
+# its integrity like the others, but the store's registry (pnpm-registry.js on 4873) serves only registry
+# paths, so pnpm would ask codeload.github.com and fail offline. A second pnpm-registry.js on 4874 serves that
+# one tarball, and the lockfile's tarball URL points there; pnpm checks it against the same integrity.
+ngyp_url=https://codeload.github.com/electron/node-gyp/tar.gz/06b29aafb7708acef8b3669835c8a7857ebc92d2
+ngyp_local=http://127.0.0.1:4874/electron-node-gyp-06b29aaf.tgz
+cat > /tmp/electron-node-gyp.package-lock.json <<EOF
+{"lockfileVersion": 3, "packages": {"node_modules/@electron/node-gyp": {"resolved": "$ngyp_local",
+ "integrity": "sha512-MXgzlTDEEndJB3TBbvd5uFQO/8gaINo1Hfen8vef5rq/VHVPeB63uuv/uO5+8GFsAJ/rauu6XB79S6K4+aXc+w=="}}}
+EOF
+node /dkbuild/pnpm-registry.js 4874 /tmp/ngyp-registry.ready /tmp/electron-node-gyp.package-lock.json \
+    > /tmp/ngyp-registry.log 2>&1 &
+for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do [ -f /tmp/ngyp-registry.ready ] && break; sleep 0.5; done
+[ "$(cat /tmp/ngyp-registry.ready)" = 1 ] || { cat /tmp/ngyp-registry.log; exit 1; }
+sed -i "s|tarball: $ngyp_url}|tarball: $ngyp_local}|" pnpm-lock.yaml
+grep -q "tarball: $ngyp_local}" pnpm-lock.yaml
+if grep -q "tarball: $ngyp_url" pnpm-lock.yaml; then exit 1; fi
+# --ignore-scripts: the postinstall (scripts/electron-rebuild.mts, which downloads Electron's headers, then
+# `pnpm prepare`, whose builds the desktop and server builds run themselves; web-clipper's `wxt prepare` is
+# not needed) and the npm electron package's binary download are not wanted; better-sqlite3 is compiled in
+# build. --config.trustLockfile=true: pnpm would ask the registry for every package's metadata to check its
+# supply-chain policies, and the store's registry has none (see element-desktop).
+pnpm install --frozen-lockfile --ignore-scripts --config.trustLockfile=true
+'''
+build = '''
+# better-sqlite3 12.11.1 uses V8's API directly (not Node-API), so it is compiled twice from its own sources
+# (the SQLite amalgamation it carries in deps/, with its own compile options), once for each runtime:
+node_gyp=/usr/lib/node_modules/npm/node_modules/node-gyp/bin/node-gyp.js
+test -f "$node_gyp"
+# 1. for the system Node.js (the server), in the hoisted copy that the server build takes
+(cd node_modules/better-sqlite3 && node "$node_gyp" rebuild --release --nodedir=/usr --jobs="$jobs")
+test -f node_modules/better-sqlite3/build/Release/better_sqlite3.node
+pnpm run server:build
+test -f apps/server/dist/main.cjs
+test -f apps/server/dist/node_modules/better-sqlite3/build/Release/better_sqlite3.node
+# 2. for the system Electron's headers, in apps/desktop/node_modules, which the desktop build copies in preference
+# to the hoisted one (scripts/build-utils.ts copyNodeModules); upstream's electron-rebuild.mts makes the same copy
+rm -rf apps/desktop/node_modules/better-sqlite3
+mkdir -p apps/desktop/node_modules
+cp -a node_modules/better-sqlite3 apps/desktop/node_modules/better-sqlite3
+(cd apps/desktop/node_modules/better-sqlite3 && rm -rf build &&
+    node "$node_gyp" rebuild --release --nodedir=/usr/include/electron/node_headers --jobs="$jobs")
+pnpm run desktop:build
+test -f apps/desktop/dist/main.cjs
+test -f apps/desktop/dist/package.json
+cmp -s apps/desktop/dist/node_modules/better-sqlite3/build/Release/better_sqlite3.node \
+    apps/desktop/node_modules/better-sqlite3/build/Release/better_sqlite3.node
+'''
+install = '''
+app="$pkgdir/usr/lib/trilium"
+srv="$pkgdir/usr/lib/trilium-server"
+mkdir -p "$app" "$srv"
+cp -a apps/desktop/dist/. "$app/"
+cp -a apps/server/dist/. "$srv/"
+# esbuild's metafile (bundle analysis), not read at run time
+rm -f "$app/meta.json" "$srv/meta.json"
+# better-sqlite3: the compiled module and its JavaScript only; the SQLite sources and node-gyp's objects are
+# build inputs (upstream's packages ship the prebuilt module the same way)
+for d in "$app" "$srv"; do
+    m="$d/node_modules/better-sqlite3"
+    test -f "$m/build/Release/better_sqlite3.node"
+    find "$m/build" -mindepth 1 -maxdepth 1 ! -name Release -exec rm -rf {} +
+    find "$m/build/Release" -mindepth 1 -maxdepth 1 ! -name better_sqlite3.node -exec rm -rf {} +
+    rm -rf "$m/deps" "$m/src" "$m/binding.gyp"
+done
+install -Dm755 "$pkgfiles/trilium" "$pkgdir/usr/bin/trilium"
+install -Dm644 "$pkgfiles/trilium.desktop" "$pkgdir/usr/share/applications/trilium.desktop"
+for s in 16 32 128 256 512; do
+    install -Dm644 apps/desktop/electron-forge/app-icon/png/${s}x${s}.png \
+        "$pkgdir/usr/share/icons/hicolor/${s}x${s}/apps/trilium.png"
+done
+install -Dm644 apps/client/src/assets/icon.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/trilium.svg"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/trilium/LICENSE"
+# the server: inert (README.FenrirOS)
+install -Dm755 "$pkgfiles/trilium-server" "$pkgdir/usr/bin/trilium-server"
+install -Dm644 "$pkgfiles/trilium-server.dinit" "$pkgdir/usr/lib/dinit.d/trilium-server"
+install -Dm644 "$pkgfiles/sysusers.conf" "$pkgdir/usr/lib/sysusers.d/trilium-server.conf"
+install -Dm644 "$pkgfiles/tmpfiles.conf" "$pkgdir/usr/lib/tmpfiles.d/trilium-server.conf"
+install -Dm644 "$pkgfiles/README.FenrirOS" "$pkgdir/usr/share/doc/trilium-server/README.FenrirOS"
+install -Dm644 apps/server/src/assets/config-sample.ini "$pkgdir/usr/share/doc/trilium-server/config-sample.ini"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/trilium-server/LICENSE"
+'''
+
+[subpackages.server]
+summary = "Trilium Notes server: the web interface and sync server, on Node.js"
+paths = ["/usr/lib/trilium-server", "/usr/bin/trilium-server", "/usr/lib/dinit.d", "/usr/lib/sysusers.d",
+         "/usr/lib/tmpfiles.d", "/usr/share/doc/trilium-server", "/usr/share/licenses/trilium-server"]
+depends = ["nodejs"]
