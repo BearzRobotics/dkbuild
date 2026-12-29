@@ -9,4 +9,5 @@ the reference copy. No `default.sf2` link is made: which soundfont is a synth's 
 
 ## History (newest first)
 
-- 3.1 r1 (2026-12-29, the user asked for soundfonts for MuseScore): first recipe. Not built.
+- 3.1 r1 (2026-12-29, the user asked for soundfonts for MuseScore): first recipe, with an AppStream add-on file
+  (org.fenriros.soundfont.FluidR3, extends org.musescore.MuseScore) so a software centre can offer it on MuseScore's page. Not built.

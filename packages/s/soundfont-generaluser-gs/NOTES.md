@@ -15,4 +15,5 @@ that the changelog and licence name 2.0.3.
 
 ## History (newest first)
 
-- 2.0.3 r1 (2026-12-29, the user asked for soundfonts for MuseScore): first recipe. Not built.
+- 2.0.3 r1 (2026-12-29, the user asked for soundfonts for MuseScore): first recipe, with an AppStream add-on file
+  (org.fenriros.soundfont.GeneralUserGS, extends org.musescore.MuseScore) so a software centre can offer it on MuseScore's page. Not built.

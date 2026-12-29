@@ -12,4 +12,5 @@ musescore-general-soundfont 0.2.1 is the separate "HQ" sf2 of 490 MB.)
 
 ## History (newest first)
 
-- 0.2 r1 (2026-12-29, the user asked for soundfonts for MuseScore): first recipe. Not built.
+- 0.2 r1 (2026-12-29, the user asked for soundfonts for MuseScore): first recipe, with an AppStream add-on file
+  (org.fenriros.soundfont.MuseScoreGeneral, extends org.musescore.MuseScore) so a software centre can offer it on MuseScore's page. Not built.
