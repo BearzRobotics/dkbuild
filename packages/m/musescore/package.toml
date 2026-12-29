@@ -1,6 +1,4 @@
-# MuseScore 4 (no auto-update, no crash reporter; its MS Basic soundfont is a
-# separate download it offers on first start).
-# 2026-12-17: 4.7.7 -> 4.7.8 (patch release)
+# cf. NOTES.md
 name = "musescore"
 version = "4.7.8"
 release = 1
@@ -16,6 +14,10 @@ source = [
 ]
 
 setup = '''
+# Also look for soundfonts in /usr/share/soundfonts, where the soundfont-* packages put them (cf. NOTES.md)
+sed -i 's|^    paths.push_back(globalConfiguration()->appDataPath());$|&\n    paths.push_back("/usr/share/soundfonts");|' \
+    src/framework/audio/main/internal/audioconfiguration.cpp
+grep -q '^    paths.push_back("/usr/share/soundfonts");$' src/framework/audio/main/internal/audioconfiguration.cpp
 %cmake \
     -DMUSE_APP_BUILD_MODE=release \
     -DMUE_BUILD_UNIT_TESTS=OFF \
@@ -35,5 +37,7 @@ build = '''
 '''
 install = '''
 %cmake_install
+# MS Basic, MuseScore 4's default soundfont, is in the source and installed by MUE_INSTALL_SOUNDFONT
+ls "$pkgdir"/usr/share/mscore-*/sound/"MS Basic.sf3" > /dev/null
 install -Dm644 LICENSE.txt "$pkgdir/usr/share/licenses/musescore/LICENSE.txt"
 '''
