@@ -19,7 +19,25 @@ A JSON list, one entry per line, sorted by package then name. One entry for each
   `icon` is the theme name or path as the file gives it (usually a theme name), not an image.
 - Left out: entries with `NoDisplay=true` or `Hidden=true`, a `Type` other than `Application`, no `Name`, and packages with no desktop entry. An entry a program must not show (a terminal-only one has the category `ConsoleOnly`
   or `Terminal=true` in the file, not read here) is the reader's choice: `htop` is in the list.
+- `id` (since 2026-12-29): the desktop file's name without `.desktop` (`org.musescore.MuseScore`). It is what an AppStream add-on names in `<extends>`, so a reader can find an app's add-ons. Records written before
+  2026-12-29 have no `id` until their package is built again.
 - The same repository gives the same bytes. A package rebuilt replaces its entries; a package whose apk is gone from the repository drops out.
+
+## Add-ons
+
+Since 2026-12-29 the list also has the add-ons the packages ship: one entry for each AppStream metainfo file (`usr/share/metainfo/*.xml`) whose component is `type="addon"` with at least one `<extends>`.
+FenrirOS's soundfont packages are the first (they extend MuseScore):
+
+```json
+  {"package":"soundfont-fluid","name":"FluidR3 soundfonts","summary":"General MIDI sounds","categories":[],"icon":"","id":"org.fenriros.soundfont.FluidR3","kind":"addon","extends":["org.musescore.MuseScore"]}
+```
+
+- `kind` is `"addon"` and `extends` lists the AppStream ids of the apps it extends (each `<extends>`, in order). An app entry has neither key.
+- `name` and `summary` are the untranslated `<name>` and `<summary>` (the summary falls back to the package's description); `id` is the component's `<id>`; `categories` is empty and `icon` empty.
+- A reader matches `extends` against the `id` of the app entries to offer the add-on on the app's page. A reader that does not know `kind` (dkde before this) sees the add-on as an app of its own, named and
+  summarised as above, which is harmless.
+- A package that wants to be offered as an add-on ships the metainfo file; nothing in the recipe's fields says it. The XML is read simply (first `<id>`, `<name>`, `<summary>` without attributes; every `<extends>`;
+  the five named entities undone), which the AppStream files packages ship satisfy.
 
 ## The signature
 
@@ -38,7 +56,7 @@ The signature is written before the catalog is renamed into place, so a reader t
 - **A build** (`dkbuild pkg`, `world`): when a package is published its file tree is read, a record `repo/<arch>/.catalog/<package>.json` is written (even an empty list: "looked, found none"), and the catalog is rewritten from
   every record whose package still has an apk in `repo/<arch>/`. A failure is a warning: the repository itself is complete without it.
 - **Backfill** (`dkbuild catalog --rebuild [--key FILE]`): for packages built before this existed (no record). In the build sandbox, `apk adbdump` lists each package's paths without unpacking it, and only a package with
-  `usr/share/applications` is extracted (just that directory is kept). Then the catalog is written. About 90 seconds for four packages on this machine, most of it the sandbox starting; the repository of 3,600 packages is
+  `usr/share/applications` or `usr/share/metainfo` is extracted (just those directories are kept). Then the catalog is written. About 90 seconds for four packages on this machine, most of it the sandbox starting; the repository of 3,600 packages is
   a few hundred extractions. Records already there are not redone. `dkbuild catalog` without `--rebuild` only rewrites and re-signs the catalog from the records.
 - No tree lock: it reads the repository and writes records and the catalog by renaming, as a build does; run it while nothing else writes the same repository if you can.
 

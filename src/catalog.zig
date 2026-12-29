@@ -25,6 +25,11 @@ pub const Entry = struct {
     summary: []const u8,
     categories: []const []const u8,
     icon: []const u8,
+    /// An app: its desktop file's name without `.desktop` (what an AppStream add-on names in `<extends>`).
+    /// An add-on: its AppStream component id.
+    id: []const u8 = "",
+    /// Set only for an add-on (AppStream `<component type="addon">`): the ids of the apps it extends.
+    extends: []const []const u8 = &.{},
 };
 
 /// The value of a desktop entry key with its escapes undone (`\s` space, `\n`, `\t`, `\r`, `\\`);
@@ -151,8 +156,80 @@ pub fn entryLine(arena: Allocator, e: Entry) Allocator.Error![]const u8 {
     }
     try out.appendSlice(arena, "],\"icon\":");
     try jsonString(arena, &out, e.icon);
+    if (e.id.len > 0) {
+        try out.appendSlice(arena, ",\"id\":");
+        try jsonString(arena, &out, e.id);
+    }
+    if (e.extends.len > 0) {
+        try out.appendSlice(arena, ",\"kind\":\"addon\",\"extends\":[");
+        for (e.extends, 0..) |x, i| {
+            if (i > 0) try out.append(arena, ',');
+            try jsonString(arena, &out, x);
+        }
+        try out.append(arena, ']');
+    }
     try out.append(arena, '}');
     return out.items;
+}
+
+/// The XML escapes undone: `&amp;` `&lt;` `&gt;` `&quot;` `&apos;` (numeric ones are left as they are).
+fn xmlUnescape(arena: Allocator, s: []const u8) Allocator.Error![]const u8 {
+    if (std.mem.indexOfScalar(u8, s, '&') == null) return s;
+    var out: std.ArrayList(u8) = .empty;
+    var i: usize = 0;
+    outer: while (i < s.len) {
+        if (s[i] == '&') {
+            const pairs = [_][2][]const u8{ .{ "&amp;", "&" }, .{ "&lt;", "<" }, .{ "&gt;", ">" }, .{ "&quot;", "\"" }, .{ "&apos;", "'" } };
+            for (pairs) |pr| if (std.mem.startsWith(u8, s[i..], pr[0])) {
+                try out.appendSlice(arena, pr[1]);
+                i += pr[0].len;
+                continue :outer;
+            };
+        }
+        try out.append(arena, s[i]);
+        i += 1;
+    }
+    return out.items;
+}
+
+/// The text of the first `<tag>...</tag>` (exactly that opening, so `<name xml:lang="de">` is not taken), trimmed.
+fn xmlText(arena: Allocator, text: []const u8, comptime tag: []const u8) Allocator.Error!?[]const u8 {
+    const open = "<" ++ tag ++ ">";
+    const start = (std.mem.indexOf(u8, text, open) orelse return null) + open.len;
+    const end = std.mem.indexOfPos(u8, text, start, "</" ++ tag ++ ">") orelse return null;
+    return try xmlUnescape(arena, std.mem.trim(u8, text[start..end], " \t\r\n"));
+}
+
+/// An AppStream metainfo file that describes an add-on (`<component type="addon">` with at least one `<extends>`
+/// and a `<name>`), else null. Only the untranslated `<name>` and `<summary>` are read; the summary falls back to
+/// the package's own. An add-on is listed so that a software centre can offer it on the page of the app it extends.
+pub fn parseAddon(arena: Allocator, package: []const u8, fallback_summary: []const u8, text: []const u8) Allocator.Error!?Entry {
+    const c = std.mem.indexOf(u8, text, "<component") orelse return null;
+    const tag_end = std.mem.indexOfScalarPos(u8, text, c, '>') orelse return null;
+    const tag = text[c..tag_end];
+    if (std.mem.indexOf(u8, tag, "type=\"addon\"") == null and std.mem.indexOf(u8, tag, "type='addon'") == null) return null;
+    const name = (try xmlText(arena, text, "name")) orelse return null;
+    if (name.len == 0) return null;
+    var extends: std.ArrayList([]const u8) = .empty;
+    var pos: usize = 0;
+    while (std.mem.indexOfPos(u8, text, pos, "<extends>")) |s| {
+        const start = s + "<extends>".len;
+        const end = std.mem.indexOfPos(u8, text, start, "</extends>") orelse break;
+        const x = try xmlUnescape(arena, std.mem.trim(u8, text[start..end], " \t\r\n"));
+        if (x.len > 0) try extends.append(arena, x);
+        pos = end;
+    }
+    if (extends.items.len == 0) return null;
+    const summary = (try xmlText(arena, text, "summary")) orelse "";
+    return .{
+        .package = package,
+        .name = name,
+        .summary = if (summary.len > 0) summary else fallback_summary,
+        .categories = &.{},
+        .icon = "",
+        .id = (try xmlText(arena, text, "id")) orelse "",
+        .extends = extends.items,
+    };
 }
 
 /// A JSON list from entry lines (sorted by the caller or here), one entry per line.
@@ -167,21 +244,36 @@ pub fn joinLines(arena: Allocator, lines: []const []const u8) Allocator.Error![]
     return out.items;
 }
 
-/// The entries of one package's file tree: usr/share/applications/*.desktop (regular files only).
+/// The regular files of `dir` whose names end in `suffix`, sorted; none when there is no such folder.
+fn filesEnding(arena: Allocator, io: std.Io, dir: []const u8, suffix: []const u8) ![]const []const u8 {
+    var names: std.ArrayList([]const u8) = .empty;
+    var d = Dir.cwd().openDir(io, dir, .{ .iterate = true }) catch return names.items;
+    defer d.close(io);
+    var it = d.iterate();
+    while (it.next(io) catch null) |e| {
+        if (e.kind == .file and std.mem.endsWith(u8, e.name, suffix)) try names.append(arena, try arena.dupe(u8, e.name));
+    }
+    std.mem.sort([]const u8, names.items, {}, lessThan);
+    return names.items;
+}
+
+/// The entries of one package's file tree: the apps of usr/share/applications/*.desktop (regular files only),
+/// each with its desktop file's name as its id, and the add-ons of usr/share/metainfo/*.xml (parseAddon).
 pub fn scanPackage(arena: Allocator, io: std.Io, package: []const u8, summary: []const u8, files_dir: []const u8) ![]const Entry {
     var entries: std.ArrayList(Entry) = .empty;
     const apps = try std.fs.path.join(arena, &.{ files_dir, "usr/share/applications" });
-    var d = Dir.cwd().openDir(io, apps, .{ .iterate = true }) catch return entries.items;
-    defer d.close(io);
-    var names: std.ArrayList([]const u8) = .empty;
-    var it = d.iterate();
-    while (it.next(io) catch null) |e| {
-        if (e.kind == .file and std.mem.endsWith(u8, e.name, ".desktop")) try names.append(arena, try arena.dupe(u8, e.name));
-    }
-    std.mem.sort([]const u8, names.items, {}, lessThan);
-    for (names.items) |n| {
+    for (try filesEnding(arena, io, apps, ".desktop")) |n| {
         const text = Dir.cwd().readFileAlloc(io, try std.fs.path.join(arena, &.{ apps, n }), arena, .limited(1 << 20)) catch continue;
-        if (try parseDesktop(arena, package, summary, text)) |entry| try entries.append(arena, entry);
+        if (try parseDesktop(arena, package, summary, text)) |entry| {
+            var e = entry;
+            e.id = n[0 .. n.len - ".desktop".len];
+            try entries.append(arena, e);
+        }
+    }
+    const meta = try std.fs.path.join(arena, &.{ files_dir, "usr/share/metainfo" });
+    for (try filesEnding(arena, io, meta, ".xml")) |n| {
+        const text = Dir.cwd().readFileAlloc(io, try std.fs.path.join(arena, &.{ meta, n }), arena, .limited(1 << 20)) catch continue;
+        if (try parseAddon(arena, package, summary, text)) |entry| try entries.append(arena, entry);
     }
     return entries.items;
 }
@@ -400,6 +492,46 @@ test "an entry line is valid JSON with the keys in a fixed order, and escapes" {
     try std.testing.expectEqual(@as(usize, 2), parsed.object.get("categories").?.array.items.len);
 }
 
+test "an AppStream add-on: id, untranslated name and summary, every extends; escapes undone" {
+    var st = testArena();
+    defer st.deinit();
+    const a = st.allocator();
+    const text =
+        \\<?xml version="1.0" encoding="UTF-8"?>
+        \\<component type="addon">
+        \\  <id>org.fenriros.soundfont.Fluid</id>
+        \\  <extends>org.musescore.MuseScore</extends>
+        \\  <extends> fluidsynth </extends>
+        \\  <name xml:lang="de">Fluid-Klangbank</name>
+        \\  <name>Fluid &amp; GS soundfonts</name>
+        \\  <summary>General MIDI sounds</summary>
+        \\</component>
+    ;
+    const e = (try parseAddon(a, "soundfont-fluid", "Fallback", text)).?;
+    try std.testing.expectEqualStrings("soundfont-fluid", e.package);
+    try std.testing.expectEqualStrings("org.fenriros.soundfont.Fluid", e.id);
+    try std.testing.expectEqualStrings("Fluid & GS soundfonts", e.name);
+    try std.testing.expectEqualStrings("General MIDI sounds", e.summary);
+    try std.testing.expectEqual(@as(usize, 2), e.extends.len);
+    try std.testing.expectEqualStrings("org.musescore.MuseScore", e.extends[0]);
+    try std.testing.expectEqualStrings("fluidsynth", e.extends[1]);
+    const line = try entryLine(a, e);
+    try std.testing.expect(std.mem.endsWith(u8, line, ",\"icon\":\"\",\"id\":\"org.fenriros.soundfont.Fluid\",\"kind\":\"addon\",\"extends\":[\"org.musescore.MuseScore\",\"fluidsynth\"]}"));
+    _ = try std.json.parseFromSliceLeaky(std.json.Value, a, line, .{});
+}
+
+test "not an add-on: an app's metainfo, no extends, no name" {
+    var st = testArena();
+    defer st.deinit();
+    const a = st.allocator();
+    try std.testing.expect((try parseAddon(a, "p", "s", "<component type=\"desktop-application\"><id>x</id><name>X</name></component>")) == null);
+    try std.testing.expect((try parseAddon(a, "p", "s", "<component type=\"addon\"><id>x</id><name>X</name></component>")) == null);
+    try std.testing.expect((try parseAddon(a, "p", "s", "<component type=\"addon\"><id>x</id><extends>y</extends></component>")) == null);
+    // no summary: the package's
+    const e = (try parseAddon(a, "p", "Pkg summary", "<component type='addon'><name>X</name><extends>y</extends></component>")).?;
+    try std.testing.expectEqualStrings("Pkg summary", e.summary);
+}
+
 test "the catalog is a JSON list; empty is a list" {
     var st = testArena();
     defer st.deinit();
@@ -433,11 +565,14 @@ test "scanPackage reads usr/share/applications, assemble merges the records of p
     try tmp.dir.writeFile(io, .{ .sub_path = "files/usr/share/applications/a.desktop", .data = "[Desktop Entry]\nType=Application\nName=Alpha\n" });
     try tmp.dir.writeFile(io, .{ .sub_path = "files/usr/share/applications/hidden.desktop", .data = "[Desktop Entry]\nType=Application\nName=H\nNoDisplay=true\n" });
     try tmp.dir.writeFile(io, .{ .sub_path = "files/usr/share/applications/not-an-entry.txt", .data = "x" });
+    try tmp.dir.createDirPath(io, "files/usr/share/metainfo");
+    try tmp.dir.writeFile(io, .{ .sub_path = "files/usr/share/metainfo/tool.metainfo.xml", .data = "<component type=\"desktop-application\"><id>tool</id><name>Tool</name></component>" });
     const files = try std.fs.path.join(a, &.{ base, "files" });
     const got = try scanPackage(a, io, "tool", "A tool", files);
     try std.testing.expectEqual(@as(usize, 2), got.len);
     try std.testing.expectEqualStrings("Alpha", got[0].name);
     try std.testing.expectEqualStrings("A tool", got[0].summary);
+    try std.testing.expectEqualStrings("a", got[0].id); // the desktop file's name
 
     // a repository with two packages that have apks and one record whose apk is gone
     try tmp.dir.createDirPath(io, "repo");

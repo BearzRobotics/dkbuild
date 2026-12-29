@@ -2508,7 +2508,7 @@ pub fn prune(arena: Allocator, io: std.Io, opts: Options, dry_run: bool) BuildEr
 }
 
 /// `dkbuild catalog [--rebuild]`: writes the signed catalog.json from the records in repo/<arch>/.catalog. With `rebuild`, the packages that have no record yet are looked into first (the
-/// backfill for a repository built before the catalog existed): in the sandbox `apk adbdump` lists a package's paths without unpacking it, and only one with usr/share/applications is extracted.
+/// backfill for a repository built before the catalog existed): in the sandbox `apk adbdump` lists a package's paths without unpacking it, and only one with usr/share/applications or usr/share/metainfo (AppStream add-ons) is extracted.
 /// No tree lock: it reads the repository and writes records and the catalog by renaming, as a build does.
 pub fn catalogCmd(arena: Allocator, io: std.Io, opts: Options, rebuild: bool) BuildError!void {
     if (opts.key.len == 0) {
@@ -2567,12 +2567,14 @@ fn catalogBackfill(arena: Allocator, io: std.Io, opts: Options, repo_abs: []cons
         \\    d=$(/usr/bin/apk adbdump "$f" 2>/dev/null) || continue
         \\    mkdir -p "/tmp/out/$p"
         \\    printf '%s\n' "$d" | sed -n 's/^  description: //p' | head -n 1 > "/tmp/out/$p/summary"
-        \\    printf '%s\n' "$d" | grep -q '^  - name: usr/share/applications$' || continue
+        \\    printf '%s\n' "$d" | grep -q -E '^  - name: usr/share/(applications|metainfo)$' || continue
         \\    rm -rf /tmp/x/* 2>/dev/null
         \\    /usr/bin/apk --allow-untrusted extract --no-chown --destination /tmp/x "$f" > /dev/null 2>&1 || { echo "cannot unpack $f" >&2; continue; }
         \\    mkdir -p "/tmp/out/$p/files/usr/share"
-        \\    rm -rf "/tmp/out/$p/files/usr/share/applications"
-        \\    cp -a /tmp/x/usr/share/applications "/tmp/out/$p/files/usr/share/applications" 2>/dev/null
+        \\    for s in applications metainfo; do
+        \\        rm -rf "/tmp/out/$p/files/usr/share/$s"
+        \\        cp -a "/tmp/x/usr/share/$s" "/tmp/out/$p/files/usr/share/$s" 2>/dev/null
+        \\    done
         \\done < /tmp/list
     ;
     const binds = [_]sandbox.Bind{
