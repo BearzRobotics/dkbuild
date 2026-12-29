@@ -1,11 +1,11 @@
 # cf. NOTES.md
 name = "coreutils"
 version = "9.13"
-release = 2
+release = 3
 summary = "GNU core utilities"
 license = "GPL-3.0-or-later"
 homepage = "https://www.gnu.org/software/coreutils"
-builddeps = ["musl-devel", "musl-static", "acl-devel", "attr-devel", "gmp-devel", "libcap-devel", "openssl-devel", "openssl-static"]
+builddeps = ["musl-devel", "musl-static", "acl-devel", "attr-devel", "gmp-devel", "libcap-devel", "libselinux-devel", "libselinux-static", "libsepol-static", "openssl-devel", "openssl-static", "pcre2-static"]
 options = ["!check"]
 
 source = [
@@ -14,14 +14,17 @@ source = [
 
 setup = '''
 # gettext 0.18.2's check (m4/gettext.m4) wants glibc's _nl_msg_cat_cntr and turned NLS off on musl; see NOTES.md
-%configure --enable-install-program=hostname --enable-no-install-program=kill,uptime \
+# --with-selinux: ls -Z, stat %C, id -Z, cp --preserve=context (cf. NOTES.md); configure stops if libselinux is missing
+%configure --enable-install-program=hostname --enable-no-install-program=kill,uptime --with-selinux \
     gt_cv_func_gnugettext3_libc=yes
+grep -q '^LIB_SELINUX = -lselinux' Makefile
 '''
 build = '''
 # libstdbuf.so first: -shared with -static gives a library that crashes
 %make src/libstdbuf.so
-# configure names the shared libgmp by its path, which a static link refuses: by name here
-%make LDFLAGS="${LDFLAGS} -static" LIBGMP=-lgmp
+# configure names the shared libgmp by its path, which a static link refuses: by name here. libselinux's static
+# library needs what its pkg-config file has as Requires.private (libsepol, libpcre2-8)
+%make LDFLAGS="${LDFLAGS} -static" LIBGMP=-lgmp LIB_SELINUX="-lselinux -lsepol -lpcre2-8"
 rm src/env
 %make src/env
 '''

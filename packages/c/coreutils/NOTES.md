@@ -26,6 +26,12 @@ GNU core utilities. Follows the DKRescue post's build of coreutils 9.6.
 
 Newest first.
 
+- 9.13 r3 (2026-12-28, the user): built with SELinux. Without it `ls -Z` and `stat -c %C` printed `?` or "Not
+  supported" on a system whose files are labelled (found on the build server, enforcing), and `id -Z`, `mkdir -Z` and
+  `cp --preserve=context` could not work. The programs stay static: libselinux, libsepol and pcre2 link in as static
+  libraries (pcre2 moves with the policy's compiled file contexts anyway). Tried in scratch with the repository's
+  static libraries: `ls -Z`, `stat -c %C`, `id -Z` and `cp --preserve=context` showed the policy's labels. On a system
+  without SELinux nothing changes. Not built.
 - r2 (2026-12-27, the user: fix coreutils and grep too): translations, see above. The notes moved out of
   package.toml into this file.
 - 2026-12-25: 9.12 -> 9.13 (upstream minor release; the pre-rebuild update batch).
