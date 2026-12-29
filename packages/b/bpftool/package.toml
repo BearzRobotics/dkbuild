@@ -1,10 +1,6 @@
-# Imported from Chimera Linux cports: /tmp/claude-1000/-stuff-git-dkbuild/d8b7a1e7-c48c-4fe9-b3a3-e71798cac65d/scratchpad/cports-full/main/bpftool/template.py
-# cports is BSD-2-Clause, Copyright (c) Chimera Linux contributors.
-# DRAFT, made by `dkbuild import-cbuild`: review every "TODO(cbuild)" and the
-# dependency names (they are Chimera's) before building.
+# cf. NOTES.md
 name = "bpftool"
 version = "7.8.1"
-# 2026-12-25: 7.7.0 -> 7.8.1 (upstream minor release; the pre-rebuild update batch). Not built.
 release = 1
 summary = "Linux kernel bpf manipulation tool"
 license = "GPL-2.0-only"
@@ -16,14 +12,15 @@ options = ["!check"]
 
 source = [
     { url = "https://github.com/libbpf/bpftool/archive/refs/tags/v7.8.1.tar.gz", sha256 = "71d06c175b51a4c8dd8ddebe859384d6a17cc8c57216e345395f5d48aa695c09" },
-    { url = "https://github.com/libbpf/libbpf/archive/f5dcbae736e5d7f83a35718e01be1a8e3010fa39.tar.gz", sha256 = "2897bbd6df85be269fb4b0ccd3b7047f13ed8d400a27e58151192b152965a061" },
+    { url = "https://github.com/libbpf/libbpf/archive/85c0d575a447651bbeb8e2376eacd64c30dce9a6.tar.gz", sha256 = "6afe4301effebd56f976847603f86b30cca07d2ac8f954c95778463ec79d4d3f" },
 ]
 
 setup = '''
-# libbpf (a git submodule upstream) is the second source
+# libbpf (a git submodule upstream) is the second source: the commit the tag pins
 rmdir libbpf 2>/dev/null || true
-mv /build/libbpf-f5dcbae736e5d7f83a35718e01be1a8e3010fa39 libbpf
+mv /build/libbpf-85c0d575a447651bbeb8e2376eacd64c30dce9a6 libbpf
 test -f libbpf/src/hashmap.h
+grep -q 'btf_locsec_locs' libbpf/src/btf.h
 '''
 build = '''
 # bpftool's Makefile is in src/
