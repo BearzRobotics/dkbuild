@@ -21,4 +21,9 @@ libbs2b, speechd and xrdp, among others.
     splitting libmpg123 out of mpg123 would bring it back;
   - 4.x installs `lame.pc`; install checks it is there.
   - 4.1 has CMocka unit tests (`--enable-unit-tests`, off by default); they are on, so `make check` runs them.
+  - musl's `iconv_open()` refuses the `//TRANSLIT` suffix (a glibc and GNU libiconv extension) that the frontend puts
+    on its three target encodings (`ISO_8859-1`, `UTF-8`, `UTF-16LE`), so `lame --tt`, `--ta` and the other tag options
+    left the text out of the ID3 tag; 3.100 had the same calls. 4.1's own test_parse_id3 found it (6 of 7 cases failed
+    in the world build). setup takes the suffix off those three calls; without it musl writes `*` for a character the
+    target cannot hold. Run in scratch on 2026-12-28 with the repository's cmocka: 48 passed, 5 skipped, 0 failed.
   Security hardening is on by default in 4.1 (fortified calls, RELRO, non-executable stack, PIE tools). Not built.

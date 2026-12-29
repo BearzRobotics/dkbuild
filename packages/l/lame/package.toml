@@ -13,6 +13,10 @@ source = [
 ]
 
 setup = '''
+# musl's iconv_open() refuses glibc's "//TRANSLIT" suffix, so the ID3 text was left out of the tag (cf. NOTES.md)
+sed -i 's|//TRANSLIT", currentCharacterEncoding|", currentCharacterEncoding|' frontend/parse.c
+grep -q '"UTF-16LE", currentCharacterEncoding' frontend/parse.c
+! grep -q '//TRANSLIT", currentCharacterEncoding' frontend/parse.c
 # --disable-decoder: libmpg123 would make a dependency cycle (cf. NOTES.md)
 %configure \
     --enable-shared \
