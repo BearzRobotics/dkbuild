@@ -1,31 +1,28 @@
-# mGBA: Game Boy Advance (and Game Boy / Game Boy Color) emulator, MPL-2.0.
-# 0.10.5 has a Qt5 GUI only (Qt6 comes with the next release), so this builds
-# the SDL frontend (mgba, mgba-sdl via `mgba`) and the libmgba library; the
-# Qt GUI is switched off with -DBUILD_QT=OFF until the Qt6 release.
+# cf. NOTES.md
 name = "mgba"
-version = "0.10.5"
+version = "0.11.0"
 release = 1
 summary = "Game Boy Advance emulator"
 license = "MPL-2.0"
 homepage = "https://mgba.io"
-hostdeps = ["cmake", "libzip-progs", "ninja", "pkgconf"]
-builddeps = ["elfutils-devel", "ffmpeg-devel", "libedit-devel", "libepoxy-devel", "libpng-devel", "libzip-devel", "lua-devel", "minizip-devel", "sdl2-compat-devel", "sqlite-devel", "zlib-ng-compat-devel"]
+hostdeps = ["cmake", "libzip-progs", "ninja", "pkgconf", "qt6-qtbase", "qt6-qttools"]
+builddeps = ["elfutils-devel", "ffmpeg-devel", "freetype-devel", "json-c-devel", "libedit-devel", "libepoxy-devel", "libpng-devel", "libzip-devel", "lua-devel", "minizip-devel", "qt6-qtbase-devel", "qt6-qtmultimedia-devel", "sdl3-devel", "sqlite-devel", "zlib-ng-compat-devel"]
 options = ["!check"]  # the test target needs the ROM test suite, which is not shipped
 
 source = [
-    { url = "https://github.com/mgba-emu/mgba/archive/refs/tags/0.10.5.tar.gz", sha256 = "91d6fbd32abcbdf030d58d3f562de25ebbc9d56040d513ff8e5c19bee9dacf14" },
+    { url = "https://github.com/mgba-emu/mgba/archive/refs/tags/0.11.0.tar.gz", sha256 = "0aa766c19087ae34ad23d85889e540c80a459f9de49ea1b76efee160bbb7aadf" },
 ]
 
 setup = '''
-# CMAKE_POLICY_VERSION_MINIMUM: cmake_minimum_required is older than cmake 4 accepts
 %cmake \
-    -DBUILD_QT=OFF \
-    -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+    -DBUILD_QT=ON -DFORCE_QT_VERSION=6 \
+    -DSDL_VERSION=3
 '''
 build = '''
 %cmake_build
 '''
 install = '''
 %cmake_install
+test -x "$pkgdir/usr/bin/mgba-qt" && test -x "$pkgdir/usr/bin/mgba"
 install -Dm644 LICENSE "$pkgdir/usr/share/licenses/mgba/LICENSE"
 '''
