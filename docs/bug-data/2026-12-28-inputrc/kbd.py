@@ -14,7 +14,8 @@ UI_DEV_SETUP, UI_DEV_CREATE, UI_DEV_DESTROY = 0x405C5503, 0x5501, 0x5502
 VT_ACTIVATE, VT_WAITACTIVE = 0x5606, 0x5607
 
 NAMED = {"esc": 1, "backspace": 14, "tab": 15, "enter": 28, "ctrl": 29, "shift": 42, "alt": 56, "space": 57,
-         "f1": 59, "f2": 60, "f3": 61, "f4": 62, "f5": 63, "home": 102, "up": 103, "pageup": 104, "left": 105,
+         "f1": 59, "f2": 60, "f3": 61, "f4": 62, "f5": 63, "f6": 64, "f7": 65, "f8": 66, "f9": 67, "f10": 68,
+         "f11": 87, "f12": 88, "home": 102, "up": 103, "pageup": 104, "left": 105,
          "right": 106, "end": 107, "down": 108, "pagedown": 109, "insert": 110, "delete": 111, "kp5": 76}
 ROWS = {"1234567890-=": 2, "qwertyuiop[]": 16, "asdfghjkl;'`": 30, "\\zxcvbnm,./": 43}
 SHIFTED = {'!': '1', '@': '2', '#': '3', '$': '4', '%': '5', '^': '6', '&': '7', '*': '8', '(': '9', ')': '0',

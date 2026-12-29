@@ -60,6 +60,114 @@ The first two blocks were tested with real key presses on all three terminals (s
 were checked to be bound (`bind -q`), and the search itself is readline's own. `"\C-h"` also changes **Ctrl+H**, which
 then deletes a word instead of a letter; plain Backspace is not affected (it sends a different byte).
 
+## Alt+P to paste, and macros on the function keys
+
+Added the same day, after John said he pastes with **Alt+P** and keeps many macros on the **F keys**. Measured the same
+way: real key presses on the three terminals, then the macros checked in bash with the bytes each terminal sends.
+
+### Alt+P
+
+Readline cannot paste from the clipboard: pasting is the terminal's job, and the terminal must be told that Alt+P is
+paste. Unless it is told, Alt+P reaches bash as `\ep`, and bash's own Alt+P is a **history search**
+(`non-incremental-reverse-search-history`), not paste. That is what John sees.
+
+- **dkde-term**: in `~/.config/dkde/term.toml` (or Settings > Terminal):
+
+  ```toml
+  [shortcuts]
+  paste = "<Alt>p"
+  ```
+
+  A new window reads it. Tested with real key presses: Alt+P pasted, and Ctrl+Shift+V still did. Leave
+  `menu-mnemonics` off (the default): on, Alt+P opens the Panes menu instead.
+- **dkconsole**: in `~/.config/dkconsole/config.toml` (or `dkconsole config tui`), keeping the usual keys:
+
+  ```toml
+  [console]
+  bind-paste = "alt+p, ctrl+shift+v, shift+insert"
+  ```
+
+  It applies from the next login on that console. Tested the same way: Alt+P pasted.
+- **The text console** has no clipboard. There Alt+P can only paste readline's own kill ring (what Ctrl+K, Ctrl+U or
+  Ctrl+W last cut): `"\ep": yank` in `~/.inputrc`.
+
+Once the terminal takes Alt+P, bash never sees it, so its history search on Alt+P is gone (Ctrl+R still searches).
+
+### Who takes which function key
+
+Not every F key reaches bash. These are kept by something in between, so a macro bound to them never runs:
+
+| Keys | tty | dkconsole | dkde-term |
+|---|---|---|---|
+| F1 to F12 | reach bash | F12 is the drop-down terminal; the rest reach bash | **F10 breaks the window's keyboard** (below); F11 is full screen; the rest reach bash |
+| Shift+F1 to F5 | reach bash (as F13 to F17) | help, blank screen, screenshot, screen video, webcam | reach bash |
+| Shift+F6 to F8 | reach bash (as F18 to F20) | reach bash | reach bash |
+| Shift+F9 to F12 | **send nothing** | reach bash | reach bash |
+| Ctrl+F1 to F12, Ctrl+Shift+F1 to F12 | **send nothing** | reach bash | reach bash |
+| Alt+F1 to F12 | F1 to F9 switch console; F10 to F12 send nothing | switch console | reach bash, except **Alt+F4, which closes the window** |
+| Ctrl+Alt+F1 to F12 | switch console | switch console | switch console (dkde) |
+
+Most of these can be given back:
+
+- **dkconsole**: each of its keys is a `bind-*` setting in `~/.config/dkconsole/config.toml`, and a user may change
+  them: for example `bind-help = "ctrl+alt+h"`, `bind-blank = "none"`, `bind-screenshot = "printscreen"`,
+  `bind-record = "none"`, `bind-webcam = "none"`, `bind-drop-down = "none"`. Switching console follows the kernel's keymap
+  and stays.
+- **dkde-term**: `fullscreen = ""` (or another key) under `[shortcuts]` in `~/.config/dkde/term.toml` frees F11.
+- **dkde**: `"A-F4" = "none"` under `[keys]` in `~/.config/dkde/compositor.toml` stops Alt+F4 closing windows (read from
+  dkde's source, 0.3.9-rc32; not tried).
+- **The text console**: the kernel's keymap decides (`loadkeys`); nothing in inputrc can make Ctrl+F5 send anything there.
+
+**F10 in dkde-term is a dkde bug.** dkde-term keeps its menu bar in the window, hidden (the menus are behind the ☰
+button), and GTK still moves the keyboard into that bar on F10. After F10 the cursor turns hollow and **no key reaches the
+terminal any more, not even Esc**, until you click inside it (F11 also brings it back, and switches to full screen). Found on the test machine (dkde
+0.3.9-rc28); the code is the same in rc32 (`src/term/window.zig`). It is GTK's own key, not one of the `[shortcuts]`, so
+no setting frees it; leave F10 out of macros in dkde-term until dkde fixes it.
+
+### What the F keys send
+
+The text console differs from the other two only in F1 to F5 and the Shift keys:
+
+| Key | tty (TERM=linux) | dkconsole and dkde-term (xterm-256color) |
+|---|---|---|
+| F1, F2, F3, F4 | `\e[[A`, `\e[[B`, `\e[[C`, `\e[[D` | `\eOP`, `\eOQ`, `\eOR`, `\eOS` |
+| F5 | `\e[[E` | `\e[15~` |
+| F6, F7, F8, F9, F10 | `\e[17~`, `\e[18~`, `\e[19~`, `\e[20~`, `\e[21~` | same |
+| F11, F12 | `\e[23~`, `\e[24~` | same |
+| Shift+F1 to F8 | `\e[25~`, `\e[26~`, `\e[28~`, `\e[29~`, `\e[31~`, `\e[32~`, `\e[33~`, `\e[34~` | F1 to F4: `\e[1;2P` to `\e[1;2S`; F5 on: the plain code with `;2` before the last letter (`\e[15;2~`, `\e[17;2~` ...) |
+| Ctrl+F*n* | nothing | as Shift, with `;5` (`\e[1;5P`, `\e[17;5~`) |
+| Ctrl+Shift+F*n* | nothing | `;6` |
+| Alt+F*n* (dkde-term) | | `;3` (`\e[1;3P`, `\e[15;3~`) |
+| Alt+P, Alt+Shift+P | `\ep`, `\eP` | same |
+
+Readline binds no F key itself, so a macro on any key that reaches bash just works. Because F1 to F5 differ, give
+those both codes with `$if term=linux`. This layout was checked in bash with each terminal's bytes (the same keys and
+`$if`, with test words as the macros; every key ran its macro):
+
+```
+$include /etc/inputrc
+# F6 to F12 send the same on every terminal
+"\e[17~": "git status\n"
+"\e[24~": "ls -l\n"
+$if term=linux
+# the text console
+"\e[[A": "cd ~\n"
+"\e[[E": "make\n"
+"\e[25~": "history 20\n"
+$else
+# dkconsole and dkde-term
+"\eOP": "cd ~\n"
+"\e[15~": "make\n"
+"\e[1;2P": "history 20\n"
+"\e[17;5~": "git diff\n"
+$endif
+```
+
+The `\n` at the end runs the command; leave it out to type the text and stop. To find what a key sends: press
+**Ctrl+V** and then the key (as above), or run `/usr/lib/ncurses-examples/demo_altkeys` from ncurses-examples (on
+John's image). It prints each key's name as you press it (`ESC-p` for Alt+P, `KEY_F(5)` for F5); `q` quits.
+`/usr/lib/ncurses-examples/list_keys` lists the codes the terminal's terminfo entry says each key sends.
+
 ## How it was tested
 
 - **What each key sends** was recorded with real key presses: a virtual keyboard (the kernel's uinput) pressed each key
@@ -137,6 +245,7 @@ leaving it out (set-ups B, D, E) costs less than older guides say: mainly the qu
   (selinux-policy-targeted, not built yet). A console in that state comes back with
   `sudo dkconsole recovery reset --vt N` and `sudo dinitctl start dkttyN`, or a reboot. On the test machine VT 3
   was reset and works; 2 and 4 to 9 are still latched.
+- **F10 in dkde-term takes the keyboard away from the terminal** (see "Who takes which function key"): a dkde bug.
 - **bash is being made static again** (bash 5.3-r11, not built yet), so it starts even when a library is damaged.
   inputrc behaves the same: readline is built in, and still reads `~/.inputrc` and `/etc/inputrc`.
 
@@ -145,4 +254,6 @@ leaving it out (set-ups B, D, E) costs less than older guides say: mainly the qu
 - How the line looks on the screen (colours, prompt, the octal codes `output-meta off` may show); the tests read what
   bash received, not the screen.
 - Bracketed paste, `colored-stats`, other programs that use readline (python, gdb, psql).
+- Ctrl+Alt+F*n* (switching console) was not pressed, nor Alt+F4, F7 and F8; dkconsole's Shift+F1, F2, F4 and F5 were
+  left out (they change the screen) and are taken from its settings, F12 in dkde-term was measured once.
 - Keyboard layouts other than US, and other terminal emulators (foot, kitty, xterm: they are not in DKDE).
