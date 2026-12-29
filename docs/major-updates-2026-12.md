@@ -131,6 +131,9 @@ The commit touches 80 recipes; these 77 changed version.
 | Package | From | To | When |
 |---|---|---|---|
 | distrobox | 1.8.2.6 | 2.0.0 | 2026-12-28, the maintainer's decision: the Go rewrite. Not built yet; see its NOTES.md. |
+| gnupg, libksba | 2.4.9, 1.9.2 | 2.5.25, 1.9.3 | 2026-12-28: GnuPG 2.4 reached its end of life on 2026-06-30, and 2.5 is upstream's stable series. libksba 1.9.3 is built. The recipe had downloaded freepg's patches but never applied them; whether to apply them is the maintainer's decision (its NOTES.md). |
+| mgba | 0.10.5 | 0.11.0 | 2026-12-28: a real release (2026-12-24) that the upstream check had read as "2". The Qt 6 interface `mgba-qt` is built now, with SDL 3. |
+| lame | 3.100 | 4.1 | 2026-12-28: real releases (3.101, 4.0, 4.1), from LAME's maintainer. The soname is unchanged. The decoder is off: libmpg123 would make a dependency cycle through libsndfile, and nothing that links libmp3lame uses the decoder. The first build found that musl's iconv refuses `//TRANSLIT`, so ID3 text was left out of tags; fixed in the recipe and enqueued. |
 
 ## Held back
 
@@ -140,16 +143,16 @@ The commit touches 80 recipes; these 77 changed version.
 | protobuf, abseil-cpp | 35.1, 20260526.0 | 37.1, 20260817.0 | grpc, even its development branch, still pins protobuf 35.1 and abseil 20260526. |
 | selinux-policy-targeted | 41.34 | 45.34 | Needs an enforcing boot test, and FenrirOS's own policy module checked against it. |
 | systemd-boot | 256.11 | 263 | About 25 musl patches would need redoing: systemd took over musl support in 258. |
-| ncdu | 1.22 | 2.9.2 | 2.x is a rewrite in Zig; 1.22 is the last of the C series. |
+| ncdu | 1.22 | 2.9.2 | 2.x is a rewrite in Zig, and 2.9.2 builds with Zig 0.14 or 0.15; the tree has 0.17.1. 1.22 is the last of the C series. |
 | libiio | 0.26 | 1.0.0 | GNU Radio 3.10's gr-iio is written against the 0.x API. |
 | libimagequant | 2.18.0 | 4.4.1 | 4.x is Rust and ships no `Cargo.lock`, so it cannot build offline. |
 | python-django | 5.2.19 | 6.1.4 | 5.2 is the long-term-support line. |
 | elasticsearch, python-elasticsearch, python-elastic-transport | 8.19.25, 8.17.1 | 9.6 | The recipe's no-JDK patch needs rewriting for 9.x's Gradle build; the 8.x Python client refuses other servers. |
-| libical | 3.0.20 | 4.0.9 | KCalendarCore and Evolution's data server are developed against 3.x. |
+| libical | 3.0.20 | 4.0.9 | Evolution's data server 3.62 uses libical-glib's unstable API, and KCalendarCore 6.33 asks for libical 3.0. |
+| dart-sass | 1.97.3 | 2.3.0 | 2.x, and the last 1.x release (1.109.0) too, needs Dart 3.13; the tree has 3.10.3. Sass 2 also removes the global colour functions (`transparentize`, `opacify`, `darken`) that adw-gtk3's stylesheets use about 50 times. Dart first, then adw-gtk3 upstream. |
 | hledger | 1.52.4 | 2.0.2 | Its Haskell dependencies would all need vendoring again. |
-| gnupg | 2.4.9 | 2.5.25 | freepg's patches only reach 2.5.21. |
 | euro-office-core, euro-office-documentserver | 9.3.7.1 | 9.3.10 | There is no 10.x; 9.3.10 means re-deriving about a dozen pinned third-party commits: a job of its own. |
-| python-pynfsclient | 0.1.5 snapshot | 1.0.6 | Waiting to see which version NetExec 1.6.0 asks for. |
+| python-pynfsclient | 0.1.5 snapshot | 1.0.6 | Nothing to take: the v1.0.6 tag (April) is three commits behind the recipe's snapshot of 2026-08-28, and NetExec 1.6.0 asks for the git head. |
 | vikunja | 2.8.0 | (3) | There is no 3.x; it goes to 2.9.1 in the patch updates instead. |
 
 ## Not taken: not a new major of the same package
@@ -163,8 +166,9 @@ The commit touches 80 recipes; these 77 changed version.
   libjpeg-turbo 10, metasploit 09, osslsigncode 64.2.16, ijs 10.0.0r, collabora-core 49.x, libva 3.12082008,
   libgweather 40.0, libmemcached-awesome 23, kismet 2200, xiphos 18, xapp 27, crystal 5, fish 11, fdpp 35, comcom64 3,
   cataclysm-dda 33. chromium 162.0.8222.0 is a development build, libreoffice 27.2.0.1 a release candidate.
-- **Probably not releases, not checked**: lame 4.1, masscan 2, mgba 2, dart-sass 20, rebar3 6, fail2ban 3, nutch 2.4
-  (2.x is an old branch).
+- **Checked on 2026-12-28, not releases**: masscan 2 (a stray tag `v2`), rebar3 6, fail2ban 3, nutch 2.4 (2.x is an
+  old branch). The other three of that list were real: lame 4.1 and mgba 0.11.0 are under "Taken later", dart-sass
+  2.3.0 under "Held back".
 - Handled elsewhere: ffmpeg-ladybird 9.1, qtmir 0.8.0, libchildenv 1.3.1.
 
 ## To watch during the world
