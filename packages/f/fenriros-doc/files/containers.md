@@ -104,6 +104,8 @@ distrobox create --name ubuntu --image docker.io/library/ubuntu:24.04
 distrobox enter ubuntu
 ```
 
+Distrobox 2.0 is one program, `distrobox`; the older names (`distrobox-create`, `distrobox-enter` and so on) still work. A container made with `--root` asks for your password through `sudo`.
+
 ## Things to know
 
 - **Nothing is enabled for you.** Services are installed in `/usr/lib/dinit.d/` and stay off until you run `dinitctl enable NAME`. `dinitctl list` shows what is running.
