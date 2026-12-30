@@ -1,27 +1,6 @@
-# bcachefs-tools: userspace tools for bcachefs (`bcachefs format|mount|fsck|
-# device|subvolume ...`, mkfs/fsck/mount.bcachefs, the FUSE implementation
-# `mount.fuse.bcachefs`). Written for this tree from the 1.39.7 tag archive.
-# UNVERIFIED: not built here; needs a first run to find musl problems
-# (Alpine packages it, so none is expected beyond dependency detection).
-# Rust crates come from cargodeps (the repository's Cargo.lock);
-# bindgen (bch_bindgen) needs libclang (llvm, LIBCLANG_PATH). The C side finds
-# blkid, uuid, liburcu, libsodium, zlib, lz4, zstd, libudev and libkeyutils with
-# pkg-config, and links libaio and libunwind. libunwind is LLVM's (llvm ships
-# it, but no libunwind.pc): the recipe writes a small .pc in a scratch directory
-# on PKG_CONFIG_PATH. Without the git repository the Makefile would ask
-# `cargo metadata | jq` for the version; a .version file with 1.39.7 stands in.
-# Install: PREFIX=/usr and ROOT_SBINDIR=/usr/bin (upstream puts the programs
-# in /sbin, which is a link to usr/sbin here, and the packaging policy needs
-# /usr). The mkfs/fsck/mount helper links are upstream's. install also puts
-# the DKMS source of the kernel module in /usr/src/bcachefs-1.39.7 (bcachefs is
-# not in the mainline kernel since 6.18; with dkms and linux-devel the module is
-# built from it; nothing is built or loaded by the package). The systemd unit and generator
-# are not installed (no systemd .pc in this tree: the Makefile skips them); the
-# initramfs-tools hook and the dracut module are packaged as upstream installs them
-# (data files, inert).
+# cf. NOTES.md
 name = "bcachefs-tools"
 version = "1.40.2"
-# 2026-12-25: 1.39.7 -> 1.40.2 (upstream minor release; the pre-rebuild update batch). Not built.
 release = 1
 summary = "Userspace tools for the bcachefs filesystem"
 license = "GPL-2.0-only"
@@ -45,21 +24,12 @@ mkdir -p /tmp/pcdir
 printf 'Name: libunwind\nDescription: LLVM libunwind\nVersion: 1.0\nLibs: -lunwind\n' > /tmp/pcdir/libunwind.pc
 export PKG_CONFIG_PATH="/tmp/pcdir${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
 '''
-setup = '''
-echo 1.40.2 > .version
-# The userspace shim (include/linux/bvec.h) still has struct bvec_iter with bi_bvec_done, but the code asks
-# LINUX_VERSION_CODE (linux-headers here is 7.3.4, which tracks the newest kernel) whether to use the 7.3
-# kernel's bi_offset instead: "no member named 'bi_offset' in 'struct bvec_iter'" (fs/data/read.c). Upstream
-# builds against older headers; the shim's API is the pre-7.3 one, so those checks are moved past 7.3.x.
-# (Source edit: sed; the files are the ones with a 7.3 check.)
-grep -rl 'KERNEL_VERSION(7, *3, *0)' fs include 2>/dev/null | xargs sed -i 's/KERNEL_VERSION(7, *3, *0)/KERNEL_VERSION(7, 4, 0)/'
-test "$(grep -rc 'KERNEL_VERSION(7, *3, *0)' fs include | grep -vc ':0$')" = 0
-'''
 build = '''
-make -j$jobs PREFIX=/usr ROOT_SBINDIR=/usr/bin CARGO_BUILD_ARGS="--release --frozen --offline"
+# Without .git the Makefile asks `cargo metadata | jq` for VERSION (no jq here; it names the DKMS tree)
+make -j$jobs VERSION=$version PREFIX=/usr ROOT_SBINDIR=/usr/bin CARGO_BUILD_ARGS="--release --frozen --offline"
 '''
 install = '''
-make PREFIX=/usr ROOT_SBINDIR=/usr/bin DESTDIR="$pkgdir" CARGO_BUILD_ARGS="--release --frozen --offline" install
+make VERSION=$version PREFIX=/usr ROOT_SBINDIR=/usr/bin DESTDIR="$pkgdir" CARGO_BUILD_ARGS="--release --frozen --offline" install
 install -Dm644 COPYING "$pkgdir/usr/share/licenses/bcachefs-tools/COPYING"
 # mount(8) looks for its helpers only in /sbin (here /usr/sbin), /sbin/fs.d and /sbin/fs: in /usr/bin alone
 # `mount -t bcachefs` never ran them
