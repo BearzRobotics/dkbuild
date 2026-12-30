@@ -1,9 +1,6 @@
-# AppArmor library (libapparmor only: the client library other programs link to): only the library is built, not the AppArmor parser, utilities or profiles (the kernel LSM is not in use here). Needed by the Lomiri stack, version 4.1.8. Recipe written after Alpine
-# Linux's testing/apparmor (MIT-licensed APKBUILD and patches; the software's licence is GPL-2.0-or-later).
-# Not built (queued, wip/queue): expect first-build fixes.
+# cf. NOTES.md
 name = "libapparmor"
 version = "5.0.2"
-# 2026-12-25: 4.1.8 -> 5.0.2 (upstream major release; the user: majors before the world). Not built.
 release = 1
 summary = "AppArmor library (libapparmor only: the client library other programs link to)"
 license = "GPL-2.0-or-later"
@@ -18,6 +15,11 @@ source = [
 
 setup = '''
 cd libraries/libapparmor
+# kernel.c sizes a char array in a union with a variable (total_size): a GCC
+# extension clang rejects ("fields must have a constant size"). Same size,
+# written as the constant it is.
+sed -i 's|^\t\tchar buff\[total_size\]; /\* force allocate trailing space \*/$|\t\tchar buff[sizeof(struct lsm_ctx) + 8]; /* force allocate trailing space */|' src/kernel.c
+grep -q 'char buff\[sizeof(struct lsm_ctx) + 8\];' src/kernel.c
 ./autogen.sh
 %configure --without-python --without-perl
 '''
