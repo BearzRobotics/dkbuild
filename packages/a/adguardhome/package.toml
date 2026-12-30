@@ -1,17 +1,6 @@
-# AdGuard Home: a network-wide DNS server that blocks ads and trackers, with
-# DoH/DoT/DoQ, DNS rewrites, a DHCP server and a web interface. Go, its
-# modules from the store (godeps); the web interface (client/, React with
-# webpack) built from source with its npm packages from the store (npmdeps;
-# client_v2, upstream's unfinished next interface, is not built) and
-# embedded in the binary as upstream does. Release channel; self-update off.
-# Installed inert (docs/requests.md): the dinit service is shipped, not
-# enabled; no configuration, no account (the setup wizard makes them; see
-# the README about its port 3000). Setup: /usr/share/doc/adguardhome/README.FenrirOS.
-# 2026-12-20 (the user): the dinit service files are installed in /usr/lib/dinit.d (they were in /etc/dinit.d, which is for the
-# administrator: overrides and the boot.d links that enable a service).
+# cf. NOTES.md
 name = "adguardhome"
 version = "1.0.3"
-# 2026-12-25: 0.107.80 -> 1.0.3 (upstream major release; the user: majors before the world). Not built.
 release = 1
 summary = "Network-wide DNS ad and tracker blocker"
 license = "GPL-3.0-only"
@@ -30,12 +19,13 @@ export HOME=/tmp/home npm_config_cache=/tmp/npm-cache npm_config_offline=true \
 export CGO_ENABLED=0
 '''
 setup = '''
-cd client
+# 1.0 builds its web interface from client_v2/ (the Makefile's CLIENT_DIR); client/ is gone
+cd client_v2
 node /dkbuild/npm-offline.js /tmp/npm-cache package-lock.json
 npm ci --ignore-scripts
 '''
 build = '''
-( cd client && npm run build-prod )
+( cd client_v2 && npm run build-prod )
 test -d build/static
 # what scripts/make/go-build.sh does, without its git calls (version info
 # given directly; the commit time is left out)
