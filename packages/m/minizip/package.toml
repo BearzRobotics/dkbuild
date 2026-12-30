@@ -1,11 +1,7 @@
-# Imported from Chimera Linux cports: /tmp/claude-1000/-stuff-git-dkbuild/d8b7a1e7-c48c-4fe9-b3a3-e71798cac65d/scratchpad/cports-full/main/minizip/template.py
-# cports is BSD-2-Clause, Copyright (c) Chimera Linux contributors.
-# DRAFT, made by `dkbuild import-cbuild`: review every "TODO(cbuild)" and the
-# dependency names (they are Chimera's) before building.
+# cf. NOTES.md
 name = "minizip"
 version = "1.4"
-# 2026-12-25: 1.3.1 -> 1.4 (upstream minor release; the pre-rebuild update batch). Not built.
-release = 1
+release = 2
 summary = "Zip file manipulation library"
 license = "Zlib"
 homepage = "https://www.winimage.com/zLibDll/minizip.html"
@@ -18,6 +14,11 @@ source = [
 
 setup = '''
 cd contrib/minizip
+# 1.4's minizip.pc gives -I/usr/include, so <unzip.h> (assimp and others)
+# is not found; the headers are still in /usr/include/minizip. Back to
+# 1.3's -I${includedir}/minizip: both <unzip.h> and <minizip/unzip.h> work.
+sed -i 's|^Cflags: -I\${includedir}$|Cflags: -I${includedir}/minizip|' minizip.pc.in
+grep -qx 'Cflags: -I\${includedir}/minizip' minizip.pc.in
 autoreconf -if -W none
 %configure
 '''
