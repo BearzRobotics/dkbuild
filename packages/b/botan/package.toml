@@ -1,8 +1,6 @@
-# Imported from Chimera Linux cports: /tmp/claude-1000/-stuff-git-dkbuild/d8b7a1e7-c48c-4fe9-b3a3-e71798cac65d/scratchpad/cports-full/main/botan/template.py
-# cports is BSD-2-Clause, Copyright (c) Chimera Linux contributors.
+# cf. NOTES.md
 name = "botan"
 version = "3.14.1"
-# 2026-12-25: 3.11.1 -> 3.14.1 (upstream minor release; the pre-rebuild update batch). Not built.
 release = 1
 summary = "Crypto and TLS for C++"
 license = "BSD-2-Clause"
@@ -16,19 +14,19 @@ source = [
 
 setup = '''
 # libc++ 23 no longer brings in <algorithm> through other headers; botan's
-# headers (secmem.h, buffer_stuffer.h and others, some installed) use
+# headers and sources (some headers installed) use
 # std::copy, std::fill and the like without it, and std::terminate without
 # <exception>: every file that does gets the header
+lacking() { grep -rlE "$2" src --include='*.h' --include='*.cpp' | xargs -r grep -L "#include <$1>"; }
 add() {
-    for h in $(grep -rlE "$2" src --include='*.h' --include='*.cpp' | xargs -r grep -L "#include <$1>"); do
+    for h in $(lacking "$1" "$2"); do
         sed -i "0,/^#include/s//#include <$1>\\n#include/" "$h"
     done
+    # every file that uses them now has the header
+    test -z "$(lacking "$1" "$2")"
 }
 add algorithm 'std::(copy|fill|min|max|equal|sort|find|reverse|rotate|transform|all_of|any_of|none_of|ranges::)\b'
 add exception 'std::(terminate|exception_ptr|current_exception|rethrow_exception|uncaught_exceptions)\b'
-grep -q '^#include <algorithm>' src/lib/base/secmem.h
-grep -q '^#include <algorithm>' src/lib/utils/buffer_stuffer.h
-grep -q '^#include <exception>' src/lib/utils/mem_pool/mem_pool.cpp
 # its configure is a Python script
 ./configure.py \
     --prefix=/usr \
