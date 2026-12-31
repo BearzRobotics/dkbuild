@@ -491,6 +491,57 @@ fn parseChecked(arena: Allocator, text: []const u8, arch: []const u8, diag: *Dia
     return r;
 }
 
+/// A version in a source's `name` that its URL does not have: the name was left behind when the URL moved to a newer
+/// version (apache-tika's `name = "tika-server-standard-4.2.0.zip"` with a 4.3.0 URL; install then finds no such file).
+/// A version is digits with at least one dot (`4.2.0`), as a whole: not part of a longer run of digits and dots.
+/// Returns that version, or null. A name with its own version that the URL has too (heatshrink-0.4.1.zip) is fine.
+pub fn staleNameVersion(src: Source) ?[]const u8 {
+    if (src != .tarball) return null;
+    const n = src.tarball.name orelse return null;
+    var i: usize = 0;
+    while (i < n.len) {
+        if (!std.ascii.isDigit(n[i]) or (i > 0 and (std.ascii.isDigit(n[i - 1]) or n[i - 1] == '.'))) {
+            i += 1;
+            continue;
+        }
+        var j = i;
+        var dots: usize = 0;
+        while (j < n.len and (std.ascii.isDigit(n[j]) or (n[j] == '.' and j + 1 < n.len and std.ascii.isDigit(n[j + 1])))) : (j += 1) {
+            if (n[j] == '.') dots += 1;
+        }
+        if (dots > 0 and !hasVersion(src.tarball.url, n[i..j])) return n[i..j];
+        i = j;
+    }
+    return null;
+}
+
+/// Whether `s` has the version `v` as a whole: not inside a longer run of digits and dots (1.2.3 is not in 11.2.3).
+fn hasVersion(s: []const u8, v: []const u8) bool {
+    var from: usize = 0;
+    while (std.mem.indexOfPos(u8, s, from, v)) |at| : (from = at + 1) {
+        const before_ok = at == 0 or !(std.ascii.isDigit(s[at - 1]) or s[at - 1] == '.');
+        const end = at + v.len;
+        const after_ok = end == s.len or !(std.ascii.isDigit(s[end]) or (s[end] == '.' and end + 1 < s.len and std.ascii.isDigit(s[end + 1])));
+        if (before_ok and after_ok) return true;
+    }
+    return false;
+}
+
+test "staleNameVersion: a version in a source's name that its URL does not have" {
+    const tika: Source = .{ .tarball = .{ .url = "https://archive.apache.org/dist/tika/4.3.0/tika-server-standard-4.3.0.zip", .sha256 = "", .name = "tika-server-standard-4.2.0.zip" } };
+    try std.testing.expectEqualStrings("4.2.0", staleNameVersion(tika).?);
+    // a second source with its own version, in its URL too; a name without a version; no name
+    const hs: Source = .{ .tarball = .{ .url = "https://github.com/atomicobject/heatshrink/archive/refs/tags/v0.4.1.zip", .sha256 = "", .name = "heatshrink-0.4.1.zip" } };
+    try std.testing.expect(staleNameVersion(hs) == null);
+    const plain: Source = .{ .tarball = .{ .url = "https://example.org/x/1.2/x.zip", .sha256 = "", .name = "libbgcode.zip" } };
+    try std.testing.expect(staleNameVersion(plain) == null);
+    const none: Source = .{ .tarball = .{ .url = "https://example.org/x-1.2.tar.gz", .sha256 = "" } };
+    try std.testing.expect(staleNameVersion(none) == null);
+    // the whole run of digits and dots counts: 1.2 inside a URL's 11.2.3 is not 1.2.3
+    const part: Source = .{ .tarball = .{ .url = "https://example.org/x-11.2.3.tar.gz", .sha256 = "", .name = "x-1.2.3.tar.gz" } };
+    try std.testing.expectEqualStrings("1.2.3", staleNameVersion(part).?);
+}
+
 const source_shape = "'source' entries must look like { url = \"...\", sha256 = \"...\" } or { git = \"...\", tag = \"...\" }";
 
 fn parseSources(arena: Allocator, diag: *Diagnostic, root: *const toml.Table) cfg.Error![]const Source {

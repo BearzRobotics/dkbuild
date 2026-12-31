@@ -181,6 +181,14 @@ pub fn main(init: std.process.Init) !void {
             var all: std.ArrayList([]const u8) = .empty;
             for (t.recipes) |r| if (rest.len == 0 or contains(names.items, r.name)) try all.append(arena, r.name);
             _ = try t.order(arena, all.items, &problems);
+            // A source's file name that still carries an older version than its URL (a version bump that missed it).
+            for (t.recipes) |r| {
+                if (rest.len > 0 and !contains(names.items, r.name)) continue;
+                for (r.source) |src| if (recipe.staleNameVersion(src)) |v| try problems.append(arena, .{
+                    .where = r.name,
+                    .message = try std.fmt.allocPrint(arena, "source name '{s}' has version {s}, which its url ({s}) does not: left from an older version?", .{ src.tarball.name.?, v, src.tarball.url }),
+                });
+            }
         }
         if (problems.items.len == 0) {
             std.debug.print("{d} recipe(s) ok\n", .{checked});

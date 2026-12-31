@@ -144,6 +144,9 @@ const texts = [_]struct { name: []const u8, text: []const u8 }{
     \\package name published by two recipes is an error. A file given by path is only parsed. A dependency that no
     \\recipe provides is not an error (it comes from the build machine).
     \\
+    \\A source whose `name` carries a version its url does not have is an error: the name was left behind by a version bump
+    \\(tika-server-standard-4.2.0.zip for a 4.3.0 url), and the build would look for a file of that name.
+    \\
     \\EXAMPLES:
     \\    dkbuild check              every recipe
     \\    dkbuild check zstd xz      two recipes, by name
