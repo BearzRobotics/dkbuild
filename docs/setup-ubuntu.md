@@ -280,7 +280,7 @@ Everything the build needs that is not in git:
 | `zig` 0.17.1 | on the PATH | Builds dkbuild, and fetches Zig dependencies for recipes with the `zigdeps` option. |
 | `go`, `cargo` | on the PATH | Vendor Go modules and Rust crates for recipes with `godeps` and `cargodeps` (fetch time only). |
 | `cache/` (optional) | the project's `cache/` | Copy it over (or from a source ISO, when there is one) and nothing is downloaded again: every source tarball and vendored dependency is in it, named by checksum. |
-| `lzip` and the other host tools | `apt install` | See section 2. `dkbuild doctor` lists most of what is missing (it does not check for `lzip`, `go` or `cargo`). |
+| `lzip` and the other host tools | `apt install` | See section 2. `dkbuild doctor` lists most of what is missing (it does not check for `go` or `cargo`). |
 
 Then:
 
