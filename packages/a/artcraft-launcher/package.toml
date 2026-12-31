@@ -1,18 +1,6 @@
-# artcraft-launcher: part of the Craft App Suite (storytold), pure Rust on egui/wgpu. Install, update and launch the Craft App Suite
-# Crates vendored on the host (cargodeps), git dependencies included (storytold/craft-libs, the
-# storytold forks of egui and winit, winprint.rs which is Windows only but in Cargo.lock).
-# Optional build input included: craft-fonts at the commit upstream's CI uses (CRAFT_FONTS_DIR,
-# embedded in the binary) -- not used by this app. Both unpack as further sources in /build.
-# Windowing (Wayland, X11, xkbcommon) and the GPU (Vulkan, EGL) are opened at run time, so they
-# are run-time dependencies, as for alacritty.
-# Generated from the wordcraft recipe's pattern; source edits: none. Not built yet when written.
-# drop-unused-patches.patch (Cargo.toml and Cargo.lock): the egui fork [patch] entries no member uses
-# (egui_demo_lib, egui_inspection, ...) are removed, as cargo vendor leaves those crates out and the
-# offline build then failed in cargo ("patch location ... does not contain packages matching
-# egui_demo_lib").
+# cf. NOTES.md
 name = "artcraft-launcher"
 version = "0.21.3"
-# 2026-12-25: 0.19.2 -> 0.21.3 (upstream minor release; the pre-rebuild update batch). Not built.
 release = 1
 summary = "Install, update and launch the Craft App Suite"
 license = "MIT OR Apache-2.0"
@@ -25,10 +13,72 @@ patches = ["drop-unused-patches.patch"]
 
 source = [
     { url = "https://github.com/storytold/craft-launcher/archive/refs/tags/v0.21.3.tar.gz", sha256 = "c534ef9019902460542a24cb7aa5a99c54f971205d559328868f4ae241ab66e4" },
+    # the signed app catalog and the icons it names, which build.rs downloads (cf. NOTES.md: the catalog's URL has no version)
+    { url = "https://getartcraft.com/launcher-catalog.toml", sha256 = "e02c193c261a10ec6d5eb220def6076b865a16cbf6140389b1f52deda6e68b87", unpack = false },
+    { url = "https://getartcraft.com/launcher-catalog.toml.sig", sha256 = "f5418e1605471cb5299f8411617dc1dbfcb8ea003e0a7193ff4191cd9d4c4a31", unpack = false },
+    { url = "https://getartcraft.com/launcher-app-icons/photocraft-f1afe9ccdb125a34089babecb6c1533f3fbf41ddffe81e0856f158c5b5fb9389.png", sha256 = "f1afe9ccdb125a34089babecb6c1533f3fbf41ddffe81e0856f158c5b5fb9389", unpack = false, name = "launcher-app-icons--photocraft-f1afe9ccdb125a34089babecb6c1533f3fbf41ddffe81e0856f158c5b5fb9389.png" },
+    { url = "https://getartcraft.com/launcher-nightly-icons/photocraft-7a79aff027f9f95cef0edc0a84ce3791af302b6351ebca4d0e736477e3b3f031.png", sha256 = "7a79aff027f9f95cef0edc0a84ce3791af302b6351ebca4d0e736477e3b3f031", unpack = false, name = "launcher-nightly-icons--photocraft-7a79aff027f9f95cef0edc0a84ce3791af302b6351ebca4d0e736477e3b3f031.png" },
+    { url = "https://getartcraft.com/launcher-app-icons/vectorcraft-47f2061e3683ba8e7241c4783ca02207d29dfef0a7c94cd0eb8ea0a88dfc0b1e.png", sha256 = "47f2061e3683ba8e7241c4783ca02207d29dfef0a7c94cd0eb8ea0a88dfc0b1e", unpack = false, name = "launcher-app-icons--vectorcraft-47f2061e3683ba8e7241c4783ca02207d29dfef0a7c94cd0eb8ea0a88dfc0b1e.png" },
+    { url = "https://getartcraft.com/launcher-nightly-icons/vectorcraft-68d27c1793ab4c33bf8908856f7eaa95b5eaa115b38c45c0b7fb95959ea5f04a.png", sha256 = "68d27c1793ab4c33bf8908856f7eaa95b5eaa115b38c45c0b7fb95959ea5f04a", unpack = false, name = "launcher-nightly-icons--vectorcraft-68d27c1793ab4c33bf8908856f7eaa95b5eaa115b38c45c0b7fb95959ea5f04a.png" },
+    { url = "https://getartcraft.com/launcher-app-icons/filmcraft-7ca8adb57a34d1f4bff8c7e976ac5fe73e69a89b4268d15b3b861c7e51c45a74.png", sha256 = "7ca8adb57a34d1f4bff8c7e976ac5fe73e69a89b4268d15b3b861c7e51c45a74", unpack = false, name = "launcher-app-icons--filmcraft-7ca8adb57a34d1f4bff8c7e976ac5fe73e69a89b4268d15b3b861c7e51c45a74.png" },
+    { url = "https://getartcraft.com/launcher-nightly-icons/filmcraft-c7ce8e39916e52c8b9a69176d1ee36ce961616392eafd97e2bfd8294bd95f852.png", sha256 = "c7ce8e39916e52c8b9a69176d1ee36ce961616392eafd97e2bfd8294bd95f852", unpack = false, name = "launcher-nightly-icons--filmcraft-c7ce8e39916e52c8b9a69176d1ee36ce961616392eafd97e2bfd8294bd95f852.png" },
+    { url = "https://getartcraft.com/launcher-app-icons/lightcraft-a1fc54a714b769fa627eb44b0dcc1230e5fc3643890fd3504811b4c05c4a913a.png", sha256 = "a1fc54a714b769fa627eb44b0dcc1230e5fc3643890fd3504811b4c05c4a913a", unpack = false, name = "launcher-app-icons--lightcraft-a1fc54a714b769fa627eb44b0dcc1230e5fc3643890fd3504811b4c05c4a913a.png" },
+    { url = "https://getartcraft.com/launcher-nightly-icons/lightcraft-4cbf4c1353702f5168a121040a448e8ff05bf2896c5ba4819ea64ddc805e0d82.png", sha256 = "4cbf4c1353702f5168a121040a448e8ff05bf2896c5ba4819ea64ddc805e0d82", unpack = false, name = "launcher-nightly-icons--lightcraft-4cbf4c1353702f5168a121040a448e8ff05bf2896c5ba4819ea64ddc805e0d82.png" },
+    { url = "https://getartcraft.com/launcher-app-icons/pdfcraft-1933bbeaea290497facd328e917dafcc433d0c0caa9f1e207aa45ac1e430898c.png", sha256 = "1933bbeaea290497facd328e917dafcc433d0c0caa9f1e207aa45ac1e430898c", unpack = false, name = "launcher-app-icons--pdfcraft-1933bbeaea290497facd328e917dafcc433d0c0caa9f1e207aa45ac1e430898c.png" },
+    { url = "https://getartcraft.com/launcher-nightly-icons/pdfcraft-17917f9944c59d1e99a1f3adc70c631ea60b518342630431d37f2e621ab040b7.png", sha256 = "17917f9944c59d1e99a1f3adc70c631ea60b518342630431d37f2e621ab040b7", unpack = false, name = "launcher-nightly-icons--pdfcraft-17917f9944c59d1e99a1f3adc70c631ea60b518342630431d37f2e621ab040b7.png" },
+    { url = "https://getartcraft.com/launcher-app-icons/effectcraft-4ad7caa4f43b4cbf3bcddda0ed23e471d392efbe8d0b4ce18107b5849f20dd2d.png", sha256 = "4ad7caa4f43b4cbf3bcddda0ed23e471d392efbe8d0b4ce18107b5849f20dd2d", unpack = false, name = "launcher-app-icons--effectcraft-4ad7caa4f43b4cbf3bcddda0ed23e471d392efbe8d0b4ce18107b5849f20dd2d.png" },
+    { url = "https://getartcraft.com/launcher-nightly-icons/effectcraft-5757169f851ac1c5ac18f33c1307284a3bb4ad122b204569f92c2ac1232bac2d.png", sha256 = "5757169f851ac1c5ac18f33c1307284a3bb4ad122b204569f92c2ac1232bac2d", unpack = false, name = "launcher-nightly-icons--effectcraft-5757169f851ac1c5ac18f33c1307284a3bb4ad122b204569f92c2ac1232bac2d.png" },
+    { url = "https://getartcraft.com/launcher-app-icons/anicraft-e6754980d8a2a4acd429f6e3e3ba5569c4a761a45102a81d7edc0ef35210ce47.png", sha256 = "e6754980d8a2a4acd429f6e3e3ba5569c4a761a45102a81d7edc0ef35210ce47", unpack = false, name = "launcher-app-icons--anicraft-e6754980d8a2a4acd429f6e3e3ba5569c4a761a45102a81d7edc0ef35210ce47.png" },
+    { url = "https://getartcraft.com/launcher-nightly-icons/anicraft-e46eb655eb78eac679d0fc022a71da8d9c75929fba24bfef15ed3c8df77aac5c.png", sha256 = "e46eb655eb78eac679d0fc022a71da8d9c75929fba24bfef15ed3c8df77aac5c", unpack = false, name = "launcher-nightly-icons--anicraft-e46eb655eb78eac679d0fc022a71da8d9c75929fba24bfef15ed3c8df77aac5c.png" },
+    { url = "https://getartcraft.com/launcher-app-icons/designcraft-0895763da92947cb6b1d38a018a6c7ffcda1cbb714a58f2e9bc08e0e2a2b94b4.png", sha256 = "0895763da92947cb6b1d38a018a6c7ffcda1cbb714a58f2e9bc08e0e2a2b94b4", unpack = false, name = "launcher-app-icons--designcraft-0895763da92947cb6b1d38a018a6c7ffcda1cbb714a58f2e9bc08e0e2a2b94b4.png" },
+    { url = "https://getartcraft.com/launcher-nightly-icons/designcraft-1097f4b6db9e405d4e53e68f2c14c08bf3a25e12b726608450320c6f8027be26.png", sha256 = "1097f4b6db9e405d4e53e68f2c14c08bf3a25e12b726608450320c6f8027be26", unpack = false, name = "launcher-nightly-icons--designcraft-1097f4b6db9e405d4e53e68f2c14c08bf3a25e12b726608450320c6f8027be26.png" },
+    { url = "https://getartcraft.com/launcher-app-icons/figcraft-13d5236adb30c2bd4ff3eb7bcb7bb5a70d8de2ef36a81a5ffaf43ea171c7f51b.png", sha256 = "13d5236adb30c2bd4ff3eb7bcb7bb5a70d8de2ef36a81a5ffaf43ea171c7f51b", unpack = false, name = "launcher-app-icons--figcraft-13d5236adb30c2bd4ff3eb7bcb7bb5a70d8de2ef36a81a5ffaf43ea171c7f51b.png" },
+    { url = "https://getartcraft.com/launcher-nightly-icons/figcraft-608a1f6a1ccc692462ed7c7bbe83a2a1f046687f3c81e8ee4a1b964fa27481dd.png", sha256 = "608a1f6a1ccc692462ed7c7bbe83a2a1f046687f3c81e8ee4a1b964fa27481dd", unpack = false, name = "launcher-nightly-icons--figcraft-608a1f6a1ccc692462ed7c7bbe83a2a1f046687f3c81e8ee4a1b964fa27481dd.png" },
+    { url = "https://getartcraft.com/launcher-app-icons/wordcraft-96505c7153c1b8a7e0cf0f90353fae669f4ed9de5524ba50ba99af79003cff43.png", sha256 = "96505c7153c1b8a7e0cf0f90353fae669f4ed9de5524ba50ba99af79003cff43", unpack = false, name = "launcher-app-icons--wordcraft-96505c7153c1b8a7e0cf0f90353fae669f4ed9de5524ba50ba99af79003cff43.png" },
+    { url = "https://getartcraft.com/launcher-nightly-icons/wordcraft-aee81c23c72532b8c410118975ee86997457c255207544f983aad7407b907cd6.png", sha256 = "aee81c23c72532b8c410118975ee86997457c255207544f983aad7407b907cd6", unpack = false, name = "launcher-nightly-icons--wordcraft-aee81c23c72532b8c410118975ee86997457c255207544f983aad7407b907cd6.png" },
+    { url = "https://getartcraft.com/launcher-app-icons/soundcraft-0e7f4f83d82f5539530f62f85ccf8717dcc00c6d25a3dba57e2a65111e3b248b.png", sha256 = "0e7f4f83d82f5539530f62f85ccf8717dcc00c6d25a3dba57e2a65111e3b248b", unpack = false, name = "launcher-app-icons--soundcraft-0e7f4f83d82f5539530f62f85ccf8717dcc00c6d25a3dba57e2a65111e3b248b.png" },
+    { url = "https://getartcraft.com/launcher-nightly-icons/soundcraft-ca83c788d997cbacda7cda918c40038a3009bc75752cc346293897f7fbbecd02.png", sha256 = "ca83c788d997cbacda7cda918c40038a3009bc75752cc346293897f7fbbecd02", unpack = false, name = "launcher-nightly-icons--soundcraft-ca83c788d997cbacda7cda918c40038a3009bc75752cc346293897f7fbbecd02.png" },
+    { url = "https://getartcraft.com/launcher-app-icons/deckcraft-1bf98b43bb0b21cb038ce063e71b9922e7f48c10d5b99afd046aa6c30642ca69.png", sha256 = "1bf98b43bb0b21cb038ce063e71b9922e7f48c10d5b99afd046aa6c30642ca69", unpack = false, name = "launcher-app-icons--deckcraft-1bf98b43bb0b21cb038ce063e71b9922e7f48c10d5b99afd046aa6c30642ca69.png" },
+    { url = "https://getartcraft.com/launcher-nightly-icons/deckcraft-d761b7edf348e1bcdaf09499258301f19b70a0d7f67ef7adb646a8ac6871929c.png", sha256 = "d761b7edf348e1bcdaf09499258301f19b70a0d7f67ef7adb646a8ac6871929c", unpack = false, name = "launcher-nightly-icons--deckcraft-d761b7edf348e1bcdaf09499258301f19b70a0d7f67ef7adb646a8ac6871929c.png" },
+    { url = "https://getartcraft.com/launcher-app-icons/cadcraft-c126ff5030d0a0f3e63f039bae81ca63ba71230da2e6fca54e08df1119ea3443.png", sha256 = "c126ff5030d0a0f3e63f039bae81ca63ba71230da2e6fca54e08df1119ea3443", unpack = false, name = "launcher-app-icons--cadcraft-c126ff5030d0a0f3e63f039bae81ca63ba71230da2e6fca54e08df1119ea3443.png" },
+    { url = "https://getartcraft.com/launcher-nightly-icons/cadcraft-f641c389f20ca341ed2c2b02b8734cd387a04fcf7c4a14eecb7ea7355dca2022.png", sha256 = "f641c389f20ca341ed2c2b02b8734cd387a04fcf7c4a14eecb7ea7355dca2022", unpack = false, name = "launcher-nightly-icons--cadcraft-f641c389f20ca341ed2c2b02b8734cd387a04fcf7c4a14eecb7ea7355dca2022.png" },
+    { url = "https://getartcraft.com/launcher-app-icons/gridcraft-01ef35442b8d466b52068fda67ab740309321c8bc813b62b9207dfc4116208e7.png", sha256 = "01ef35442b8d466b52068fda67ab740309321c8bc813b62b9207dfc4116208e7", unpack = false, name = "launcher-app-icons--gridcraft-01ef35442b8d466b52068fda67ab740309321c8bc813b62b9207dfc4116208e7.png" },
+    { url = "https://getartcraft.com/launcher-nightly-icons/gridcraft-bbcfc7457771f8b81b30209c14ef2488dc96dea8eea9e68164293850ce894dde.png", sha256 = "bbcfc7457771f8b81b30209c14ef2488dc96dea8eea9e68164293850ce894dde", unpack = false, name = "launcher-nightly-icons--gridcraft-bbcfc7457771f8b81b30209c14ef2488dc96dea8eea9e68164293850ce894dde.png" },
+    { url = "https://getartcraft.com/launcher-app-icons/texturecraft-ac629a038a215a13d86172286142502b6efd17618869652050f291d9745346d2.png", sha256 = "ac629a038a215a13d86172286142502b6efd17618869652050f291d9745346d2", unpack = false, name = "launcher-app-icons--texturecraft-ac629a038a215a13d86172286142502b6efd17618869652050f291d9745346d2.png" },
+    { url = "https://getartcraft.com/launcher-nightly-icons/texturecraft-3c94c9cb7aba962e418794c713b220628697b552f18eef6137c46f620d93942d.png", sha256 = "3c94c9cb7aba962e418794c713b220628697b552f18eef6137c46f620d93942d", unpack = false, name = "launcher-nightly-icons--texturecraft-3c94c9cb7aba962e418794c713b220628697b552f18eef6137c46f620d93942d.png" },
+    { url = "https://getartcraft.com/launcher-app-icons/materialcraft-2844f2a4cf2b1d06c7eeaec8bddf13c69a0a1c3356e6767e8e97eb6b540a2c7c.png", sha256 = "2844f2a4cf2b1d06c7eeaec8bddf13c69a0a1c3356e6767e8e97eb6b540a2c7c", unpack = false, name = "launcher-app-icons--materialcraft-2844f2a4cf2b1d06c7eeaec8bddf13c69a0a1c3356e6767e8e97eb6b540a2c7c.png" },
+    { url = "https://getartcraft.com/launcher-nightly-icons/materialcraft-875afae930a2bb0eac8d55fb427d11b8031ca79650d4b8a8d861e9cd45dec34e.png", sha256 = "875afae930a2bb0eac8d55fb427d11b8031ca79650d4b8a8d861e9cd45dec34e", unpack = false, name = "launcher-nightly-icons--materialcraft-875afae930a2bb0eac8d55fb427d11b8031ca79650d4b8a8d861e9cd45dec34e.png" },
+    { url = "https://getartcraft.com/launcher-app-icons/craft-anything-ddab399079b3a0a28a6584fb2ffd209bb0407896f20a8084551b5feb3060deb1.png", sha256 = "ddab399079b3a0a28a6584fb2ffd209bb0407896f20a8084551b5feb3060deb1", unpack = false, name = "launcher-app-icons--craft-anything-ddab399079b3a0a28a6584fb2ffd209bb0407896f20a8084551b5feb3060deb1.png" },
+    { url = "https://getartcraft.com/launcher-nightly-icons/craft-anything-779d6098244ba0e51cdf2f1edced7f48fb5562c82b28e16f0c608acb4fdfee2d.png", sha256 = "779d6098244ba0e51cdf2f1edced7f48fb5562c82b28e16f0c608acb4fdfee2d", unpack = false, name = "launcher-nightly-icons--craft-anything-779d6098244ba0e51cdf2f1edced7f48fb5562c82b28e16f0c608acb4fdfee2d.png" },
+    { url = "https://getartcraft.com/launcher-app-icons/stencilcraft-fd5c87367d12c6146d5620afcdd195f8c05dfedffbb4648457966dfb4566ab20.png", sha256 = "fd5c87367d12c6146d5620afcdd195f8c05dfedffbb4648457966dfb4566ab20", unpack = false, name = "launcher-app-icons--stencilcraft-fd5c87367d12c6146d5620afcdd195f8c05dfedffbb4648457966dfb4566ab20.png" },
+    { url = "https://getartcraft.com/launcher-nightly-icons/stencilcraft-095530b6a9d5349cddcb3ab252d3e0a936bbbd1f13ea2a4f2252e2aeda84fa46.png", sha256 = "095530b6a9d5349cddcb3ab252d3e0a936bbbd1f13ea2a4f2252e2aeda84fa46", unpack = false, name = "launcher-nightly-icons--stencilcraft-095530b6a9d5349cddcb3ab252d3e0a936bbbd1f13ea2a4f2252e2aeda84fa46.png" },
+    { url = "https://getartcraft.com/launcher-app-icons/loopcraft-76e9603dc07b83c35d99e4a0e54d31ee6a0dd0272756421ef60b3e8c4b1c83ac.png", sha256 = "76e9603dc07b83c35d99e4a0e54d31ee6a0dd0272756421ef60b3e8c4b1c83ac", unpack = false, name = "launcher-app-icons--loopcraft-76e9603dc07b83c35d99e4a0e54d31ee6a0dd0272756421ef60b3e8c4b1c83ac.png" },
+    { url = "https://getartcraft.com/launcher-nightly-icons/loopcraft-3502d5cf686d54cbb94a75d372208f2c2ff7150f981a861c38a880a6a803ad8e.png", sha256 = "3502d5cf686d54cbb94a75d372208f2c2ff7150f981a861c38a880a6a803ad8e", unpack = false, name = "launcher-nightly-icons--loopcraft-3502d5cf686d54cbb94a75d372208f2c2ff7150f981a861c38a880a6a803ad8e.png" },
+    { url = "https://getartcraft.com/launcher-app-icons/boxcraft-53968d2fc02b0d2354b0864546f401415635f260007021e88582b1b772988559.png", sha256 = "53968d2fc02b0d2354b0864546f401415635f260007021e88582b1b772988559", unpack = false, name = "launcher-app-icons--boxcraft-53968d2fc02b0d2354b0864546f401415635f260007021e88582b1b772988559.png" },
+    { url = "https://getartcraft.com/launcher-nightly-icons/boxcraft-c138afc3a2a757c077e6fc0e453dd9d3df01128193d7b16ca02ea3ac2df306af.png", sha256 = "c138afc3a2a757c077e6fc0e453dd9d3df01128193d7b16ca02ea3ac2df306af", unpack = false, name = "launcher-nightly-icons--boxcraft-c138afc3a2a757c077e6fc0e453dd9d3df01128193d7b16ca02ea3ac2df306af.png" },
+    { url = "https://getartcraft.com/launcher-app-icons/solidcraft-46e019499579b2f477228021dd91b187303921da5d4cd14f1002a10976cf0475.png", sha256 = "46e019499579b2f477228021dd91b187303921da5d4cd14f1002a10976cf0475", unpack = false, name = "launcher-app-icons--solidcraft-46e019499579b2f477228021dd91b187303921da5d4cd14f1002a10976cf0475.png" },
+    { url = "https://getartcraft.com/launcher-app-icons/mailcraft-dd0e62a27b0066ae5f461d5f829cfa143b49ca6a1b9dc9b47686818edd664bf7.png", sha256 = "dd0e62a27b0066ae5f461d5f829cfa143b49ca6a1b9dc9b47686818edd664bf7", unpack = false, name = "launcher-app-icons--mailcraft-dd0e62a27b0066ae5f461d5f829cfa143b49ca6a1b9dc9b47686818edd664bf7.png" },
+    { url = "https://getartcraft.com/launcher-app-icons/notecraft-d0f570ddb8d9509760631a429bd14b2fa9ebc71bbfeb8321d6d11747cf4676c9.png", sha256 = "d0f570ddb8d9509760631a429bd14b2fa9ebc71bbfeb8321d6d11747cf4676c9", unpack = false, name = "launcher-app-icons--notecraft-d0f570ddb8d9509760631a429bd14b2fa9ebc71bbfeb8321d6d11747cf4676c9.png" },
 ]
 
 environment = '''
 export CARGO_HOME=/tmp/cargo-home CARGO_NET_OFFLINE=true
+# build.rs reads the catalog and the icons from here instead of getartcraft.com (setup lays them out)
+export ARTCRAFT_CATALOG_DIR=/build/artcraft-catalog
+'''
+setup = '''
+c=$ARTCRAFT_CATALOG_DIR
+mkdir -p "$c/launcher-app-icons" "$c/launcher-nightly-icons"
+cp /build/sources/launcher-catalog.toml /build/sources/launcher-catalog.toml.sig "$c/"
+# sources named <directory>--<file>
+for f in /build/sources/launcher-*-icons--*.png; do
+    b=${f##*/}
+    cp "$f" "$c/${b%%--*}/${b#*--}"
+done
+# every app icon the catalog names is there (build.rs stops at the first missing one; a missing nightly icon falls
+# back to assets/nightly-icons)
+test "$(ls "$c/launcher-app-icons" | wc -l)" -eq "$(grep -c '^icon_url = ' "$c/launcher-catalog.toml")"
+test "$(ls "$c/launcher-nightly-icons" | wc -l)" -eq "$(grep -c '^nightly_icon_url = ' "$c/launcher-catalog.toml")"
 '''
 build = '''
 cargo build --release --frozen --offline --locked -j $jobs -p artcraft-launcher
