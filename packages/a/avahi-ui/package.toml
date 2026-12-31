@@ -1,20 +1,11 @@
-# Avahi's GTK and Python parts: libavahi-ui-gtk3 (service browsing dialogs for
-# GTK programs), the bssh/bvnc/bshell browsers, avahi-discover and
-# avahi-bookmarks, the avahi Python modules, and the GObject introspection
-# data of libavahi-gobject. A separate recipe because building them in avahi
-# itself would make a cycle (cups builds against avahi, gtk+3 against cups),
-# as poppler-qt6 is split from poppler. The same avahi source, configured with
-# them on; only these parts are installed (the rest is avahi's).
+# cf. NOTES.md
 name = "avahi-ui"
 version = "0.8"
-# r3 (2026-12-25, the user: build the parts that were left out): the service-type database (/usr/lib/avahi/service-types.db: service
-#   types by name, for avahi-browse and avahi-discover), which avahi builds only with Python and gdbm both on: python-gdbm writes it at
-#   build time and avahi-discover reads it through dbm. And the manual pages of these programs (shipped made; xmltoman stays off).
 release = 3
 summary = "Avahi GTK dialogs, service browsers and Python bindings"
 license = "LGPL-2.1-or-later"
 homepage = "https://avahi.org"
-hostdeps = ["autoconf", "automake", "libtool", "pkgconf", "gettext", "python", "python-gobject", "python-dbus", "gobject-introspection", "glib-devel", "python-gdbm"]
+hostdeps = ["autoconf", "automake", "libtool", "pkgconf", "gettext", "python", "python-gobject", "python-dbus", "gobject-introspection", "glib-devel", "python-gdbm", "xmltoman"]
 builddeps = ["avahi-devel", "dbus-devel", "gdbm-devel", "libexpat-devel", "glib-devel", "libcap-devel", "libdaemon-devel", "libevent-devel", "gtk+3-devel", "gobject-introspection", "python-devel"]
 rundeps = ["avahi", "python", "python-gdbm", "python-gobject", "python-dbus", "gtk+3"]
 options = ["!check"]
@@ -39,7 +30,7 @@ autoreconf -if
     --disable-doxygen-doc \
     --enable-python --enable-pygobject \
     --enable-introspection \
-    --disable-xmltoman --enable-manpages \
+    --enable-xmltoman --enable-manpages \
     --enable-glib --enable-gobject \
     --enable-libevent \
     --enable-compat-libdns_sd \
@@ -52,6 +43,8 @@ autoreconf -if
     --with-dbus-system-socket=unix:path=/run/dbus/system_bus_socket \
     --without-systemdsystemunitdir \
     ssp_cv_lib=no
+# avahi-discover.1 and bssh.1 come only as XML in the release tarball: configure must have found xmltoman
+grep -qF 'S["USE_XMLTOMAN_TRUE"]=""' config.status
 '''
 build = '''
 %make
