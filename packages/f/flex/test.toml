@@ -4,3 +4,26 @@
 name = "makes a scanner"
 run = "printf '%%%%\\n.|\\\\n ;\\n%%%%\\n' > l.l && flex -o l.c l.l && test -s l.c && echo ok"
 expect = "ok"
+
+# flex 2.7 sized %array's yytext by BUFSIZ, 1024 on musl, and selinux-policy's long tokens stopped with "token too large,
+# exceeds YYLMAX" (flex r2 makes it at least 8192)
+[[test]]
+name = "a 5000-character token in an %array scanner"
+needs = ["llvm-clang"]
+run = '''
+cat > l.l <<'END'
+%option noyywrap
+%array
+%%
+[a]+    printf("%d\n", (int)yyleng);
+\n      ;
+%%
+int main(void) { return yylex(); }
+END
+flex -o l.c l.l
+cc -o l l.c
+head -c 5000 /dev/zero | tr '\0' a > in
+echo >> in
+./l < in
+'''
+expect = "5000"

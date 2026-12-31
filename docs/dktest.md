@@ -59,4 +59,9 @@ The first run on the test machine (2026-12-28, 1610 packages, 2253 checks) found
   `scan-view` waits for llvm's next rebuild: a release bump of llvm alone would rebuild it and what builds against it.
 - xrandr's `xkeystone` needs nickle: nickle is packaged, and xkeystone is in xrandr-keystone, which depends on it (r3).
 
+The generic checks added on 2026-12-30 (main Perl and Python modules load; shell scripts exec paths that are there;
+`--headers`, opt in, compiles each installed header on its own) found on the build server: python-uharfbuzz built for
+python3.14, setools' `setoolsgui` without PyQt6, and lilv's Python binding opening `liblilv-0.so`, which only lilv-devel
+installs.
+
 dktest itself called apk without `--no-network`, so every query tried to refresh the repository indexes (dktest r2).

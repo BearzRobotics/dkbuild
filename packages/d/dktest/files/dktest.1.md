@@ -6,7 +6,7 @@ NAME
 dktest - test the FenrirOS packages installed on this system
 
 SYNOPSIS
-dktest [--profile NAME]... [--no-generic] [--no-tests] [-v]... [--json FILE] [--timeout SECONDS] [PACKAGE...]
+dktest [--profile NAME]... [--no-generic] [--no-tests] [--headers] [-v]... [--json FILE] [--timeout SECONDS] [PACKAGE...]
 
 dktest --list [--profile NAME]... [PACKAGE...]
 
@@ -25,6 +25,9 @@ There are two kinds of check.
 - **interpreters**: each script in a bin directory names an interpreter that is there (for **#!/usr/bin/env NAME**, a NAME on PATH).
 - **links**: each symbolic link the package installs leads somewhere. A link into /etc that leads nowhere is a warning: it names a configuration file that is written when the package is set up.
 - **pkg-config**: each .pc file resolves with all it requires (when pkg-config is installed).
+- **script targets**: the absolute paths on each shell script's exec lines are there: the program a wrapper runs, the jar it hands to java. Only paths in /usr, /opt, /bin, /sbin and /lib that the shell would not expand are checked.
+- **modules**: the package's main Perl modules (in vendor_perl) and Python modules (in site-packages; for each top-level name, the modules nearest to it) load, in a private directory. A module that is not there, or a library a module opens by name that is not there, fails: the package names too few dependencies. A module that stops for another reason (no display, no device) is a warning. A package whose Python modules are in another python's directory fails: it was built for another python3 and needs a rebuild.
+- **headers**, only with **--headers**: each C and C++ header in /usr/include compiles on its own, as `#include <...>` with the cflags of the package's pkg-config files (a .h as C, then as C++). This is a heavy load, one compiler run per header (hours for a full system), so it is not done unless asked, and dktest warns before it starts. Headers that do not compile are warnings, always shown; a header that says with #error that it is only to be included through another is counted, not reported.
 
 **Package tests** are written for each package in TOML (see TEST FILES). Each test is a few lines of **sh** run in a new empty directory that is also its HOME and TMPDIR, with standard input from /dev/null, LC_ALL=C.UTF-8, NO_COLOR=1 and TERM=dumb. A test passes when its exit status and output are what the file says.
 
@@ -52,6 +55,9 @@ OPTIONS
 
 **--lint** [FILE...]
 : check test files (by default all of them) and run nothing.
+
+**--headers**
+: also compile every installed C/C++ header on its own (see **headers** above). A heavy load: one compiler run per header, hours for a full system. Use it with packages or a profile (**dktest --headers -p dev**, **dktest --headers zlib-ng-compat-devel**).
 
 TEST FILES
 The tests of package NAME are in /usr/share/dktest/tests/NAME.toml. They come from the recipe (packages/<letter>/NAME/test.toml in dkbuild). A file of the same name in /etc/dktest/tests.d replaces the shipped one, and other files there add tests of your own.

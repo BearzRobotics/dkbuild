@@ -4,7 +4,9 @@
 # Two kinds of check:
 #   generic  made from each installed package's own file list, for every package: its programs and libraries find every
 #            library they need (musl's loader, which runs nothing of theirs), its scripts' interpreters are there, its
-#            symbolic links lead somewhere, and its pkg-config files resolve.
+#            symbolic links lead somewhere, the absolute paths its shell scripts exec are there, its pkg-config files
+#            resolve, and its main Perl and Python modules load. With --headers (heavy: one compiler run per header), its
+#            C and C++ headers also compile on their own.
 #   tests    each recipe's test.toml (packages/<letter>/<name>/test.toml in dkbuild, installed in /usr/share/dktest/tests):
 #            commands run with sh in a private directory, with what they must print and return.
 # Nothing is run as root unless dktest is, and a test that needs root says so and is skipped otherwise.
@@ -34,6 +36,7 @@ const opts = cli.parse({
 	timeout: {default: 60, help: "seconds a test may run, unless it sets its own"},
 	recipes: {default: "", help: "read the tests from a dkbuild tree (DIR/packages/*/*/test.toml) instead of the installed ones"},
 	lint: {default: false, help: "check test files (the arguments, or all of them) and run nothing"},
+	headers: {default: false, help: "also compile every installed C/C++ header on its own (heavy: one compiler run per header, hours for a full system)"},
 	packages: {positional: true, type: "list", help: "packages to test (default: every installed package)"},
 }, {name: "dktest", about: "Test the FenrirOS packages installed on this system (dktest ${VERSION})."})
 
@@ -322,7 +325,7 @@ fn report(kind, pkg, name, outcome, detail = "", seconds = 0.0) {
 		for (l in text.lines(detail)) {
 			print("        ${l}\n")
 		}
-	} else if (outcome == "warned" && opts.verbose > 0) {
+	} else if (outcome == "warned" && (opts.verbose > 0 || name == "headers")) {
 		print("WARNING: ${label}\n")
 		for (l in text.lines(detail)) {
 			print("        ${l}\n")
@@ -450,9 +453,44 @@ fn checkElf(pkg, files) {
 	}
 }
 
+const SHELLS = ["sh", "bash", "dash", "ash", "ksh", "mksh", "zsh"]
+const TARGET_ROOTS = ["/usr/", "/opt/", "/bin/", "/sbin/", "/lib/"]
+
+# The absolute paths on a shell script's exec lines that are not there: the program a wrapper runs and the files it hands
+# it (`exec java -jar /usr/share/tika-server/tika-server-standard-4.3.0.jar "$@"`). Only paths in the system's own
+# directories with nothing for the shell to expand; /etc, /var and /run hold what the administrator or the running system
+# makes.
+fn execTargets(f) {
+	var body = ""
+	try {
+		body = file.read(f)
+	} catch (e) {
+		return []
+	}
+	var out = []
+	for (line in text.lines(body)) {
+		var l = text.trim(line)
+		if (!text.startsWith(l, "exec ")) {
+			continue
+		}
+		for (w in text.split(l)) {
+			w = text.trimSuffix(text.trim(w, "\"'"), ";")
+			if (!inDirs(w, TARGET_ROOTS) || w =~ '[$*?`\[]') {
+				continue
+			}
+			if (!exists(w) && !(w in out)) {
+				list.push(out, w)
+			}
+		}
+	}
+	return out
+}
+
 fn checkScripts(pkg, files) {
 	var problems = []
+	var missingTargets = []
 	var seen = 0
+	var shells = 0
 	for (f in files) {
 		if (!inDirs(f, progDirs) || isLink(f) || !isFile(f)) {
 			continue
@@ -490,6 +528,12 @@ fn checkScripts(pkg, files) {
 		} else if (!exists(interp)) {
 			list.push(problems, "${f}: #!${first}: no ${interp}")
 		}
+		if (interp != null && path.base(interp) in SHELLS) {
+			shells += 1
+			for (t in execTargets(f)) {
+				list.push(missingTargets, "${f}: exec names ${t}, which is not there")
+			}
+		}
 	}
 	if (seen == 0) {
 		return
@@ -498,6 +542,11 @@ fn checkScripts(pkg, files) {
 		report("generic", pkg, "interpreters", "failed", text.join(problems, "\n"))
 	} else {
 		report("generic", pkg, "interpreters", "passed", "${seen} script(s)")
+	}
+	if (len(missingTargets) > 0) {
+		report("generic", pkg, "script targets", "failed", text.join(missingTargets, "\n"))
+	} else if (shells > 0) {
+		report("generic", pkg, "script targets", "passed", "${shells} shell script(s)")
 	}
 }
 
@@ -543,12 +592,7 @@ fn checkPkgConfig(pkg, files) {
 	if (pkgconfig == null) {
 		return
 	}
-	var names = []
-	for (f in files) {
-		if (path.ext(f) == ".pc" && (text.startsWith(f, "/usr/lib/pkgconfig/") || text.startsWith(f, "/usr/share/pkgconfig/"))) {
-			list.push(names, path.stem(f))
-		}
-	}
+	var names = pcNames(files)
 	if (len(names) == 0) {
 		return
 	}
@@ -563,6 +607,273 @@ fn checkPkgConfig(pkg, files) {
 		report("generic", pkg, "pkg-config", "failed", text.join(problems, "\n"))
 	} else {
 		report("generic", pkg, "pkg-config", "passed", "${len(names)} file(s)")
+	}
+}
+
+# the .pc names a package installs
+fn pcNames(files) {
+	var names = []
+	for (f in files) {
+		if (path.ext(f) == ".pc" && (text.startsWith(f, "/usr/lib/pkgconfig/") || text.startsWith(f, "/usr/share/pkgconfig/"))) {
+			list.push(names, path.stem(f))
+		}
+	}
+	return names
+}
+
+# Runs argv in a new empty directory that is also HOME and TMPDIR, with no input and a time limit (a test's, unless given).
+# A run that takes too long comes back with status -1.
+const SCRATCH = 'cd "$1" || exit 99; shift; exec "$@"'
+fn inScratch(argv, limit = null) {
+	var dir = $(mktemp -d "${env.TMPDIR orelse "/tmp"}/dktest.XXXXXX")
+	var r = null
+	try {
+		flow.timeout(limit orelse opts.timeout, fn() {
+			r = capture(env HOME=$dir TMPDIR=$dir LC_ALL=C.UTF-8 sh -c $SCRATCH sh $dir @argv < /dev/null)
+		})
+	} catch (e) {
+		r = {status: -1, out: "", err: e.message}
+	}
+	rm -rf $dir
+	return r
+}
+
+const perl = sys.which("perl")
+const python = sys.which("python3")
+# "python3.15": the directory of the python3 here, where its modules must be
+const pythonDir = python == null ? null : text.trim($(python3 -c "import sys; print('python%d.%d' % sys.version_info[:2])"))
+
+# For each top-level name, the modules nearest to it: the package's main modules (XML::Parser, not XML::Parser::Style::Tree;
+# google.protobuf, not google.protobuf.message). Submodules may load optional things that another package brings.
+fn mainModules(mods) {
+	var best = {}
+	for (m in mods) {
+		var parts = text.split(m, ".")
+		var top = parts[0]
+		if (!(top in best) || len(parts) < best[top].depth) {
+			best[top] = {depth: len(parts), names: [m]}
+		} else if (len(parts) == best[top].depth && !(m in best[top].names)) {
+			list.push(best[top].names, m)
+		}
+	}
+	var out = []
+	for (top in list.sort(list.keys(best))) {
+		out = out + best[top].names
+	}
+	return out
+}
+
+fn perlModules(files) {
+	var mods = []
+	for (f in files) {
+		var m = regex('^/usr/lib/perl5/[^/]+/vendor_perl/(.+)\.pm$').match(f)
+		if (m == null || text.startsWith(m[1], "auto/")) {
+			continue
+		}
+		list.push(mods, text.replace(m[1], "/", "."))
+	}
+	var out = []
+	for (m in mainModules(mods)) {
+		list.push(out, text.replace(m, ".", "::"))
+	}
+	return out
+}
+
+fn pythonModules(files) {
+	var mods = []
+	for (f in files) {
+		var m = regex('^/usr/lib/python3[^/]*/site-packages/(.+)$').match(f)
+		if (m == null) {
+			continue
+		}
+		var parts = text.split(m[1], "/")
+		var base = parts[len(parts) - 1]
+		var dirs = parts[0..len(parts) - 1]
+		var name = null
+		if (base == "__init__.py") {
+			if (len(dirs) == 0) {
+				continue
+			}
+			name = text.join(dirs, ".")
+		} else if (path.ext(base) == ".py") {
+			name = text.join(dirs + [path.stem(base)], ".")
+		} else if (path.ext(base) == ".so") {
+			name = text.join(dirs + [text.split(base, ".")[0]], ".")
+		} else {
+			continue
+		}
+		# not importable names (dist-info, data directories), and tests and private helpers; PyGObject's overrides
+		# (gi/overrides/NAME.py) are loaded by gi itself when gi.repository.NAME is, never imported on their own
+		var ok = !text.startsWith(name, "gi.overrides.")
+		for (p in text.split(name, ".")) {
+			if (p == "" || p =~ '[^A-Za-z0-9_]' || p =~ '^[0-9]' || text.startsWith(p, "__") || p in ["test", "tests", "conftest", "setup"]) {
+				ok = false
+			}
+		}
+		if (ok) {
+			list.push(mods, name)
+		}
+	}
+	return mainModules(list.unique(mods))
+}
+
+const PERL_LOAD = 'for my $m (@ARGV) { eval "require $m; 1" and next; my $e = $@; $e =~ s/\s+/ /g; print $m, "\t", ($e =~ /^Can.t (locate|load) / ? "missing" : "other"), "\t", $e, "\n" }'
+const PYTHON_LOAD = """
+import importlib, sys
+for m in sys.argv[1:]:
+    try:
+        importlib.import_module(m)
+    except ImportError as e:
+        print(m + "\\tmissing\\t" + " ".join(str(e).split()))
+    except OSError as e:
+        # ctypes cannot open a library the module loads by name
+        k = "missing" if ".so" in str(e) or "shared librar" in str(e) else "other"
+        print(m + "\\t" + k + "\\t" + type(e).__name__ + ": " + " ".join(str(e).split()))
+    except BaseException as e:
+        print(m + "\\tother\\t" + type(e).__name__ + ": " + " ".join(str(e).split()))
+"""
+
+# A module that cannot be found, or that needs a module or a library that is not there, fails: a package that names too few
+# dependencies (XML::Parser 2.61 needs File::ShareDir), or a binding that opens a library by a name only -devel installs. One that stops for another reason (no display, no device) is a warning.
+fn checkModules(pkg, files) {
+	var groups = []
+	if (perl != null) {
+		var mods = perlModules(files)
+		if (len(mods) > 0) {
+			list.push(groups, {lang: "Perl", mods: mods, argv: [perl, "-e", PERL_LOAD] + mods})
+		}
+	}
+	var problems = []
+	if (python != null) {
+		# a package built for another python: its modules are where this python3 does not look
+		var others = []
+		for (f in files) {
+			var m = regex('^/usr/lib/(python3\.[0-9]+)/site-packages/').match(f)
+			if (m != null && m[1] != pythonDir && !(m[1] in others)) {
+				list.push(others, m[1])
+			}
+		}
+		for (o in others) {
+			list.push(problems, "Python: built for ${o} (/usr/lib/${o}); python3 here is ${pythonDir}: the package needs a rebuild")
+		}
+		var mods = len(others) > 0 ? [] : pythonModules(files)
+		if (len(mods) > 0) {
+			list.push(groups, {lang: "Python", mods: mods, argv: [python, "-I", "-c", PYTHON_LOAD] + mods})
+		}
+	}
+	if (len(groups) == 0 && len(problems) == 0) {
+		return
+	}
+	var warnings = []
+	var count = 0
+	for (g in groups) {
+		count += len(g.mods)
+		var r = inScratch(g.argv)
+		for (l in text.lines(r.out)) {
+			var p = text.split(l, "\t", 3)
+			if (len(p) < 3) {
+				continue
+			}
+			if (p[1] == "missing") {
+				list.push(problems, "${g.lang} ${p[0]}: ${p[2]}")
+			} else {
+				list.push(warnings, "${g.lang} ${p[0]}: ${p[2]}")
+			}
+		}
+		if (r.status != 0) {
+			list.push(problems, "${g.lang}: the loader stopped (status ${r.status}): ${text.join(text.lines(r.err), " ")}")
+		}
+	}
+	if (len(warnings) > 0) {
+		report("generic", pkg, "modules (stopped for another reason)", "warned", text.join(warnings, "\n"))
+	}
+	if (len(problems) > 0) {
+		report("generic", pkg, "modules", "failed", text.join(problems, "\n"))
+	} else {
+		report("generic", pkg, "modules", "passed", "${count} module(s)")
+	}
+}
+
+const cc = sys.which("cc") orelse sys.which("clang")
+const cxx = sys.which("c++") orelse sys.which("clang++")
+const HEADER_EXTS = [".h", ".hh", ".hpp", ".hxx"]
+
+# Each header on its own, as a program would include it: `#include <REL>` with the cflags of the package's own .pc files,
+# REL counted from the -I directory that holds it (else /usr/include). A .h is tried as C, then as C++; the others as C++.
+# A header that says with #error that it must not be included directly is counted, not reported.
+const headerScript = """
+    flags=\$1; shift
+    for h do
+        case \$h in *.h) printf '#include <%s>\\n' "\$h" | "\$CC" \$flags -fsyntax-only -x c - >/dev/null 2>&1 && continue ;; esac
+        err=\$(printf '#include <%s>\\n' "\$h" | "\$CXX" \$flags -std=gnu++20 -fsyntax-only -x c++ - 2>&1) && continue
+        case \$err in *'#error'*|*'# error'*) printf '%s\\tdirect\\n' "\$h"; continue ;; esac
+        printf '%s\\t%s\\n' "\$h" "\$(printf '%s\\n' "\$err" | grep -m 2 'error:' | tr '\\n' ' ')"
+    done
+    """
+
+fn headerFiles(files) {
+	var out = []
+	for (f in files) {
+		if (text.startsWith(f, "/usr/include/") && path.ext(f) in HEADER_EXTS && !isLink(f) && isFile(f)) {
+			list.push(out, f)
+		}
+	}
+	return out
+}
+
+fn checkHeaders(pkg, files) {
+	if (cxx == null) {
+		return
+	}
+	var headers = headerFiles(files)
+	if (len(headers) == 0) {
+		return
+	}
+	var flags = ""
+	var pcs = pcNames(files)
+	if (pkgconfig != null && len(pcs) > 0) {
+		var r = capture($pkgconfig --cflags @pcs)
+		if (r.status == 0) {
+			flags = text.trim(r.out)
+		}
+	}
+	var dirs = ["/usr/include"]
+	for (w in text.split(flags)) {
+		if (text.startsWith(w, "-I")) {
+			list.push(dirs, path.clean(text.trimPrefix(w, "-I")))
+		}
+	}
+	var rels = []
+	for (h in headers) {
+		var best = ""
+		for (d in dirs) {
+			if (text.startsWith(h, d + "/") && len(d) > len(best)) {
+				best = d
+			}
+		}
+		list.push(rels, text.trimPrefix(h, best + "/"))
+	}
+	var problems = []
+	var direct = 0
+	for (chunk in list.chunk(rels, 200)) {
+		var r = inScratch(["env", "CC=${cc orelse cxx}", "CXX=${cxx}", "sh", "-c", headerScript, "sh", flags] + chunk, 3600)
+		for (l in text.lines(r.out)) {
+			var p = text.split(l, "\t", 2)
+			if (len(p) == 2 && p[1] == "direct") {
+				direct += 1
+			} else {
+				list.push(problems, text.replace(l, "\t", ": "))
+			}
+		}
+		if (r.status != 0) {
+			list.push(problems, "the compiler runs stopped (status ${r.status}): ${text.join(text.lines(r.err), " ")}")
+		}
+	}
+	var note = direct > 0 ? " (${direct} only to be included through another)" : ""
+	if (len(problems) > 0) {
+		report("generic", pkg, "headers", "warned", "${len(problems)} of ${len(headers)} do not compile on their own${note}:\n" + text.join(problems, "\n"))
+	} else {
+		report("generic", pkg, "headers", "passed", "${len(headers)} header(s)${note}")
 	}
 }
 
@@ -649,6 +960,18 @@ if (opts.generic) {
 		printErr("dktest: generic checks of ${len(wanted)} packages...\n")
 	}
 	var lists = fileLists(wanted)
+	if (opts.headers) {
+		var nh = 0
+		var np = 0
+		for (n in wanted) {
+			if (n in lists) {
+				var c = len(headerFiles(lists[n]))
+				nh += c
+				np += c > 0 ? 1 : 0
+			}
+		}
+		printErr("dktest: WARNING: --headers compiles ${nh} header(s) of ${np} package(s), one compiler run each: a heavy load that keeps a CPU busy for a long time (hours for a full system). Ctrl-C stops it.\n")
+	}
 	for (n in wanted) {
 		if (!(n in lists)) {
 			continue
@@ -658,6 +981,10 @@ if (opts.generic) {
 		checkScripts(n, files)
 		checkLinks(n, files)
 		checkPkgConfig(n, files)
+		checkModules(n, files)
+		if (opts.headers) {
+			checkHeaders(n, files)
+		}
 	}
 }
 for (s in suites) {
