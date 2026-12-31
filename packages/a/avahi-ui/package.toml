@@ -21,6 +21,12 @@ setup = '''
 # new default); avahi-browse reads the database with gdbm, so it is written with dbm.gnu.
 sed 's/^    import dbm$/    import dbm.gnu as dbm/' /build/sources/build-db > service-type-database/build-db
 grep -q '^    import dbm.gnu as dbm$' service-type-database/build-db
+# man/Makefile.am makes bssh.1, avahi-discover.1 and the bvnc.1 link only with GTK 2 (HAVE_GTK, three blocks), though
+# the programs are built with GTK 2 or 3 (HAVE_GTK2OR3); this build is GTK 3, so the pages were never made. Tied to the
+# programs' condition instead.
+sed -i 's/^if HAVE_GTK$/if HAVE_GTK2OR3/' man/Makefile.am
+test "$(grep -c '^if HAVE_GTK2OR3$' man/Makefile.am)" -eq 3
+! grep -q '^if HAVE_GTK$' man/Makefile.am
 autoreconf -if
 %configure \
     --disable-qt3 --disable-qt4 --disable-qt5 \

@@ -16,3 +16,7 @@ them on; only these parts are installed (the rest is avahi's).
   made, but avahi-discover.1 and bssh.1 only as XML (man/*.1.xml.in), and with xmltoman off they are not made. xmltoman
   is packaged now (hostdeps) and `--enable-xmltoman`, so every page is made from its XML; setup checks configure found
   it (`S["USE_XMLTOMAN_TRUE"]=""` in config.status: the automake conditional on). Not built.
+- 2026-12-31: with xmltoman the build still made no bssh.1 or avahi-discover.1: man/Makefile.am adds them, and the
+  bvnc.1 link, only under `if HAVE_GTK` (GTK 2), while bssh, bvnc and avahi-discover are built with GTK 2 or 3. setup
+  changes the three conditions to HAVE_GTK2OR3 (sed; grep counts all three and that no `if HAVE_GTK` is left). The
+  service-type database was made. Not built.
