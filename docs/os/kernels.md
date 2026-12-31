@@ -76,6 +76,16 @@ appends, and which also adds the previous kernel's `.old` entry with `optional`)
 (`apk add linux-lts`) and add a boot entry for it to `/boot/dklilo.conf` (copy an `image =` block, change the path and the label). It costs a second kernel in `/boot`
 and a rebuild of the modules; it is only as old as the LTS series is.
 
+## The kernel for ZFS: linux-zfs
+
+OpenZFS supports a kernel series some weeks after kernel.org releases it, and `linux` does not wait: it follows the newest
+stable series for its security fixes. `linux-zfs` is the same kernel (the same configuration) on the newest series OpenZFS
+supports, kept on that series' latest release; today `linux` is 7.4 and `linux-zfs` is 7.3, which kernel.org still
+maintains. ZFS's modules (`zfs-kmod`) are built for it, and the `zfs` package depends on it, so a system with ZFS always has a
+kernel its modules are for. Its files carry `-zfs` (`/boot/vmlinuz-7.3-FenrirOS-zfs`, `/usr/lib/modules/7.3.11-FenrirOS-zfs`),
+so it sits beside `linux` and `linux-lts`. The ISOs that offer a ZFS root (base, server, DKDE, rescue) boot `linux-zfs`, and
+an installed system keeps it. When an OpenZFS release supports the series `linux` is on, `linux-zfs` moves up to it.
+
 ## Two more kernels: debug and gaming
 
 Both are the same configuration as `linux` with options added, and both install **next to** `linux` (their names end in `-FenrirOS-debug` and `-FenrirOS-gaming`), so one is a menu entry away from the other.

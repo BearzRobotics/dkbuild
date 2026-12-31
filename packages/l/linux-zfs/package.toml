@@ -1,0 +1,91 @@
+# cf. NOTES.md
+name = "linux-zfs"
+version = "7.3.11"
+release = 1
+summary = "The Linux kernel, on the newest series OpenZFS supports, and its modules"
+license = "GPL-2.0-only WITH Linux-syscall-note"
+homepage = "https://kernel.org"
+archs = ["x86_64"]
+hostdeps = ["bc", "flex", "bison", "perl", "kmod", "pahole"]
+rundeps = ["kernel-keep"]
+builddeps = ["openssl-devel", "elfutils", "zlib-ng-compat-devel"]
+# The kernel compiles one small file per job, so it uses every core (-j limits
+# it); lower priority like llvm.
+options = ["!check", "!strip"]
+# out-of-tree modules (zfs-kmod) in /usr/lib/modules/<release>/extra: depmod
+triggers = ["/usr/lib/modules/*/extra"]
+
+source = [
+    { url = "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.11.tar.xz", sha256 = "8113b22d40f3b971283e134e5c666b3ad7f3874d9c1e9bbc0356ca3ff6cfc65e" },
+]
+
+# the configuration and its checks are linux's (files/ is a copy of linux's; cf. NOTES.md)
+setup = '''
+cp $pkgfiles/config .config
+# -zfs after linux's local version: this kernel's /boot files, module directory and build tree never share a name with linux's
+sed -i 's/^CONFIG_LOCALVERSION="\(.*\)"$/CONFIG_LOCALVERSION="\1-zfs"/' .config
+grep -qx 'CONFIG_LOCALVERSION="-FenrirOS-zfs"' .config
+sh scripts/kconfig/merge_config.sh -m .config $pkgfiles/hardware.config $pkgfiles/general.config > /tmp/merge-config.out 2>&1 || { cat /tmp/merge-config.out; exit 1; }
+make LLVM=1 olddefconfig
+# general.config (2026-12-02): every option it enables has to be on after olddefconfig (a dropped one means a dependency is missing)
+miss=''
+for o in $(sed -n 's/^CONFIG_\([A-Za-z0-9_]*\)=[ym]$/\1/p' $pkgfiles/general.config); do
+    grep -Eq "^CONFIG_$o=[ym]$" .config || miss="$miss $o"
+done
+[ -z "$miss" ] || { echo "kernel config: not enabled after olddefconfig (general.config):$miss"; exit 1; }
+# the HDA driver has to be a module (the =[ym] test above would also take a built-in one)
+grep -q '^CONFIG_SND_HDA_INTEL=m$' .config || { echo "kernel config: CONFIG_SND_HDA_INTEL is not a module"; exit 1; }
+for o in I2C_CHARDEV I2C_DESIGNWARE_PLATFORM PINCTRL_AMD PINCTRL_ALDERLAKE I2C_HID_ACPI HID_MULTITOUCH HID_ASUS MFD_INTEL_LPSS_PCI BT_HCIBTUSB SND_HDA_CODEC_REALTEK ASUS_WMI USB_VIDEO_CLASS MICROCODE DRM_AMDGPU HSA_AMD X86_AMD_PSTATE SENSORS_K10TEMP AMD_PMC DRM_NOUVEAU DRM_I915 DRM_XE HID_LOGITECH HID_PLAYSTATION ZRAM WIREGUARD USB4 NFT_LOG NFT_LIMIT NFT_REDIR NFT_QUOTA NFT_FLOW_OFFLOAD; do
+    grep -Eq "^CONFIG_$o=[ym]$" .config || { echo "kernel config: CONFIG_$o was not enabled (hardware.config)"; exit 1; }
+done
+# these have to be built in
+for o in RTC_HCTOSYS LP_CONSOLE PRINTER PARPORT PARPORT_PC CPU_FREQ_DEFAULT_GOV_SCHEDUTIL DETECT_HUNG_TASK \
+    SOFTLOCKUP_DETECTOR HARDLOCKUP_DETECTOR PSTORE EFI_VARS_PSTORE ACPI_APEI ACPI_APEI_GHES DYNAMIC_DEBUG \
+    FORTIFY_SOURCE HARDENED_USERCOPY SLAB_FREELIST_HARDENED SLAB_FREELIST_RANDOM; do
+    grep -qx "CONFIG_$o=y" .config || { echo "kernel config: CONFIG_$o is not built in (hardware.config)"; exit 1; }
+done
+'''
+build = '''
+nice -n 10 make LLVM=1 -j$jobs
+'''
+install = '''
+make LLVM=1 INSTALL_MOD_PATH=$pkgdir/usr INSTALL_MOD_STRIP=1 modules_install
+# /boot names carry the series (7.3 from 7.3.4), so two kernels coexist
+# and end in CONFIG_LOCALVERSION, which files/config sets: the one place for it
+kv=${version%.*}
+lv=$(sed -n 's/^CONFIG_LOCALVERSION="\(.*\)"$/\1/p' .config)
+test -n "$lv" || { echo "kernel config: CONFIG_LOCALVERSION is empty"; exit 1; }
+install -Dm644 arch/x86/boot/bzImage "$pkgdir/boot/vmlinuz-$kv$lv"
+install -Dm644 System.map "$pkgdir/boot/System.map-$kv$lv"
+install -Dm644 .config "$pkgdir/boot/config-$kv$lv"
+# a name of its own: linux installs snd-hda-intel.conf, and both kernels can be installed
+install -Dm644 $pkgfiles/modprobe-snd-hda-intel.conf "$pkgdir/usr/lib/modprobe.d/snd-hda-intel-zfs.conf"
+# build and source links point into the build tree
+rm -f "$pkgdir"/usr/lib/modules/*/build "$pkgdir"/usr/lib/modules/*/source
+# the build tree for out-of-tree modules (linux-devel): what `make -C <it>
+# M=<module>` needs, as distributions ship it (configuration and symbol
+# versions, the built scripts/, headers, objtool, x86's Makefiles, Kconfig)
+krel=$(make -s kernelrelease)
+# kernel-keep (the next upgrade keeps this kernel): the package's kernel files, for it to read; asking apk from an install script waits for apk's own lock
+install -d "$pkgdir/usr/lib/kernel-keep"
+printf '%s\n' "boot/vmlinuz-$kv$lv" "boot/System.map-$kv$lv" "boot/config-$kv$lv" "usr/lib/modules/$krel/modules.dep" > "$pkgdir/usr/lib/kernel-keep/linux-zfs.manifest"
+b="$pkgdir/usr/src/linux-$krel"
+install -Dt "$b" -m644 .config Makefile Module.symvers System.map
+install -Dt "$b/kernel" -m644 kernel/Makefile
+install -Dt "$b/arch/x86" -m644 arch/x86/Makefile arch/x86/Makefile_32.cpu
+install -Dt "$b/arch/x86/kernel" -m644 arch/x86/kernel/asm-offsets.s
+cp -a scripts include "$b/"
+cp -a arch/x86/include "$b/arch/x86/"
+install -Dt "$b/tools/objtool" tools/objtool/objtool
+find . -name 'Kconfig*' -not -path './debian/*' | while read -r k; do install -Dm644 "$k" "$b/$k"; done
+# object files and build leftovers in scripts/ are not needed
+find "$b/scripts" -name '*.o' -delete -o -name '.*.cmd' -delete
+ln -s "../../../src/linux-$krel" "$pkgdir/usr/lib/modules/$krel/build"
+test -x "$b/scripts/mod/modpost" && test -f "$b/Module.symvers"
+'''
+
+# the build tree ZFS's modules are built against (zfs-kmod)
+[subpackages.devel]
+summary = "Build tree for out-of-tree kernel modules"
+paths   = ["/usr/src", "/usr/lib/modules/*/build"]
+depends = ["linux-zfs"]
