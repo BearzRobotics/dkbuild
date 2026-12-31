@@ -95,6 +95,17 @@ pub const Image = struct {
     seat: []const u8 = "seatd",
     /// Any of "rootfs", "tar", "squashfs", "iso".
     output: []const []const u8,
+    /// Where the packages come from when the image is made (docs/custom-images.md): "local", this tree's
+    /// repo/<arch>/, and URLs of other repositories' Packages.adb (the FenrirOS repository, a friend's), in that
+    /// order of preference. Packages of a URL are downloaded only by `dkbuild image --fetch`, into
+    /// cache/images/<arch>/; making the image never uses the network. Their signing keys must be in keys/.
+    sources: []const []const u8 = &.{"local"},
+    /// A directory (relative to the image file's) copied over the root after the packages and the image's own
+    /// settings: /etc files, wallpapers, /etc/skel. Its files become root's.
+    overlay: []const u8 = "",
+    /// Shell commands (sh -e) run inside the finished root as a system (its own /proc and /dev; /tmp and /run
+    /// empty and not kept), after the overlay: enable a dksysconf task, make locales, set a default.
+    customize: []const u8 = "",
 };
 
 pub const Diagnostic = cfg.Diagnostic;
@@ -111,7 +122,7 @@ pub fn parse(arena: Allocator, text: []const u8, diag: *Diagnostic) Error!Image 
 
 fn parseChecked(arena: Allocator, text: []const u8, diag: *Diagnostic) cfg.Error!Image {
     const root = try cfg.parse(arena, text, diag);
-    try cfg.onlyKeys(arena, diag, root, &.{ "name", "arch", "packages", "exclude", "unwanted", "repositories", "services", "users", "hostname", "label", "autologin", "session", "issue", "target_issue", "welcome", "target_repositories", "console", "console_vts", "console_first", "login", "seat", "docs", "output" }, "");
+    try cfg.onlyKeys(arena, diag, root, &.{ "name", "arch", "packages", "exclude", "unwanted", "repositories", "services", "users", "hostname", "label", "autologin", "session", "issue", "target_issue", "welcome", "target_repositories", "console", "console_vts", "console_first", "login", "seat", "docs", "output", "sources", "overlay", "customize" }, "");
     var img: Image = .{
         .name = try cfg.reqString(arena, diag, root, "name"),
         .packages = try cfg.optStrings(arena, diag, root, "packages"),
@@ -122,6 +133,25 @@ fn parseChecked(arena: Allocator, text: []const u8, diag: *Diagnostic) cfg.Error
         .output = try cfg.optStrings(arena, diag, root, "output"),
     };
     if (try cfg.optString(arena, diag, root, "arch")) |a| img.arch = a;
+    if (root.get("sources") != null) {
+        img.sources = try cfg.optStrings(arena, diag, root, "sources");
+        if (img.sources.len == 0) return cfg.fail(arena, diag, "'sources' is empty; give \"local\" and/or repository URLs", .{});
+    }
+    for (img.sources, 0..) |src, k| {
+        if (!std.mem.eql(u8, src, "local") and !isRepoUrl(src))
+            return cfg.fail(arena, diag, "source '{s}': give \"local\" or the http(s) URL of a Packages.adb (no spaces or quotes)", .{src});
+        for (img.sources[0..k]) |earlier| if (std.mem.eql(u8, earlier, src))
+            return cfg.fail(arena, diag, "source '{s}' is given twice", .{src});
+    }
+    if (try cfg.optString(arena, diag, root, "overlay")) |o| {
+        if (o.len == 0 or std.mem.indexOfAny(u8, o, "\n\r") != null) return cfg.fail(arena, diag, "'overlay' must be a directory's path", .{});
+        img.overlay = o;
+    }
+    if (try cfg.optString(arena, diag, root, "customize")) |c| {
+        if (std.mem.trim(u8, c, " \t\r\n").len == 0) return cfg.fail(arena, diag, "'customize' is empty", .{});
+        if (std.mem.indexOfScalar(u8, c, 0) != null) return cfg.fail(arena, diag, "'customize' may not contain a NUL", .{});
+        img.customize = c;
+    }
     if (root.get("docs")) |v| switch (v) {
         .boolean => |d| img.docs = d,
         else => return cfg.fail(arena, diag, "'docs' must be true or false", .{}),
@@ -224,16 +254,69 @@ fn parseChecked(arena: Allocator, text: []const u8, diag: *Diagnostic) cfg.Error
     return img;
 }
 
+const w = struct {
+    fn add(a: Allocator, list: *std.ArrayList(u8), comptime fmt: []const u8, args: anytype) !void {
+        try list.appendSlice(a, try std.fmt.allocPrint(a, fmt, args));
+    }
+};
+
+/// `build` installs from the sources with no network: this tree's repository, and the cache of what
+/// `dkbuild image --fetch` downloaded from the others. `fetch` resolves the same packages with the network on, into a
+/// root that is thrown away, keeping every package it downloads (and the indexes) in the cache.
+pub const Mode = enum { build, fetch };
+
+/// apk's repository and cache options for the image's sources. Inside the sandbox /dkrepo is repo/<arch>/ and
+/// /dkcache is cache/images/<arch>/. An image of the local repository alone is made as before: no cache at all.
+fn repoArgs(arena: Allocator, img: Image, mode: Mode) Allocator.Error![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    for (img.sources) |src| {
+        if (std.mem.eql(u8, src, "local")) {
+            try out.appendSlice(arena, " --repository /dkrepo/Packages.adb");
+        } else try w.add(arena, &out, " --repository '{s}'", .{src});
+    }
+    switch (mode) {
+        .build => try out.appendSlice(arena, if (hasRemote(img)) " --no-network --cache-dir /dkcache" else " --no-network --no-cache"),
+        .fetch => try out.appendSlice(arena, " --cache-dir /dkcache --cache-packages --update-cache --no-scripts"),
+    }
+    return out.items;
+}
+
+/// The whole script of an image made without `customize` or `--chroot` (also what the tests read): packages,
+/// settings and overlay, outputs.
+pub fn script(arena: Allocator, img: Image) Allocator.Error![]const u8 {
+    var s: std.ArrayList(u8) = .empty;
+    try packagesPart(arena, &s, img, .build);
+    try configPart(arena, &s, img);
+    try outputPart(arena, &s, img);
+    return s.items;
+}
+
+/// The first run: the packages, then the image's settings and its overlay.
+pub fn prepareScript(arena: Allocator, img: Image) Allocator.Error![]const u8 {
+    var s: std.ArrayList(u8) = .empty;
+    try packagesPart(arena, &s, img, .build);
+    try configPart(arena, &s, img);
+    return s.items;
+}
+
+/// `dkbuild image --fetch`: only the packages, with the network, into a root that is thrown away.
+pub fn fetchScript(arena: Allocator, img: Image) Allocator.Error![]const u8 {
+    var s: std.ArrayList(u8) = .empty;
+    try packagesPart(arena, &s, img, .fetch);
+    return s.items;
+}
+
+/// The last run: what is made of the root.
+pub fn outputScript(arena: Allocator, img: Image) Allocator.Error![]const u8 {
+    var s: std.ArrayList(u8) = .empty;
+    try outputPart(arena, &s, img);
+    return s.items;
+}
+
 /// The script that makes the image, run in the sandbox. /target is the root
 /// being made, /dkrepo the repository (read-only), /dkkeys the trusted keys,
 /// /out the output directory.
-pub fn script(arena: Allocator, img: Image) Allocator.Error![]const u8 {
-    var s: std.ArrayList(u8) = .empty;
-    const w = struct {
-        fn add(a: Allocator, list: *std.ArrayList(u8), comptime fmt: []const u8, args: anytype) !void {
-            try list.appendSlice(a, try std.fmt.allocPrint(a, fmt, args));
-        }
-    };
+fn packagesPart(arena: Allocator, s: *std.ArrayList(u8), img: Image, mode: Mode) Allocator.Error!void {
     try s.appendSlice(arena,
         \\set -eu
         \\# One stream, in order (the log, and `dkbuild image --verbose`).
@@ -246,30 +329,41 @@ pub fn script(arena: Allocator, img: Image) Allocator.Error![]const u8 {
         \\cp /dkkeys/*.pub /target/etc/apk/keys/
         \\
     );
-    try w.add(arena, &s, "apk add --root /target --initdb --arch {s} --keys-dir /target/etc/apk/keys --repository /dkrepo/Packages.adb --no-network --no-cache", .{img.arch});
-    for (img.packages) |p| try w.add(arena, &s, " {s}", .{p});
+    try w.add(arena, s, "apk add --root /target --initdb --arch {s} --keys-dir /target/etc/apk/keys{s}", .{ img.arch, try repoArgs(arena, img, mode) });
+    for (img.packages) |p| try w.add(arena, s, " {s}", .{p});
     if (std.mem.eql(u8, img.console, "dkconsole") and !contains(img.packages, "dkconsole")) try s.appendSlice(arena, " dkconsole");
-    for (img.unwanted) |u| try w.add(arena, &s, " '!{s}'", .{u});
+    for (img.unwanted) |u| try w.add(arena, s, " '!{s}'", .{u});
     try s.appendSlice(arena, "\n");
     if (img.docs) {
         // what `unwanted` names stays out of the documentation packages too
         try s.appendSlice(arena, ": > /tmp/dk-unwanted\n");
-        for (img.unwanted) |u| try w.add(arena, &s, "echo '{s}' >> /tmp/dk-unwanted\n", .{u});
+        for (img.unwanted) |u| try w.add(arena, s, "echo '{s}' >> /tmp/dk-unwanted\n", .{u});
     }
     if (img.docs) try s.appendSlice(arena,
         \\echo '==> documentation'
         \\# the -doc package of each installed package that has one, from the repository's own list
         \\apk info --root /target -q | sort > /tmp/dk-installed
-        \\apk search --root /target --keys-dir /target/etc/apk/keys --repository /dkrepo/Packages.adb --no-network --no-cache -q '*-doc' | sort -u > /tmp/dk-alldocs
-        \\docs=$(awk 'NR==FNR { i[$1] = 1; next } { b = $0; sub(/-doc$/, "", b) } (b in i) && !($0 in i) { print }' /tmp/dk-installed /tmp/dk-alldocs | grep -vxFf /tmp/dk-unwanted || true)
-        \\[ -z "$docs" ] || apk add --root /target --keys-dir /target/etc/apk/keys --repository /dkrepo/Packages.adb --no-network --no-cache $docs
         \\
     );
-    try w.add(arena, &s, "echo '{s}' > /target/etc/hostname\n", .{img.hostname});
+    if (img.docs) {
+        const ra = try repoArgs(arena, img, mode);
+        try w.add(arena, s, "apk search --root /target --keys-dir /target/etc/apk/keys{s} -q '*-doc' | sort -u > /tmp/dk-alldocs\n", .{ra});
+        try s.appendSlice(arena,
+            \\docs=$(awk 'NR==FNR { i[$1] = 1; next } { b = $0; sub(/-doc$/, "", b) } (b in i) && !($0 in i) { print }' /tmp/dk-installed /tmp/dk-alldocs | grep -vxFf /tmp/dk-unwanted || true)
+            \\
+        );
+        try w.add(arena, s, "[ -z \"$docs\" ] || apk add --root /target --keys-dir /target/etc/apk/keys{s} $docs\n", .{ra});
+    }
+}
+
+/// The image's own settings over the installed packages: host name, repositories, services, users, consoles, login,
+/// then the overlay.
+fn configPart(arena: Allocator, s: *std.ArrayList(u8), img: Image) Allocator.Error!void {
+    try w.add(arena, s, "echo '{s}' > /target/etc/hostname\n", .{img.hostname});
     // /etc/apk/repositories: the configured repositories, then the repository disc (commented out)
     try s.appendSlice(arena, "cat > /target/etc/apk/repositories <<'DKREPO_EOF'\n");
-    for (img.repositories) |r| try w.add(arena, &s, "{s}\n", .{r});
-    try w.add(arena, &s,
+    for (img.repositories) |r| try w.add(arena, s, "{s}\n", .{r});
+    try w.add(arena, s,
         \\# apk package repositories, one per line: a path to a Packages.adb, or a URL.
         \\#
         \\# FenrirOS repository disc (an ISO made by `dkbuild discs`, or its USB image), for
@@ -289,7 +383,7 @@ pub fn script(arena: Allocator, img: Image) Allocator.Error![]const u8 {
     , .{img.arch});
 
     try s.appendSlice(arena, "echo '==> services'\nmkdir -p /target/etc/dinit.d/boot.d\n");
-    for (img.services) |sv| try w.add(arena, &s,
+    for (img.services) |sv| try w.add(arena, s,
         \\if [ -e /target/etc/dinit.d/{0s} ]; then ln -sfn ../{0s} /target/etc/dinit.d/boot.d/{0s}
         \\elif [ -e /target/usr/lib/dinit.d/{0s} ]; then ln -sfn /usr/lib/dinit.d/{0s} /target/etc/dinit.d/boot.d/{0s}
         \\else echo "error: service '{0s}' is in no installed package" >&2; exit 1; fi
@@ -297,7 +391,7 @@ pub fn script(arena: Allocator, img: Image) Allocator.Error![]const u8 {
     , .{sv});
 
     const greetd = std.mem.eql(u8, img.login, "greetd");
-    if (img.session.len > 0 and !greetd) try w.add(arena, &s,
+    if (img.session.len > 0 and !greetd) try w.add(arena, s,
         \\mkdir -p /target/etc/skel
         \\cat >> /target/etc/skel/.profile <<'EOF'
         \\# The desktop starts on the first console (dkbuild image: session).
@@ -312,17 +406,17 @@ pub fn script(arena: Allocator, img: Image) Allocator.Error![]const u8 {
     if (img.users.len > 0) try s.appendSlice(arena, "echo '==> users'\n");
     for (img.users) |u| {
         // useradd from the build machine, working on the image's /etc (-R).
-        try w.add(arena, &s, "useradd -R /target -m -s '{s}'", .{u.shell});
-        if (u.groups.len > 0) try w.add(arena, &s, " -G '{s}'", .{try std.mem.join(arena, ",", u.groups)});
-        try w.add(arena, &s, " '{s}'\n", .{u.name});
+        try w.add(arena, s, "useradd -R /target -m -s '{s}'", .{u.shell});
+        if (u.groups.len > 0) try w.add(arena, s, " -G '{s}'", .{try std.mem.join(arena, ",", u.groups)});
+        try w.add(arena, s, " '{s}'\n", .{u.name});
         if (std.mem.eql(u8, u.password, "empty")) {
-            try w.add(arena, &s, "usermod -R /target -p '' '{s}'\n", .{u.name});
+            try w.add(arena, s, "usermod -R /target -p '' '{s}'\n", .{u.name});
         } else if (!std.mem.eql(u8, u.password, "locked")) {
-            try w.add(arena, &s, "usermod -R /target -p '{s}' '{s}'\n", .{ u.password, u.name });
+            try w.add(arena, s, "usermod -R /target -p '{s}' '{s}'\n", .{ u.password, u.name });
         }
     }
 
-    if (img.welcome.len > 0 and img.autologin.len > 0) try w.add(arena, &s,
+    if (img.welcome.len > 0 and img.autologin.len > 0) try w.add(arena, s,
         \\echo '==> welcome'
         \\h=/target/home/{0s}
         \\mkdir -p "$h/Desktop" "$h/.config/autostart" "$h/.config/fenriros"
@@ -355,7 +449,7 @@ pub fn script(arena: Allocator, img: Image) Allocator.Error![]const u8 {
         // boot.d gets dkttyN in place of ttyN; tty1 (fixed in the boot service) and ttyS0 keep agetty
         try s.appendSlice(arena, "echo '==> console (dkconsole)'\n[ -x /target/usr/bin/dkconsole ] || { echo \"error: no /usr/bin/dkconsole (the package did not install it)\" >&2; exit 1; }\n");
         var n: u8 = img.console_first;
-        while (n <= img.console_vts) : (n += 1) try w.add(arena, &s,
+        while (n <= img.console_vts) : (n += 1) try w.add(arena, s,
             \\[ -f /target/usr/lib/dinit.d/dktty{0d} ] || [ -f /target/etc/dinit.d/dktty{0d} ] || {{ echo "error: no /usr/lib/dinit.d/dktty{0d} (the dkconsole package ships it)" >&2; exit 1; }}
             \\if grep -qx 'depends-ms: tty{0d}' /target/etc/dinit.d/boot; then echo "error: the boot service still starts tty{0d} itself: dinit-services 1-r19 or later is needed" >&2; exit 1; fi
             \\rm -f /target/etc/dinit.d/boot.d/tty{0d}
@@ -363,7 +457,7 @@ pub fn script(arena: Allocator, img: Image) Allocator.Error![]const u8 {
             \\
         , .{n});
     }
-    if (img.issue.len > 0) try w.add(arena, &s,
+    if (img.issue.len > 0) try w.add(arena, s,
         \\echo '==> issue'
         \\cat > /target/etc/issue <<'DKISSUE_EOF'
         \\{s}
@@ -371,7 +465,7 @@ pub fn script(arena: Allocator, img: Image) Allocator.Error![]const u8 {
         \\
     , .{std.mem.trimEnd(u8, img.issue, "\n")});
     if (img.target_issue.len > 0 or img.target_repositories.len > 0) try s.appendSlice(arena, "mkdir -p /target/etc/dkinstaller\n");
-    if (img.target_issue.len > 0) try w.add(arena, &s,
+    if (img.target_issue.len > 0) try w.add(arena, s,
         \\cat > /target/etc/dkinstaller/target-issue <<'DKISSUE_EOF'
         \\{s}
         \\DKISSUE_EOF
@@ -379,7 +473,7 @@ pub fn script(arena: Allocator, img: Image) Allocator.Error![]const u8 {
     , .{std.mem.trimEnd(u8, img.target_issue, "\n")});
     if (img.target_repositories.len > 0) {
         try s.appendSlice(arena, "cat > /target/etc/dkinstaller/target-repositories <<'DKREPO_EOF'\n");
-        for (img.target_repositories) |r| try w.add(arena, &s, "{s}\n", .{r});
+        for (img.target_repositories) |r| try w.add(arena, s, "{s}\n", .{r});
         try s.appendSlice(arena, "DKREPO_EOF\n");
     }
     if (greetd) {
@@ -404,7 +498,7 @@ pub fn script(arena: Allocator, img: Image) Allocator.Error![]const u8 {
             \\echo 'session  optional pam_elogind.so' >> /target/etc/pam.d/greetd
             \\
         );
-        if (img.autologin.len > 0) try w.add(arena, &s,
+        if (img.autologin.len > 0) try w.add(arena, s,
             \\cat >> /target/etc/greetd/config.toml <<'EOF'
             \\
             \\# The first session after boot starts without a login (dkbuild image: autologin).
@@ -415,22 +509,42 @@ pub fn script(arena: Allocator, img: Image) Allocator.Error![]const u8 {
             \\
         , .{ try tomlEscaped(arena, img.session), img.autologin });
     }
-    if (img.autologin.len > 0 and !greetd) try w.add(arena, &s,
+    if (img.autologin.len > 0 and !greetd) try w.add(arena, s,
         \\echo '==> autologin'
         \\[ -f /target/etc/dinit.d/tty1 ] || cp /target/usr/lib/dinit.d/tty1 /target/etc/dinit.d/tty1 2>/dev/null || {{ echo "error: no /usr/lib/dinit.d/tty1 to log in on (add dinit-services)" >&2; exit 1; }}
         \\sed -i 's|^command = /sbin/agetty |command = /sbin/agetty --autologin {s} |' /target/etc/dinit.d/tty1
         \\
     , .{img.autologin});
+    if (img.overlay.len > 0) try s.appendSlice(arena,
+        \\echo '==> overlay'
+        \\# the image's own files over the root; they become root's (the copy is made as root)
+        \\cp -a --no-preserve=ownership /dkoverlay/. /target/
+        \\
+    );
+}
+
+/// What is made of the finished root: the outputs, then the root is removed unless it is one of them. After
+/// `dkbuild image --chroot`, first the list of what changed in the shell (/dkmark is the time it started).
+fn outputPart(arena: Allocator, s: *std.ArrayList(u8), img: Image) Allocator.Error!void {
+    try s.appendSlice(arena,
+        \\set -eu
+        \\exec 2>&1
+        \\if [ -e /dkmark ]; then
+        \\    echo '==> changed in the --chroot shell (copy what should stay into the overlay; removed files are not listed)'
+        \\    find /target -xdev \( -newer /dkmark -o -cnewer /dkmark \) ! -type d | sed 's|^/target||' | sort | tee /out/chroot-changes.txt
+        \\fi
+        \\
+    );
     for (img.output) |o| {
         if (std.mem.eql(u8, o, "tar")) {
-            try w.add(arena, &s, "echo '==> tar'\ntar -C /target --numeric-owner --xattrs -cf - . | zstd -T0 -19 -q -o /out/{s}.tar.zst\n", .{img.name});
+            try w.add(arena, s, "echo '==> tar'\ntar -C /target --numeric-owner --xattrs -cf - . | zstd -T0 -19 -q -o /out/{s}.tar.zst\n", .{img.name});
         } else if (std.mem.eql(u8, o, "squashfs")) {
-            try w.add(arena, &s, "echo '==> squashfs'\nmksquashfs /target /out/{s}.sfs -comp zstd -noappend -quiet\n", .{img.name});
+            try w.add(arena, s, "echo '==> squashfs'\nmksquashfs /target /out/{s}.sfs -comp zstd -noappend -quiet\n", .{img.name});
         } else if (std.mem.eql(u8, o, "iso")) {
             // A hybrid BIOS + UEFI ISO booted by dklilo (its README's recipe):
             // the kernel and initramfs in the ISO 9660 part, the root as a
             // squashfs the live init mounts under a RAM overlay.
-            try w.add(arena, &s,
+            try w.add(arena, s,
                 \\echo '==> iso'
                 \\t=/out/.iso-tree; img=/out/.iso-img
                 \\rm -rf "$t" "$img"; mkdir -p "$t/boot/dklilo" "$t/live" "$img"
@@ -511,7 +625,6 @@ pub fn script(arena: Allocator, img: Image) Allocator.Error![]const u8 {
     }
     // Only a rootfs output keeps the root on disk.
     if (!contains(img.output, "rootfs")) try s.appendSlice(arena, "find /target -mindepth 1 -delete\n");
-    return s.items;
 }
 
 pub const Options = struct {
@@ -524,7 +637,117 @@ pub const Options = struct {
     dated: bool = false,
     /// `--tag TEXT` (implies `dated`): TEXT goes into the kept ISO's name, FenrirOS-v<release>-<name>-<tag>-<stamp>.iso. Only letters, digits and - _ . +.
     tag: []const u8 = "",
+    /// The directory of the image file: a relative `overlay` is found from there.
+    image_dir: []const u8 = ".",
+    /// `--chroot`: a shell in the root on the terminal, after `customize` and before the outputs.
+    chroot: bool = false,
+    /// The caller's $TERM, for the --chroot shell.
+    term: []const u8 = "",
 };
+
+/// The sandboxed runs that make one image. Each gets a fresh writable layer under `work`/<step>/, removed after it;
+/// the image's root is the bind /target, which all of them share.
+const Step = struct {
+    lower: []const u8,
+    work: []const u8,
+    ids: ?sandbox.Ids,
+    verbose: bool,
+    net: bool = false,
+
+    const Run = struct {
+        binds: []const sandbox.Bind,
+        env: []const []const u8,
+        argv: []const []const u8,
+        chroot: []const u8 = "",
+        interactive: bool = false,
+    };
+
+    fn run(self: Step, arena: Allocator, io: std.Io, name: []const u8, r: Run, log: *std.ArrayList(u8)) !bool {
+        const dir = try std.fs.path.join(arena, &.{ self.work, name });
+        var sb: [3][]const u8 = undefined;
+        for ([_][]const u8{ "upper", "work", "merged" }, &sb) |sub, *p| {
+            const rel = try std.fs.path.join(arena, &.{ dir, sub });
+            Dir.cwd().createDirPath(io, rel) catch return error.PrepareFailed;
+            p.* = Dir.cwd().realPathFileAlloc(io, rel, arena) catch return error.PrepareFailed;
+        }
+        const ok = sandbox.run(arena, io, .{
+            .lower = self.lower,
+            .upper = sb[0],
+            .work = sb[1],
+            .merged = sb[2],
+            .binds = r.binds,
+            .env = r.env,
+            .argv = r.argv,
+            .ids = self.ids,
+            .net = self.net,
+            .echo = self.verbose and !r.interactive,
+            .chroot = r.chroot,
+            .interactive = r.interactive,
+        }, log) catch false;
+        sandbox.makeRemovable(io, sb[1]);
+        Dir.cwd().deleteTree(io, dir) catch {};
+        return ok;
+    }
+
+    /// `text` as /image.sh, run with the tool root's sh.
+    fn script(self: Step, arena: Allocator, io: std.Io, name: []const u8, text: []const u8, binds: []const sandbox.Bind, env: []const []const u8, log: *std.ArrayList(u8)) !bool {
+        const path = try std.fs.path.join(arena, &.{ self.work, try std.fmt.allocPrint(arena, "{s}.sh", .{name}) });
+        Dir.cwd().writeFile(io, .{ .sub_path = path, .data = text }) catch return error.PrepareFailed;
+        const abs = Dir.cwd().realPathFileAlloc(io, path, arena) catch return error.PrepareFailed;
+        var all: std.ArrayList(sandbox.Bind) = .empty;
+        try all.appendSlice(arena, binds);
+        try all.append(arena, .{ .src = abs, .dst = "/image.sh", .read_only = true });
+        return self.run(arena, io, name, .{ .binds = all.items, .env = env, .argv = &.{ "/usr/bin/sh", "/image.sh" } }, log);
+    }
+};
+
+/// `dkbuild image --fetch`: downloads what the image needs from its other repositories (`sources` URLs) into
+/// cache/images/<arch>/, with the indexes, so that `dkbuild image` makes it with no network (docs/custom-images.md).
+/// apk resolves the whole package list against every source, as the image will, in a root that is thrown away;
+/// packages of this tree's repository are kept in the cache too, which costs only space. Run it again when the
+/// image file changes or the other repositories have newer packages.
+pub fn fetch(arena: Allocator, io: std.Io, img: Image, opts: Options) !void {
+    if (!hasRemote(img)) {
+        std.debug.print("image {s} takes every package from this tree's repository: nothing to download\n", .{img.name});
+        return;
+    }
+    const cache = try std.fs.path.join(arena, &.{ opts.root, "cache", "images", img.arch });
+    const work = try std.fs.path.join(arena, &.{ opts.root, "work", try std.fmt.allocPrint(arena, "image-{s}-fetch", .{img.name}) });
+    const ids = sandbox.subIds(arena, io);
+    if (!removeImageDir(arena, io, opts.root, work, ids)) {
+        std.debug.print("error: cannot remove {s}, left by an earlier run\n", .{work});
+        return error.PrepareFailed;
+    }
+    const scratch_root = try std.fs.path.join(arena, &.{ work, "root" });
+    for ([_][]const u8{ cache, scratch_root }) |d| Dir.cwd().createDirPath(io, d) catch return error.PrepareFailed;
+    var binds: std.ArrayList(sandbox.Bind) = .empty;
+    const real = struct {
+        fn of(a: Allocator, i: std.Io, path: []const u8) ![]const u8 {
+            return Dir.cwd().realPathFileAlloc(i, path, a) catch {
+                std.debug.print("error: {s} is missing\n", .{path});
+                return error.PrepareFailed;
+            };
+        }
+    };
+    try binds.append(arena, .{ .src = try real.of(arena, io, scratch_root), .dst = "/target" });
+    try binds.append(arena, .{ .src = try real.of(arena, io, cache), .dst = "/dkcache" });
+    try binds.append(arena, .{ .src = try real.of(arena, io, try std.fs.path.join(arena, &.{ opts.root, "keys" })), .dst = "/dkkeys", .read_only = true });
+    if (contains(img.sources, "local"))
+        try binds.append(arena, .{ .src = try real.of(arena, io, try std.fs.path.join(arena, &.{ opts.root, "repo", img.arch })), .dst = "/dkrepo", .read_only = true });
+    // the host's name servers, for the repositories' host names (the tool root has none)
+    if (Dir.cwd().realPathFileAlloc(io, "/etc/resolv.conf", arena)) |rc| try binds.append(arena, .{ .src = rc, .dst = "/etc/resolv.conf", .read_only = true }) else |_| {}
+    std.debug.print("==> downloading the packages of image {s} into {s}\n", .{ img.name, cache });
+    var log: std.ArrayList(u8) = .empty;
+    const step: Step = .{ .lower = try real.of(arena, io, try sandbox.imageToolRoot(arena, io, opts.root)), .work = work, .ids = ids, .verbose = opts.verbose, .net = true };
+    const ok = try step.script(arena, io, "fetch", try fetchScript(arena, img), binds.items, &.{ "PATH=/usr/bin:/usr/sbin:/bin:/sbin", "HOME=/root" }, &log);
+    _ = removeImageDir(arena, io, opts.root, work, ids);
+    if (!ok) {
+        const tail_start = if (log.items.len > 3000) log.items.len - 3000 else 0;
+        std.debug.print("{s}\nerror: downloading for image {s} failed (the cache keeps what it had)\n", .{ log.items[tail_start..], img.name });
+        return error.BuildFailed;
+    }
+    std.debug.print("    done; `dkbuild image` now makes {s} with no network\n", .{img.name});
+}
 
 /// The time an image is made, YYYYMMDD-HHMM in the build machine's time zone: in the ISO (/etc/fenriros-image,
 /// live/image.info) and, with `--date`, in the kept copy's name.
@@ -652,10 +875,12 @@ pub fn build(arena: Allocator, io: std.Io, img: Image, opts: Options) !void {
     };
     Dir.cwd().createDirPath(io, target_rel) catch return error.PrepareFailed;
     var abs: [6][]const u8 = undefined;
+    // An image made only from other repositories needs no repository of this tree (abs[2] then repeats keys/, unused).
+    const local = contains(img.sources, "local");
     const rels = [_][]const u8{
         target_rel,
         out_rel,
-        try std.fs.path.join(arena, &.{ opts.root, "repo", img.arch }),
+        if (local) try std.fs.path.join(arena, &.{ opts.root, "repo", img.arch }) else try std.fs.path.join(arena, &.{ opts.root, "keys" }),
         try std.fs.path.join(arena, &.{ opts.root, "keys" }),
         try sandbox.imageToolRoot(arena, io, opts.root),
         work,
@@ -665,12 +890,6 @@ pub fn build(arena: Allocator, io: std.Io, img: Image, opts: Options) !void {
         std.debug.print("error: {s} is missing\n", .{r});
         return error.PrepareFailed;
     };
-    var sb: [3][]const u8 = undefined;
-    for ([_][]const u8{ "upper", "work", "merged" }, &sb) |sub, *p| {
-        const rel = try std.fs.path.join(arena, &.{ work, sub });
-        Dir.cwd().createDirPath(io, rel) catch return error.PrepareFailed;
-        p.* = Dir.cwd().realPathFileAlloc(io, rel, arena) catch return error.PrepareFailed;
-    }
     if (opts.dated and !contains(img.output, "iso")) {
         std.debug.print("error: --date is for an ISO, and image {s} makes none\n", .{img.name});
         return error.PrepareFailed;
@@ -679,9 +898,6 @@ pub fn build(arena: Allocator, io: std.Io, img: Image, opts: Options) !void {
         std.debug.print("error: cannot read the time with `date`\n", .{});
         return error.PrepareFailed;
     };
-    const text = try script(arena, img);
-    const script_path = try std.fs.path.join(arena, &.{ abs[5], "image.sh" });
-    Dir.cwd().writeFile(io, .{ .sub_path = script_path, .data = text }) catch return error.PrepareFailed;
 
     // Files owned by users other than root (a user's home, a package's
     // service account) need the caller's sub-ids mapped too.
@@ -690,27 +906,100 @@ pub fn build(arena: Allocator, io: std.Io, img: Image, opts: Options) !void {
         std.debug.print("error: image {s} makes users, whose files need sub-ids: give your user a range in /etc/subuid and /etc/subgid and install newuidmap/newgidmap (Ubuntu: uidmap)\n", .{img.name});
         return error.PrepareFailed;
     }
+    var binds: std.ArrayList(sandbox.Bind) = .empty;
+    try binds.appendSlice(arena, &.{
+        .{ .src = abs[0], .dst = "/target" },
+        .{ .src = abs[1], .dst = "/out" },
+        .{ .src = abs[3], .dst = "/dkkeys", .read_only = true },
+    });
+    if (local) try binds.append(arena, .{ .src = abs[2], .dst = "/dkrepo", .read_only = true });
+    // Packages from other repositories come only from the cache `dkbuild image --fetch` filled: no network here.
+    if (hasRemote(img)) {
+        const cache = try std.fs.path.join(arena, &.{ opts.root, "cache", "images", img.arch });
+        const cache_abs = Dir.cwd().realPathFileAlloc(io, cache, arena) catch {
+            std.debug.print("error: image {s} takes packages from other repositories, and none are downloaded yet: run `dkbuild image --fetch` with this file first (it fills {s})\n", .{ img.name, cache });
+            return error.PrepareFailed;
+        };
+        // writable: apk opens its cache for writing even when it downloads nothing (--no-network)
+        try binds.append(arena, .{ .src = cache_abs, .dst = "/dkcache" });
+    }
+    if (img.overlay.len > 0) {
+        const o = if (std.fs.path.isAbsolute(img.overlay)) img.overlay else try std.fs.path.join(arena, &.{ opts.image_dir, img.overlay });
+        const st = Dir.cwd().statFile(io, o, .{}) catch {
+            std.debug.print("error: overlay {s} is missing\n", .{o});
+            return error.PrepareFailed;
+        };
+        if (st.kind != .directory) {
+            std.debug.print("error: overlay {s} is not a directory\n", .{o});
+            return error.PrepareFailed;
+        }
+        try binds.append(arena, .{ .src = Dir.cwd().realPathFileAlloc(io, o, arena) catch return error.PrepareFailed, .dst = "/dkoverlay", .read_only = true });
+    }
+
     std.debug.print("==> image {s} ({d} package(s) asked for)\n", .{ img.name, img.packages.len });
     if (opts.verbose) for (img.packages) |p| std.debug.print("    {s}\n", .{p});
+    const env_img: []const []const u8 = &.{ "PATH=/usr/bin:/usr/sbin:/bin:/sbin", "HOME=/root", try std.fmt.allocPrint(arena, "DKIMAGE_STAMP={s}", .{stamp}) };
     var log: std.ArrayList(u8) = .empty;
-    const ok = sandbox.run(arena, io, .{
-        .lower = abs[4],
-        .upper = sb[0],
-        .work = sb[1],
-        .merged = sb[2],
-        .binds = &.{
-            .{ .src = abs[0], .dst = "/target" },
-            .{ .src = abs[1], .dst = "/out" },
-            .{ .src = abs[2], .dst = "/dkrepo", .read_only = true },
-            .{ .src = abs[3], .dst = "/dkkeys", .read_only = true },
-            .{ .src = script_path, .dst = "/image.sh", .read_only = true },
-        },
-        .env = &.{ "PATH=/usr/bin:/usr/sbin:/bin:/sbin", "HOME=/root", try std.fmt.allocPrint(arena, "DKIMAGE_STAMP={s}", .{stamp}) },
-        .argv = &.{ "/usr/bin/sh", "/image.sh" },
-        .ids = ids,
-        .echo = opts.verbose,
-    }, &log) catch false;
-    sandbox.makeRemovable(io, sb[1]);
+    const step: Step = .{ .lower = abs[4], .work = work, .ids = ids, .verbose = opts.verbose };
+
+    // 1. packages, the image's settings and its overlay
+    var ok = try step.script(arena, io, "prepare", try prepareScript(arena, img), binds.items, env_img, &log);
+    // 2. customize: the image's commands, run in its root as a system
+    if (ok and (img.customize.len > 0 or opts.chroot)) {
+        // both run the image's own shell
+        const sh = try std.fs.path.join(arena, &.{ abs[0], "usr", "bin", "sh" });
+        Dir.cwd().access(io, sh, .{}) catch {
+            const msg = "error: customize and --chroot run the image's /bin/sh, and the image has none (add dash, or bash, to packages)\n";
+            try log.appendSlice(arena, msg);
+            std.debug.print("{s}", .{msg});
+            ok = false;
+        };
+    }
+    if (ok and img.customize.len > 0) {
+        try log.appendSlice(arena, "==> customize\n");
+        if (opts.verbose) std.debug.print("==> customize\n", .{});
+        ok = try step.run(arena, io, "customize", .{
+            .binds = binds.items,
+            .env = &.{ "PATH=/usr/bin:/usr/sbin:/bin:/sbin", "HOME=/root", "TERM=dumb", "LANG=C.UTF-8" },
+            .argv = &.{ "/bin/sh", "-e", "-c", img.customize },
+            .chroot = "/target",
+        }, &log);
+    }
+    // 3. --chroot: a shell in the root, on the terminal; what it changes is listed afterwards
+    var mark: ?[]const u8 = null;
+    if (ok and opts.chroot) {
+        const m = try std.fs.path.join(arena, &.{ abs[5], "chroot.mark" });
+        Dir.cwd().writeFile(io, .{ .sub_path = m, .data = "" }) catch return error.PrepareFailed;
+        mark = m;
+        std.debug.print(
+            \\==> a shell in image {s}'s root (as root). Change what you like; nothing here is kept in the image file.
+            \\    exit (or Ctrl-D): go on and make the image, with the files that changed listed (out/{s}/chroot-changes.txt)
+            \\    touch /ABORT-IMAGE; exit: stop without making it (out/{s}/ stays as it was)
+            \\
+        , .{ img.name, img.name, img.name });
+        const term_env = try std.fmt.allocPrint(arena, "TERM={s}", .{if (opts.term.len > 0) opts.term else "linux"});
+        _ = try step.run(arena, io, "chroot", .{
+            .binds = binds.items,
+            .env = &.{ "PATH=/usr/bin:/usr/sbin:/bin:/sbin", "HOME=/root", term_env, "LANG=C.UTF-8", try std.fmt.allocPrint(arena, "PS1=[{s} chroot] # ", .{img.name}) },
+            // no job control (+m): the shell shares dkbuild's session and is not its leader
+            .argv = &.{ "/bin/sh", "-c", "if [ -x /bin/bash ]; then exec /bin/bash --norc -i +m; fi; exec /bin/sh -i +m" },
+            .chroot = "/target",
+            .interactive = true,
+        }, &log);
+        const abort_file = try std.fs.path.join(arena, &.{ abs[0], "ABORT-IMAGE" });
+        if (Dir.cwd().statFile(io, abort_file, .{ .follow_symlinks = false })) |_| {
+            std.debug.print("==> /ABORT-IMAGE found: the image is not made\n", .{});
+            try log.appendSlice(arena, "==> stopped in the --chroot shell (/ABORT-IMAGE)\n");
+            ok = false;
+        } else |_| {}
+    }
+    // 4. the outputs
+    if (ok) {
+        var out_binds: std.ArrayList(sandbox.Bind) = .empty;
+        try out_binds.appendSlice(arena, binds.items);
+        if (mark) |m| try out_binds.append(arena, .{ .src = m, .dst = "/dkmark", .read_only = true });
+        ok = try step.script(arena, io, "output", try outputScript(arena, img), out_binds.items, env_img, &log);
+    }
     Dir.cwd().deleteTree(io, work) catch {};
     if (!ok) {
         // The log goes beside the old image, which stays.
@@ -719,6 +1008,8 @@ pub fn build(arena: Allocator, io: std.Io, img: Image, opts: Options) !void {
         _ = removeImageDir(arena, io, opts.root, out_rel, ids);
         const tail_start = if (log.items.len > 2000) log.items.len - 2000 else 0;
         std.debug.print("{s}\nerror: image {s} failed; log: {s} (out/{s}/ is unchanged)\n", .{ log.items[tail_start..], img.name, logpath, img.name });
+        if (std.mem.indexOf(u8, log.items, "masked in: --no-network") != null)
+            std.debug.print("hint: a package is not in the cache of downloaded packages (the image file changed, or a repository has newer ones): run `dkbuild image --fetch` with this file, then make the image again\n", .{});
         return error.BuildFailed;
     }
     const logpath = try std.fmt.allocPrint(arena, "{s}/image.log", .{out_rel});
@@ -777,6 +1068,20 @@ fn tomlEscaped(arena: Allocator, s: []const u8) Allocator.Error![]const u8 {
 
 /// A word that is given to a command as an argument: never read as an option (a "package" `--allow-untrusted`
 /// would turn signature checking off).
+/// An http(s) URL apk can be given as a repository: no white space or quotes, which would end it in a command line.
+fn isRepoUrl(s: []const u8) bool {
+    if (!std.mem.startsWith(u8, s, "https://") and !std.mem.startsWith(u8, s, "http://")) return false;
+    if (s.len < 12) return false;
+    for (s) |c| if (c <= ' ' or c == '\'' or c == '"' or c == '\\' or c == '`' or c == '$' or c >= 0x7f) return false;
+    return true;
+}
+
+/// Whether the image takes packages from any repository other than this tree's.
+pub fn hasRemote(img: Image) bool {
+    for (img.sources) |src| if (!std.mem.eql(u8, src, "local")) return true;
+    return false;
+}
+
 fn plainWord(s: []const u8) bool {
     return safeWord(s) and s[0] != '-';
 }
@@ -1065,4 +1370,54 @@ test "welcome: on the live user's desktop and in autostart, only with an autolog
     try std.testing.expect(std.mem.indexOf(u8, with, "/home/live/.config/fenriros/welcome.sh") != null);
     const without = try script(a, try parse(a, base, &d));
     try std.testing.expect(std.mem.indexOf(u8, without, "welcome.sh") == null);
+}
+
+test "sources: local by default; other repositories are URLs, read from the cache with no network, fetched with it" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    var diag: Diagnostic = .{};
+    // an image of this tree's repository alone is made exactly as before
+    const plain = try parse(a, "name = \"x\"\npackages = [\"a\"]\noutput = [\"tar\"]\n", &diag);
+    try std.testing.expect(!hasRemote(plain));
+    const s0 = try script(a, plain);
+    try std.testing.expect(std.mem.indexOf(u8, s0, "--repository /dkrepo/Packages.adb --no-network --no-cache a\n") != null);
+    // local first, then the FenrirOS repository: both repositories, the cache, and never the network
+    const spin = try parse(a, "name = \"x\"\npackages = [\"a\"]\noutput = [\"tar\"]\nsources = [\"local\", \"https://repo.fenriros.dev/x86_64/Packages.adb\"]\n", &diag);
+    try std.testing.expect(hasRemote(spin));
+    const s1 = try script(a, spin);
+    try std.testing.expect(std.mem.indexOf(u8, s1, "--repository /dkrepo/Packages.adb --repository 'https://repo.fenriros.dev/x86_64/Packages.adb' --no-network --cache-dir /dkcache a\n") != null);
+    // --fetch: the same resolution with the network, keeping what it downloads, running no package scripts
+    const f = try fetchScript(a, spin);
+    try std.testing.expect(std.mem.indexOf(u8, f, "--cache-dir /dkcache --cache-packages --update-cache --no-scripts a\n") != null);
+    try std.testing.expect(std.mem.indexOf(u8, f, "--no-network") == null);
+    try std.testing.expect(std.mem.indexOf(u8, f, "==> services") == null);
+    // only remote repositories: no local one is named
+    const remote_only = try parse(a, "name = \"x\"\npackages = [\"a\"]\noutput = [\"tar\"]\nsources = [\"https://repo.fenriros.dev/x86_64/Packages.adb\"]\n", &diag);
+    try std.testing.expect(std.mem.indexOf(u8, try script(a, remote_only), "/dkrepo/") == null);
+    // what apk would read as more than one word, or as something else, is refused
+    for ([_][]const u8{ "sources = []", "sources = [\"ftp://x/Packages.adb\"]", "sources = [\"https://x/a b\"]", "sources = [\"https://x/'; rm -rf /'\"]", "sources = [\"local\", \"local\"]", "sources = [\"--allow-untrusted\"]" }) |bad| {
+        const text = try std.fmt.allocPrint(a, "name = \"x\"\npackages = [\"a\"]\noutput = [\"tar\"]\n{s}\n", .{bad});
+        try std.testing.expectError(error.InvalidImage, parse(a, text, &diag));
+    }
+}
+
+test "overlay is copied over the root after the image's settings; customize is kept for its own run" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    var diag: Diagnostic = .{};
+    const img = try parse(a, "name = \"x\"\npackages = [\"a\"]\noutput = [\"tar\"]\nissue = \"hi\"\noverlay = \"overlay\"\ncustomize = \"echo hi > /etc/motd\"\n", &diag);
+    try std.testing.expectEqualStrings("overlay", img.overlay);
+    try std.testing.expectEqualStrings("echo hi > /etc/motd", img.customize);
+    const prep = try prepareScript(a, img);
+    const cp = std.mem.indexOf(u8, prep, "cp -a --no-preserve=ownership /dkoverlay/. /target/").?;
+    // after the image's own files, so the overlay can replace them
+    try std.testing.expect(std.mem.indexOf(u8, prep, "cat > /target/etc/issue").? < cp);
+    // the commands are not part of the scripts: they run in the root itself
+    try std.testing.expect(std.mem.indexOf(u8, try script(a, img), "/etc/motd") == null);
+    // the outputs list what a --chroot shell changed, when there was one
+    try std.testing.expect(std.mem.indexOf(u8, try outputScript(a, img), "if [ -e /dkmark ]; then") != null);
+    try std.testing.expectError(error.InvalidImage, parse(a, "name = \"x\"\npackages = [\"a\"]\noutput = [\"tar\"]\ncustomize = \"  \\n\"\n", &diag));
+    try std.testing.expectError(error.InvalidImage, parse(a, "name = \"x\"\npackages = [\"a\"]\noutput = [\"tar\"]\noverlay = \"\"\n", &diag));
 }

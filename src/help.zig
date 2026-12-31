@@ -209,11 +209,16 @@ const texts = [_]struct { name: []const u8, text: []const u8 }{
     \\    --date               also keep an ISO as out/archive/FenrirOS-vN-NAME-YYYYMMDD-HHMM.iso (N: file RELEASE, default 0)
     \\    --tag TEXT           keep it as out/archive/FenrirOS-vN-NAME-TEXT-YYYYMMDD-HHMM.iso (implies --date; TEXT: 1 to 40 of
     \\                         letters, digits and - _ . +)
+    \\    --fetch              only download what the image needs from the other repositories in its `sources` into
+    \\                         cache/images/ARCH/ (the one step with the network); making the image never downloads
+    \\    --chroot             a shell in the root on the terminal before it is packed; the files changed are listed
+    \\                         (out/NAME/chroot-changes.txt); `touch /ABORT-IMAGE` then exit makes nothing
     \\
     \\EXAMPLES:
     \\    dkbuild image images/base.toml
     \\    dkbuild image -v --date images/dkde-devel.toml
     \\    dkbuild image --tag beta1 images/dkde.toml
+    \\    dkbuild image --fetch images/myspin.toml && dkbuild image images/myspin.toml    (docs/custom-images.md)
     \\
     \\EXIT STATUS: 0 made; 1 the file is invalid, a package is missing, or the image could not be made or kept.
     \\

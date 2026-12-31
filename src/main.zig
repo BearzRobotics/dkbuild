@@ -35,7 +35,7 @@ fn runChild(io: std.Io, argv: []const []const u8) u8 {
     const term_ = child.wait(io) catch return 1;
     return switch (term_) {
         .exited => |code| code,
-        .signal => |sig| @intCast(128 + @intFromEnum(sig)),
+        .signal => |sig| @intCast(128 + @backingInt(sig)),
         else => 1,
     };
 }
@@ -686,6 +686,8 @@ pub fn main(init: std.process.Init) !void {
     } else if (std.mem.eql(u8, cmd, "image")) {
         var verbose = false;
         var dated = false;
+        var fetch_only = false;
+        var chroot = false;
         var tag: []const u8 = "";
         var file: ?[]const u8 = null;
         var ai: usize = 0;
@@ -695,6 +697,10 @@ pub fn main(init: std.process.Init) !void {
                 verbose = true;
             } else if (std.mem.eql(u8, a, "--date")) {
                 dated = true;
+            } else if (std.mem.eql(u8, a, "--fetch")) {
+                fetch_only = true;
+            } else if (std.mem.eql(u8, a, "--chroot")) {
+                chroot = true;
             } else if (std.mem.eql(u8, a, "--tag") or std.mem.startsWith(u8, a, "--tag=")) {
                 const v = if (a.len > 5) a[6..] else blk: {
                     ai += 1;
@@ -723,7 +729,32 @@ pub fn main(init: std.process.Init) !void {
             },
             else => return err,
         };
-        imagefile.build(arena, init.io, img, .{ .root = root, .verbose = verbose, .dated = dated or tag.len > 0, .tag = tag }) catch |err| switch (err) {
+        const image_opts: imagefile.Options = .{
+            .root = root,
+            .verbose = verbose,
+            .dated = dated or tag.len > 0,
+            .tag = tag,
+            .image_dir = std.fs.path.dirname(image_file) orelse ".",
+            .chroot = chroot,
+            .term = init.environ_map.get("TERM") orelse "",
+        };
+        if (fetch_only) {
+            // downloading is its own step, as `dkbuild fetch` is for sources: making the image never uses the network
+            if (chroot or dated or tag.len > 0) {
+                std.debug.print("error: --fetch only downloads; make the image with a second run (with --chroot, --date or --tag)\n", .{});
+                std.process.exit(2);
+            }
+            imagefile.fetch(arena, init.io, img, image_opts) catch |err| switch (err) {
+                error.OutOfMemory => return err,
+                else => std.process.exit(1),
+            };
+            return;
+        }
+        if (chroot and !((std.Io.File.stdin().isTty(init.io) catch false) and (std.Io.File.stderr().isTty(init.io) catch false))) {
+            std.debug.print("error: --chroot opens a shell: run it on a terminal\n", .{});
+            std.process.exit(2);
+        }
+        imagefile.build(arena, init.io, img, image_opts) catch |err| switch (err) {
             error.OutOfMemory => return err,
             else => std.process.exit(1),
         };

@@ -55,6 +55,15 @@ pub const Spec = struct {
     /// the terminal and not into the log: a script that wants both in the log
     /// sends its stderr to stdout (`exec 2>&1`).
     echo: bool = false,
+    /// Run the command with this directory (a path inside the sandbox, normally a bind such as `/target`) as its
+    /// root, with its own /proc, the sandbox's /dev, and empty /tmp and /run mounted over it: an image's root as a
+    /// system to run commands in (`customize`, `dkbuild image --chroot`). The mounts lie over the directory and
+    /// leave nothing in it.
+    chroot: []const u8 = "",
+    /// The command reads and writes the terminal (stdin, stdout and stderr are dkbuild's) and nothing goes to the
+    /// log: an interactive shell. Ctrl-C reaches the command, not dkbuild: dkbuild and the sandbox's own processes
+    /// ignore SIGINT and SIGQUIT while it runs, and the command keeps dkbuild's session and terminal.
+    interactive: bool = false,
 };
 
 /// The caller's sub-id ranges and the setuid helpers that map them.
@@ -149,16 +158,40 @@ pub fn run(arena: Allocator, io: std.Io, spec: Spec, log: *std.ArrayList(u8)) Er
         "--cwd",          spec.cwd,
     });
     if (spec.net) try argv.append(arena, "--net");
+    if (spec.chroot.len > 0) {
+        if (spec.chroot[0] != '/' or std.mem.eql(u8, spec.chroot, "/")) return error.BadSpec;
+        try argv.appendSlice(arena, &.{ "--chroot", spec.chroot });
+    }
+    if (spec.interactive) try argv.append(arena, "--interactive");
     if (spec.ids) |m| try argv.appendSlice(arena, &.{
-        "--ids",                                                m.newuidmap, m.newgidmap,
-        try std.fmt.allocPrint(arena, "{d}", .{m.uid_start}), try std.fmt.allocPrint(arena, "{d}", .{m.uid_count}),
-        try std.fmt.allocPrint(arena, "{d}", .{m.gid_start}), try std.fmt.allocPrint(arena, "{d}", .{m.gid_count}),
+        "--ids",                                              m.newuidmap,                                          m.newgidmap,
+        try std.fmt.allocPrint(arena, "{d}", .{m.uid_start}), try std.fmt.allocPrint(arena, "{d}", .{m.uid_count}), try std.fmt.allocPrint(arena, "{d}", .{m.gid_start}),
+        try std.fmt.allocPrint(arena, "{d}", .{m.gid_count}),
     });
     for (spec.binds) |b| try argv.appendSlice(arena, &.{ if (b.read_only) "--robind" else "--bind", b.src, b.dst });
     for (spec.env) |e| try argv.appendSlice(arena, &.{ "--env", e });
     try argv.append(arena, "--");
     try argv.appendSlice(arena, spec.argv);
 
+    if (spec.interactive) {
+        // Ctrl-C at the shell's prompt is for the shell: dkbuild must outlive it (and so must the sandbox, which dies
+        // with dkbuild).
+        const ign: linux.Sigaction = .{ .handler = .{ .handler = linux.SIG.IGN }, .mask = linux.sigemptyset(), .flags = 0 };
+        var old_int: linux.Sigaction = undefined;
+        var old_quit: linux.Sigaction = undefined;
+        _ = linux.sigaction(.INT, &ign, &old_int);
+        _ = linux.sigaction(.QUIT, &ign, &old_quit);
+        defer {
+            _ = linux.sigaction(.INT, &old_int, null);
+            _ = linux.sigaction(.QUIT, &old_quit, null);
+        }
+        var child = try std.process.spawn(io, .{ .argv = argv.items, .stdin = .inherit, .stdout = .inherit, .stderr = .inherit });
+        const term = child.wait(io) catch return false;
+        return switch (term) {
+            .exited => |c| c == 0,
+            else => false,
+        };
+    }
     if (spec.echo) {
         var child = try std.process.spawn(io, .{ .argv = argv.items, .stdin = .ignore, .stdout = .pipe, .stderr = .inherit });
         defer child.kill(io);
@@ -349,6 +382,8 @@ pub fn childMain(args: []const [:0]const u8) noreturn {
     var merged: []const u8 = "";
     var cwd: []const u8 = "/";
     var net = false;
+    var chroot_dir: []const u8 = "";
+    var interactive = false;
     var ids: ?[]const [:0]const u8 = null;
     var binds: std.ArrayList(Bind) = .empty;
     var env: std.ArrayList([]const u8) = .empty;
@@ -362,6 +397,11 @@ pub fn childMain(args: []const [:0]const u8) noreturn {
             break;
         } else if (std.mem.eql(u8, a, "--net")) {
             net = true;
+        } else if (std.mem.eql(u8, a, "--interactive")) {
+            interactive = true;
+        } else if (i + 1 < args.len and std.mem.eql(u8, a, "--chroot")) {
+            i += 1;
+            chroot_dir = args[i];
         } else if (i + 6 < args.len and std.mem.eql(u8, a, "--ids")) {
             ids = args[i + 1 .. i + 7];
             i += 6;
@@ -394,7 +434,14 @@ pub fn childMain(args: []const [:0]const u8) noreturn {
     const gid = linux.getgid();
 
     // Die with our parent, so a stopped dkbuild leaves nothing running.
-    _ = linux.prctl(@intFromEnum(linux.PR.SET_PDEATHSIG), @intFromEnum(linux.SIG.KILL), 0, 0, 0);
+    _ = linux.prctl(@backingInt(linux.PR.SET_PDEATHSIG), @backingInt(linux.SIG.KILL), 0, 0, 0);
+    // An interactive command shares the terminal: its Ctrl-C must not stop the processes that wait for it here (they
+    // pass on its exit status; the command gets the default signals back before it starts).
+    if (interactive) {
+        const ign: linux.Sigaction = .{ .handler = .{ .handler = linux.SIG.IGN }, .mask = linux.sigemptyset(), .flags = 0 };
+        _ = linux.sigaction(.INT, &ign, null);
+        _ = linux.sigaction(.QUIT, &ign, null);
+    }
 
     var flags: usize = linux.CLONE.NEWUSER | linux.CLONE.NEWNS | linux.CLONE.NEWPID | linux.CLONE.NEWUTS | linux.CLONE.NEWIPC;
     if (!net) flags |= linux.CLONE.NEWNET;
@@ -447,7 +494,7 @@ pub fn childMain(args: []const [:0]const u8) noreturn {
     if (pid_rc != 0) waitAndExit(@intCast(pid_rc));
 
     // ---- PID 1 of the sandbox ----
-    _ = linux.prctl(@intFromEnum(linux.PR.SET_PDEATHSIG), @intFromEnum(linux.SIG.KILL), 0, 0, 0);
+    _ = linux.prctl(@backingInt(linux.PR.SET_PDEATHSIG), @backingInt(linux.SIG.KILL), 0, 0, 0);
 
     // Nothing mounted from here on may reach the host's mount table.
     sys(linux.mount(null, "/", null, linux.MS.REC | linux.MS.PRIVATE, 0), "make private", "/");
@@ -501,12 +548,14 @@ pub fn childMain(args: []const [:0]const u8) noreturn {
     sys(linux.chdir("/"), "chdir", "/");
     sys(linux.umount2(dupeZ(old[merged.len..]), linux.MNT.DETACH), "umount", old);
     lockMounts(ids, net);
+    if (chroot_dir.len > 0) enterRoot(chroot_dir);
     sys(linux.chdir(dupeZ(cwd)), "chdir", cwd);
 
     // A session of its own. In the caller's, `kill 0` in a build (a common clean-up) would signal dkbuild, its
     // other builds and the shell that ran it, and the build would hold the user's terminal. Stopping dkbuild
-    // still stops everything here: PR_SET_PDEATHSIG, not the terminal's signals.
-    sys(linux.setsid(), "setsid", "");
+    // still stops everything here: PR_SET_PDEATHSIG, not the terminal's signals. An interactive command keeps the
+    // caller's session: it is a shell on the caller's terminal.
+    if (!interactive) sys(linux.setsid(), "setsid", "");
     defaultSignals();
     // Only stdin, stdout and stderr go on: a directory dkbuild's caller had open (a CI runner, a terminal tool)
     // would reach the host's tree through /proc/self/fd, past pivot_root.
@@ -597,9 +646,30 @@ fn lockMounts(ids: ?[]const [:0]const u8, net: bool) void {
     const pid_rc = linux.fork();
     sys(pid_rc, "fork", "");
     if (pid_rc != 0) waitAndExit(@intCast(pid_rc));
-    _ = linux.prctl(@intFromEnum(linux.PR.SET_PDEATHSIG), @intFromEnum(linux.SIG.KILL), 0, 0, 0);
+    _ = linux.prctl(@backingInt(linux.PR.SET_PDEATHSIG), @backingInt(linux.SIG.KILL), 0, 0, 0);
     // /proc of this PID namespace, over the outer one.
     mountFs("proc", "/proc", "proc", linux.MS.NOSUID | linux.MS.NODEV | linux.MS.NOEXEC, "");
+}
+
+/// Makes `dir` (inside the sandbox) the root of what runs next, as a system: /proc of the current PID namespace, the
+/// sandbox's /dev, and new empty /tmp and /run are mounted over its own, then chroot. Called after `lockMounts`, in the
+/// innermost namespaces, which own these mounts: they cover the directory's contents and never reach them.
+fn enterRoot(dir: []const u8) void {
+    const d = dupeZ(dir);
+    if (!isDir(d)) die("--chroot {s}: not a directory", .{dir});
+    const p = z("{s}/proc", .{dir});
+    mkdirAll(p);
+    mountFs("proc", p, "proc", linux.MS.NOSUID | linux.MS.NODEV | linux.MS.NOEXEC, "");
+    const dev = z("{s}/dev", .{dir});
+    mkdirAll(dev);
+    sys(linux.mount("/dev", dev, null, linux.MS.BIND | linux.MS.REC, 0), "bind", dev);
+    for ([_][]const u8{ "tmp", "run" }) |name| {
+        const t = z("{s}/{s}", .{ dir, name });
+        mkdirAll(t);
+        mountFs("tmpfs", t, "tmpfs", linux.MS.NOSUID | linux.MS.NODEV, if (std.mem.eql(u8, name, "tmp")) "mode=1777" else "mode=755");
+    }
+    sys(linux.chroot(d), "chroot", dir);
+    sys(linux.chdir("/"), "chdir", "/");
 }
 
 /// Sets `lo` up in the current network namespace (SIOCSIFFLAGS); a failure
