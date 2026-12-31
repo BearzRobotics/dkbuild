@@ -306,6 +306,34 @@ pub fn fetchScript(arena: Allocator, img: Image) Allocator.Error![]const u8 {
     return s.items;
 }
 
+/// `dkbuild image --test`: run as the root of an overlay over the finished image (thrown away afterwards, so nothing
+/// of it reaches the image): installs dktest with the image's own apk from the same repositories as the image, with
+/// no network, and tests every installed package (docs/dktest.md). dktest's exit status is the step's: 1 a package
+/// failed, 2 dktest could not run. The results are kept as /out/dktest.json, beside the image.
+pub fn testScript(arena: Allocator, img: Image) Allocator.Error![]const u8 {
+    var s: std.ArrayList(u8) = .empty;
+    try s.appendSlice(arena,
+        \\set -eu
+        \\exec 2>&1
+        \\echo '==> test: dktest over the finished root (in an overlay that is thrown away)'
+        \\if [ ! -x /usr/bin/apk ]; then echo "error: --test installs dktest with the image's apk, and the image has none (add apk-tools)"; exit 2; fi
+        \\
+    );
+    try w.add(arena, &s, "/usr/bin/apk add --quiet --repositories-file /dev/null --keys-dir /dkkeys{s} dktest\n", .{try repoArgs(arena, img, .build)});
+    try s.appendSlice(arena,
+        \\st=0
+        \\dktest --json /out/dktest.json || st=$?
+        \\case $st in
+        \\0) echo '==> test: every package passed' ;;
+        \\1) echo '==> test: packages failed (above; out/NAME/dktest.json)' ;;
+        \\*) echo "==> test: dktest could not run (status $st)" ;;
+        \\esac
+        \\exit $st
+        \\
+    );
+    return s.items;
+}
+
 /// The last run: what is made of the root.
 pub fn outputScript(arena: Allocator, img: Image) Allocator.Error![]const u8 {
     var s: std.ArrayList(u8) = .empty;
@@ -331,6 +359,8 @@ fn packagesPart(arena: Allocator, s: *std.ArrayList(u8), img: Image, mode: Mode)
     );
     try w.add(arena, s, "apk add --root /target --initdb --arch {s} --keys-dir /target/etc/apk/keys{s}", .{ img.arch, try repoArgs(arena, img, mode) });
     for (img.packages) |p| try w.add(arena, s, " {s}", .{p});
+    // `dkbuild image --test` installs dktest over the finished root with no network: it is downloaded with the rest
+    if (mode == .fetch and !contains(img.packages, "dktest")) try s.appendSlice(arena, " dktest");
     if (std.mem.eql(u8, img.console, "dkconsole") and !contains(img.packages, "dkconsole")) try s.appendSlice(arena, " dkconsole");
     for (img.unwanted) |u| try w.add(arena, s, " '!{s}'", .{u});
     try s.appendSlice(arena, "\n");
@@ -643,6 +673,8 @@ pub const Options = struct {
     chroot: bool = false,
     /// The caller's $TERM, for the --chroot shell.
     term: []const u8 = "",
+    /// `--test`: dktest over the finished root before the outputs; a failure stops the image (`testScript`).
+    test_root: bool = false,
 };
 
 /// The sandboxed runs that make one image. Each gets a fresh writable layer under `work`/<step>/, removed after it;
@@ -945,11 +977,11 @@ pub fn build(arena: Allocator, io: std.Io, img: Image, opts: Options) !void {
     // 1. packages, the image's settings and its overlay
     var ok = try step.script(arena, io, "prepare", try prepareScript(arena, img), binds.items, env_img, &log);
     // 2. customize: the image's commands, run in its root as a system
-    if (ok and (img.customize.len > 0 or opts.chroot)) {
+    if (ok and (img.customize.len > 0 or opts.chroot or opts.test_root)) {
         // both run the image's own shell
         const sh = try std.fs.path.join(arena, &.{ abs[0], "usr", "bin", "sh" });
         Dir.cwd().access(io, sh, .{}) catch {
-            const msg = "error: customize and --chroot run the image's /bin/sh, and the image has none (add dash, or bash, to packages)\n";
+            const msg = "error: customize, --chroot and --test run the image's /bin/sh, and the image has none (add dash, or bash, to packages)\n";
             try log.appendSlice(arena, msg);
             std.debug.print("{s}", .{msg});
             ok = false;
@@ -993,7 +1025,25 @@ pub fn build(arena: Allocator, io: std.Io, img: Image, opts: Options) !void {
             ok = false;
         } else |_| {}
     }
-    // 4. the outputs
+    // 4. --test: dktest in an overlay over the finished root (its upper layer, with dktest in it, is thrown away)
+    if (ok and opts.test_root) {
+        if (opts.verbose) std.debug.print("==> test\n", .{});
+        const tstep: Step = .{ .lower = abs[0], .work = work, .ids = ids, .verbose = opts.verbose };
+        var tbinds: std.ArrayList(sandbox.Bind) = .empty;
+        for (binds.items) |b| if (!std.mem.eql(u8, b.dst, "/target")) try tbinds.append(arena, b);
+        const text = try testScript(arena, img);
+        const path = try std.fs.path.join(arena, &.{ work, "test.sh" });
+        Dir.cwd().writeFile(io, .{ .sub_path = path, .data = text }) catch return error.PrepareFailed;
+        try tbinds.append(arena, .{ .src = Dir.cwd().realPathFileAlloc(io, path, arena) catch return error.PrepareFailed, .dst = "/dktest.sh", .read_only = true });
+        // the image's own shell runs it: dash or bash must be in packages, as for customize
+        ok = try tstep.run(arena, io, "test", .{
+            .binds = tbinds.items,
+            .env = &.{ "PATH=/usr/bin:/usr/sbin:/bin:/sbin", "HOME=/root", "TERM=dumb", "LANG=C.UTF-8" },
+            .argv = &.{ "/bin/sh", "/dktest.sh" },
+        }, &log);
+        if (!ok) std.debug.print("==> test: dktest found problems in the image; it is not made (the log has dktest's report)\n", .{});
+    }
+    // 5. the outputs
     if (ok) {
         var out_binds: std.ArrayList(sandbox.Bind) = .empty;
         try out_binds.appendSlice(arena, binds.items);
@@ -1389,7 +1439,7 @@ test "sources: local by default; other repositories are URLs, read from the cach
     try std.testing.expect(std.mem.indexOf(u8, s1, "--repository /dkrepo/Packages.adb --repository 'https://repo.fenriros.dev/x86_64/Packages.adb' --no-network --cache-dir /dkcache a\n") != null);
     // --fetch: the same resolution with the network, keeping what it downloads, running no package scripts
     const f = try fetchScript(a, spin);
-    try std.testing.expect(std.mem.indexOf(u8, f, "--cache-dir /dkcache --cache-packages --update-cache --no-scripts a\n") != null);
+    try std.testing.expect(std.mem.indexOf(u8, f, "--cache-dir /dkcache --cache-packages --update-cache --no-scripts a dktest\n") != null);
     try std.testing.expect(std.mem.indexOf(u8, f, "--no-network") == null);
     try std.testing.expect(std.mem.indexOf(u8, f, "==> services") == null);
     // only remote repositories: no local one is named

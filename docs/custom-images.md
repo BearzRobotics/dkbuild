@@ -15,6 +15,7 @@ step, as `dkbuild fetch` is for sources: `dkbuild image --fetch` puts everything
 dkbuild image --fetch images/myspin.toml    # with the network: download what it needs
 dkbuild image images/myspin.toml            # with no network: make it (out/myspin/)
 dkbuild image --chroot images/myspin.toml   # the same, with a shell in the root before it is packed
+dkbuild image --test images/myspin.toml     # the same, tested by dktest before it is packed
 ```
 
 ```toml
@@ -117,6 +118,22 @@ Ctrl-C in the shell stops the command you ran there, not dkbuild.
 What you do by hand is not in the image file, so the next build won't repeat it. `--chroot` is for finding out
 what a spin needs. Once you know, put the files into the overlay (`chroot-changes.txt` says which) and the
 commands into `customize`, so the image file describes the whole spin.
+
+## Tested before it is packed: `--test`
+
+`dkbuild image --test FILE` runs dktest (docs/dktest.md) over the finished root, after `customize` and `--chroot`
+and before the outputs. dktest is installed, with the image's own apk and from the same repositories with no
+network, into an overlay over the root that is thrown away afterwards: the image does not get dktest. Every
+installed package is tested: its programs and libraries find what they need, its scripts' interpreters are there,
+its Perl and Python modules load, and its own tests pass. A failure stops the image (`out/<name>/` keeps the last
+good one); the results are kept as `out/<name>/dktest.json`. `--fetch` downloads dktest with the rest, so this works
+offline too. The image needs apk-tools and a shell (dash or bash).
+
+A full desktop image takes some minutes. Release images should always be made with `--test`.
+
+Before an image, `dkbuild check --repo` says whether anything in `repo/` was built against a library that is gone (a
+soname that moved on): such a package cannot be installed, and the image would stop at apk's "unable to select
+packages". It prints the `dkbuild enqueue` line that rebuilds them.
 
 ## Your own packages
 

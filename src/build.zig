@@ -987,7 +987,7 @@ pub fn sbDirs(arena: Allocator, io: std.Io, parent: []const u8, name: []const u8
 
 /// Runs `argv` (absolute path) in the build machine's root, in our sandbox, with
 /// `binds`; `sb` is the writable layer.
-fn runTool(arena: Allocator, io: std.Io, base_root: []const u8, sb: SbDirs, binds: []const sandbox.Bind, argv: []const []const u8, log: *std.ArrayList(u8)) !bool {
+pub fn runTool(arena: Allocator, io: std.Io, base_root: []const u8, sb: SbDirs, binds: []const sandbox.Bind, argv: []const []const u8, log: *std.ArrayList(u8)) !bool {
     return sandbox.run(arena, io, .{
         .lower = base_root,
         .upper = sb.upper,

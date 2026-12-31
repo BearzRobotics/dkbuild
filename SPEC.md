@@ -1208,7 +1208,8 @@ Keys: `name`, `packages` and `output` are required. Optional: `arch` (default
 (docs/custom-images.md: packages from other repositories, downloaded only by
 `dkbuild image --fetch`, so making an image stays offline; files copied over the
 root; commands run in it; `dkbuild image --chroot` for a shell in it before it
-is packed). Any other key is an error. Names are checked to be plain
+is packed; `dkbuild image --test` runs dktest over it first, and a failure stops
+the image). Any other key is an error. Names are checked to be plain
 words, `autologin` must name one of the `[[users]]`, `login = "greetd"` with
 `autologin` needs a `session`, and the `iso` output needs `live-initramfs` in
 `packages`.

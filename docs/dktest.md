@@ -38,6 +38,12 @@ dktest --recipes ~/dkbuild --no-generic -v NAME    # run one recipe's tests, aga
 - The `run` text is sh, written as a TOML string: `\n` and `\\` are escapes there. A TOML literal string (`'...'`, or `'''...'''`
   for several lines) needs none.
 
+## On images
+
+`dkbuild image --test` runs dktest over an image's finished root before it is packed, and a failure stops the image
+(docs/custom-images.md). A test that uses a program from another package says so with `needs`, or a small image
+without that package fails it: zstd's test needed `cmp` (diffutils), found by the first `--test` run.
+
 ## What it has found already
 
 The first run on the build server found:

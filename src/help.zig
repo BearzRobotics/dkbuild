@@ -138,6 +138,7 @@ const texts = [_]struct { name: []const u8, text: []const u8 }{
     \\
     \\USAGE:
     \\    dkbuild [--tree DIR] check [NAME | FILE.toml]...
+    \\    dkbuild [--tree DIR] check --repo
     \\
     \\Checks required fields, known keys, safe names and versions, checksums, that patches exist, that a recipe lives in
     \\packages/LETTER/NAME/, and that dependencies resolve without cycles. With no argument all recipes are checked and a
@@ -147,11 +148,19 @@ const texts = [_]struct { name: []const u8, text: []const u8 }{
     \\A source whose `name` carries a version its url does not have is an error: the name was left behind by a version bump
     \\(tika-server-standard-4.2.0.zip for a 4.3.0 url), and the build would look for a file of that name.
     \\
+    \\--repo checks the built packages instead (repo/ARCH/Packages.adb): the newest package of each name must find every
+    \\library and package it depends on. One built against a library that has since moved to a new soname (ICU 78 to 79)
+    \\cannot be installed, and an image with it stops at apk's "unable to select packages"; nothing in its recipe changed,
+    \\so the world does not rebuild it. They are listed by recipe with the `dkbuild enqueue` line that rebuilds them;
+    \\packages needing one that is not built (yet) are listed apart: build that one.
+    \\
     \\EXAMPLES:
     \\    dkbuild check              every recipe
     \\    dkbuild check zstd xz      two recipes, by name
+    \\    dkbuild check --repo       what in repo/ needs a rebuild
     \\
-    \\EXIT STATUS: 0 all ok ("N recipe(s) ok"); 1 a problem, printed as NAME: message.
+    \\EXIT STATUS: 0 all ok ("N recipe(s) ok"); 1 a problem, printed as NAME: message; with --repo 2 the index could not
+    \\be read.
     \\
     },
     .{ .name = "fetch", .text =
@@ -213,6 +222,8 @@ const texts = [_]struct { name: []const u8, text: []const u8 }{
     \\                         cache/images/ARCH/ (the one step with the network); making the image never downloads
     \\    --chroot             a shell in the root on the terminal before it is packed; the files changed are listed
     \\                         (out/NAME/chroot-changes.txt); `touch /ABORT-IMAGE` then exit makes nothing
+    \\    --test               run dktest over the finished root before it is packed (dktest is laid in an overlay that is
+    \\                         thrown away, not in the image); a failed package stops the image; out/NAME/dktest.json
     \\
     \\EXAMPLES:
     \\    dkbuild image images/base.toml

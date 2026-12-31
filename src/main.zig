@@ -17,6 +17,7 @@ const cbuild = @import("cbuild.zig");
 const sched = @import("sched.zig");
 const queue = @import("queue.zig");
 const imagefile = @import("image.zig");
+const repocheck = @import("repocheck.zig");
 const discs = @import("discs.zig");
 
 const help = @import("help.zig");
@@ -134,6 +135,12 @@ pub fn main(init: std.process.Init) !void {
     var problems: std.ArrayList(tree.Problem) = .empty;
 
     if (std.mem.eql(u8, cmd, "check")) {
+        // --repo: the built packages rather than the recipes (src/repocheck.zig)
+        if (rest.len == 1 and std.mem.eql(u8, rest[0], "--repo")) {
+            const clean = repocheck.run(arena, init.io, root, build.native_arch) catch std.process.exit(2);
+            if (!clean) std.process.exit(1);
+            return;
+        }
         var checked: usize = 0;
         // Files named directly are checked on their own.
         var names: std.ArrayList([]const u8) = .empty;
@@ -688,6 +695,7 @@ pub fn main(init: std.process.Init) !void {
         var dated = false;
         var fetch_only = false;
         var chroot = false;
+        var test_root = false;
         var tag: []const u8 = "";
         var file: ?[]const u8 = null;
         var ai: usize = 0;
@@ -701,6 +709,8 @@ pub fn main(init: std.process.Init) !void {
                 fetch_only = true;
             } else if (std.mem.eql(u8, a, "--chroot")) {
                 chroot = true;
+            } else if (std.mem.eql(u8, a, "--test")) {
+                test_root = true;
             } else if (std.mem.eql(u8, a, "--tag") or std.mem.startsWith(u8, a, "--tag=")) {
                 const v = if (a.len > 5) a[6..] else blk: {
                     ai += 1;
@@ -736,12 +746,13 @@ pub fn main(init: std.process.Init) !void {
             .tag = tag,
             .image_dir = std.fs.path.dirname(image_file) orelse ".",
             .chroot = chroot,
+            .test_root = test_root,
             .term = init.environ_map.get("TERM") orelse "",
         };
         if (fetch_only) {
             // downloading is its own step, as `dkbuild fetch` is for sources: making the image never uses the network
-            if (chroot or dated or tag.len > 0) {
-                std.debug.print("error: --fetch only downloads; make the image with a second run (with --chroot, --date or --tag)\n", .{});
+            if (chroot or test_root or dated or tag.len > 0) {
+                std.debug.print("error: --fetch only downloads; make the image with a second run (with --chroot, --test, --date or --tag)\n", .{});
                 std.process.exit(2);
             }
             imagefile.fetch(arena, init.io, img, image_opts) catch |err| switch (err) {
@@ -1056,6 +1067,7 @@ test {
     _ = @import("status.zig");
     _ = @import("image.zig");
     _ = @import("discs.zig");
+    _ = @import("repocheck.zig");
 }
 
 /// After `pkg` or `world`: logs/<arch>/last-run.txt, and a dated copy in
