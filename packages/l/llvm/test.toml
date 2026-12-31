@@ -5,11 +5,14 @@ package = "llvm-clang"
 name = "clang compiles and runs C"
 run = "printf '#include <stdio.h>\\nint main(void){printf(\"%%d\\\\n\", 6*7);return 0;}\\n' > a.c && clang -O2 -o a a.c && ./a"
 expect = "42"
+# the C headers are musl-devel's (clang alone, as on a server image, cannot compile #include <stdio.h>)
+needs = ["musl-devel"]
 
 [[test]]
 name = "clang++ compiles and runs C++ with libc++"
 run = "printf '#include <iostream>\\n#include <vector>\\nint main(){std::vector<int> v{1,2,3};std::cout<<v.size()<<std::endl;}\\n' > a.cc && clang++ -O2 -o a a.cc && ./a"
 expect = "3"
+needs = ["musl-devel", "llvm-libcxx-devel"]
 
 [[test]]
 name = "a static C program"

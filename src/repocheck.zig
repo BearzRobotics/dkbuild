@@ -63,7 +63,8 @@ pub fn run(arena: Allocator, io: std.Io, root: []const u8, arch: []const u8) !bo
         var libs: std.ArrayList(u8) = .empty;
         var others: std.ArrayList(u8) = .empty;
         for (b.missing) |m| {
-            const dst = if (std.mem.startsWith(u8, m, "so:")) &libs else &others;
+            // a library that is gone, or a pin to a version that is not the newest: rebuild this package
+            const dst = if (std.mem.startsWith(u8, m, "so:") or std.mem.indexOfScalar(u8, m, '=') != null) &libs else &others;
             try dst.append(arena, ' ');
             try dst.appendSlice(arena, m);
         }
@@ -77,7 +78,7 @@ pub fn run(arena: Allocator, io: std.Io, root: []const u8, arch: []const u8) !bo
     std.mem.sort([]const u8, lines_lib.items, {}, lessStr);
     std.mem.sort([]const u8, lines_other.items, {}, lessStr);
     if (lines_lib.items.len > 0) {
-        std.debug.print("Built against a library no package in repo/ has any more (rebuild them):\n", .{});
+        std.debug.print("Built against a library, or pinned to a package version, that repo/ no longer has as its newest (rebuild them):\n", .{});
         for (lines_lib.items) |l| std.debug.print("  {s}\n", .{l});
     }
     if (lines_other.items.len > 0) {
@@ -171,7 +172,8 @@ fn baseName(s: []const u8) []const u8 {
 }
 
 /// The newest package of each name (apk installs only that one), then those needing something no newest package
-/// provides. Conflicts (`!name`) are not needs.
+/// provides, or pinned (`name=version`) to a version of a package that is not its newest. Conflicts (`!name`) are
+/// not needs.
 pub fn missing(arena: Allocator, pkgs: []const Pkg) Allocator.Error![]Broken {
     var newest: std.StringArrayHashMapUnmanaged(Pkg) = .empty;
     for (pkgs) |p| {
@@ -189,7 +191,16 @@ pub fn missing(arena: Allocator, pkgs: []const Pkg) Allocator.Error![]Broken {
         for (p.depends) |d| {
             if (d.len == 0 or d[0] == '!') continue;
             const n = baseName(d);
-            if (!provided.contains(n)) try miss.append(arena, n);
+            if (!provided.contains(n)) {
+                try miss.append(arena, n);
+                continue;
+            }
+            // An exact pin (`linux=7.3.9-r2`, what `=@built` makes) on a package whose newest version is another:
+            // apk installs the newest and leaves this package out (zfs-kmod without its modules, found by dktest).
+            if (n.len < d.len and d[n.len] == '=') {
+                const want = d[n.len + 1 ..];
+                if (newest.get(n)) |q| if (!std.mem.eql(u8, q.version, want)) try miss.append(arena, d);
+            }
         }
         if (miss.items.len > 0) try out.append(arena, .{ .name = p.name, .version = p.version, .missing = miss.items });
     }
@@ -329,6 +340,14 @@ test "missing: only the newest of each package counts, and only what nothing pro
         \\    depends: # 2 items
         \\      - so:libicuuc.so.79
         \\      - '!lilv-old'
+        \\  - name: zfs-kmod
+        \\    version: 2.4.5-r8
+        \\    depends: # 1 items
+        \\      - linux=7.3.9-r2
+        \\  - name: linux
+        \\    version: 7.3.9-r2
+        \\  - name: linux
+        \\    version: 7.3.9-r3
         \\  - name: lua5.4
         \\    version: 5.4.8-r1
         \\    installed-size: 1
@@ -336,11 +355,14 @@ test "missing: only the newest of each package counts, and only what nothing pro
         \\
     ;
     const pkgs = try parseIndex(a, text);
-    try std.testing.expectEqual(@as(usize, 5), pkgs.len);
+    try std.testing.expectEqual(@as(usize, 8), pkgs.len);
     try std.testing.expectEqualStrings("so:libicuuc.so.79=79.1-r3", pkgs[0].provides[0]);
     const b = try missing(a, pkgs);
-    try std.testing.expectEqual(@as(usize, 1), b.len);
+    try std.testing.expectEqual(@as(usize, 2), b.len);
     try std.testing.expectEqualStrings("prosody", b[0].name);
     try std.testing.expectEqual(@as(usize, 1), b[0].missing.len);
     try std.testing.expectEqualStrings("so:libicuuc.so.78", b[0].missing[0]);
+    // pinned to a linux that is not the newest: apk would leave it out
+    try std.testing.expectEqualStrings("zfs-kmod", b[1].name);
+    try std.testing.expectEqualStrings("linux=7.3.9-r2", b[1].missing[0]);
 }

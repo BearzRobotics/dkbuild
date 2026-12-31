@@ -1,12 +1,7 @@
-# Binaryen: WebAssembly optimizer and compiler toolchain library (wasm-opt,
-# wasm-metadce, ...), the version Emscripten 6.0.3 expects (129).
-# Ported from Chimera's user/binaryen. GTest tests need submodules the archive
-# lacks: not built. The static library is a second build (BUILD_STATIC_LIB,
-# no tools).
+# cf. NOTES.md
 name = "binaryen"
 version = "134"
-# 2026-12-25: 129 -> 134 (upstream patch release; the pre-rebuild update batch). Not built.
-release = 1
+release = 2
 summary = "Optimizer and compiler/toolchain library for WebAssembly"
 license = "Apache-2.0"
 homepage = "https://github.com/WebAssembly/binaryen"
@@ -24,7 +19,7 @@ setup = '''
 opts="-DBUILD_TESTS=OFF -DENABLE_WERROR=OFF -DBYN_ENABLE_LTO=OFF"
 %cmake $opts -DBUILD_SHARED_LIBS=ON
 cmake -B build-static -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_BUILD_TYPE=Release \
-    $opts -DBUILD_STATIC_LIB=ON -DBUILD_TOOLS=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON
+    $opts -DBUILD_SHARED_LIBS=OFF -DBUILD_TOOLS=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON
 '''
 build = '''
 %cmake_build
@@ -32,6 +27,8 @@ cmake --build build-static
 '''
 install = '''
 DESTDIR="$pkgdir" cmake --install build-static
+# the second build is the static library (binaryen-static)
+test -f "$pkgdir/usr/lib/libbinaryen.a"
 %cmake_install
 install -Dm644 LICENSE "$pkgdir/usr/share/licenses/binaryen/LICENSE"
 '''
