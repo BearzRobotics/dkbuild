@@ -578,8 +578,24 @@ fn outputPart(arena: Allocator, s: *std.ArrayList(u8), img: Image) Allocator.Err
                 \\echo '==> iso'
                 \\t=/out/.iso-tree; img=/out/.iso-img
                 \\rm -rf "$t" "$img"; mkdir -p "$t/boot/dklilo" "$t/live" "$img"
-                \\k=$(ls /target/boot/vmlinuz-* 2>/dev/null | sort | tail -n1)
+                \\k=$(ls /target/boot/vmlinuz-* 2>/dev/null | sort -V | tail -n1)
                 \\[ -n "$k" ] || {{ echo "error: no kernel in /boot (add 'linux' to packages)" >&2; exit 1; }}
+                \\# With ZFS, the live system boots the newest kernel ZFS's module is built for (linux-zfs beside linux),
+                \\# or the installer could not make a pool: each kernel package's kernel-keep manifest names its image
+                \\# and its module directory.
+                \\if [ -e /target/usr/sbin/zpool ]; then
+                \\    z=
+                \\    for m in /target/usr/lib/kernel-keep/*.manifest; do
+                \\        [ -f "$m" ] || continue
+                \\        img=$(sed -n 's,^boot/\(vmlinuz-[^/]*\)$,\1,p' "$m")
+                \\        rel=$(sed -n 's,^usr/lib/modules/\([^/]*\)/modules\.dep$,\1,p' "$m")
+                \\        [ -n "$img" ] && [ -n "$rel" ] || continue
+                \\        ls /target/usr/lib/modules/"$rel"/extra/zfs.ko* > /dev/null 2>&1 && z="$z /target/boot/$img"
+                \\    done
+                \\    [ -n "$z" ] || {{ echo "error: zfs is in the image, but no kernel has its module (zfs-kmod)" >&2; exit 1; }}
+                \\    k=$(printf '%s\n' $z | sort -V | tail -n1)
+                \\fi
+                \\echo "live kernel: ${{k#/target/boot/}}"
                 \\cp "$k" "$t/boot/vmlinuz"
                 \\cp /target/usr/lib/live/initrd.img "$t/boot/initrd.img"
                 \\# The installer's minimum disk size: what the root takes, unpacked.

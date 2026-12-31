@@ -83,8 +83,14 @@ stable series for its security fixes. `linux-zfs` is the same kernel (the same c
 supports, kept on that series' latest release; today `linux` is 7.4 and `linux-zfs` is 7.3, which kernel.org still
 maintains. ZFS's modules (`zfs-kmod`) are built for it, and the `zfs` package depends on it, so a system with ZFS always has a
 kernel its modules are for. Its files carry `-zfs` (`/boot/vmlinuz-7.3-FenrirOS-zfs`, `/usr/lib/modules/7.3.11-FenrirOS-zfs`),
-so it sits beside `linux` and `linux-lts`. The ISOs that offer a ZFS root (base, server, DKDE, rescue) boot `linux-zfs`, and
-an installed system keeps it. When an OpenZFS release supports the series `linux` is on, `linux-zfs` moves up to it.
+so it sits beside `linux` and `linux-lts`.
+
+The ISOs that offer a ZFS root (base, server, DKDE, rescue) carry both kernels and boot `linux-zfs`, so the live system can
+make and import pools. The installer keeps the one the new system needs: with ZFS (a ZFS root, the `zfs` service, or a pool
+on a disk it leaves alone) it boots `linux-zfs` and removes `linux`; without ZFS it boots `linux` and removes `zfs`, which
+takes `linux-zfs` with it. Later, `apk add zfs` brings `linux-zfs` and its modules back; the boot entry for it is yours to
+add (copy an `image =` block in `/boot/dklilo.conf`). When an OpenZFS release supports the series `linux` is on, `linux-zfs`
+moves up to it.
 
 ## Two more kernels: debug and gaming
 
