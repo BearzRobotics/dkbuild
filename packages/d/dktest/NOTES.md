@@ -11,6 +11,9 @@ nothing else. Profiles (files/profiles) select packages by meta package and by n
 
 ## History (newest first)
 
+- 1 r4 (2027-01-01): the recipe tests it carries changed (fontconfig skips on a system without fonts, llvm's clang tests
+  need musl-devel and llvm-libcxx-devel, zstd's needs diffutils: found by `dkbuild image --test` on the mail server
+  image). No change to dktest itself. Not built.
 - 1 r3 (2026-12-30, the user: checks for what the 2026-12 world's fixes found): three generic checks. **modules**: each
   package's main Perl modules (vendor_perl) and Python modules (site-packages; the nearest to each top-level name) load in
   a private directory; a module, or a library a binding opens by name, that is not there fails (perl-xml-parser 2.61
