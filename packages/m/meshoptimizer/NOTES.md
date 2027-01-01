@@ -13,3 +13,8 @@ WITH_MESHOPTIMIZER; `find_package(meshoptimizer)`, the target meshoptimizer::mes
   libraries. It still reads and writes glTF meshes, animations and textures as they are.
 
 - 1.3 r1 (2027-01-01): new, for Blender 5.3.1. Not built.
+- r2 (2027-01-01): r1's CMake package was half static: the static build was installed first, then the shared one,
+  and CMake left the static build's export file in place ("Up-to-date"), so it declared the library STATIC while the
+  release file named the .so (blender: "IMPORTED_LOCATION not set for imported target KTX::astcenc-sse2-static"). The
+  static build now installs into its own directory, and only its libraries (libmeshoptimizer.a) are copied;
+  the install checks the export declares SHARED. Not built.

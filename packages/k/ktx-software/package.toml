@@ -1,7 +1,7 @@
 # cf. NOTES.md
 name = "ktx-software"
 version = "4.4.2"
-release = 1
+release = 2
 summary = "Khronos KTX texture library (libktx) and its tools (ktx, toktx)"
 license = "Apache-2.0 AND BSD-3-Clause AND MIT AND Zlib"
 homepage = "https://github.khronos.org/KTX-Software/"
@@ -34,11 +34,15 @@ build = '''
 cmake --build build-static
 '''
 install = '''
-DESTDIR="$pkgdir" cmake --install build-static
+# the static build goes to its own directory and only its libraries are kept: installed over the shared build, its
+# CMake export file stayed ("Up-to-date") and declared the library STATIC
+DESTDIR="$PWD/static-dest" cmake --install build-static
+install -Dm644 -t "$pkgdir/usr/lib" static-dest/usr/lib/libktx.a static-dest/usr/lib/libastcenc-sse2-static.a
 %cmake_install
 install -Dm644 LICENSE.md "$pkgdir/usr/share/licenses/ktx-software/LICENSE.md"
 cp -r LICENSES "$pkgdir/usr/share/licenses/ktx-software/"
 test -f "$pkgdir/usr/lib/libktx.a"
 test -f "$pkgdir/usr/lib/cmake/ktx/KtxConfig.cmake"
+grep -q 'add_library(KTX::ktx SHARED IMPORTED)' "$pkgdir/usr/lib/cmake/ktx/KtxTargets.cmake"
 test -x "$pkgdir/usr/bin/ktx"
 '''
