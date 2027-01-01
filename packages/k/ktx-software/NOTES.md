@@ -24,3 +24,5 @@ Build choices (the setup's comment names them):
   The first build stopped in the bundled fmt (11.2.0, built for the tools): format.h uses malloc and free without
   <cstdlib>, which libc++ does not include through other headers. Setup adds the include (as later fmt releases have
   it). Not built.
+  The next run built and installed everything and stopped at the recipe's own check: the CMake package is in
+  /usr/lib/cmake/ktx, not .../KTX (find_package matches the directory name without regard to case). Not built.
