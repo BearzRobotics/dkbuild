@@ -93,3 +93,7 @@ Newest first.
   v8::Array::New(..., std::function<...>) and v8::CpuProfiler::CollectSample(..., std::optional<unsigned long>). The
   Rust runtime spells these as libstdc++ mangled names on Linux; our C++ uses libc++. Setup swaps in the libc++ names
   (the ones its FreeBSD branch has). Not built.
+  The next run linked bun and its build finished ("[build] done"); the recipe then looked for build/release-local/bun,
+  but the release-local profile builds in build/release (config.ts names the directory by build type; only clean.ts's
+  help text says release-local). The build and install steps use build/release. Bun's own binary checks warned (libc++
+  and libunwind are shared, a static initializer) but do not fail a local build. Not built.
