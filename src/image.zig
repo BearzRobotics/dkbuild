@@ -587,10 +587,11 @@ fn outputPart(arena: Allocator, s: *std.ArrayList(u8), img: Image) Allocator.Err
                 \\    z=
                 \\    for m in /target/usr/lib/kernel-keep/*.manifest; do
                 \\        [ -f "$m" ] || continue
-                \\        img=$(sed -n 's,^boot/\(vmlinuz-[^/]*\)$,\1,p' "$m")
+                \\        # not $img: that is the boot images' directory, used below
+                \\        kimg=$(sed -n 's,^boot/\(vmlinuz-[^/]*\)$,\1,p' "$m")
                 \\        rel=$(sed -n 's,^usr/lib/modules/\([^/]*\)/modules\.dep$,\1,p' "$m")
-                \\        [ -n "$img" ] && [ -n "$rel" ] || continue
-                \\        ls /target/usr/lib/modules/"$rel"/extra/zfs.ko* > /dev/null 2>&1 && z="$z /target/boot/$img"
+                \\        [ -n "$kimg" ] && [ -n "$rel" ] || continue
+                \\        ls /target/usr/lib/modules/"$rel"/extra/zfs.ko* > /dev/null 2>&1 && z="$z /target/boot/$kimg"
                 \\    done
                 \\    [ -n "$z" ] || {{ echo "error: zfs is in the image, but no kernel has its module (zfs-kmod)" >&2; exit 1; }}
                 \\    k=$(printf '%s\n' $z | sort -V | tail -n1)
@@ -1204,6 +1205,10 @@ test "image files parse; bad outputs, excluded packages and odd names are refuse
     try std.testing.expect(std.mem.indexOf(u8, ls, "\ndklilo=/target/usr/sbin/dklilo\n") != null);
     try std.testing.expect(std.mem.indexOf(u8, ls, "\n\"$dklilo\" mkiso-images ") != null);
     try std.testing.expect(std.mem.indexOf(u8, ls, "\n\"$dklilo\" isohybrid /out/base.iso\n") != null);
+    // img is the boot images' directory from its first line to mkiso-images: nothing in between assigns it again
+    const img_set = std.mem.indexOf(u8, ls, "img=/out/.iso-img").?;
+    const mkiso = std.mem.indexOf(u8, ls, "mkiso-images \"$img\"").?;
+    try std.testing.expect(std.mem.indexOf(u8, ls[img_set + 1 .. mkiso], " img=") == null);
     // the early microcode image goes in front of the initramfs of every boot entry, when the image has it
     try std.testing.expect(std.mem.indexOf(u8, ls, "/target/boot/microcode.img") != null);
     try std.testing.expect(std.mem.indexOf(u8, ls, "initrd = /boot/microcode.img") != null);
