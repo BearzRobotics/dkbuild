@@ -67,3 +67,6 @@ Newest first.
   /dkbuild/files, and Bun's tree has no package-lock.json until scripts/build/npm-ci.ts writes one during the build,
   so no package was indexed. Setup copies files/package-lock.json to the tree's root (as incus-ui and others do); the
   build's npm-ci.ts then writes the same translation over it. Not built.
+  The next run failed the same way: the index is made once, before setup ("npm cache /tmp/npm-cache: 0 tarball(s)"),
+  so a lockfile copied in setup is not read. Setup now also runs `node /dkbuild/npm-offline.js` on it, as adguardhome,
+  emscripten and incus-ui do, and checks that the index is not empty. Not built.

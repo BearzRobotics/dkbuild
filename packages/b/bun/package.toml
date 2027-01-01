@@ -39,11 +39,13 @@ export BUN_BUILD_PREFETCH_DIR=/tmp/bun-prefetch
 '''
 
 setup = '''
-# npm's offline cache is indexed from the package-lock.json files under /build when each phase starts (npm-offline.js),
-# and Bun's tree has none (only bun.lock; scripts/build/npm-ci.ts writes package-lock.json in the build phase, too
-# late): without this the build's `npm ci` found no package ("ENOTCACHED"). This file is the same translation (NOTES.md).
+# npm's offline cache is indexed from the tree's package-lock.json files once, before setup, and Bun's tree has none
+# (only bun.lock; scripts/build/npm-ci.ts writes package-lock.json in the build, too late): without these lines the
+# build's `npm ci` found no package ("ENOTCACHED"). This file is the same translation (NOTES.md); index it as
+# adguardhome, emscripten and incus-ui do.
 cp $pkgfiles/package-lock.json package-lock.json
-test -s package-lock.json
+node /dkbuild/npm-offline.js /tmp/npm-cache package-lock.json
+test -n "$(find /tmp/npm-cache/_cacache/index-v5 -type f | head -1)"
 webkit=$(cd ../WebKit-98ba5155977261a0fdb17431816ab17b7fff031b && pwd)
 test -f "$webkit/Source/JavaScriptCore/Sources.txt"
 
