@@ -62,3 +62,8 @@ Newest first.
   libatomic-devel is libatomic-chimera-devel here (no recipe provided the first name). The notes moved out of
   package.toml.
 - 2026-12-21: written; not built.
+- 1.5.0 r1 (2027-01-01): the build stopped at Bun's own `npm ci` (ENOTCACHED, undici-types-8.3.0.tgz). dkbuild indexes
+  the offline npm cache from the package-lock.json files under /build when a phase starts; files/package-lock.json is in
+  /dkbuild/files, and Bun's tree has no package-lock.json until scripts/build/npm-ci.ts writes one during the build,
+  so no package was indexed. Setup copies files/package-lock.json to the tree's root (as incus-ui and others do); the
+  build's npm-ci.ts then writes the same translation over it. Not built.
