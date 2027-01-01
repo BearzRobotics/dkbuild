@@ -1,0 +1,40 @@
+# cf. NOTES.md
+name = "ktx-software"
+version = "4.4.2"
+release = 1
+summary = "Khronos KTX texture library (libktx) and its tools (ktx, toktx)"
+license = "Apache-2.0 AND BSD-3-Clause AND MIT AND Zlib"
+homepage = "https://github.khronos.org/KTX-Software/"
+hostdeps = ["bash", "cmake", "ninja"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/KhronosGroup/KTX-Software/archive/refs/tags/v4.4.2.tar.gz", sha256 = "9412cb45045a503005acd47d98f9e8b47154634a50b4df21e17a1dfa8971d323" },
+]
+
+# KTX_GIT_VERSION_FULL: the version, which cmake/version.cmake otherwise asks git for (the tarball has no .git).
+# ETC_UNPACK off: etcdec's licence (LicenseRef-ETCSLA) allows use only in products for OpenGL, OpenGL ES and WebGL.
+# BASISU_SUPPORT_SSE off and the SSE2 ASTC encoder: both defaults need more than the x86-64 baseline (-msse4.1 on all of
+# libktx; AVX2). NOTES.md has the details.
+setup = '''
+opts="-DKTX_GIT_VERSION_FULL=v$version -DKTX_FEATURE_ETC_UNPACK=OFF -DBASISU_SUPPORT_SSE=OFF -DASTCENC_ISA_SSE2=ON \
+    -DKTX_FEATURE_TESTS=OFF -DKTX_FEATURE_LOADTEST_APPS=OFF -DKTX_FEATURE_DOC=OFF -DKTX_FEATURE_JNI=OFF -DKTX_FEATURE_PY=OFF"
+%cmake $opts -DBUILD_SHARED_LIBS=ON -DKTX_FEATURE_TOOLS=ON
+cmake -B build-static -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_BUILD_TYPE=Release $opts \
+    -DBUILD_SHARED_LIBS=OFF -DKTX_FEATURE_TOOLS=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON
+grep -q '^ASTCENC_ISA_SSE2:BOOL=ON$' build/CMakeCache.txt
+grep -q '^ASTCENC_ISA_AVX2:BOOL=OFF$' build/CMakeCache.txt
+'''
+build = '''
+%cmake_build
+cmake --build build-static
+'''
+install = '''
+DESTDIR="$pkgdir" cmake --install build-static
+%cmake_install
+install -Dm644 LICENSE.md "$pkgdir/usr/share/licenses/ktx-software/LICENSE.md"
+cp -r LICENSES "$pkgdir/usr/share/licenses/ktx-software/"
+test -f "$pkgdir/usr/lib/libktx.a"
+test -f "$pkgdir/usr/lib/cmake/KTX/KtxConfig.cmake"
+test -x "$pkgdir/usr/bin/ktx"
+'''
