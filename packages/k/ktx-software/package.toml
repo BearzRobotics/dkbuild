@@ -17,6 +17,10 @@ source = [
 # BASISU_SUPPORT_SSE off and the SSE2 ASTC encoder: both defaults need more than the x86-64 baseline (-msse4.1 on all of
 # libktx; AVX2). NOTES.md has the details.
 setup = '''
+# The bundled fmt 11.2.0's format.h calls malloc and free without <cstdlib>, which libstdc++ pulls in through other
+# headers and libc++ does not ("use of undeclared identifier 'malloc'"); later fmt includes it. (Source edit: sed.)
+sed -i 's|^#  include <cstring>  // std::memcpy$|&\n#  include <cstdlib>  // malloc, free|' external/fmt/include/fmt/format.h
+grep -q '^#  include <cstdlib>  // malloc, free$' external/fmt/include/fmt/format.h
 opts="-DKTX_GIT_VERSION_FULL=v$version -DKTX_FEATURE_ETC_UNPACK=OFF -DBASISU_SUPPORT_SSE=OFF -DASTCENC_ISA_SSE2=ON \
     -DKTX_FEATURE_TESTS=OFF -DKTX_FEATURE_LOADTEST_APPS=OFF -DKTX_FEATURE_DOC=OFF -DKTX_FEATURE_JNI=OFF -DKTX_FEATURE_PY=OFF"
 %cmake $opts -DBUILD_SHARED_LIBS=ON -DKTX_FEATURE_TOOLS=ON

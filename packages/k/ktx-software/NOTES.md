@@ -21,3 +21,6 @@ Build choices (the setup's comment names them):
   first so the shared build's cmake files win (as draco does). The tools use their bundled fmt and cxxopts.
 
 - 4.4.2 r1 (2027-01-01): new, for Blender 5.3.1. Not built.
+  The first build stopped in the bundled fmt (11.2.0, built for the tools): format.h uses malloc and free without
+  <cstdlib>, which libc++ does not include through other headers. Setup adds the include (as later fmt releases have
+  it). Not built.
