@@ -34,3 +34,6 @@ non-const parameters; the rest take values or const references).
     directory, so the move of libextern_draco.so out of /usr/share and its link back are gone; the install checks
     that the three bridges are there.
   Not built.
+  With the r2 builds of meshoptimizer and ktx-software, configure passed and compiling stopped in
+  editors/asset/intern/asset_indexer_remote_listing_v1.cc: std::from_chars without <charconv> (libc++). Setup adds the
+  include; no other file in source/ or intern/ calls from_chars without it. Not built.

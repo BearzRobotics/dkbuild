@@ -30,6 +30,10 @@ for f in token_stream processor intermediate; do
     sed -i '0,/^#include/s//#include <vector>\n&/' source/blender/gpu/shader_tool/$f.hh
     grep -q '^#include <vector>$' source/blender/gpu/shader_tool/$f.hh
 done
+# 5.3.1: the remote asset listing calls std::from_chars without <charconv>, which libc++ does not include through other
+# headers ("no member named 'from_chars' in namespace 'std'"). The only such file in source/ and intern/. (Source edit: sed.)
+sed -i '0,/^#include/s//#include <charconv>\n&/' source/blender/editors/asset/intern/asset_indexer_remote_listing_v1.cc
+grep -q '^#include <charconv>$' source/blender/editors/asset/intern/asset_indexer_remote_listing_v1.cc
 %cmake \
     -DPYTHON_VERSION=$(python3 -c 'import sys; print(f"{sys.version_info[0]}.{sys.version_info[1]}")') \
     -DCMAKE_BUILD_TYPE=Release \
