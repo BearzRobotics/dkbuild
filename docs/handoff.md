@@ -12,8 +12,10 @@ The build server was shut down on purpose (shelves in the closet). Nothing is br
    not stop the boot; worldloop.dksh refuses to start without `repo/x86_64/` (`work/worldloop.err`).
 2. Caddy (the repo on `:8080`) is enabled and comes back by itself. `dkbuild-world` is not enabled:
    `sudo dinitctl start dkbuild-world`. It prunes, then runs a new pass (`work/world21.log`).
-3. `./zig-out/bin/dkbuild enqueue bun blender` (both are unbuilt, so the world plans them anyway; the queue makes them
-   next).
+3. `./zig-out/bin/dkbuild enqueue bun blender base-files live-initramfs fenriros-doc dkinstaller` (enqueue needs a
+   running world; the queue makes them next). The last four carry the fstab order fix (`/dev` before `/dev/pts`,
+   `140344bb`, `ba987ace`; dkinstaller 0.0.9-rc.25 is released); this machine's `/etc/fstab` was fixed by hand
+   (the old one is `/etc/fstab.bak-20270101`).
 4. Watch for failures: `contrib/build-server/watch-failures.sh` (new, committed) waits for a failure line not reported
    before, prints it and exits; run it again after each fix. Its state is `~/.local/state/dkbuild/watch-seen.txt`
    (world20's failures are in it; world21's are all new). Start it once `work/world21.log` exists.
