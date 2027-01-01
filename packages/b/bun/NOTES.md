@@ -89,3 +89,7 @@ Newest first.
   With --abi=musl alone, the next run stopped at once: "--abi=musl requires a musl sysroot when cross-compiling" (the
   host still counted as glibc, so a musl build was a cross build). Setup makes detectLinuxAbi also answer musl when
   /lib has musl's dynamic loader (ld-musl-*); --abi=musl stays. Not built.
+  The next run, with musl detected, compiled everything (WebKit included) and bun-profile failed to link: undefined
+  v8::Array::New(..., std::function<...>) and v8::CpuProfiler::CollectSample(..., std::optional<unsigned long>). The
+  Rust runtime spells these as libstdc++ mangled names on Linux; our C++ uses libc++. Setup swaps in the libc++ names
+  (the ones its FreeBSD branch has). Not built.

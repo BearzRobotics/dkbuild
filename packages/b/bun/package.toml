@@ -54,6 +54,13 @@ grep -q 'readdirSync("/lib").some(f => f.startsWith("ld-musl-")) ? "musl" : "gnu
 # as the rust recipe makes it; bun itself links libunwind by name (NOTES.md: the libc++ runtime libraries).
 [ -e /usr/lib/libgcc_s.so ] || ln -s libunwind.so.1 /usr/lib/libgcc_s.so
 test -e /usr/lib/libgcc_s.so
+# The Rust runtime names V8 functions by their C++ mangled names (napi_body.rs, to keep them from dead-code
+# elimination). For Linux it assumes libstdc++ (std::function -> St8function, std::optional -> St8optional); our C++ is
+# libc++ (std::__1::, NSt3__1...), so the link fails with "undefined symbol: v8::Array::New(...)". These are the names
+# its FreeBSD branch already uses (libc++, with Linux's long/unsigned long).
+sed -i -e 's/EmSt8functionIFNS_10MaybeLocalINS_5ValueEEEvEE/EmNSt3__18functionIFNS_10MaybeLocalINS_5ValueEEEvEEE/g' \
+    -e 's/ESt8optionalImE/ENSt3__18optionalImEE/g' src/runtime/napi/napi_body.rs
+test -z "$(grep -n 'St8function\|St8optional' src/runtime/napi/napi_body.rs)"
 # npm's offline cache is indexed from the tree's package-lock.json files once, before setup, and Bun's tree has none
 # (only bun.lock; scripts/build/npm-ci.ts writes package-lock.json in the build, too late): without these lines the
 # build's `npm ci` found no package ("ENOTCACHED"). This file is the same translation (NOTES.md); index it as
