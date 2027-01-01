@@ -42,6 +42,12 @@ export TAR_OPTIONS=--no-same-owner
 '''
 
 setup = '''
+# scripts/build/config.ts takes the host for musl only when /etc/alpine-release exists (detectLinuxAbi) and otherwise
+# builds for glibc ("target linux-x64-gnu": WTF then calls malloc_trim, which musl lacks); with --abi=musl alone it
+# takes the build for a cross build and asks for an Alpine sysroot. musl's dynamic loader in /lib counts too. (Source
+# edit: sed.)
+sed -i 's|return existsSync("/etc/alpine-release") ? "musl" : "gnu";|return existsSync("/etc/alpine-release") \|\| readdirSync("/lib").some(f => f.startsWith("ld-musl-")) ? "musl" : "gnu";|' scripts/build/config.ts
+grep -q 'readdirSync("/lib").some(f => f.startsWith("ld-musl-")) ? "musl" : "gnu";' scripts/build/config.ts
 # rust-nightly's prebuilt std (x86_64-unknown-linux-musl) unwinds through libgcc_s, so every host proc macro and build
 # script links -lgcc_s ("ld.lld: unable to find library -lgcc_s"). LLVM's libunwind has the same _Unwind_* functions;
 # rust-nightly's own link to it is in its lib/, which the linker does not search. This link is in the build root only,
@@ -116,8 +122,7 @@ rm -f .cargo/config.toml
 
 build = '''
 export BUN_WEBKIT_PATH=$(cd ../WebKit-98ba5155977261a0fdb17431816ab17b7fff031b && pwd)
-# --abi=musl: scripts/build/config.ts takes musl only when /etc/alpine-release exists and otherwise builds for glibc
-# ("target linux-x64-gnu": HAVE_MALLOC_TRIM on, so WTF called malloc_trim, which musl lacks)
+# --abi=musl: said outright; setup also makes config.ts's host detection see musl (see there)
 node scripts/build.ts --profile=release-local --abi=musl --canary=off --rust-lto=off --package-manager=npm -j$jobs
 test -x build/release-local/bun
 build/release-local/bun --version | grep -qx '1\.5\.0'

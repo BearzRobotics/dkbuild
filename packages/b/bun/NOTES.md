@@ -86,3 +86,6 @@ Newest first.
   chooses musl only when /etc/alpine-release exists (detectLinuxAbi), so it built for glibc ("target linux-x64-gnu":
   HAVE_MALLOC_TRIM on, and the musl branch of flags.ts that setup edits was not used). The build passes --abi=musl. Not
   built.
+  With --abi=musl alone, the next run stopped at once: "--abi=musl requires a musl sysroot when cross-compiling" (the
+  host still counted as glibc, so a musl build was a cross build). Setup makes detectLinuxAbi also answer musl when
+  /lib has musl's dynamic loader (ld-musl-*); --abi=musl stays. Not built.
