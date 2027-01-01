@@ -49,8 +49,11 @@ test -e /usr/lib/libgcc_s.so
 # (only bun.lock; scripts/build/npm-ci.ts writes package-lock.json in the build, too late): without these lines the
 # build's `npm ci` found no package ("ENOTCACHED"). This file is the same translation (NOTES.md); index it as
 # adguardhome, emscripten and incus-ui do.
+# The build runs `npm ci` in three directories, each with its own bun.lock: here, packages/bun-error and src/node-fallbacks.
 cp $pkgfiles/package-lock.json package-lock.json
-node /dkbuild/npm-offline.js /tmp/npm-cache package-lock.json
+cp $pkgfiles/bun-error.package-lock.json packages/bun-error/package-lock.json
+cp $pkgfiles/node-fallbacks.package-lock.json src/node-fallbacks/package-lock.json
+node /dkbuild/npm-offline.js /tmp/npm-cache package-lock.json packages/bun-error/package-lock.json src/node-fallbacks/package-lock.json
 test -n "$(find /tmp/npm-cache/_cacache/index-v5 -type f | head -1)"
 webkit=$(cd ../WebKit-98ba5155977261a0fdb17431816ab17b7fff031b && pwd)
 test -f "$webkit/Source/JavaScriptCore/Sources.txt"

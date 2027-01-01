@@ -21,7 +21,9 @@ What the build needs, and where it comes from (offline rule: every download is a
    its prefetch cache (BUN_BUILD_PREFETCH_DIR, by-url/<first 32 hex of sha256(url)>), which it checks against the
    sha256 it pins before using.
  - npm packages of the build scripts (esbuild, typescript, ...: 43 in bun.lock): `npmdeps` with files/package-lock.json,
-   which is bun.lock translated by files/bunlock2npm.py (a port of Bun's own scripts/build/npm-ci.ts translation;
+   and likewise files/bun-error.package-lock.json and files/node-fallbacks.package-lock.json for the two other
+   directories the build installs (packages/bun-error, src/node-fallbacks: 1 and 111 packages, each with its own
+   bun.lock); each is a bun.lock translated by files/bunlock2npm.py (a port of Bun's own scripts/build/npm-ci.ts translation;
    `bunlock2npm.py <bun source dir> > package-lock.json`; redo it when bun.lock changes). The build runs with
    --package-manager=npm, so it runs `npm ci` itself, here offline.
  - ICU: the system's (icu-static); Bun links its own code for any ICU version when JSC is built locally.
@@ -73,3 +75,7 @@ Newest first.
   The next run got through npm (42 packages) and stopped linking the Rust proc macros (rustversion, paste): "unable to
   find library -lgcc_s". Setup links /usr/lib/libgcc_s.so to LLVM's libunwind in the build root, as the rust recipe
   does. Not built.
+  The next run linked the proc macros and stopped at the second of the build's three `npm ci` runs, in
+  src/node-fallbacks (ENOTCACHED, xtend-4.0.2.tgz): only the top directory's bun.lock had a package-lock.json here.
+  files/ gains the other two translations (bunlock2npm.py; it reproduces files/package-lock.json exactly), which
+  setup copies in and indexes. Not built.
