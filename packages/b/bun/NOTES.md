@@ -82,3 +82,7 @@ Newest first.
   The next run got through all three npm installs (154 packages) and stopped unpacking the prefetched Node.js headers:
   "tar: ... Cannot change ownership to uid 1001, gid 1001: Invalid argument" (root in the build keeps the archive's
   owners). The environment sets TAR_OPTIONS=--no-same-owner, as 0ad and alertmanager do. Not built.
+  The next run got to WebKit and stopped in WTF: "use of undeclared identifier 'malloc_trim'". Bun's build script
+  chooses musl only when /etc/alpine-release exists (detectLinuxAbi), so it built for glibc ("target linux-x64-gnu":
+  HAVE_MALLOC_TRIM on, and the musl branch of flags.ts that setup edits was not used). The build passes --abi=musl. Not
+  built.

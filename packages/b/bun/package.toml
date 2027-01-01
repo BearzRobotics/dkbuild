@@ -116,7 +116,9 @@ rm -f .cargo/config.toml
 
 build = '''
 export BUN_WEBKIT_PATH=$(cd ../WebKit-98ba5155977261a0fdb17431816ab17b7fff031b && pwd)
-node scripts/build.ts --profile=release-local --canary=off --rust-lto=off --package-manager=npm -j$jobs
+# --abi=musl: scripts/build/config.ts takes musl only when /etc/alpine-release exists and otherwise builds for glibc
+# ("target linux-x64-gnu": HAVE_MALLOC_TRIM on, so WTF called malloc_trim, which musl lacks)
+node scripts/build.ts --profile=release-local --abi=musl --canary=off --rust-lto=off --package-manager=npm -j$jobs
 test -x build/release-local/bun
 build/release-local/bun --version | grep -qx '1\.5\.0'
 '''
