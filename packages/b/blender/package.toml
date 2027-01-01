@@ -34,6 +34,12 @@ done
 # headers ("no member named 'from_chars' in namespace 'std'"). The only such file in source/ and intern/. (Source edit: sed.)
 sed -i '0,/^#include/s//#include <charconv>\n&/' source/blender/editors/asset/intern/asset_indexer_remote_listing_v1.cc
 grep -q '^#include <charconv>$' source/blender/editors/asset/intern/asset_indexer_remote_listing_v1.cc
+# OpenVDB 14 removed delayed loading: io::File::open() takes no argument. Blender passes delay_load, which is always
+# false here, so open() does the same. cycles/hydra has the same call. (Source edit: sed.)
+for f in source/blender/blenkernel/intern/volume_grid_file_cache.cc intern/cycles/hydra/field.cpp; do
+    sed -i 's/\.open(delay_load)/.open()/' $f
+    grep -q 'file\.open()' $f
+done
 %cmake \
     -DPYTHON_VERSION=$(python3 -c 'import sys; print(f"{sys.version_info[0]}.{sys.version_info[1]}")') \
     -DCMAKE_BUILD_TYPE=Release \

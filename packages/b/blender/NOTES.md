@@ -37,3 +37,5 @@ non-const parameters; the rest take values or const references).
   With the r2 builds of meshoptimizer and ktx-software, configure passed and compiling stopped in
   editors/asset/intern/asset_indexer_remote_listing_v1.cc: std::from_chars without <charconv> (libc++). Setup adds the
   include; no other file in source/ or intern/ calls from_chars without it. Not built.
+
+2027-01-01: the build failed in volume_grid_file_cache.cc: OpenVDB 14's io::File::open() has no delay_load argument (delayed loading was removed). Blender's delay_load is always false, so the call becomes open(); the same in cycles/hydra/field.cpp. Not built.
