@@ -39,3 +39,5 @@ non-const parameters; the rest take values or const references).
   include; no other file in source/ or intern/ calls from_chars without it. Not built.
 
 2027-01-01: the build failed in volume_grid_file_cache.cc: OpenVDB 14's io::File::open() has no delay_load argument (delayed loading was removed). Blender's delay_load is always false, so the call becomes open(); the same in cycles/hydra/field.cpp. Not built.
+
+2027-01-01: the next run failed in node_geo_foreach_geometry_element.cc: "no member named 'format' in namespace 'fmt'". fmt 12's fmt/core.h includes only fmt/base.h (the heavy core needs FMT_DEPRECATED_HEAVY_CORE); fmt::format is in fmt/format.h. Every file in source/ and intern/ that includes fmt/core.h (either spelling) includes fmt/format.h instead; the others got format.h through other headers. Not built.

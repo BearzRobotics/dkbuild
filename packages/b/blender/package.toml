@@ -40,6 +40,11 @@ for f in source/blender/blenkernel/intern/volume_grid_file_cache.cc intern/cycle
     sed -i 's/\.open(delay_load)/.open()/' $f
     grep -q 'file\.open()' $f
 done
+# fmt 12's fmt/core.h includes only fmt/base.h; fmt::format is in fmt/format.h ("no member named 'format' in namespace
+# 'fmt'" in node_geo_foreach_geometry_element.cc). The files that include fmt/core.h include fmt/format.h instead.
+# (Source edit: sed.)
+grep -rlE '#include ["<]fmt/core.h[">]' source intern | xargs sed -i -E 's|#include (["<])fmt/core.h([">])|#include \1fmt/format.h\2|'
+test -z "$(grep -rl 'fmt/core.h' source intern)"
 %cmake \
     -DPYTHON_VERSION=$(python3 -c 'import sys; print(f"{sys.version_info[0]}.{sys.version_info[1]}")') \
     -DCMAKE_BUILD_TYPE=Release \
