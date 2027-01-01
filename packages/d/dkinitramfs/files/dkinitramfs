@@ -384,8 +384,12 @@ for (f in glob("${ROOT}/usr/lib/dkinitramfs/modules.d/*") + glob("${ROOT}/etc/dk
 			}
 		}
 		const found = byFile["${n}.ko"] orelse []
+		# A kernel without the module is not one that package is built for (zfs-kmod is for linux-zfs; with zfs installed,
+		# linux has none): its initramfs is made without it and says so. It was fatal, so linux's initramfs failed on every
+		# system with both kernels. A root on ZFS boots linux-zfs (the installer keeps only that kernel).
 		if (len(found) == 0) {
-			die("no module ${n} for ${RELEASE} (${path.base(f)} asks for it)")
+			printErr("dkinitramfs: warning: no module ${n} for ${RELEASE} (${path.base(f)} asks for it): this initramfs goes without it\n")
+			continue
 		}
 		allMods = allMods + found
 	}

@@ -264,7 +264,7 @@ FILES
 : Hooks; see HOOKS.
 
 **/usr/lib/dkinitramfs/modules.d/**, **/etc/dkinitramfs/modules.d/**
-: Further kernel modules to take, one name per line (ZFS names its own here).
+: Further kernel modules to take, one name per line (ZFS names its own here). A kernel that lacks one (it is not the kernel that package was built for) gets its initramfs without it, with a warning.
 
 **/etc/dkinitramfs/config**
 : **MODULES=host** or **MODULES=all**.
