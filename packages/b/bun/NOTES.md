@@ -70,3 +70,6 @@ Newest first.
   The next run failed the same way: the index is made once, before setup ("npm cache /tmp/npm-cache: 0 tarball(s)"),
   so a lockfile copied in setup is not read. Setup now also runs `node /dkbuild/npm-offline.js` on it, as adguardhome,
   emscripten and incus-ui do, and checks that the index is not empty. Not built.
+  The next run got through npm (42 packages) and stopped linking the Rust proc macros (rustversion, paste): "unable to
+  find library -lgcc_s". Setup links /usr/lib/libgcc_s.so to LLVM's libunwind in the build root, as the rust recipe
+  does. Not built.

@@ -39,6 +39,12 @@ export BUN_BUILD_PREFETCH_DIR=/tmp/bun-prefetch
 '''
 
 setup = '''
+# rust-nightly's prebuilt std (x86_64-unknown-linux-musl) unwinds through libgcc_s, so every host proc macro and build
+# script links -lgcc_s ("ld.lld: unable to find library -lgcc_s"). LLVM's libunwind has the same _Unwind_* functions;
+# rust-nightly's own link to it is in its lib/, which the linker does not search. This link is in the build root only,
+# as the rust recipe makes it; bun itself links libunwind by name (NOTES.md: the libc++ runtime libraries).
+[ -e /usr/lib/libgcc_s.so ] || ln -s libunwind.so.1 /usr/lib/libgcc_s.so
+test -e /usr/lib/libgcc_s.so
 # npm's offline cache is indexed from the tree's package-lock.json files once, before setup, and Bun's tree has none
 # (only bun.lock; scripts/build/npm-ci.ts writes package-lock.json in the build, too late): without these lines the
 # build's `npm ci` found no package ("ENOTCACHED"). This file is the same translation (NOTES.md); index it as
