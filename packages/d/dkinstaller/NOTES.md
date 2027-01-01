@@ -66,3 +66,6 @@ administrator: overrides and the boot.d links that enable a service).
 - 0.0.9_rc24 (2026-12-31, the user: ship both kernels; released on the user's request): an image can carry linux and linux-zfs. The
   installer reads the kernel-keep manifests; a system with ZFS boots linux-zfs and linux is removed, any other boots linux and
   removing zfs takes linux-zfs. dkinitramfs gets --release. The permissive sed still applies (3 of 3). Same build steps. Not built.
+- 0.0.9_rc25 (2027-01-01, the user: fix the fstab order and release): the installed fstab mounts /dev before /dev/pts
+  (findmnt --verify: "wrong order: /dev/pts specified before /dev"); a test checks the order. The permissive sed still
+  applies (3 of 3). Not built.
