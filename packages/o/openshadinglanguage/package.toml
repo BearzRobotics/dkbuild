@@ -1,8 +1,6 @@
-# Imported from Chimera Linux cports: /tmp/claude-1000/-stuff-git-dkbuild/d8b7a1e7-c48c-4fe9-b3a3-e71798cac65d/scratchpad/cports-full/main/openshadinglanguage/template.py
-# cports is BSD-2-Clause, Copyright (c) Chimera Linux contributors.
+# cf. NOTES.md
 name = "openshadinglanguage"
 version = "1.16.2.0"
-# 2026-12-25: 1.15.6.0 -> 1.16.2.0 (upstream minor release; the pre-rebuild update batch). Not built.
 release = 1
 summary = "Shading language library for renderers"
 license = "BSD-3-Clause"
@@ -20,23 +18,10 @@ export CFLAGS="${CFLAGS} -DNDEBUG -D_LARGEFILE64_SOURCE"
 export CXXFLAGS="${CXXFLAGS} -DNDEBUG -D_LARGEFILE64_SOURCE"
 '''
 setup = '''
-# OSL 1.15.6 accepts LLVM 14 to 22.9 and the tree's LLVM is 23.1 ("LLVM is outside the required range 14.0...22.9"). Its sources are
-# written against the LLVM API by version (OSL_LLVM_VERSION), and no llvm22 here has a matching clang for the bitcode it compiles, so the
-# range's upper end moves to 23.9 (source edit: sed); LLVM 23 API changes, if any, show at compile time
-sed -i 's/VERSION_MAX 22\.9/VERSION_MAX 23.9/' src/cmake/externalpackages.cmake
-grep -q 'VERSION_MAX 23.9' src/cmake/externalpackages.cmake
-# llvm_util.cpp includes <llvm/Transforms/Utils/UnifyFunctionExitNodes.h>, which LLVM 23 no longer has, and uses nothing from it (source edit: sed)
-sed -i '/llvm\/Transforms\/Utils\/UnifyFunctionExitNodes\.h/d' src/liboslexec/llvm_util.cpp
-! grep -q UnifyFunctionExitNodes src/liboslexec/llvm_util.cpp
-# LLVM 23 removed TargetOptions' NoInfsFPMath, NoNaNsFPMath and NoSignedZerosFPMath ("no member named"): as with UnsafeFPMath
-# in LLVM 22, which the source already guards, fast math is set on each instruction. The five assignments are compiled for older
-# LLVM only. Where they asked for no-infs/no-NaNs optimisation, the generated shader code may be less optimised. (Source edit: sed.)
-sed -i 's/^\( *options\.No\(Infs\|NaNs\|SignedZeros\)FPMath .*;\)$/#if OSL_LLVM_VERSION < 230\n\1\n#endif/' src/liboslexec/llvm_util.cpp
-test "$(grep -c '^#if OSL_LLVM_VERSION < 230$' src/liboslexec/llvm_util.cpp)" = 5
 %cmake \
     -DCMAKE_CXX_STANDARD=17
 '''
-# -k 0: with LLVM 23 under a source written for 14 to 22, one run should list every file that fails, not stop at the first
+# -k 0: one run lists every file that fails, not only the first
 build = '''
 ninja -C build -k 0
 '''
