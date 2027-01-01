@@ -79,3 +79,6 @@ Newest first.
   src/node-fallbacks (ENOTCACHED, xtend-4.0.2.tgz): only the top directory's bun.lock had a package-lock.json here.
   files/ gains the other two translations (bunlock2npm.py; it reproduces files/package-lock.json exactly), which
   setup copies in and indexes. Not built.
+  The next run got through all three npm installs (154 packages) and stopped unpacking the prefetched Node.js headers:
+  "tar: ... Cannot change ownership to uid 1001, gid 1001: Invalid argument" (root in the build keeps the archive's
+  owners). The environment sets TAR_OPTIONS=--no-same-owner, as 0ad and alertmanager do. Not built.
