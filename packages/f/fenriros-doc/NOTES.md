@@ -7,6 +7,8 @@ r13 (2026-12-20, the user): the manual's services section: packages install thei
 
 ## History (newest first)
 
+- 1 r16 (2027-01-01, the user): manual-install.md's fstab mounts /dev before /dev/pts (findmnt --verify: "wrong order:
+  /dev/pts specified before /dev"). tests/sync-os-docs.sh also brought kernels.md up to docs/os. Not built.
 - 1 r16 (2026-12-28): recovery.md and shells.md: bash is static again from bash 5.3-r11 (the user), so it is a recovery
   shell like dash and dksh, and loads no builtins at run time. Not built.
 - 1 r16 (2026-12-28): the handbook from what a test machine showed (2026-12-28): prosody.md gives the example
