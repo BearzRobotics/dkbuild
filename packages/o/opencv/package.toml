@@ -1,10 +1,6 @@
-# Imported from Chimera Linux cports: /tmp/claude-1000/-stuff-git-dkbuild/d8b7a1e7-c48c-4fe9-b3a3-e71798cac65d/scratchpad/cports-full/main/opencv/template.py
-# cports is BSD-2-Clause, Copyright (c) Chimera Linux contributors.
-# r+1 (2026-11-17): builddep python-numpy, not python-numpy-devel: python-numpy keeps its headers inside the Python package directory (numpy/_core/include),
-# so no -devel package exists and the build was skipped ("needs python-numpy-devel, which is not built").
+# cf. NOTES.md
 name = "opencv"
 version = "5.1.0"
-# 2026-12-25: 4.13.0 -> 5.1.0 (upstream major release; the user: majors before the world). Not built.
 release = 1
 summary = "Computer vision and machine learning libraries"
 license = "Apache-2.0"
@@ -23,6 +19,13 @@ environment = '''
 export CXXFLAGS="${CXXFLAGS} -Wno-deprecate-lax-vec-conv-all"
 '''
 setup = '''
+# opencv_contrib's freetype module looks for harfbuzz under the prefix HARFBUZZ, which overwrites the cached
+# HARFBUZZ_LIBRARIES that OpenCV's cmake/OpenCVFindHarfBuzz.cmake set for imgproc (harfbuzz-raster and harfbuzz):
+# imgproc then linked only libharfbuzz, and its hb_raster_* symbols were undefined. The module gets a prefix of its own.
+f=/build/opencv_contrib-5.1.0/modules/freetype/CMakeLists.txt
+sed -i 's/HARFBUZZ/FT_HARFBUZZ/g' $f
+test "$(grep -c 'FT_HARFBUZZ' $f)" -eq 6
+! grep -q '\(^\|[^_]\)HARFBUZZ' $f
 %cmake \
     -DOPENCV_EXTRA_MODULES_PATH=/build/opencv_contrib-5.1.0/modules \
     -DCMAKE_BUILD_TYPE=Release \
