@@ -1,6 +1,45 @@
 # Handoff (2026-12-12): dkde-devel ISO run, then daily drivers (brave first), then a monitored world run
 
-## 2026-12-25 20:00: the dedicated build server; world running under dinit (read this first)
+## 2027-01-01 17:45: shut down for hardware work; how to resume (read this first)
+
+The build server was shut down on purpose (shelves in the closet). Nothing is broken; a world pass was running.
+
+**Before power-off.** `sudo dinitctl stop dkbuild-world` (stops the loop and the build in progress: bun 1.5.0, started
+16:17). Then power off.
+
+**After boot.**
+1. `mountpoint /mnt/dkbuild && ls repo/x86_64/ | head -1`: the build drive is `nofail` in fstab, so a missing drive does
+   not stop the boot; worldloop.dksh refuses to start without `repo/x86_64/` (`work/worldloop.err`).
+2. Caddy (the repo on `:8080`) is enabled and comes back by itself. `dkbuild-world` is not enabled:
+   `sudo dinitctl start dkbuild-world`. It prunes, then runs a new pass (`work/world21.log`).
+3. `./zig-out/bin/dkbuild enqueue bun blender` (both are unbuilt, so the world plans them anyway; the queue makes them
+   next).
+4. Watch for failures: `contrib/build-server/watch-failures.sh` (new, committed) waits for a failure line not reported
+   before, prints it and exits; run it again after each fix. Its state is `~/.local/state/dkbuild/watch-seen.txt`
+   (world20's failures are in it; world21's are all new). Start it once `work/world21.log` exists.
+
+**What was in flight** (all committed and pushed; none built yet):
+- **bun 1.5.0 r1** (never built). Each run got further: npm offline cache for three lockfiles, libgcc_s -> libunwind for
+  the Rust proc macros, `TAR_OPTIONS=--no-same-owner`, musl host detection (`detectLinuxAbi` looked only for
+  /etc/alpine-release), the Rust runtime's V8 symbol names for libc++ (`b37399cd`). The 14:21 run **compiled and
+  linked** bun; only the recipe's path was wrong (`build/release`, not `build/release-local`; `cb8d1607`). Bun's own
+  binary checks warn (libc++/libunwind shared, one static initializer) but do not fail a local build. See
+  `packages/b/bun/NOTES.md`.
+- **blender 5.3.1 r1** (never built). Fixed so far: `<charconv>`, OpenVDB 14's `io::File::open()` without `delay_load`
+  (`8fa17f2e`), fmt 12 (`fmt/core.h` -> `fmt/format.h` in every file that includes it; `a2d7ba5c`). The last run got
+  to the geometry nodes, well past configure. New deps built today: meshoptimizer 1.3 r2, ktx-software 4.4.2 r2, draco r2.
+- Built today: dbus-cpp r5 / process-cpp r3 / biometryd (mold 3.1.0 in the build root), opencv 5.1.0,
+  openshadinglanguage 1.16.2, chibi-scheme, chicken, chisel, chez-scheme.
+
+**Still open** (older): openssl's `c_rehash` needs perl; the glib <-> glib-libs cycle; ~109 rebuilds that
+`dkbuild check --repo` suggests; binaryen 129 vs Emscripten's 134; a `dkbuild doctor` check that the build root's mold
+matches repo/'s (see the note on toolchain drift: builds use `rootfs/dkrescue`'s tools, which repo/ never upgrades).
+
+**To resume with Claude:** open Claude Code in `/home/build/dkbuild` and say: "Read the 2027-01-01 entry of
+docs/handoff.md, restart the world as it says, and keep monitoring the world and fix issues as they come up."
+Passwords are not written here or anywhere else; give them again if Claude needs sudo or the test machine.
+
+## 2026-12-25 20:00: the dedicated build server; world running under dinit
 
 **The machine.** Builds moved to a dedicated FenrirOS build server (8 cores, 30 GB RAM, `192.168.1.173`, address from DHCP: reserve it in the router). The tree is a
 checkout at `/home/build/dkbuild` on `master` (the `new-build-machine` branch of the entries below is merged); the old `/mnt/dkbuild` was rsynced to a 3.6 TB drive mounted at
