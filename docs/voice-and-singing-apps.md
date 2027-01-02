@@ -40,6 +40,17 @@ Being written now (they will be added here when committed): LMMS, Hydrogen, Easy
 noise removal through PipeWire), Carla, qpwgraph, Zrythm, Surge XT, and the LSP, x42, ZAM, Dragonfly Reverb and Calf
 plugin suites for Ardour, Audacity and the other hosts.
 
+## Gregorian chant
+
+| Package | What it does |
+|---|---|
+| `gregorio` | Typesets Gregorian chant in square notation: turns GABC files (the format GregoBase's scores download in, gregobase.net) into scores with LuaLaTeX. A command-line tool, so it is not in the Software app: `apk add gregorio`. |
+
+Download a score from gregobase.net as `.gabc`, then put it in a LaTeX file with `\usepackage{gregoriotex}` and
+`\gregorioscore{score.gabc}`, and run `lualatex`. The reference manual is
+/usr/share/texmf-dist/doc/luatex/gregoriotex/GregorioRef.pdf. GregoBase's scores are not packaged: the collection
+states no licence, and its maintainers were asked (https://github.com/gregorio-project/GregoBase/issues/108).
+
 ## Add-on packs
 
 | Package | Contents | Licence |

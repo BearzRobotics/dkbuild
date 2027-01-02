@@ -1,38 +1,7 @@
-# TeX Live macro, font and configuration tree (texmf-dist) for the texlive-bin engines:
-# the packages of TeX Live's scheme-basic (plain TeX, LaTeX base and required
-# packages, Computer Modern, Latin Modern, hyphenation, hyperref, ...) plus
-# collection-latexrecommended (graphicx/geometry/amsmath/babel/... recommended
-# LaTeX packages) and collection-fontsrecommended (the standard PostScript font
-# metrics, Times/Helvetica/Courier clones, ...). 218 CTAN/tlnet packages, ~110 MB.
-#
-# WHY THIS APPROACH. The full TeX Live tree cannot be fetched at build time, and
-# TeX Live publishes no frozen tarball of it. Each tlnet package is a small
-# archive (tlnet/archive/<name>.tar.xz) whose sha512 is in texlive.tlpdb; the 218
-# below are pinned here by sha256 (checked against the tlpdb's sha512 when this
-# recipe was made). Their relevant file names: R_<pkg> means a "relocated"
-# container (paths relative to texmf-dist), N_<pkg> one with texmf-dist/ and
-# tlpkg/ in it. Documentation and source containers are NOT taken (a package's
-# <name>.doc.tar.xz and .source.tar.xz): the tree has the run-time files only.
-# RISK: tlnet is rolling. CTAN replaces a package's archive when it is updated, so
-# a fetch long after this recipe was made fails the checksum for those packages
-# (the checksum is the guard: nothing wrong is ever installed); `dkbuild fetch`
-# updates the cache, a refresh of this list is `tlpdb`-driven and mechanical.
-# WHAT IT COVERS: everything TeX Live scheme-basic ships, plus the two collections
-# above. It does NOT cover: LaTeX extra packages (collection-latexextra: tikz/
-# pgf, beamer, fontspec for XeTeX/LuaTeX in collection-xetex/-luatex, biblatex,
-# math/science, languages beyond English, and most fonts). Larger sets are the
-# same recipe with more names; the full TeX Live is ~7 GB.
-# WHAT HAPPENS AT BUILD: the packages are unpacked into /usr/share/texmf-dist and
-# /usr/share/tlpkg, and files/gen-config.pl writes fmtutil.cnf, updmap.cfg and
-# language.dat/.def/.lua from the packages' tlpobj `execute` lines, with TeX
-# Live's own Perl module (TeXLive::TLUtils), as tlmgr would. AT INSTALL
-# (scripts/post-install): mktexlsr, texlinks, updmap-sys and fmtutil-sys --all
-# make ls-R, the latex/pdflatex/... links in /usr/bin and the formats in
-# /var/lib/texmf. This takes a minute or two and is not fatal if it fails.
-# Not shipped: tlmgr (it manages tlnet, which this tree is not).
+# cf. NOTES.md
 name = "texlive-basic"
 version = "20260301"
-release = 2
+release = 3
 summary = "TeX Live macro/font tree: scheme-basic, recommended LaTeX packages and fonts"
 license = "LPPL-1.3c AND GPL-2.0-or-later AND LicenseRef-TeX-Live"
 homepage = "https://tug.org/texlive"
@@ -76,6 +45,7 @@ source = [
     { url = "https://mirrors.ctan.org/systems/texlive/tlnet/archive/courier.tar.xz", sha256 = "eaecb5bcd119e6409ac549fdffbe73a6bf7087daef43085104a1ba03787ec989", unpack = false, name = "R_courier.tar.xz" },
     { url = "https://mirrors.ctan.org/systems/texlive/tlnet/archive/crop.tar.xz", sha256 = "9da1055ba06b778fe2b33e4cf5164f002e9cbb0237804f24e3f7247e843b4922", unpack = false, name = "R_crop.tar.xz" },
     { url = "https://mirrors.ctan.org/systems/texlive/tlnet/archive/ctable.tar.xz", sha256 = "fdb6b5ed86dbfde569099e238a37746de99552fdf549de7aab9e12bca2099209", unpack = false, name = "R_ctable.tar.xz" },
+    { url = "https://mirrors.ctan.org/systems/texlive/tlnet/archive/ctablestack.tar.xz", sha256 = "acf569fb4652f87c01068d6cc29f7d57989a3e00afe0bc1d1f641bd50599713d", unpack = false, name = "R_ctablestack.tar.xz" },
     { url = "https://mirrors.ctan.org/systems/texlive/tlnet/archive/dehyph.tar.xz", sha256 = "a727949e6fde73fecdf5c493faf381338850821ed2f6f7085dbd088ac5ef16a5", unpack = false, name = "R_dehyph.tar.xz" },
     { url = "https://mirrors.ctan.org/systems/texlive/tlnet/archive/dvipdfmx.tar.xz", sha256 = "c4b2b8776e0405a15823106fb7cd4b79d86e511e8d76b60b0eb4205008b6745d", unpack = false, name = "N_dvipdfmx.tar.xz" },
     { url = "https://mirrors.ctan.org/systems/texlive/tlnet/archive/dvips.tar.xz", sha256 = "4cd5c2da6ad97ee6e621bcd158072f89699877374242395f2cef59b80dab587d", unpack = false, name = "N_dvips.tar.xz" },
@@ -160,12 +130,15 @@ source = [
     { url = "https://mirrors.ctan.org/systems/texlive/tlnet/archive/lua-alt-getopt.tar.xz", sha256 = "122ca4e9e646f137c076ab7e07fe9d53464e97d370cbc47424fc1b361ba2926c", unpack = false, name = "R_lua-alt-getopt.tar.xz" },
     { url = "https://mirrors.ctan.org/systems/texlive/tlnet/archive/lua-uni-algos.tar.xz", sha256 = "a7f9a14f2cb5dedd3d67997d9db3de9cfdef7003a797b33892fa8728578dfb95", unpack = false, name = "R_lua-uni-algos.tar.xz" },
     { url = "https://mirrors.ctan.org/systems/texlive/tlnet/archive/lua-unicode-math.tar.xz", sha256 = "c46f1549fef975c82576285118333bfcbf9f66d746a21889ddf23be465bc42d7", unpack = false, name = "R_lua-unicode-math.tar.xz" },
+    { url = "https://mirrors.ctan.org/systems/texlive/tlnet/archive/luacolor.tar.xz", sha256 = "39deb0a5083315bdb1c22a1f69207363471b86f61da7d961415e78af69cef35f", unpack = false, name = "R_luacolor.tar.xz" },
     { url = "https://mirrors.ctan.org/systems/texlive/tlnet/archive/luahbtex.tar.xz", sha256 = "3414bef02792b8d30a5ddb7fb37f05144bcf9a02a704a540e90542ff37a910c7", unpack = false, name = "N_luahbtex.tar.xz" },
     { url = "https://mirrors.ctan.org/systems/texlive/tlnet/archive/lualatex-math.tar.xz", sha256 = "244c0a4256ddcfdf3475f798eb98afb7e175c5c7232b4a83b302b8d9bafbcf63", unpack = false, name = "R_lualatex-math.tar.xz" },
     { url = "https://mirrors.ctan.org/systems/texlive/tlnet/archive/lualibs.tar.xz", sha256 = "578bc9507b0d3e2e039296d87a5f419cef9461c1baedd83277f8fa43af5fb364", unpack = false, name = "R_lualibs.tar.xz" },
     { url = "https://mirrors.ctan.org/systems/texlive/tlnet/archive/luamml.tar.xz", sha256 = "7f45a2f0f0e7bc6773b680d34013674248e59c639b8061c8557873c30e6e1b2c", unpack = false, name = "R_luamml.tar.xz" },
+    { url = "https://mirrors.ctan.org/systems/texlive/tlnet/archive/luamplib.tar.xz", sha256 = "b3580ab34fe43a071c4d1782911259565f9bf3bccdd7c961c74425df6bb4c1f4", unpack = false, name = "R_luamplib.tar.xz" },
     { url = "https://mirrors.ctan.org/systems/texlive/tlnet/archive/luaotfload.tar.xz", sha256 = "90cee617e8cdb170c64c9acf340ad125fb1d10ab296991086e77f5efde236a9c", unpack = false, name = "N_luaotfload.tar.xz" },
     { url = "https://mirrors.ctan.org/systems/texlive/tlnet/archive/luatex.tar.xz", sha256 = "f9b235e63171ac88fdab80e4e61465ca4ac140721cba9cff9709f06302f8c4a1", unpack = false, name = "N_luatex.tar.xz" },
+    { url = "https://mirrors.ctan.org/systems/texlive/tlnet/archive/luatexbase.tar.xz", sha256 = "1a497d3bd314884a07f4eb60d22d4c3d3496233f6d8e1e89da16fb3ffb86cb65", unpack = false, name = "R_luatexbase.tar.xz" },
     { url = "https://mirrors.ctan.org/systems/texlive/tlnet/archive/lwarp.tar.xz", sha256 = "13ba60606a5ace7050462a5b48d801efbdfbac1a6d9868e8c12341014d26f462", unpack = false, name = "N_lwarp.tar.xz" },
     { url = "https://mirrors.ctan.org/systems/texlive/tlnet/archive/makecmds.tar.xz", sha256 = "99cab134b534458d305433ee94fa9ac331d84e2ae647d84ff70fafab4c7323d9", unpack = false, name = "R_makecmds.tar.xz" },
     { url = "https://mirrors.ctan.org/systems/texlive/tlnet/archive/makeindex.tar.xz", sha256 = "8d30090f6d40141341fdaafcd41412f8108db962c98e3268fe10f688e79736d2", unpack = false, name = "N_makeindex.tar.xz" },
@@ -178,6 +151,7 @@ source = [
     { url = "https://mirrors.ctan.org/systems/texlive/tlnet/archive/memoir.tar.xz", sha256 = "96446e06d32fcc209332dcaa7932d6c845981270c0f7342749f9c9102a9872f0", unpack = false, name = "R_memoir.tar.xz" },
     { url = "https://mirrors.ctan.org/systems/texlive/tlnet/archive/metafont.tar.xz", sha256 = "b18f81068b8411fe92080db0bcdb4c1920bceea6a337a836e0ed9c76d4e84c83", unpack = false, name = "N_metafont.tar.xz" },
     { url = "https://mirrors.ctan.org/systems/texlive/tlnet/archive/metalogo.tar.xz", sha256 = "d12b889fc60c7dd969ca9fdc9c64f2eab5edbf86bf4a38f861e4b0354aa91b10", unpack = false, name = "R_metalogo.tar.xz" },
+    { url = "https://mirrors.ctan.org/systems/texlive/tlnet/archive/metapost.tar.xz", sha256 = "0bc6c4b198242e229d70c079b424c76745d2a369ddb05525abe13cd2c96ed71e", unpack = false, name = "N_metapost.tar.xz" },
     { url = "https://mirrors.ctan.org/systems/texlive/tlnet/archive/mflogo.tar.xz", sha256 = "28aadb217a5180d16e65efcedf6000052b2a3b9cc64411569de63a3702931d26", unpack = false, name = "R_mflogo.tar.xz" },
     { url = "https://mirrors.ctan.org/systems/texlive/tlnet/archive/mflogo-font.tar.xz", sha256 = "872232b0651640e772d8d2366e2074b7c8e5dabd53617280c587ed210a2b0d42", unpack = false, name = "R_mflogo-font.tar.xz" },
     { url = "https://mirrors.ctan.org/systems/texlive/tlnet/archive/mfnfss.tar.xz", sha256 = "32e3dbace6b10a28a0d7c83bc26b24be1904069dfbca133f7bdd6e5f91673e35", unpack = false, name = "R_mfnfss.tar.xz" },
@@ -256,6 +230,7 @@ source = [
     { url = "https://mirrors.ctan.org/systems/texlive/tlnet/archive/xkeyval.tar.xz", sha256 = "b9ff864c4f6e029b20c4f15f26a378bc9c089016225d4e19949af939259e0161", unpack = false, name = "R_xkeyval.tar.xz" },
     { url = "https://mirrors.ctan.org/systems/texlive/tlnet/archive/xltxtra.tar.xz", sha256 = "9a42c28340a004d9cc35b0ca94eb21f09491617a7b4d308760d76d4ede6a99e8", unpack = false, name = "R_xltxtra.tar.xz" },
     { url = "https://mirrors.ctan.org/systems/texlive/tlnet/archive/xpatch.tar.xz", sha256 = "4ad016952188a1e822871242ebbb6fb4ea1eb0041a7fd7e50fe87d9d001bb7c3", unpack = false, name = "R_xpatch.tar.xz" },
+    { url = "https://mirrors.ctan.org/systems/texlive/tlnet/archive/xstring.tar.xz", sha256 = "55356a92ac81d131d4931ee34f7d4887b64b0fc093983f815955d98a2a715cd0", unpack = false, name = "R_xstring.tar.xz" },
     { url = "https://mirrors.ctan.org/systems/texlive/tlnet/archive/xunicode.tar.xz", sha256 = "e0ab404031563884e3769dda49113ddb363c01172b0008a2efdbc0560420b4db", unpack = false, name = "R_xunicode.tar.xz" },
     { url = "https://mirrors.ctan.org/systems/texlive/tlnet/archive/zapfchan.tar.xz", sha256 = "b1af3ec046fc3bdc9c1f35586a523cfd1393d02fd28e146b3efd2260d3311214", unpack = false, name = "R_zapfchan.tar.xz" },
     { url = "https://mirrors.ctan.org/systems/texlive/tlnet/archive/zapfding.tar.xz", sha256 = "7c95b0011067228c4395aef990d92e190a66f825f6f3fb5bf09a738893b47ece", unpack = false, name = "R_zapfding.tar.xz" },

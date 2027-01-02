@@ -1,0 +1,44 @@
+# cf. NOTES.md
+name = "gregorio"
+version = "6.2.0"
+release = 1
+summary = "Typesets Gregorian chant scores (GABC) with LuaLaTeX: the gregorio program and GregorioTeX"
+license = "GPL-3.0-or-later AND OFL-1.1 AND LicenseRef-GPL-3.0-or-later-WITH-font-exception"
+homepage = "https://gregorio-project.github.io"
+# install-gtex.sh is a bash script (arrays, associative arrays)
+hostdeps = ["bash"]
+rundeps = ["texlive"]
+
+source = [
+    { url = "https://github.com/gregorio-project/gregorio/releases/download/v6.2.0/gregorio-6.2.0.tar.bz2", sha256 = "f324c191183fcde61963a50d0ebafdb3640a691b7a44325af0a9990ba92fd6d7" },
+]
+
+setup = '''
+# The program is named plain `gregorio` (upstream's default is gregorio-6_2_0): TeX Live's restricted shell escape
+# (texmf.cnf shell_escape_commands) allows `gregorio` only, and GregorioTeX tries gregorio-6_2_0 first, then gregorio.
+%configure --disable-version-in-exe
+grep -q '^GREGORIO_EXE_SUFFIX = $' src/Makefile
+'''
+build = '''
+%make
+'''
+check = '''
+# No test suite in the release tarball: compile one of its examples to GregorioTeX.
+./src/gregorio -o "$PWD/FactusEst.gtex" examples/FactusEst.gabc
+grep -q 'GreBeginScore' FactusEst.gtex
+'''
+install = '''
+%make_install
+test -x "$pkgdir/usr/bin/gregorio"
+# GregorioTeX (the LuaLaTeX package, its fonts, the reference manuals and examples) into TeX Live's tree, with
+# upstream's own script: no texhash at build time (scripts/post-install runs mktexlsr), no uninstall script and no
+# clean-up of older versions in the target (apk owns the files). The font sources are left out.
+TEXHASH=true GENERATE_UNINSTALL=false REMOVE_OLD_FILES=false SKIP=font-sources \
+    bash ./install-gtex.sh "dir:$pkgdir/usr/share/texmf-dist"
+t="$pkgdir/usr/share/texmf-dist"
+test -f "$t/tex/lualatex/gregoriotex/gregoriotex.sty"
+test -f "$t/tex/luatex/gregoriotex/gregoriotex.lua"
+test -f "$t/fonts/truetype/public/gregoriotex/greciliae.ttf"
+test -f "$t/doc/luatex/gregoriotex/GregorioRef.pdf"
+install -Dm644 COPYING.md "$pkgdir/usr/share/licenses/$name/COPYING.md"
+'''
