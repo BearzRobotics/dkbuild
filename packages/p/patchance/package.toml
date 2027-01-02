@@ -1,0 +1,45 @@
+# cf. NOTES.md
+name = "patchance"
+version = "1.4.0"
+release = 1
+summary = "JACK patchbay: see and make the connections between audio and MIDI programs (RaySession's canvas)"
+license = "GPL-2.0-or-later AND Ubuntu-font-1.0 AND Apache-2.0 AND Bitstream-Vera"
+homepage = "https://github.com/Houston4444/Patchance"
+# python-pyqt6: pyuic6; qt6-qtbase: rcc (libexec); qt6-qttools: lrelease6
+hostdeps = ["python", "python-pyqt6", "qt6-qtbase", "qt6-qttools"]
+# python-pyalsa: ALSA MIDI ports in the patchbay; fonts-roboto-ttf: the default theme's font; qt6-qtsvg: SVG icons
+rundeps = ["fonts-roboto-ttf", "python", "python-jack-client", "python-pyalsa", "python-pyqt6", "python-qtpy",
+    "qt6-qtsvg"]
+# no test suite upstream
+options = ["!check"]
+
+source = [
+    # the release's source asset: the tag's tree with the HoustonPatchbay submodule in it
+    { url = "https://github.com/Houston4444/Patchance/releases/download/v1.4.0/Patchance-1.4.0-source.tar.gz", sha256 = "53bfe5fb3cfc4f5726104630afaf0df89e86fcad2b6c91662943af79e56fee4c" },
+]
+
+build = '''
+# The tools by their FenrirOS names: the Makefiles look for "lrelease" on PATH and guess otherwise, and
+# Patchance's own resource rule runs "rcc" from PATH, which Qt 6 keeps in its libexec directory.
+PATH="/usr/lib/qt6/libexec:$PATH" make QT_VERSION=6 PYUIC=pyuic6 RCC=/usr/lib/qt6/libexec/rcc LRELEASE=lrelease6
+test -f src/resources_rc.py
+test -f HoustonPatchbay/source/patchbay/resources_rc.py
+test -f locale/patchance_fr.qm
+test -f HoustonPatchbay/locale/patchbay_fr.qm
+grep -q "^QT_API='PyQt6'" src/qt_api.py
+'''
+install = '''
+make QT_VERSION=6 PREFIX=/usr DESTDIR="$pkgdir" install
+test -f "$pkgdir/usr/share/patchance/HoustonPatchbay/locale/patchbay_fr.qm"
+# The Makefile byte-compiles in $pkgdir, so the .pyc would name the build directory as their source: removed
+find "$pkgdir/usr/share/patchance" -name __pycache__ -prune -exec rm -rf {} +
+test -x "$pkgdir/usr/bin/patchance"
+# Search words for the software centre (dkde matches desktop Keywords, dkde issue #4): upstream has none; a
+# Keywords line is added to [Desktop Entry].
+f="$pkgdir/usr/share/applications/patchance.desktop"
+test -z "$(grep '^Keywords=' "$f")"
+sed -i '/^\[Desktop Entry\]$/a Keywords=patchbay;jack;pipewire;connections;routing;audio;midi;cables;' "$f"
+grep -q '^Keywords=patchbay;jack;pipewire;connections;routing;audio;midi;cables;$' "$f"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/patchance/COPYING"
+install -Dm644 HoustonPatchbay/LICENSE "$pkgdir/usr/share/licenses/patchance/HoustonPatchbay-LICENSE"
+'''

@@ -1,0 +1,64 @@
+# cf. NOTES.md
+name = "raysession"
+version = "0.18.0"
+release = 1
+summary = "Session manager for audio programs (NSM compatible), with a JACK and ALSA MIDI patchbay"
+license = "GPL-2.0-or-later AND Ubuntu-font-1.0 AND Apache-2.0 AND Bitstream-Vera"
+homepage = "https://github.com/Houston4444/RaySession"
+# python-pyqt6: pyuic6; qt6-qtbase: rcc (libexec); qt6-qttools: lrelease6
+hostdeps = ["python", "python-pyqt6", "qt6-qtbase", "qt6-qttools"]
+# python-pyalsa: ALSA MIDI ports in the patchbay; git: session snapshots; bash: its scripts; fonts-roboto-ttf: the
+# patchbay themes' font; qt6-qtsvg: the SVG icons
+rundeps = ["bash", "fonts-roboto-ttf", "git", "python", "python-jack-client", "python-pyalsa", "python-pyliblo3",
+    "python-pyqt6", "python-qtpy", "qt6-qtsvg"]
+# no test suite (src/tests holds manual experiments)
+options = ["!check"]
+patches = ["local-osc.patch"]
+
+source = [
+    # the release's source asset: the tag's tree with the HoustonPatchbay submodule in it
+    { url = "https://github.com/Houston4444/RaySession/releases/download/v0.18.0/RaySession-0.18.0-source.tar.gz", sha256 = "14d7194e22a6ae79947ac719112614c4d6bef3f85986c571aaea37a199b5e960" },
+]
+
+setup = '''
+# the patch (cf. NOTES.md, Security): every OSC method goes through osclib's local_only(), which drops messages
+# from other machines: BunServer (daemon, GUI, patchbay daemon, clients), ray_control and the GUI as an NSM client
+grep -q "RAY_OSC_ALLOW_REMOTE" src/shared/osclib/funcs.py
+grep -q "self.sv.add_method(path, typespec, local_only(func)," src/shared/osclib/bun_server.py
+grep -q "Server.add_method(self, path, typespec, local_only(func)," src/control/osc_server.py
+grep -q "ServerThread.add_method(self, path, typespec, local_only(func)," src/shared/nsm_client_qt.py
+'''
+build = '''
+# The tools by their FenrirOS names: the Makefiles look for "lrelease" and "rcc" on PATH and guess otherwise.
+make QT_VERSION=6 PYUIC=pyuic6 RCC=/usr/lib/qt6/libexec/rcc LRELEASE=lrelease6
+test -f src/gui/resources_rc.py
+test -f HoustonPatchbay/source/patchbay/resources_rc.py
+test -f locale/raysession_fr.qm
+test -f HoustonPatchbay/locale/patchbay_fr.qm
+grep -q "^QT_API='PyQt6'" src/shared/qt_api.py
+'''
+install = '''
+make QT_VERSION=6 PREFIX=/usr DESTDIR="$pkgdir" install
+r=/usr/share/raysession
+# The Makefile links these four with $(DEST_RAY), which includes DESTDIR: the links would point into the build
+# directory. Made again with their installed targets.
+for b in ray-jack_checker_daemon ray-jack_config_script ray-pulse2jack ray_git; do
+    ln -sf "$r/src/bin/$b" "$pkgdir/usr/bin/$b"
+    test "$(readlink "$pkgdir/usr/bin/$b")" = "$r/src/bin/$b"
+    test -e "$pkgdir$r/src/bin/$b"
+done
+# The Makefile byte-compiles in $pkgdir, so the .pyc would name the build directory as their source: removed,
+# as other recipes do (cf. NOTES.md)
+find "$pkgdir$r" -name __pycache__ -prune -exec rm -rf {} +
+for b in raysession ray-daemon ray_control; do
+    test -x "$pkgdir/usr/bin/$b"
+done
+# Search words for the software centre (dkde matches desktop Keywords, dkde issue #4): upstream has none; a
+# Keywords line is added to [Desktop Entry]. The other entries are Hidden (helpers the session starts).
+f="$pkgdir/usr/share/applications/raysession.desktop"
+test -z "$(grep '^Keywords=' "$f")"
+sed -i '/^\[Desktop Entry\]$/a Keywords=session;nsm;jack;patchbay;connections;music;studio;recording;midi;save;restore;' "$f"
+grep -q '^Keywords=session;nsm;jack;patchbay;connections;music;studio;recording;midi;save;restore;$' "$f"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/raysession/COPYING"
+install -Dm644 HoustonPatchbay/LICENSE "$pkgdir/usr/share/licenses/raysession/HoustonPatchbay-LICENSE"
+'''

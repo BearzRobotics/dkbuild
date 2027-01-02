@@ -1,0 +1,30 @@
+# cf. NOTES.md
+name = "python-jack-client"
+version = "0.5.7"
+release = 1
+summary = "JACK client for Python (cffi bindings of libjack)"
+license = "MIT"
+homepage = "https://jackclient-python.readthedocs.io/"
+hostdeps = ["python", "python-setuptools", "python-setuptools-scm", "python-cffi", "python-pycparser"]
+builddeps = ["python-devel"]
+# pipewire-libs: PipeWire's libjack.so.0, the JACK library FenrirOS has
+rundeps = ["python", "python-cffi", "pipewire-libs"]
+# the sdist has no tests (and they would need a JACK server)
+options = ["!check"]
+
+source = [
+    { url = "https://files.pythonhosted.org/packages/0c/d9/f960dec29e0d2719abf3b995e4925e1885ce7c95c8082ace0e626c0d9238/jack_client-0.5.7.tar.gz", sha256 = "573b13b2c231b671ffa3f9dddc5ed53fe534744190c1ff27a62e3915846067e5" },
+]
+
+install = '''
+# The module finds libjack with ctypes.util.find_library("jack"). On musl that has no ldconfig cache to ask and
+# falls back on running a compiler or ld, which an installed system may not have, and then gives up ("JACK library
+# not found"). Load the system library by its soname (libjack.so.0, PipeWire's) instead, as python-sounddevice does.
+sed -i "s|^    _libname = _find_library('jack')\$|    _libname = 'libjack.so.0'|" src/jack.py
+grep -q "^    _libname = 'libjack.so.0'\$" src/jack.py
+python3 -m pip install --no-deps --no-build-isolation --no-index --no-compile \
+    --root "$pkgdir" --prefix /usr .
+# cffi's ABI-mode module, made at build time from jack_build.py
+find "$pkgdir" -name "_jack.py" | grep -q .
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/python-jack-client/LICENSE"
+'''

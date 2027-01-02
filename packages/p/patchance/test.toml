@@ -1,0 +1,18 @@
+# dktest: what patchance must do on an installed system (docs/dktest.md). Run with `dktest patchance`.
+# Patchance is a window on a running JACK (PipeWire) server. Its patch engine's modules load without one: qtpy on
+# PyQt6, JACK-Client (which opens libjack.so.0) and pyalsa (ALSA_LIB_OK says the ALSA MIDI side is usable).
+
+[[test]]
+name = "the patch engine loads JACK and ALSA support"
+run = '''QT_API=pyqt6 python3 -c "
+import sys
+sys.path[:0] = ['/usr/share/patchance/src', '/usr/share/patchance/HoustonPatchbay/source']
+from patch_engine import ALSA_LIB_OK
+print(ALSA_LIB_OK)
+"'''
+expect = "True"
+
+[[test]]
+name = "knows its version"
+run = "patchance --version"
+expect = "1.4.0"

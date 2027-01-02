@@ -1,0 +1,73 @@
+FenrirOS: the state file, the list of jalv programs and the fifo go in the user's runtime
+directory instead of fixed names in /tmp; jalv.gtk3 (jalv 1.10) is the default front end, as
+jalv.gtk (GTK 2) was (cf. NOTES.md).
+
+--- a/jalv.select.cpp
++++ b/jalv.select.cpp
+@@ -29,6 +29,15 @@
+ 
+ namespace jalv_select {
+ 
++// FenrirOS: the files jalv.select shares with jalv go in the user's own
++// runtime directory ($XDG_RUNTIME_DIR, else the user's cache directory), not
++// under fixed names in /tmp, where another user can own or replace them.
++static std::string user_file(const char* name) {
++    const std::string dir = Glib::get_user_runtime_dir();
++    g_mkdir_with_parents(dir.c_str(), 0700);
++    return Glib::build_filename(dir, name);
++}
++
+ 
+ template <class T>
+ inline std::string to_string(const T& t) {
+@@ -109,7 +118,7 @@
+ }
+ 
+ int32_t PresetList::write_state_to_file(Glib::ustring state) {
+-    Glib::RefPtr<Gio::File> file = Gio::File::create_for_path("/tmp/state.ttl");
++    Glib::RefPtr<Gio::File> file = Gio::File::create_for_path(user_file("jalv.select.state.ttl"));
+     if (file) {
+         Glib::ustring prefix = "@prefix atom: <http://lv2plug.in/ns/ext/atom#> .\n"
+                                "@prefix lv2: <http://lv2plug.in/ns/lv2core#> .\n"
+@@ -146,7 +155,7 @@
+     if(iter) selection->unselect(*it);
+     //Glib::ustring pre = row.get_value(psets.col_uri);
+     //Glib::ustring com = interpret + " -p " + pre + id;
+-    Glib::ustring com = interpret + " -l " + "/tmp/state.ttl" + id;
++    Glib::ustring com = interpret + " -l " + Glib::shell_quote(user_file("jalv.select.state.ttl")) + id;
+     //fprintf(stderr,"%s\n",com.c_str());
+     if (system(NULL)) system( com.c_str());
+     presetStore->clear();
+@@ -425,14 +434,15 @@
+ }
+ 
+ void LV2PluginList::get_interpreter() {
++    const std::string interpreter_file = user_file("jalv.select.interpreter");
+     if (system(NULL) )
+-      system("echo $PATH | tr ':' '\n' | xargs ls  | grep jalv | gawk '{if ($0 == \"jalv\") {print \"jalv -s\"} else {print $0}}' >/tmp/jalv.interpreter" );
+-    std::ifstream input( "/tmp/jalv.interpreter" );
++      system(("echo $PATH | tr ':' '\n' | xargs ls  | grep jalv | gawk '{if ($0 == \"jalv\") {print \"jalv -s\"} else {print $0}}' >" + Glib::shell_quote(interpreter_file)).c_str() );
++    std::ifstream input( interpreter_file.c_str() );
+     int32_t s = 0;
+     for( std::string line; getline( input, line ); ) {
+         if ((line.compare("jalv.select") !=0)){
+             comboBox.append(line);
+-            if ((line.compare("jalv.gtk") ==0))
++            if ((line.compare("jalv.gtk3") ==0))
+                 comboBox.set_active(s);
+                 s++;
+         }
+@@ -1092,11 +1102,11 @@
+ }
+ 
+ int32_t FiFoChannel::open_fifo() {
+-    fifo_name = "/tmp/jalv.select.fifo"+to_string(getuid());
++    fifo_name = user_file("jalv.select.fifo");
+     is_mine = false;
+     if (access(fifo_name.c_str(), F_OK) == -1) {
+         is_mine = true;
+-        if (mkfifo(fifo_name.c_str(), 0666) != 0) {
++        if (mkfifo(fifo_name.c_str(), 0600) != 0) {
+             is_mine = false;
+             return -1;
+         }

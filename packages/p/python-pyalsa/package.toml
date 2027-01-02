@@ -1,0 +1,28 @@
+# cf. NOTES.md
+name = "python-pyalsa"
+version = "1.2.14"
+release = 1
+summary = "Python bindings for the ALSA library (cards, controls, mixer, sequencer)"
+license = "LGPL-2.1-or-later"
+homepage = "https://www.alsa-project.org"
+hostdeps = ["python", "python-setuptools"]
+builddeps = ["alsa-lib-devel", "python-devel"]
+rundeps = ["python"]
+# test/ holds interactive scripts that open the machine's sound cards and sequencer, not a test suite
+options = ["!check"]
+
+source = [
+    { url = "https://www.alsa-project.org/files/pub/pyalsa/pyalsa-1.2.14.tar.bz2", sha256 = "4603736f40648684196fb826c97704c93ca80b32ec17d066b3276a9ed1a30939" },
+]
+
+install = '''
+python3 -m pip install --no-deps --no-build-isolation --no-index --no-compile \
+    --root "$pkgdir" --prefix /usr .
+for m in alsacard alsacontrol alsahcontrol alsamixer alsaseq; do
+    find "$pkgdir" -name "$m*.so" | grep -q .
+done
+# the sdist has no licence file: the licence is in each source file's header (LGPL-2.1-or-later)
+install -d "$pkgdir/usr/share/licenses/python-pyalsa"
+sed -n '1,/\*\//p' pyalsa/alsaseq.c > "$pkgdir/usr/share/licenses/python-pyalsa/LICENSE-header"
+grep -q 'GNU Lesser General Public License' "$pkgdir/usr/share/licenses/python-pyalsa/LICENSE-header"
+'''

@@ -1,0 +1,39 @@
+# cf. NOTES.md
+name = "gtkmm2.4"
+version = "2.24.5"
+release = 1
+summary = "C++ bindings for GTK 2 (API gtkmm-2.4)"
+license = "LGPL-2.1-or-later"
+homepage = "https://www.gtkmm.org"
+hostdeps = ["pkgconf", "perl"]
+builddeps = ["atkmm1.6-devel", "cairomm1.0-devel", "gdk-pixbuf-devel", "glibmm2.4-devel", "gtk+2-devel",
+    "libsigc++2-devel", "pangomm1.4-devel"]
+
+source = [
+    { url = "https://download.gnome.org/sources/gtkmm/2.24/gtkmm-2.24.5.tar.xz", sha256 = "0680a53b7bf90b4e4bf444d1d89e6df41c777e0bacc96e9c09fc4dd2f5fe6b72" },
+]
+
+setup = '''
+# The reference documentation would be remade with doxygen; the API is frozen and documented on gtkmm.org.
+%configure \
+    --enable-static \
+    --enable-shared \
+    --enable-api-atkmm \
+    --disable-documentation
+'''
+build = '''
+%make
+'''
+check = '''
+# upstream's tests and demos are check_PROGRAMS without TESTS: they are compiled (the headers work), not run (GTK
+# needs a display)
+%make check
+'''
+install = '''
+%make_install
+rm -f "$pkgdir"/usr/lib/*.la
+test -e "$pkgdir/usr/lib/libgtkmm-2.4.so.1"
+test -f "$pkgdir/usr/lib/libgtkmm-2.4.a"
+test -f "$pkgdir/usr/lib/pkgconfig/gtkmm-2.4.pc"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/gtkmm2.4/COPYING"
+'''

@@ -1,0 +1,61 @@
+# cf. NOTES.md
+name = "new-session-manager"
+version = "1.6.1"
+release = 1
+summary = "Music session manager (NSM): nsmd, jackpatch, nsm-proxy and the legacy FLTK interface"
+license = "GPL-3.0-or-later AND CC-BY-SA-4.0"
+homepage = "https://new-session-manager.jackaudio.org"
+hostdeps = ["fltk", "meson", "ninja", "pkgconf"]
+# pipewire-devel: PipeWire's jack.pc and libjack for jackpatch; musl-fts-devel: nsmd walks the session root with
+# fts(3), which musl has not
+builddeps = ["fltk-devel", "liblo-devel", "musl-fts-devel", "pipewire-devel"]
+patches = ["local-osc.patch"]
+# no test suite upstream
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/jackaudio/new-session-manager/archive/refs/tags/v1.6.1.tar.gz", sha256 = "1778a6ca5fa7ff721b67cfe1cc275045e0331bcf051fdb42f642656a2673eca9" },
+]
+
+environment = '''
+# nsmd uses fts(3) (the session list), which musl has not: musl-fts's libfts, as Alpine does
+export LDFLAGS="$LDFLAGS -lfts"
+'''
+setup = '''
+# the patch (cf. NOTES.md, Security): every OSC method goes through a wrapper that drops messages from other
+# machines, in each program that listens (nsmd and nsm-legacy-gui through Endpoint.cpp, jackpatch, nsm-proxy,
+# nsm-proxy-gui)
+grep -q 'NSM_OSC_ALLOW_REMOTE' src/fenriros_local_osc.h
+grep -q '#define lo_server_add_method fenriros_lo_server_add_method' src/fenriros_local_osc.h
+for f in src/Endpoint.cpp src/jackpatch.c src/nsm-proxy.cpp src/nsm-proxy-gui.cpp; do
+    grep -q '#include "fenriros_local_osc.h"' "$f"
+done
+# no other file registers OSC methods with liblo directly
+test -z "$(grep -l -e 'lo_server_add_method' -e 'lo_server_thread_add_method' src/*.c src/*.cpp | grep -v -e Endpoint.cpp -e jackpatch.c -e nsm-proxy.cpp -e nsm-proxy-gui.cpp)"
+# fluid (hostdeps fltk) makes nsm-proxy-gui's interface from src/NSM_Proxy_UI.fl
+%meson \
+    -Dnsm-legacy-gui=true \
+    -Djackpatch=true \
+    -Dnsm-proxy=true
+'''
+build = '''
+%meson_build
+'''
+install = '''
+%meson_install
+for p in nsmd jackpatch nsm-proxy nsm-proxy-gui nsm-legacy-gui; do
+    test -x "$pkgdir/usr/bin/$p"
+done
+test -L "$pkgdir/usr/bin/non-session-manager"
+# Inert (servers ship inert): nsmd is a program the user's session manager (nsm-legacy-gui, RaySession, Agordejo)
+# starts; no service is installed.
+test ! -e "$pkgdir/usr/lib/dinit.d"
+# Search words for the software centre (dkde matches desktop Keywords, dkde issue #4): the one shown entry has none;
+# a Keywords line is added to [Desktop Entry]. jackpatch's and nsm-proxy's entries are NoDisplay (NSM clients).
+f="$pkgdir/usr/share/applications/org.jackaudio.nsm-legacy-gui.desktop"
+test -z "$(grep '^Keywords=' "$f")"
+sed -i '/^\[Desktop Entry\]$/a Keywords=session;nsm;jack;music;studio;recording;save;restore;' "$f"
+grep -q '^Keywords=session;nsm;jack;music;studio;recording;save;restore;$' "$f"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/new-session-manager/COPYING"
+install -Dm644 docs/src/LICENSE "$pkgdir/usr/share/licenses/new-session-manager/docs-CC-BY-SA-4.0"
+'''

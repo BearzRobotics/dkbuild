@@ -1,0 +1,56 @@
+FenrirOS: jalv connects the plugin's audio outputs to the first two physical
+playback ports (jack_get_ports) when it starts; inputs stay unconnected (cf. NOTES.md).
+
+--- a/src/jack.c
++++ b/src/jack.c
+@@ -435,6 +435,50 @@
+ jalv_backend_activate(JalvBackend* const backend)
+ {
+   jack_activate(backend->client);
++
++  // FenrirOS: connect the plugin's audio outputs to the first two physical
++  // playback ports, so a plugin plays on the default output out of the box.
++  // PipeWire's JACK lists the default sink's ports first; under jackd they
++  // are system:playback_1 and system:playback_2. A mono output goes to both.
++  // Inputs are not connected (a microphone through an effect to the speakers
++  // howls): the user connects them in a patchbay.
++  JalvProcess* const proc     = backend->process;
++  const char** const playback = jack_get_ports(backend->client,
++                                               NULL,
++                                               JACK_DEFAULT_AUDIO_TYPE,
++                                               JackPortIsPhysical |
++                                                 JackPortIsInput);
++  if (proc && playback && playback[0]) {
++    const unsigned n_playback = playback[1] ? 2U : 1U;
++    unsigned       n_outputs  = 0U;
++    for (uint32_t i = 0U; i < proc->num_ports; ++i) {
++      const JalvProcessPort* const port = &proc->ports[i];
++      if (port->sys_port && port->type == TYPE_AUDIO &&
++          port->flow == FLOW_OUTPUT) {
++        ++n_outputs;
++      }
++    }
++
++    unsigned k = 0U;
++    for (uint32_t i = 0U; i < proc->num_ports; ++i) {
++      const JalvProcessPort* const port = &proc->ports[i];
++      if (port->sys_port && port->type == TYPE_AUDIO &&
++          port->flow == FLOW_OUTPUT) {
++        const char* const name = jack_port_name(port->sys_port);
++        if (n_outputs == 1U) {
++          for (unsigned p = 0U; p < n_playback; ++p) {
++            jack_connect(backend->client, name, playback[p]);
++          }
++        } else {
++          jack_connect(backend->client, name, playback[k % n_playback]);
++        }
++        ++k;
++      }
++    }
++  }
++  if (playback) {
++    jack_free((void*)playback);
++  }
+ }
+ 
+ void

@@ -1,0 +1,61 @@
+# cf. NOTES.md
+name = "jalv"
+version = "1.10.0"
+release = 1
+summary = "Simple LV2 plugin host: runs one plugin as a JACK program (console, GTK 3 and Qt 6 front ends)"
+license = "ISC AND 0BSD"
+homepage = "https://drobilla.net/software/jalv.html"
+hostdeps = ["meson", "ninja", "pkgconf"]
+# pipewire-devel: PipeWire's jack.pc and libjack (the audio backend); qt6-qtbase-devel also gives moc (libexecdir)
+builddeps = ["gtk+3-devel", "lilv-devel", "lv2-devel", "pipewire-devel", "qt6-qtbase-devel", "serd-devel", "sord-devel",
+    "sratom-devel", "suil-devel", "zix-devel"]
+patches = ["jack-default-output.patch"]
+
+source = [
+    { url = "https://download.drobilla.net/jalv-1.10.0.tar.xz", sha256 = "5b49a4344c4d5608d2e30e4db5332c857ca61fd6333fb6f32c8a6c469b6d37ad" },
+]
+
+setup = '''
+# the patch (cf. NOTES.md): the audio outputs go to the default output, the inputs to nothing
+grep -q 'JackPortIsPhysical |' src/jack.c
+test -z "$(grep -e 'system:playback' -e 'system:capture' src/jack.c)"
+# Qt 5 is left out: end of life (May 2025), and jalv.qt6 is the same front end on Qt 6.
+# jack (not PortAudio): PipeWire's libjack is the default audio path here.
+%meson \
+    -Djack=enabled \
+    -Dportaudio=disabled \
+    -Dsuil=enabled \
+    -Dgtk3=enabled \
+    -Dqt5=disabled \
+    -Dqt6=enabled \
+    -Dcxx=enabled \
+    -Dman=enabled \
+    -Dman_html=disabled \
+    -Dtests=enabled
+'''
+build = '''
+%meson_build
+'''
+check = '''
+meson test -C build --no-rebuild --print-errorlogs
+'''
+install = '''
+%meson_install
+test -x "$pkgdir/usr/bin/jalv"
+test -x "$pkgdir/usr/bin/jalv.gtk3"
+test -x "$pkgdir/usr/bin/jalv.qt6"
+test -f "$pkgdir/usr/lib/jack/jalv.so"
+test -f "$pkgdir/usr/share/man/man1/jalv.qt6.1"
+test -f "$pkgdir/usr/share/metainfo/net.drobilla.jalv.metainfo.xml"
+# Search words for the software centre (dkde matches desktop Keywords, dkde issue #4): upstream has
+# music;midi;alsa;jack; the ones it lacks are appended.
+f="$pkgdir/usr/share/applications/jalv.desktop"
+grep -q '^Exec=/usr/bin/jalv.gtk3$' "$f"
+grep -q '^Keywords=music;midi;alsa;jack;$' "$f"
+sed -i 's/^Keywords=music;midi;alsa;jack;$/Keywords=music;midi;alsa;jack;lv2;plugin;host;effect;synthesizer;audio;/' "$f"
+grep -q '^Keywords=music;midi;alsa;jack;lv2;plugin;host;effect;synthesizer;audio;$' "$f"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/jalv/COPYING"
+install -Dm644 LICENSES/0BSD.txt "$pkgdir/usr/share/licenses/jalv/0BSD.txt"
+install -Dm644 README.md "$pkgdir/usr/share/doc/jalv/README.md"
+install -Dm644 NEWS "$pkgdir/usr/share/doc/jalv/NEWS"
+'''
