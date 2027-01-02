@@ -1,0 +1,52 @@
+# cf. NOTES.md
+name = "deepfilternet"
+version = "0.5.6"
+release = 1
+summary = "DeepFilterNet neural speech denoiser: LADSPA plugin (EasyEffects, PipeWire) and deep-filter command"
+license = "MIT OR Apache-2.0"
+homepage = "https://github.com/Rikorose/DeepFilterNet"
+hostdeps = ["rust"]
+# files/Cargo.lock: the release's lock with only `time` moved from 0.3.28 to 0.3.37 (and what that brings: time-core,
+# time-macros, deranged, num-conv, powerfmt), because time 0.3.28 no longer compiles with a current rustc (E0282; cf.
+# NOTES.md); cargolock=. puts it in place of the release's before the crates are vendored
+options = ["cargodeps", "cargolock=."]
+
+source = [
+    # the tag's archive; it carries the network weights in models/ (the LADSPA plugin compiles in
+    # DeepFilterNet3_ll_onnx.tar.gz, the command DeepFilterNet3_onnx.tar.gz) and test recordings in assets/
+    { url = "https://github.com/Rikorose/DeepFilterNet/archive/refs/tags/v0.5.6.tar.gz", sha256 = "0f9a219d06c404bc4200f228e7e224f108cbbca04d7227a6de7d2ce974c2f579" },
+]
+
+environment = '''
+export CARGO_HOME=/tmp/cargo-home CARGO_NET_OFFLINE=true
+'''
+build = '''
+# The LADSPA plugin with its default features (the low-latency DeepFilterNet3 model compiled in), as upstream's
+# release build. jemalloc (use-jemalloc) is not used on musl targets (libDF's Cargo.toml leaves it out for
+# target_env = "musl"); the system allocator is used.
+cargo build --release --frozen --offline -p deep-filter-ladspa -j "$jobs"
+# The deep-filter command (denoise WAV files), with the features upstream's release builds it with
+cargo build --release --frozen --offline -p deep_filter --features tract,bin,wav-utils,transforms --bin deep-filter -j "$jobs"
+'''
+check = '''
+# Denoise upstream's noisy test recording (speech at 0 dB SNR, 1 MB) with the command: it must write a WAV of it.
+rm -rf check-out
+./target/release/deep-filter -o check-out assets/noisy_snr0.wav
+test -s check-out/noisy_snr0.wav
+test "$(wc -c < check-out/noisy_snr0.wav)" -gt 100000
+'''
+install = '''
+install -Dm755 target/release/libdeep_filter_ladspa.so "$pkgdir/usr/lib/ladspa/libdeep_filter_ladspa.so"
+install -Dm755 target/release/deep-filter "$pkgdir/usr/bin/deep-filter"
+# upstream's PipeWire filter-chain examples (a denoised microphone source, a denoised output sink), as documentation:
+# nothing is set up (cf. NOTES.md)
+d="$pkgdir/usr/share/doc/$name"
+install -Dm644 ladspa/README.md "$d/ladspa-README.md"
+install -Dm644 ladspa/filter-chain-configs/deepfilter-mono-source.conf "$d/examples/deepfilter-mono-source.conf"
+install -Dm644 ladspa/filter-chain-configs/deepfilter-stereo-sink.conf "$d/examples/deepfilter-stereo-sink.conf"
+install -Dm644 README.md "$d/README.md"
+# AppStream add-on: offered on the pages of the programs that load its LADSPA plugin (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.DeepFilterNet.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.DeepFilterNet.metainfo.xml"
+install -Dm644 LICENSE-MIT "$pkgdir/usr/share/licenses/$name/LICENSE-MIT"
+install -Dm644 LICENSE-APACHE "$pkgdir/usr/share/licenses/$name/LICENSE-APACHE"
+'''

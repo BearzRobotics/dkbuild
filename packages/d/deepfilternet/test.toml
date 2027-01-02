@@ -1,0 +1,35 @@
+# dktest: what deepfilternet must do on an installed system (docs/dktest.md). Run with `dktest deepfilternet`.
+# ffmpeg's ladspa filter is the LADSPA host (as EasyEffects and PipeWire's filter-chain load it): 2 s of white noise,
+# which is not speech, come out much quieter. The deep-filter command denoises a WAV file.
+
+[[test]]
+name = "the LADSPA plugin removes noise"
+run = '''
+ffmpeg -nostats -f lavfi -i anoisesrc=d=2:c=white:a=0.3:r=48000 -af 'ladspa=f=libdeep_filter_ladspa:p=deep_filter_mono,volumedetect' -f null - 2>&1 |
+    awk '/mean_volume/ { print ($5 < -40 ? "quiet" : "noise " $5) }'
+'''
+expect = "quiet"
+needs = ["ffmpeg", "gawk"]
+timeout = 120
+
+[[test]]
+name = "the stereo plugin EasyEffects loads is there"
+run = '''
+ffmpeg -nostats -f lavfi -i anoisesrc=d=1:c=white:a=0.3:r=48000 -ac 2 -af 'ladspa=f=libdeep_filter_ladspa:p=deep_filter_stereo' -f null - 2>&1 |
+    grep -c -i 'error' || true
+'''
+expect = "0"
+needs = ["ffmpeg"]
+timeout = 120
+
+[[test]]
+name = "deep-filter denoises a WAV file"
+run = '''
+ffmpeg -v error -f lavfi -i anoisesrc=d=2:c=pink:a=0.3:r=48000 -ac 1 -c:a pcm_s16le noisy.wav
+deep-filter -o out noisy.wav > /dev/null 2>&1
+ffmpeg -nostats -i out/noisy.wav -af volumedetect -f null - 2>&1 |
+    awk '/mean_volume/ { print ($5 < -30 ? "denoised" : "noise " $5) }'
+'''
+expect = "denoised"
+needs = ["ffmpeg", "gawk"]
+timeout = 180

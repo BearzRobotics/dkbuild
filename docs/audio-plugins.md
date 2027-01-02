@@ -58,7 +58,7 @@ Noise removal for the microphone, pitch correction (autotune), harmonizers, voco
 | lv2vocoder | Nedko Arnaudov's vocoder, LV2 | https://sources.debian.org/src/lv2vocoder/1-6/ | GPL-2.0-only | 1 (only Debian's orig tarball; upstream gna.org is gone) | decision: Debian tarball as the source | none |
 | mod-pitchshifter | MOD Harmonizer, Harmonizer2, HarmonizerCS, 2Voices, Capo, SuperCapo, Drop, SuperWhammy, LV2 | https://github.com/mod-audio/mod-pitchshifter | "GPL" (no version, no licence file) | no releases — snapshot only (2026-10) | snapshot-only: needs opt-in; licence unclear | armadillo |
 | mod-splice-shifter | low-latency pitch shifter, LV2 | https://github.com/mod-audio/mod-splice-shifter | MIT | no releases — snapshot only (2026-11) | snapshot-only: needs opt-in | none |
-| socalabs-voc | Socalabs Voc vocoder, VST3/LV2/CLAP | https://github.com/FigBug/Voc | LGPL-2.1 | v1.1.10 2026-08-18 | to write (bundled JUCE + Gin) | none |
+| socalabs-voc | Socalabs Voc, a vocal-tract singing synthesizer (Pink Trombone lineage, not a vocoder), VST3/LV2/CLAP | https://github.com/FigBug/Voc | LGPL-2.1 | v1.1.10 2026-08-18 | to write (bundled JUCE + Gin) | none |
 | transformant | igorski Transformant formant filter, VST3 | https://github.com/igorski/transformant | MIT | 1.1.0 2026-09-01 | to write | vst3sdk |
 | paulxstretch | PaulXStretch extreme time-stretch (slow a phrase right down), app + VST3 | https://github.com/essej/paulxstretch | GPL-3.0-or-later (with app-store exception) | v1.6.0 2022-06-16 | to write; unmaintained since 2022 (JUCE vendored in deps/) | none |
 | pvoc | phase-vocoder time-stretch, LADSPA + CLI | http://quitte.de/dsp/pvoc.html | GPL-2.0 | 0.1.12 2008-01-15 | to write; unmaintained | none |
@@ -446,7 +446,7 @@ redistribution grant.
 | Package | What it is | Upstream | Licence | Latest release | Status | Missing deps |
 |---|---|---|---|---|---|---|
 | **Audacity** | | | | | | |
-| audacity-openvino | Intel's AI module for Audacity: music separation, Whisper transcription, noise suppression, MusicGen | https://github.com/intel/openvino-plugins-ai-audacity | GPL-3.0 | v3.7.1-R4.2 2024-12-20 | not packageable now: it builds inside the Audacity 3.7 source tree and has no Audacity 4 port (FenrirOS ships 4.0.2); models are several GB, MusicGen weights CC-BY-NC | openvino, openvino-genai, libtorch |
+| audacity3-openvino | Intel's AI module for Audacity 3: music separation, Whisper transcription, noise suppression, super resolution, MusicGen | https://github.com/intel/openvino-plugins-ai-audacity | GPL-3.0-only | v3.7.1-R4.2 2024-12-20 | in progress: a subpackage of audacity3 (3.7.9), off until enabled in Preferences > Modules; models as audacity3-openvino-models-{demucs,deepfilternet,noise-suppression,whisper-base,whisper-small,whisper-small-tdrz,super-resolution}. Not packaged: MusicGen (weights CC-BY-NC-4.0), the AudioSR "speech" model (no licence upstream: decision), whisper medium/large (not asked for). No Audacity 4 port | openvino, opencl-clhpp (written); pytorch, whisper.cpp (OpenVINO on) |
 | audacity-nyquist-plugins | extra Nyquist effects, generators, analysers | https://plugins.audacityteam.org/nyquist-plugins | GPL-2.0-only (mostly) | unversioned single files | snapshot-only: needs opt-in | none |
 | **MuseScore** | | | | | | |
 | (bundled extensions) | colour notes, courtesy accidentals, note names, tuning, intervals, lyrics export, retrograde | https://github.com/musescore/MuseScore | GPL-3.0 | 4.7.8 | in tree (part of musescore) | none |
@@ -534,7 +534,7 @@ Packages to write first (or decide on) because candidates above depend on them.
 | hvcc | wstd-plugins, mod-hvcc-plugins (if generated code is not committed) | https://github.com/Wasted-Audio/hvcc | GPL-3.0 (unverified) | not checked | check first whether it is needed |
 | premake | squeezer | https://premake.github.io | BSD-3-Clause | 5.0 betas only (not checked) | decision (pre-release) |
 | julius | sppas forced alignment | https://github.com/julius-speech/julius | BSD-like (unverified) | 4.6 (not checked) | to write |
-| openvino, openvino-genai, libtorch | audacity-openvino | github.com/openvinotoolkit | Apache-2.0 / BSD | — | not needed until an Audacity 4 port exists |
+| openvino, libtorch (pytorch), opencl-clhpp | audacity3-openvino | https://github.com/openvinotoolkit/openvino | Apache-2.0 / BSD-3-Clause / MIT | 2026.5.1 | in progress: openvino 2026.5.1 and opencl-clhpp written, pytorch provides libtorch; openvino-genai and openvino-tokenizers not needed (only MusicGen and the unreleased R5 use them) |
 
 ## Proposed batches
 
@@ -635,7 +635,7 @@ non-redistributable firmware ROMs to do anything).
 sfz-vsco2-ce ~2.3 GB, vamp-plugin-whisper models ~1.3 GB, sfz-virtuosity-drums 1.23 GB, sfz-sso ~1.3 GB,
 sfz-salamander-grand-piano 742 MB, drumlabooh-kits ~320 MB, gxplugins-lv2 source 63 MB.
 
-**Other choices**: a2jmidid and qjackctl (little use with PipeWire), audacity-openvino (waits for an Audacity 4
-port), voicelab (pins Python 3.11), vocproc (needs gtkmm2.4 and lv2-c++-tools only for itself), the IRCAM
+**Other choices**: a2jmidid and qjackctl (little use with PipeWire), the AudioSR "speech" model for audacity3-openvino (its
+upstream checkpoint states no licence), voicelab (pins Python 3.11), vocproc (needs gtkmm2.4 and lv2-c++-tools only for itself), the IRCAM
 TensorFlow Lite plugins (crepe, basic-pitch: ~10 nested pinned sources each), and whether rubberband's recipe
 should switch its plugin options from `auto` to `enabled`.

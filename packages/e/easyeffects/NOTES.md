@@ -21,9 +21,12 @@ lsp-plugins were written with this recipe.
 Built in: rnnoise (noise reduction), speexdsp, webrtc-audio-processing (echo canceller), zita-convolver (convolver),
 libebur128, soundtouch, libbs2b (crossfeed), libmysofa, GSL, TBB.
 
-Not packaged (run-time optional, upstream lists them as optional): DeepFilterNet's LADSPA plugin
-(`libdeep_filter_ladspa.so`, the "Deep Noise Remover"; a Rust build with its crates and its model files), hush-mic
-(DPDFNet noise remover) and rakarrack-plus (harmonizer). EasyEffects loads them if present, the rest works without.
+DeepFilterNet's LADSPA plugin (`libdeep_filter_ladspa.so`, label `deep_filter_stereo`, the "Deep Noise Remover"
+effect; src/deepfilternet.cpp opens it from LADSPA_PATH or /usr/lib/ladspa) is the deepfilternet package, in rundeps
+since 2027-01-01 (written with it, batch 2 of docs/audio-plugins.md).
+
+Not packaged (run-time optional, upstream lists them as optional): hush-mic (DPDFNet noise remover) and
+rakarrack-plus (harmonizer). EasyEffects loads them if present, the rest works without.
 
 ## Default audio
 
@@ -40,4 +43,6 @@ audio;sound;effects;microphone;voice;noise;bass;headphones;pipewire;.
 
 ## History (newest first)
 
+- 8.4.0 r1 (2027-01-01): deepfilternet added to rundeps (the Deep Noise Remover effect). Not built yet, so no
+  release bump.
 - 8.4.0 r1 (2027-01-01, the user: music apps): written. Not built.

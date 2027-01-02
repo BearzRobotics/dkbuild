@@ -1,0 +1,104 @@
+# cf. NOTES.md
+name = "paulxstretch"
+version = "1.6.0"
+release = 1
+summary = "Extreme time stretching of audio (Paulstretch): standalone program, VST3 and CLAP"
+license = "GPL-3.0-or-later AND GPL-3.0-only AND GPL-2.0-only AND Zlib AND BSD-3-Clause AND MIT AND Libpng AND IJG AND LicenseRef-FFTPACK"
+homepage = "https://sonosaurus.com/paulxstretch/"
+hostdeps = ["cmake", "ninja", "perl", "pkgconf"]
+# pipewire-devel: <jack/jack.h> (upstream builds JUCE's JACK device type, JUCE_JACK=1; JUCE opens libjack.so.0 at run
+# time); fftw-devel: libfftw3f, the stretch's FFT
+builddeps = ["alsa-lib-devel", "fftw-devel", "fontconfig-devel", "freetype-devel", "libx11-devel",
+             "libxcomposite-devel", "libxcursor-devel", "libxext-devel", "libxinerama-devel", "libxrandr-devel",
+             "libxrender-devel", "linux-headers", "pipewire-devel"]
+# pipewire-libs: PipeWire's libjack.so.0, which JUCE opens with dlopen for its JACK device type (the default device
+# type is ALSA's "default", i.e. PipeWire; cf. NOTES.md)
+# libx11 ... libxrandr: JUCE opens them with dlopen (juce_XSymbols_linux.h)
+rundeps = ["pipewire-libs", "libx11", "libxext", "libxcursor", "libxinerama", "libxrender", "libxrandr"]
+# no test suite upstream
+options = ["!check"]
+
+source = [
+    # the tag's archive: JUCE 6.1.2 (upstream's fork) and clap-juce-extensions with clap are committed in deps/
+    # (git-subrepo, no submodules)
+    { url = "https://github.com/essej/paulxstretch/archive/refs/tags/v1.6.0.tar.gz", sha256 = "460b569c64dc5be57a963b863adc1b2606dc14a264701d8c983df3d3b6f7944d" },
+]
+
+environment = '''
+# libc++ does not give the headers libstdc++ brings in on the way: cf. the setup's checks and NOTES.md
+export CXXFLAGS="$CXXFLAGS -include type_traits"
+'''
+setup = '''
+# Prebuilt macOS and Windows libraries (FFTW, for those platforms' builds): not used on Linux; removed so nothing can
+# link them.
+rm -rf deps/mac deps/windows
+
+# The stretch includes its own copy of FFTW's public header (Source/PS_Source/fftw3.h) and links the system's
+# libfftw3f: take the system's header, which matches the library, and remove the copy.
+f=Source/PS_Source/Stretch.h
+sed -i 's/^#include "fftw3.h"/#include <fftw3.h>/' "$f"
+grep -q '^#include <fftw3.h>' "$f"
+rm Source/PS_Source/fftw3.h
+
+m=deps/juce/modules/juce_core
+# JUCE's files have CRLF line ends: the patterns match the \r before the end of the line.
+# musl has no <execinfo.h> (backtrace()): include it only where it exists, and say so instead of printing frames
+# (as JUCE 8 and the vaporizer2 recipe do).
+sed -i 's/^ #if ! (JUCE_ANDROID || JUCE_WASM)\r$/ #if ! (JUCE_ANDROID || JUCE_WASM) \&\& __has_include (<execinfo.h>)\r/' $m/juce_core.cpp
+grep -q '^ #if ! (JUCE_ANDROID || JUCE_WASM) && __has_include (<execinfo.h>)' $m/juce_core.cpp
+perl -0pi -e 's/   #else(\r?\n)    void\* stack\[128\];(\r?\n)    auto frames = backtrace/   #elif ! __has_include (<execinfo.h>)$1    result << "(no stack trace on this system)" << newLine;$1   #else$1    void* stack[128];$2    auto frames = backtrace/' $m/system/juce_SystemStats.cpp
+grep -q 'no stack trace on this system' $m/system/juce_SystemStats.cpp
+# struct stat64 is glibc's large-file name (musl's stat is 64-bit and has stat64 only with _LARGEFILE64_SOURCE): plain
+# stat except with glibc (as JUCE 8 does; the tal-noisemaker recipe changes the same line).
+sed -i 's/^   #if JUCE_LINUX || (JUCE_IOS \&\& ! __DARWIN_ONLY_64_BIT_INO_T)/   #if (JUCE_LINUX \&\& defined (__GLIBC__)) || (JUCE_IOS \&\& ! __DARWIN_ONLY_64_BIT_INO_T)/' $m/native/juce_posix_SharedCode.h
+grep -q '^   #if (JUCE_LINUX && defined (__GLIBC__)) || (JUCE_IOS' $m/native/juce_posix_SharedCode.h
+# The user's language and region come from glibc-only nl_langinfo keys (_NL_IDENTIFICATION_*): elsewhere take JUCE's
+# own BSD branch (the language from $LANG, no region), as JUCE 8 does on non-glibc systems.
+f=$m/native/juce_linux_SystemStats.cpp
+sed -i '/^String SystemStats::getUserLanguage()\r$/,/^String SystemStats::getDisplayLanguage()/s/^   #if JUCE_BSD\r$/   #if JUCE_BSD || ! defined (__GLIBC__)\r/' "$f"
+test "$(grep -c '^   #if JUCE_BSD || ! defined (__GLIBC__)' "$f")" = 2
+# AudioPluginInstance's template constructor from a short[][2] array calls an AudioProcessor constructor that does
+# not exist; clang 19 and later reject it although nothing uses it (later JUCE removed it): remove it.
+f=deps/juce/modules/juce_audio_processors/processors/juce_AudioPluginInstance.h
+sed -i '/^    template <size_t numLayouts>\r$/{N;/\n    AudioPluginInstance (const short channelLayoutList\[numLayouts\]\[2\]) : AudioProcessor (channelLayoutList) {}\r$/d}' "$f"
+test -z "$(grep 'AudioPluginInstance (const short channelLayoutList' "$f")"
+grep -q 'AudioPluginInstance (const BusesProperties& ioLayouts)' "$f"
+
+# Formats: upstream's Linux list (VST3, CLAP, Standalone). No VST2/AAX: they need SDKs that are not free, and upstream
+# leaves them out unless given one.
+%cmake
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+# no CMake install rule upstream (linux/install.sh copies the artefacts, and the CLAP into ~/.clap): JUCE's artefacts
+a=build/PaulXStretch_artefacts/Release
+test -x "$a/Standalone/paulxstretch"
+test -f "$a/VST3/PaulXStretch.vst3/Contents/x86_64-linux/PaulXStretch.so"
+test -f "$a/CLAP/PaulXStretch.clap"
+install -Dm755 "$a/Standalone/paulxstretch" "$pkgdir/usr/bin/paulxstretch"
+mkdir -p "$pkgdir/usr/lib/vst3" "$pkgdir/usr/lib/clap"
+cp -R "$a/VST3/PaulXStretch.vst3" "$pkgdir/usr/lib/vst3/"
+install -m755 "$a/CLAP/PaulXStretch.clap" "$pkgdir/usr/lib/clap/PaulXStretch.clap"
+f="$pkgdir/usr/share/applications/paulxstretch.desktop"
+install -Dm644 linux/paulxstretch.desktop "$f"
+install -Dm644 images/paulxstretch_icon_1024_rounded.png "$pkgdir/usr/share/icons/hicolor/1024x1024/apps/paulxstretch.png"
+install -Dm644 images/paulxstretch_icon_256_rounded.png "$pkgdir/usr/share/icons/hicolor/256x256/apps/paulxstretch.png"
+# Search words for the software centre (dkde matches desktop Keywords, dkde issue #4): upstream's line
+# (live;online;music;conference;) was copied from SonoBus, the same developer's network-jamming program, and describes
+# that program, not this one: replace it with what PaulXStretch does and what people look for it by.
+sed -i 's/^Keywords=live;online;music;conference;$/Keywords=stretch;time stretch;timestretch;slow down;paulstretch;ambient;drone;sound design;freeze;audio;music;voice;vocals;singing;/' "$f"
+grep -q '^Keywords=stretch;time stretch;timestretch;slow down;paulstretch;ambient;drone;sound design;freeze;audio;music;voice;vocals;singing;$' "$f"
+# AppStream add-on: offered on the pages of the hosts that load its VST3/CLAP plugins (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.PaulXStretch.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.PaulXStretch.metainfo.xml"
+install -Dm644 README.md "$pkgdir/usr/share/doc/$name/README.md"
+install -Dm644 CHANGES.md "$pkgdir/usr/share/doc/$name/CHANGES.md"
+l="$pkgdir/usr/share/licenses/$name"
+install -Dm644 LICENSE "$l/LICENSE"
+install -Dm644 deps/juce/LICENSE.md "$l/JUCE-LICENSE.md"
+install -Dm644 deps/juce/modules/juce_audio_processors/format_types/VST3_SDK/LICENSE.txt "$l/VST3_SDK-LICENSE.txt"
+install -Dm644 deps/clap-juce-extensions/LICENSE.md "$l/clap-juce-extensions-LICENSE.md"
+install -Dm644 deps/clap-juce-extensions/clap-libs/clap/LICENSE "$l/clap-LICENSE"
+install -Dm644 deps/clap-juce-extensions/clap-libs/clap-helpers/LICENSE "$l/clap-helpers-LICENSE"
+'''

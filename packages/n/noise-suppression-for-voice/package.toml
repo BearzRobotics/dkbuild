@@ -1,0 +1,106 @@
+# cf. NOTES.md
+name = "noise-suppression-for-voice"
+version = "1.22"
+release = 1
+summary = "RNNoise real-time noise suppression for voice and microphones (LADSPA, LV2, VST2, VST3)"
+license = "GPL-3.0-or-later AND GPL-3.0-only AND BSD-3-Clause AND LGPL-2.1-or-later AND Zlib AND Libpng AND IJG"
+homepage = "https://github.com/werman/noise-suppression-for-voice"
+hostdeps = ["cmake", "ninja", "perl", "pkgconf"]
+# libatomic-chimera-devel: the plugin keeps a 12-byte struct in a std::atomic, which clang turns into __atomic_load/
+# __atomic_store calls (libatomic; upstream links it with clang)
+builddeps = ["fontconfig-devel", "freetype-devel", "libatomic-chimera-devel", "libx11-devel", "libxcomposite-devel",
+             "libxcursor-devel", "libxext-devel", "libxinerama-devel", "libxrandr-devel", "libxrender-devel",
+             "linux-headers"]
+# noise-suppressor-setup (upstream's terminal tool that sets the LADSPA plugin up as a PipeWire virtual microphone)
+# is Python (standard library only) and runs pw-dump, pw-record and pw-play
+# libx11 ... libxrandr: JUCE opens them with dlopen (juce_XSymbols_linux.h) for the plugins' editors
+rundeps = ["pipewire", "python", "libx11", "libxext", "libxcursor", "libxinerama", "libxrender", "libxrandr"]
+
+source = [
+    # the tag's archive: JUCE 7.0.12, FST (the free VST2 headers), Xiph's RNNoise with its model and Catch2 are
+    # committed in external/ (no submodules)
+    { url = "https://github.com/werman/noise-suppression-for-voice/archive/refs/tags/v1.22.tar.gz", sha256 = "6d4370fc7652cb25a6cd6bacbc36b4c45d14adde97334ad58ba89ccdd561cbd4" },
+]
+
+environment = '''
+# libc++ does not give <type_traits> through the headers JUCE 7.0.12 includes (std::alignment_of_v in
+# juce_AudioSampleBuffer.h): include it in every C++ file (as the vaporizer2 recipe, JUCE 7.0.9).
+export CXXFLAGS="$CXXFLAGS -include type_traits"
+'''
+setup = '''
+m=external/JUCE/modules/juce_core
+# JUCE's files have CRLF line ends: the patterns match the \r before the end of the line.
+# musl has no <execinfo.h> (backtrace()): include it only where it exists, and say so instead of printing frames
+# (as JUCE 8 and the vaporizer2 recipe do).
+sed -i 's/^ #if ! (JUCE_ANDROID || JUCE_WASM)\r$/ #if ! (JUCE_ANDROID || JUCE_WASM) \&\& __has_include (<execinfo.h>)\r/' $m/juce_core.cpp
+grep -q '^ #if ! (JUCE_ANDROID || JUCE_WASM) && __has_include (<execinfo.h>)' $m/juce_core.cpp
+perl -0pi -e 's/   #else(\r?\n)    void\* stack\[128\];/   #elif ! __has_include (<execinfo.h>)$1    result << "(no stack trace on this system)" << newLine;$1   #else$1    void* stack[128];/' $m/system/juce_SystemStats.cpp
+grep -q 'no stack trace on this system' $m/system/juce_SystemStats.cpp
+# struct stat64 is glibc's large-file name (musl's stat is 64-bit and has stat64 only with _LARGEFILE64_SOURCE): plain
+# stat except with glibc (as JUCE 8 does).
+sed -i 's/^   #if JUCE_LINUX || (JUCE_IOS \&\& (! TARGET_OS_MACCATALYST) \&\& (! __DARWIN_ONLY_64_BIT_INO_T))/   #if (JUCE_LINUX \&\& defined (__GLIBC__)) || (JUCE_IOS \&\& (! TARGET_OS_MACCATALYST) \&\& (! __DARWIN_ONLY_64_BIT_INO_T))/' $m/native/juce_SharedCode_posix.h
+grep -q '^   #if (JUCE_LINUX && defined (__GLIBC__)) || (JUCE_IOS' $m/native/juce_SharedCode_posix.h
+# The user's language and region come from glibc-only nl_langinfo keys (_NL_ADDRESS_LANG_AB, _NL_ADDRESS_COUNTRY_AB2):
+# elsewhere take JUCE's own BSD branch (the language from $LANG, no region), as JUCE 8 does on non-glibc systems.
+f=$m/native/juce_SystemStats_linux.cpp
+sed -i '/^String SystemStats::getUserLanguage()\r$/,/^String SystemStats::getDisplayLanguage()/s/^   #if JUCE_BSD\r$/   #if JUCE_BSD || ! defined (__GLIBC__)\r/' "$f"
+test "$(grep -c '^   #if JUCE_BSD || ! defined (__GLIBC__)' "$f")" = 2
+# AudioPluginInstance's template constructor from a short[][2] array calls an AudioProcessor constructor that does
+# not exist; clang 19 and later reject it although nothing uses it (later JUCE removed it): remove it.
+f=external/JUCE/modules/juce_audio_processors/processors/juce_AudioPluginInstance.h
+sed -i '/^    template <size_t numLayouts>\r$/{N;/\n    AudioPluginInstance (const short channelLayoutList\[numLayouts\]\[2\]) : AudioProcessor (channelLayoutList) {}\r$/d}' "$f"
+test -z "$(grep 'AudioPluginInstance (const short channelLayoutList' "$f")"
+grep -q 'AudioPluginInstance (const BusesProperties& ioLayouts)' "$f"
+# Catch2 (the test suite's single header) uses std::nothrow without <new>, which libc++ does not give through
+# <string>/<vector> as libstdc++ does: include it next to Catch2's first standard header.
+f=external/catch2/catch.hpp
+sed -i '0,/^#include <iosfwd>$/s//#include <new>\n&/' "$f"
+grep -q '^#include <new>$' "$f"
+
+# BUILD_FOR_RELEASE: as upstream's release CI: LTO for the plugins and RNNoise, and BUILD_RTCD, RNNoise's run-time
+# CPU detection (its AVX2/FMA and SSE4.1 kernels are compiled per file with those flags and chosen by cpuid at run
+# time; the rest is plain -march=x86-64).
+# BUILD_VERSION: the version the plugins report (upstream's release CI passes the tag).
+# VST2 (lxvst) is built from FST, the GPL-3.0 reverse-engineered VST2 headers in external/FST, not Steinberg's SDK.
+# AU/AUv3 are macOS-only.
+%cmake \
+    -DBUILD_FOR_RELEASE=ON \
+    -DBUILD_RTCD=ON \
+    -DBUILD_VERSION=1.22 \
+    -DBUILD_LADSPA_PLUGIN=ON \
+    -DBUILD_LV2_PLUGIN=ON \
+    -DBUILD_VST_PLUGIN=ON \
+    -DBUILD_VST3_PLUGIN=ON \
+    -DBUILD_AU_PLUGIN=OFF \
+    -DBUILD_AUV3_PLUGIN=OFF \
+    -DBUILD_TESTS=ON
+'''
+build = '''
+%cmake_build
+'''
+check = '''
+# the RNNoise wrapper's Catch2 tests (block sizes, latency, grace periods, dry mix)
+ctest --test-dir build --output-on-failure
+'''
+install = '''
+%cmake_install
+test -f "$pkgdir/usr/lib/ladspa/librnnoise_ladspa.so"
+test -f "$pkgdir/usr/lib/lv2/rnnoise_mono.lv2/manifest.ttl"
+test -f "$pkgdir/usr/lib/lv2/rnnoise_stereo.lv2/manifest.ttl"
+test -d "$pkgdir/usr/lib/vst3/rnnoise.vst3"
+test -f "$pkgdir/usr/lib/lxvst/rnnoise_mono.so"
+test -f "$pkgdir/usr/lib/lxvst/rnnoise_stereo.so"
+# upstream's terminal tool that writes a PipeWire filter-chain config for the LADSPA plugin when the user runs it
+# (nothing is set up by the package; cf. NOTES.md)
+install -Dm755 tools/noise-suppressor-setup "$pkgdir/usr/bin/noise-suppressor-setup"
+# AppStream add-on: offered on the pages of the hosts that load its plugins (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.NoiseSuppressionForVoice.metainfo.xml" \
+    "$pkgdir/usr/share/metainfo/org.fenriros.plugins.NoiseSuppressionForVoice.metainfo.xml"
+install -Dm644 README.md "$pkgdir/usr/share/doc/$name/README.md"
+l="$pkgdir/usr/share/licenses/$name"
+install -Dm644 LICENSE "$l/LICENSE"
+install -Dm644 external/rnnoise/COPYING "$l/rnnoise-COPYING"
+install -Dm644 external/FST/LICENSE "$l/FST-LICENSE"
+install -Dm644 external/JUCE/LICENSE.md "$l/JUCE-LICENSE.md"
+install -Dm644 external/JUCE/modules/juce_audio_processors/format_types/VST3_SDK/LICENSE.txt "$l/VST3_SDK-LICENSE.txt"
+'''

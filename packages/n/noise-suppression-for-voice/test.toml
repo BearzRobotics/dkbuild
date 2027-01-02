@@ -1,0 +1,45 @@
+# dktest: what noise-suppression-for-voice must do on an installed system (docs/dktest.md). Run with
+# `dktest noise-suppression-for-voice`.
+# ffmpeg's ladspa filter is the LADSPA host (the way PipeWire's filter-chain loads it): 2 s of white noise, which is
+# not voice, come out silenced; with Dry Mix at 1 (control 4) the plugin passes its input through, delayed by its
+# 30 ms latency, so sound comes out: the plugin runs, and the silence in the first test is its work. Carla's plugin scanner loads the LV2, VST3 and VST2 builds without a display.
+
+[[test]]
+name = "the LADSPA plugin silences noise"
+run = '''
+ffmpeg -nostats -f lavfi -i anoisesrc=d=2:c=white:a=0.3:r=48000 -af 'ladspa=f=librnnoise_ladspa:p=noise_suppressor_mono,volumedetect' -f null - 2>&1 |
+    awk '/max_volume/ { print ($5 < -40 ? "quiet" : "noise " $5) }'
+'''
+expect = "quiet"
+needs = ["ffmpeg", "gawk"]
+
+[[test]]
+name = "the LADSPA plugin passes its input with Dry Mix at 1"
+run = '''
+ffmpeg -nostats -f lavfi -i sine=frequency=220:duration=2:sample_rate=48000 -af 'ladspa=f=librnnoise_ladspa:p=noise_suppressor_mono:c=c4=1,volumedetect' -f null - 2>&1 |
+    awk '/max_volume/ { print ($5 > -60 ? "sound" : "silence") }'
+'''
+expect = "sound"
+needs = ["ffmpeg", "gawk"]
+
+[[test]]
+name = "the LV2 bundles declare the mono and stereo plugins"
+run = '''
+lv2ls | grep -c '^https://github.com/werman/noise-suppression-for-voice#'
+'''
+expect = "2"
+needs = ["lilv"]
+
+[[test]]
+name = "the VST3 plugin loads and runs"
+run = "/usr/lib/carla/carla-discovery-native vst3 /usr/lib/vst3/rnnoise.vst3 | grep -e '::name::' -e '::error::'"
+expect = "carla-discovery::name::RNNoise suppression for voice"
+needs = ["carla"]
+timeout = 120
+
+[[test]]
+name = "the VST2 plugin loads and runs"
+run = "/usr/lib/carla/carla-discovery-native vst2 /usr/lib/lxvst/rnnoise_mono.so | grep -e '::name::' -e '::error::'"
+expect = "carla-discovery::name::RNNoise suppression for voice"
+needs = ["carla"]
+timeout = 120

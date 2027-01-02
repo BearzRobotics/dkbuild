@@ -1,0 +1,99 @@
+# cf. NOTES.md
+name = "socalabs-voc"
+version = "1.1.11"
+release = 1
+summary = "Socalabs Voc vocal synthesizer: a singing voice from a vocal-tract model (standalone, LV2, VST3, CLAP)"
+license = "LGPL-2.1-only AND AGPL-3.0-only AND BSD-3-Clause AND BSD-2-Clause AND MIT AND Zlib AND Libpng AND IJG"
+homepage = "https://socalabs.com/synths/voc/"
+hostdeps = ["cmake", "ninja", "pkgconf"]
+builddeps = ["alsa-lib-devel", "curl-devel", "fontconfig-devel", "freetype-devel", "libx11-devel", "libxcomposite-devel",
+             "libxcursor-devel", "libxext-devel", "libxinerama-devel", "libxrandr-devel", "libxrender-devel",
+             "linux-headers"]
+# libx11 ... libxrandr: JUCE opens them with dlopen (juce_XSymbols_linux.h / juce_linux_X11_Symbols.h)
+rundeps = ["libx11", "libxext", "libxcursor", "libxinerama", "libxrender", "libxrandr"]
+# no test suite upstream; a JUCE plugin compiled once per format
+options = ["!check"]
+
+source = [
+    # tag v1.1.11 (2026-10-07), Voc's own latest tag: Socalabs tags each plugin in its own repository, and the
+    # maintainer counts that tag as the release (2027-01-01; cf. NOTES.md). Its git submodules (empty directories in
+    # the archive) follow, at the commits the tag records; drowaudio (unused by the build) and plugin_sdk (Steinberg's
+    # proprietary VST2 SDK; cf. NOTES.md) are left out.
+    { url = "https://github.com/FigBug/Voc/archive/refs/tags/v1.1.11.tar.gz", sha256 = "5a9dcbb577c54e271b52c34cd2012618946d1124a4d94984b5565d381ceab6fe" },
+    # JUCE: the commit of its tag 9.0.0
+    { url = "https://github.com/juce-framework/JUCE/archive/f8f8864172464b9adf9eba6101e1f784838d1597.tar.gz", sha256 = "0bef95e4d4e6e8e1aaa98dfa9aae7529235152e140a7710525bc38b03f8c93a9" },
+    # Gin, Socalabs' JUCE modules
+    { url = "https://github.com/FigBug/Gin/archive/c983c0db166c6482b94d6227dacf9a35b8b9d59c.tar.gz", sha256 = "0ec3ecf9f6bd4e184ab8d3467fcdb7d60fed89c49d132d72eebfaa5bf0eefd06" },
+    { url = "https://github.com/free-audio/clap-juce-extensions/archive/26bab6be8c428ba9537fdd2fd80d2dbb07dd9164.tar.gz", sha256 = "849332326cb26e3134e125200c1ebf0787bc9173afe474eb636897ff666382d0" },
+    # clap-juce-extensions' own submodules clap-libs/clap and clap-libs/clap-helpers, at the commits that commit pins
+    { url = "https://github.com/free-audio/clap/archive/29ffcc273be7c7c651f6c9953b99e69700e2387a.tar.gz", sha256 = "f8c9aaf318b00e989111630b4cf1118b235bec2059904c3cd1806e71b8e37ff0" },
+    { url = "https://github.com/free-audio/clap-helpers/archive/a61bcdf0ecc2c8db1e80bfe8bf9cb7e8d9fd2bbc.tar.gz", sha256 = "48d24c9ad5e22b36040c500198a979aa25d2d7005d76f98a9edbbee0b86a102d" },
+]
+
+setup = '''
+# the submodules (empty directories in the tag archive) from their own archives
+for d in juce gin clap-juce-extensions; do
+    rm -rf "modules/$d"
+done
+cp -a ../JUCE-f8f8864172464b9adf9eba6101e1f784838d1597 modules/juce
+cp -a ../Gin-c983c0db166c6482b94d6227dacf9a35b8b9d59c modules/gin
+cp -a ../clap-juce-extensions-26bab6be8c428ba9537fdd2fd80d2dbb07dd9164 modules/clap-juce-extensions
+rm -rf modules/clap-juce-extensions/clap-libs/clap modules/clap-juce-extensions/clap-libs/clap-helpers
+cp -a ../clap-29ffcc273be7c7c651f6c9953b99e69700e2387a modules/clap-juce-extensions/clap-libs/clap
+cp -a ../clap-helpers-a61bcdf0ecc2c8db1e80bfe8bf9cb7e8d9fd2bbc modules/clap-juce-extensions/clap-libs/clap-helpers
+test -f modules/juce/CMakeLists.txt && test -f modules/gin/modules/gin_plugin/gin_plugin.h
+test -f modules/clap-juce-extensions/clap-libs/clap/include/clap/clap.h
+test -f modules/clap-juce-extensions/clap-libs/clap-helpers/CMakeLists.txt
+
+# No VST2: upstream builds it from modules/plugin_sdk, a copy of Steinberg's VST2 SDK, whose licence does not allow
+# redistribution (doc/VST Licensing Agreement.rtf). Take VST out of the Linux format list and its install rule.
+sed -i 's/^\([[:space:]]*\)set (FORMATS Standalone VST VST3 AU LV2)$/\1set (FORMATS Standalone VST3 LV2)/' CMakeLists.txt
+grep -q '^[[:space:]]*set (FORMATS Standalone VST3 LV2)$' CMakeLists.txt
+sed -i '/^[[:space:]]*install (FILES "${_artefact_dir}\/VST\/lib${PLUGIN_NAME}.so"$/,/^[[:space:]]*COMPONENT VST)$/d' CMakeLists.txt
+test -z "$(grep 'VST/lib' CMakeLists.txt)"
+
+# Gin's update and news checkers: on opening the editor, once a day, the plugin sends its version, the host's name and
+# /etc/os-release's distribution name to socalabs.com/updates.xml and offers upstream's own downloads, and it fetches
+# upstream's blog feed. Updates come from the package manager here, and nothing is sent without the user asking:
+# switch both off with Gin's own options (cf. NOTES.md). The file has CRLF line ends.
+f=plugin/Source/PluginProcessor.cpp
+sed -i 's/^        \.withMidiLearn();\r$/        .withMidiLearn()\r\n        .withoutUpdateChecker()\r\n        .withoutNewsChecker();\r/' "$f"
+grep -q '^        \.withoutNewsChecker();' "$f"
+
+# MIPP (Gin's SIMD header) includes glibc's <execinfo.h> on every Linux, which musl does not have; backtrace() is used
+# only with MIPP_ENABLE_BACKTRACE, which nothing defines: include the header only where it exists.
+f=modules/gin/modules/gin_simd/mipp/mipp.h
+sed -i 's/^#include <execinfo.h>$/#if __has_include(<execinfo.h>)\n#include <execinfo.h>\n#endif/' "$f"
+grep -q '^#if __has_include(<execinfo.h>)$' "$f"
+
+# JUCE_COPY_PLUGIN_AFTER_BUILD stays off (upstream's default here; its CI turns it on).
+%cmake -DJUCE_COPY_PLUGIN_AFTER_BUILD=OFF
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+%cmake_install
+test -f "$pkgdir/usr/lib/lv2/Voc.lv2/manifest.ttl"
+test -d "$pkgdir/usr/lib/vst3/Voc.vst3"
+test -f "$pkgdir/usr/lib/clap/Voc.clap"
+test -z "$(find "$pkgdir/usr/lib" -path '*/vst/*')"
+# the standalone program (upstream's install rule leaves it out), its desktop entry (upstream ships none)
+a=build/Voc_artefacts/Release
+test -x "$a/Standalone/Voc"
+install -Dm755 "$a/Standalone/Voc" "$pkgdir/usr/bin/Voc"
+install -Dm644 "$pkgfiles/socalabs-voc.desktop" "$pkgdir/usr/share/applications/socalabs-voc.desktop"
+# AppStream add-on: offered on the pages of the hosts that load its LV2/VST3/CLAP plugins (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.SocalabsVoc.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.SocalabsVoc.metainfo.xml"
+install -Dm644 Changelist.txt "$pkgdir/usr/share/doc/$name/Changelist.txt"
+l="$pkgdir/usr/share/licenses/$name"
+install -Dm644 LICENSE "$l/LICENSE"
+install -Dm644 modules/juce/LICENSE.md "$l/JUCE-LICENSE.md"
+install -Dm644 modules/gin/LICENSE "$l/Gin-LICENSE"
+install -Dm644 modules/juce/modules/juce_audio_processors_headless/format_types/VST3_SDK/LICENSE.txt "$l/VST3_SDK-LICENSE.txt"
+install -Dm644 modules/gin/modules/gin_graphics/3rdparty/avir/LICENSE "$l/avir-LICENSE"
+install -Dm644 modules/gin/modules/gin_simd/mipp/LICENSE "$l/mipp-LICENSE"
+install -Dm644 modules/clap-juce-extensions/LICENSE.md "$l/clap-juce-extensions-LICENSE.md"
+install -Dm644 modules/clap-juce-extensions/clap-libs/clap/LICENSE "$l/clap-LICENSE"
+install -Dm644 modules/clap-juce-extensions/clap-libs/clap-helpers/LICENSE "$l/clap-helpers-LICENSE"
+'''
