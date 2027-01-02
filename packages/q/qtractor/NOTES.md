@@ -38,9 +38,6 @@ Left at upstream's "off", each for a reason:
   choice that suil cannot open. Qtractor embeds X11 and GTK2 UIs natively (both on), which is what suil would do.
 - **aubio (CONFIG_LIBAUBIO)**: marked DEPRECATED upstream and off by default; turning it on replaces the built-in
   MiniBPM (same authors as Rubber Band) as the tempo detector, it adds no feature.
-- **GTKMM2 (CONFIG_LV2_UI_GTKMM2)**: only initialises gtkmm 2.4 for the few LV2 UIs written with it; gtkmm 2.4 (with
-  glibmm 2.4, cairomm 1.0, pangomm 1.4, atkmm 1.6) is not packaged (docs/audio-plugins.md batch 30 lists gtkmm2.4).
-  CMake finds no gtkmm-2.4 and leaves it off; GTK2 UIs themselves load. To package later if a plugin needs it.
 - **CONFIG_WAYLAND** ("NOT RECOMMENDED" upstream): without it Qtractor runs under XWayland (QT_QPA_PLATFORM=xcb unless
   set; the desktop entry passes `-platform xcb`), which plugin UI embedding (X11 window IDs) needs.
 - CONFIG_XUNIQUE (single instance): off, as upstream.
@@ -88,3 +85,4 @@ and CLAP headers are MIT (their licence files installed beside Qtractor's), the 
 
 - 1.7.2 r1 (2027-01-01, the user: every plugin for the audio apps): written, with every plugin format on and Auto
   Monitor off by default. Not built.
+- 2027-01-02: CONFIG_LV2_UI_GTKMM2 on, with gtkmm2.4 now packaged (it initialises gtkmm 2.4 for the LV2 UIs written with it); the config.h check covers it. Not built.

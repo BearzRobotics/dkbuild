@@ -7,7 +7,7 @@ license = "GPL-2.0-or-later AND MIT AND ISC"
 homepage = "https://qtractor.org"
 hostdeps = ["cmake", "ninja", "pkgconf", "qt6-qttools"]
 # pipewire-devel: PipeWire's jack.pc and libjack
-builddeps = ["alsa-lib-devel", "dssi-devel", "gtk+2-devel", "ladspa-sdk-devel", "liblo-devel", "libmad-devel", "libogg-devel", "libsamplerate-devel", "libsndfile-devel", "libvorbis-devel", "libxcb-devel", "lilv-devel", "lv2-devel", "pipewire-devel", "qt6-qtbase-devel", "qt6-qtsvg-devel", "qt6-qttools-devel", "rubberband-devel", "zlib-ng-compat-devel"]
+builddeps = ["alsa-lib-devel", "dssi-devel", "gtk+2-devel", "gtkmm2.4-devel", "ladspa-sdk-devel", "liblo-devel", "libmad-devel", "libogg-devel", "libsamplerate-devel", "libsndfile-devel", "libvorbis-devel", "libxcb-devel", "lilv-devel", "lv2-devel", "pipewire-devel", "qt6-qtbase-devel", "qt6-qtsvg-devel", "qt6-qttools-devel", "rubberband-devel", "zlib-ng-compat-devel"]
 # no test suite upstream
 options = ["!check"]
 
@@ -20,8 +20,8 @@ setup = '''
 # (OSC, NSM) and zlib; LADSPA, DSSI, VST2 (VeSTige header), VST3 (the bundled SDK subset, with XCB UIs), CLAP
 # (bundled headers) and LV2 through lilv, with the LV2 UIs Qtractor embeds itself (X11, GTK2, external).
 # Left at upstream's "off" (cf. NOTES.md): CONFIG_LIBSUIL (suil has no Qt6 wrapper, so it adds no working UI
-# type), CONFIG_LIBAUBIO (deprecated upstream; the built-in MiniBPM does the beat detection), CONFIG_LV2_UI_GTKMM2
-# (gtkmm 2.4 is not packaged), CONFIG_WAYLAND (plugin UIs are embedded through X11), CONFIG_XUNIQUE.
+# type), CONFIG_LIBAUBIO (deprecated upstream; the built-in MiniBPM does the beat detection),
+# CONFIG_WAYLAND (plugin UIs are embedded through X11), CONFIG_XUNIQUE.
 %cmake \
     -DCONFIG_QT6=ON \
     -DCONFIG_LIBVORBIS=ON \
@@ -41,6 +41,7 @@ setup = '''
     -DCONFIG_LV2=ON \
     -DCONFIG_LV2_UI=ON \
     -DCONFIG_LV2_UI_GTK2=ON \
+    -DCONFIG_LV2_UI_GTKMM2=ON \
     -DCONFIG_LV2_UI_X11=ON \
     -DCONFIG_NSM=ON \
     -DCONFIG_OSC=ON
@@ -49,7 +50,7 @@ for d in CONFIG_LIBJACK CONFIG_LIBASOUND CONFIG_LIBSNDFILE CONFIG_LIBVORBIS CONF
     CONFIG_LIBRUBBERBAND CONFIG_LIBRUBBERBAND_R3 CONFIG_MINIBPM CONFIG_LIBLO CONFIG_LIBZ CONFIG_LIBLILV \
     CONFIG_LADSPA CONFIG_DSSI CONFIG_VST2 CONFIG_VST3 CONFIG_VST3_XCB CONFIG_CLAP \
     CONFIG_LV2 CONFIG_LV2_UI CONFIG_LV2_ATOM CONFIG_LV2_WORKER CONFIG_LV2_STATE CONFIG_LV2_EXTERNAL_UI \
-    CONFIG_LV2_UI_GTK2 CONFIG_LV2_UI_X11 CONFIG_NSM CONFIG_OSC; do
+    CONFIG_LV2_UI_GTK2 CONFIG_LV2_UI_GTKMM2 CONFIG_LV2_UI_X11 CONFIG_NSM CONFIG_OSC; do
     grep -q "^#define $d 1" build/src/config.h
 done
 '''
