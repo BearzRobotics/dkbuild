@@ -1,0 +1,43 @@
+# cf. NOTES.md
+name = "zita-convolver"
+version = "4.0.3"
+release = 1
+summary = "Fast partitioned convolution engine library"
+license = "GPL-3.0-or-later"
+homepage = "https://kokkinizita.linuxaudio.org/linuxaudio/"
+builddeps = ["fftw-devel"]
+# no test suite
+options = ["!check"]
+
+source = [
+    { url = "https://kokkinizita.linuxaudio.org/linuxaudio/downloads/zita-convolver-4.0.3.tar.bz2", sha256 = "9aa11484fb30b4e6ef00c8a3281eebcfad9221e3937b1beb5fe21b748d89325f" },
+]
+
+setup = '''
+cd source
+# -march=native would tune the library to the build machine's CPU, which a package for other machines must not do
+sed -i 's/^CXXFLAGS += -march=native$//' Makefile
+test -z "$(grep -e '-march=native' Makefile)"
+# `make install` runs ldconfig, which musl does not have (and which a DESTDIR install must not run anyway)
+sed -i '/^\tldconfig$/d' Makefile
+test -z "$(grep -e '^.ldconfig' Makefile)"
+# the install makes only the .so link; the SONAME link (libzita-convolver.so.4) programs load by is missing
+sed -i 's|^\tln -sf $(ZITA-CONVOLVER_MIN) $(DESTDIR)$(LIBDIR)/$(ZITA-CONVOLVER_SO)$|&\n\tln -sf $(ZITA-CONVOLVER_MIN) $(DESTDIR)$(LIBDIR)/$(ZITA-CONVOLVER_MAJ)|' Makefile
+grep -q 'ln -sf $(ZITA-CONVOLVER_MIN) $(DESTDIR)$(LIBDIR)/$(ZITA-CONVOLVER_MAJ)' Makefile
+'''
+build = '''
+cd source
+%make
+# the Makefile makes only the shared library; the static one from the same object (built with -fPIC, fine in a .a)
+llvm-ar rcs libzita-convolver.a zita-convolver.o
+'''
+install = '''
+cd source
+%make PREFIX=/usr LIBDIR=/usr/lib DESTDIR="$pkgdir" install
+install -m644 libzita-convolver.a "$pkgdir/usr/lib/libzita-convolver.a"
+test -L "$pkgdir/usr/lib/libzita-convolver.so.4"
+test -f "$pkgdir/usr/include/zita-convolver.h"
+cd ..
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/$name/COPYING"
+install -Dm644 README "$pkgdir/usr/share/doc/$name/README"
+'''

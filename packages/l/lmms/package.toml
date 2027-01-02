@@ -1,0 +1,102 @@
+# cf. NOTES.md
+name = "lmms"
+version = "1.2.2"
+release = 1
+summary = "Music production studio: beat and pattern editor, piano roll, synthesizers, samplers, effects and mixer"
+license = "GPL-2.0-or-later AND LGPL-2.1-or-later AND MIT AND (Unlicense OR MIT)"
+homepage = "https://lmms.io"
+patches = ["cmake-4.patch", "kf5widgetsaddons.patch", "carla-export.patch"]
+# fltk: FLUID (in fltk, not fltk-devel) makes ZynAddSubFX's editor from its .fl files
+hostdeps = ["cmake", "ninja", "pkgconf", "qt5-qttools", "fltk"]
+builddeps = [
+    "qt5-qtbase-devel", "qt5-qttools-devel",
+    "libsndfile-devel", "libsamplerate-devel", "fftw-devel", "libogg-devel", "libvorbis-devel", "lame-devel",
+    "sdl12-compat-devel", "alsa-lib-devel", "libpulse-devel", "pipewire-devel", "portaudio-devel", "libsoundio-devel",
+    "sndio-devel", "fluidsynth-devel", "libgig-devel", "stk-devel", "fltk-devel", "libx11-devel", "carla-devel",
+]
+# the Mallets instrument reads STK's wave tables at run time
+rundeps = ["stk", "carla"]
+
+source = [
+    # the release's own tarball, with its git submodules (ZynAddSubFX, rpmalloc, the LADSPA suites, Carla's headers)
+    { url = "https://github.com/LMMS/lmms/releases/download/v1.2.2/lmms_1.2.2.tar.xz", sha256 = "b185507fb64ecfd8e31145135b58ab244b637f9efc09c4176caf70aa3cbaae1e" },
+]
+
+setup = '''
+# the submodules the build needs are in the tarball
+test -f plugins/zynaddsubfx/zynaddsubfx/src/Synth/OscilGen.cpp
+test -f src/3rdparty/rpmalloc/rpmalloc/rpmalloc/rpmalloc.c
+# the patches (cf. NOTES.md): CMake 4 (Arch's), and upstream's fix for the KF5WidgetsAddons crash
+grep -q '^CMAKE_MINIMUM_REQUIRED(VERSION 3.5)' CMakeLists.txt
+test -z "$(grep 'CMP0026' CMakeLists.txt)"
+test -z "$(grep 'disableAutoKeyAccelerators' src/gui/MainWindow.cpp)"
+# Carla 2.4+ renamed its export macro CARLA_EXPORT to CARLA_API_EXPORT (Arch's carla-export patch)
+test "$(grep -c 'CARLA_API_EXPORT' plugins/carlabase/carla.h)" = 2
+# WANT_QT5: Qt 5 (upstream's default is Qt 4).
+# WANT_VST=OFF: LMMS 1.2's VST bridge is a 32-bit winelib program linked with libwine, which Wine removed in 6.0;
+#   it cannot be built against the system's Wine (cf. NOTES.md). LMMS 1.2 loads no Linux-native VSTs either.
+# WANT_CARLA=ON with the system's carla (carla-native-plugin.pc): the Carla Rack and Carla Patchbay instruments host
+#   LV2, VST2, VST3 and LADSPA plugins through it. Without carla LMMS would build a dummy library whose instruments do nothing.
+# Every other backend and instrument is built: SDL, ALSA, PulseAudio, JACK, PortAudio, libsoundio, sndio; SoundFont
+#   (FluidSynth), GIG (libgig), Mallets (STK), ZynAddSubFX (FLTK), MP3 and Ogg export, the LADSPA suites.
+%cmake \
+    -DWANT_QT5=ON \
+    -DWANT_VST=OFF \
+    -DWANT_CARLA=ON \
+    -DWANT_SDL=ON \
+    -DWANT_ALSA=ON \
+    -DWANT_PULSEAUDIO=ON \
+    -DWANT_JACK=ON \
+    -DWANT_PORTAUDIO=ON \
+    -DWANT_SOUNDIO=ON \
+    -DWANT_SNDIO=ON \
+    -DWANT_SF2=ON \
+    -DWANT_GIG=ON \
+    -DWANT_STK=ON \
+    -DWANT_MP3LAME=ON \
+    -DWANT_OGGVORBIS=ON \
+    -DWANT_CALF=ON \
+    -DWANT_CAPS=ON \
+    -DWANT_CMT=ON \
+    -DWANT_SWH=ON \
+    -DWANT_TAP=ON
+# a missing library would leave its feature out silently: each must be in the configuration
+for f in SDL ALSA PULSEAUDIO JACK PORTAUDIO SOUNDIO SNDIO FLUIDSYNTH STK MP3LAME OGGVORBIS; do
+    grep -q "^#define LMMS_HAVE_$f\$" build/lmmsconfig.h || { echo "lmms: $f not found"; exit 1; }
+done
+# the GIG player (libgig) and ZynAddSubFX (FLTK) are plugins with no define: their targets must exist
+grep -q 'gigplayer' build/build.ninja
+grep -q 'RemoteZynAddSubFx' build/build.ninja
+# Carla found through pkg-config: the real carlarack plugin, not the dummy library built when it is missing
+grep -q 'carlarack' build/build.ninja
+test -z "$(grep 'DummyCarla' build/build.ninja)"
+'''
+build = '''
+%cmake_build
+'''
+check = '''
+# upstream's unit tests (tests/, a target outside `all`)
+cmake --build build --target tests
+QT_QPA_PLATFORM=offscreen HOME=/tmp/lmmshome build/tests/tests
+'''
+install = '''
+%cmake_install
+test -x "$pkgdir/usr/bin/lmms"
+test -d "$pkgdir/usr/lib/lmms/ladspa"
+test -n "$(find "$pkgdir/usr/lib/lmms" -name 'libzynaddsubfx.so')"
+test -n "$(find "$pkgdir/usr/lib/lmms" -name 'libgigplayer.so')"
+f="$pkgdir/usr/share/applications/lmms.desktop"
+test -f "$f"
+# Search words for the software centre (dkde matches desktop Keywords, dkde issue #4): upstream's entry has none.
+# Added to its Keywords line, or a Keywords line in [Desktop Entry] when it has none.
+if grep -q '^Keywords=' "$f"; then
+    sed -i -e '/^Keywords=/s/[^;]$/&;/' -e '/^Keywords=/s/$/music;DAW;beat;drums;synthesizer;sequencer;MIDI;production;/' "$f"
+else
+    sed -i '/^\[Desktop Entry\]$/a Keywords=music;DAW;beat;drums;synthesizer;sequencer;MIDI;production;' "$f"
+fi
+grep -q '^Keywords=.*music;DAW;beat;drums;synthesizer;sequencer;MIDI;production;' "$f"
+install -Dm644 LICENSE.txt "$pkgdir/usr/share/licenses/$name/LICENSE.txt"
+install -Dm644 plugins/LadspaEffect/calf/COPYING "$pkgdir/usr/share/licenses/$name/calf-COPYING"
+install -Dm644 plugins/MidiImport/portsmf/license.txt "$pkgdir/usr/share/licenses/$name/portsmf-license.txt"
+install -Dm644 src/3rdparty/rpmalloc/rpmalloc/LICENSE "$pkgdir/usr/share/licenses/$name/rpmalloc-LICENSE"
+'''

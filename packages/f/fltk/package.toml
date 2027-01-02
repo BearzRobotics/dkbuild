@@ -1,0 +1,55 @@
+# cf. NOTES.md
+name = "fltk"
+version = "1.4.5"
+release = 1
+summary = "Fast Light Toolkit: a small cross-platform C++ GUI toolkit, with the FLUID interface designer"
+license = "LGPL-2.0-only WITH FLTK-exception"
+homepage = "https://www.fltk.org"
+hostdeps = ["cmake", "ninja", "pkgconf", "wayland", "wayland-protocols"]
+builddeps = [
+    "cairo-devel", "pango-devel", "glu-devel", "mesa-devel", "libdecor-devel", "libjpeg-turbo-devel", "libpng-devel",
+    "zlib-ng-compat-devel", "libx11-devel", "libxcursor-devel", "libxext-devel", "libxfixes-devel", "libxft-devel",
+    "libxinerama-devel", "libxrender-devel", "libxkbcommon-devel", "wayland-devel", "wayland-protocols", "dbus-devel",
+    "fontconfig-devel",
+]
+# FLTK has no test suite: test/ holds demo programs
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/fltk/fltk/releases/download/release-1.4.5/fltk-1.4.5-source.tar.gz", sha256 = "eede1fb2b8e9c2e581e77082e15252145855c79aad30070ee3b24aabe2f926f1" },
+]
+
+setup = '''
+# Shared libraries as well as the static ones (upstream builds only static by default).
+# The Wayland and X11 backends both (a hybrid library: Wayland when there is a Wayland session), as Chimera;
+# Wayland draws with Cairo/Pango and decorates windows with the system's libdecor.
+# System zlib, libpng and libjpeg rather than the bundled copies (upstream's default on Unix, spelled out).
+# FLTK_BUILD_TEST=OFF: the test/ directory is demo programs, not tests, and they are not installed.
+%cmake \
+    -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+    -DFLTK_BUILD_SHARED_LIBS=ON \
+    -DFLTK_BACKEND_WAYLAND=ON \
+    -DFLTK_BACKEND_X11=ON \
+    -DFLTK_USE_SYSTEM_LIBDECOR=ON \
+    -DFLTK_USE_SYSTEM_ZLIB=ON \
+    -DFLTK_USE_SYSTEM_LIBPNG=ON \
+    -DFLTK_USE_SYSTEM_LIBJPEG=ON \
+    -DFLTK_OPTION_CAIRO_WINDOW=ON \
+    -DFLTK_OPTION_CAIRO_EXT=ON \
+    -DFLTK_BUILD_FLUID=ON \
+    -DFLTK_BUILD_TEST=OFF \
+    -DFLTK_BUILD_HTML_DOCS=OFF \
+    -DFLTK_BUILD_PDF_DOCS=OFF
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+%cmake_install
+test -x "$pkgdir/usr/bin/fluid"
+test -x "$pkgdir/usr/bin/fltk-config"
+test -f "$pkgdir/usr/include/FL/Fl.H"
+test -f "$pkgdir/usr/lib/libfltk.a"
+test -n "$(find "$pkgdir/usr/lib" -name 'libfltk.so*')"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/$name/COPYING"
+'''

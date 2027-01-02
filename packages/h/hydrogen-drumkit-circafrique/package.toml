@@ -1,0 +1,27 @@
+# cf. NOTES.md
+name = "hydrogen-drumkit-circafrique"
+version = "4"
+release = 1
+summary = "circAfrique drumkit for Hydrogen: djembe and the dununba, sangban and kenkeni bass drums"
+license = "CC-BY-SA-3.0"
+homepage = "https://sourceforge.net/projects/hydrogen/files/Sound%20Libraries/Main%20sound%20libraries/"
+rundeps = ["hydrogen"]
+options = ["!check", "!strip"]
+
+source = [
+    { url = "https://downloads.sourceforge.net/project/hydrogen/Sound%20Libraries/Main%20sound%20libraries/circAfrique%20v4.h2drumkit", sha256 = "f09ff7e46310409b8ec7f180193cda6bb69e2a67d5e7f78f8c1c1954bb9a3a2c", unpack = false, name = "circAfrique-v4.h2drumkit" },
+]
+
+install = '''
+# An .h2drumkit is a gzipped tar of one kit directory. Hydrogen reads system kits from /usr/share/hydrogen/data/drumkits.
+dest="$pkgdir/usr/share/hydrogen/data/drumkits"
+mkdir -p "$dest"
+tar -xzf /build/sources/circAfrique-v4.h2drumkit -C "$dest"
+test -f "$dest/circAfrique v4/drumkit.xml"
+# the licence as recorded in NOTES.md
+grep -q '<license>Creative Commons - Attribution-ShareAlike 3.0 Unported</license>' "$dest/circAfrique v4/drumkit.xml"
+find "$dest" -type d -exec chmod 755 {} +
+find "$dest" -type f -exec chmod 644 {} +
+install -Dm644 "$pkgfiles/README" "$pkgdir/usr/share/licenses/$name/README"
+install -Dm644 "$pkgfiles/org.fenriros.drumkits.circAfrique.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.drumkits.circAfrique.metainfo.xml"
+'''

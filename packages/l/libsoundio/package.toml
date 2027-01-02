@@ -1,0 +1,39 @@
+# cf. NOTES.md
+name = "libsoundio"
+version = "2.0.0"
+release = 1
+summary = "C library for cross-platform real-time audio input and output (JACK, PulseAudio, ALSA)"
+license = "MIT"
+homepage = "http://libsound.io"
+hostdeps = ["cmake", "ninja", "pkgconf"]
+builddeps = ["alsa-lib-devel", "libpulse-devel", "pipewire-devel"]
+# upstream's unit tests are built with gcov coverage (-fprofile-arcs -ftest-coverage) and the others need a sound server
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/andrewrk/libsoundio/archive/refs/tags/2.0.0.tar.gz", sha256 = "67a8fc1c9bef2b3704381bfb3fb3ce99e3952bc4fea2817729a7180fddf4a71e" },
+]
+
+setup = '''
+# CMakeLists.txt:1 asks for cmake_minimum_required 2.8.5 (cmake 4 refuses < 3.5): -DCMAKE_POLICY_VERSION_MINIMUM=3.5.
+# Backends: JACK (PipeWire's libjack), PulseAudio and ALSA; shared and static libraries; the sio_* example programs
+# (sio_list_devices is a handy diagnostic) are installed.
+%cmake -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+    -DBUILD_DYNAMIC_LIBS=ON \
+    -DBUILD_STATIC_LIBS=ON \
+    -DBUILD_EXAMPLE_PROGRAMS=ON \
+    -DBUILD_TESTS=OFF \
+    -DENABLE_JACK=ON \
+    -DENABLE_PULSEAUDIO=ON \
+    -DENABLE_ALSA=ON
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+%cmake_install
+test -e "$pkgdir/usr/lib/libsoundio.so.2"
+test -f "$pkgdir/usr/lib/libsoundio.a"
+test -f "$pkgdir/usr/include/soundio/soundio.h"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$name/LICENSE"
+'''

@@ -1,0 +1,97 @@
+# cf. NOTES.md
+name = "hydrogen"
+version = "1.2.7"
+release = 1
+summary = "Advanced drum machine and pattern-based sequencer"
+license = "GPL-2.0-or-later AND MIT"
+homepage = "https://www.hydrogen-music.org"
+hostdeps = ["cmake", "ninja", "pkgconf", "qt6-qttools"]
+builddeps = [
+    "qt6-qtbase-devel", "qt6-qtsvg-devel", "qt6-qttools-devel",
+    "libarchive-devel", "libsndfile-devel", "liblo-devel", "lrdf-devel", "ladspa-sdk",
+    "alsa-lib-devel", "libpulse-devel", "pipewire-devel", "portaudio-devel", "portmidi-devel",
+    "cppunit-devel", "zlib-ng-compat-devel",
+]
+# rubberband: Hydrogen's "rubberband" sample stretching runs the rubberband program (cf. NOTES.md)
+rundeps = ["rubberband"]
+
+source = [
+    { url = "https://github.com/hydrogen-music/hydrogen/archive/refs/tags/1.2.7.tar.gz", sha256 = "4336299b7ebb5897d9faf2d4e705bba34a223d8e8c889b3805312559b0d27ef8" },
+    # the release's data/doc git submodule (the manual and tutorial, as HTML), at the commit the 1.2.7 tag pins;
+    # the tag archive has the directory empty
+    { url = "https://github.com/hydrogen-music/documentation/archive/56db040d3070f79a2a607feff8cf98ac611f9283.tar.gz", sha256 = "e2185d42081f76ca5f1b857aa410f089b178ab69d4529b255aad9806ea2bd488" },
+]
+
+environment = '''
+# Hydrogen's CMakeLists.txt sets CMAKE_CXX_FLAGS to "$ENV{CMAKE_CXX_FLAGS} -O3 -ffast-math", dropping the CXXFLAGS CMake took
+# from the environment; it reads this variable instead, so the system's flags go through it
+export CMAKE_CXX_FLAGS="$CXXFLAGS"
+'''
+setup = '''
+rmdir data/doc
+cp -a ../documentation-56db040d3070f79a2a607feff8cf98ac611f9283 data/doc
+test -f data/doc/CMakeLists.txt
+test -f data/doc/manual_en.html
+# A release build: upstream's CMakeLists.txt decides release or development build by `git describe --exact-match --tags`,
+# and a tarball has no .git, so it would call itself a development build (as Arch's PKGBUILD does, the same line)
+sed -i 's|^execute_process(COMMAND git describe --exact-match --tags OUTPUT_VARIABLE GIT_ON_TAG)$|set(GIT_ON_TAG 1)|' CMakeLists.txt
+grep -q '^set(GIT_ON_TAG 1)$' CMakeLists.txt
+# The system's default output: upstream's "Auto" tries JACK first, and under PipeWire's libjack JACK always answers; Hydrogen
+# then connects to "alsa_pcm:playback_1/2" (not in a PipeWire graph) or else to the first two JACK input ports of any kind,
+# which need not be the default output. PulseAudio (PipeWire's pulse server) plays to the default output and follows it
+# when it changes. The file is what a new user's preferences start from; JACK stays one click away in the preferences.
+sed -i 's|^\t\t<audio_driver>Auto</audio_driver>$|\t\t<audio_driver>PulseAudio</audio_driver>|' data/hydrogen.default.conf
+grep -q '<audio_driver>PulseAudio</audio_driver>' data/hydrogen.default.conf
+# ALSA's playback device stays "default" (PipeWire, through /etc/alsa/conf.d) for whoever chooses ALSA
+grep -q '<alsa_audio_device>default</alsa_audio_device>' data/hydrogen.default.conf
+# WANT_DEBUG=OFF: a release build (upstream's default is a debug build, -O0).
+# WANT_QT6: Qt 6 (Qt 5 is upstream's default).
+# WANT_LRDF, WANT_PORTAUDIO, WANT_PORTMIDI, WANT_PULSEAUDIO: built, as Arch does (off by upstream's default).
+# WANT_RUBBERBAND stays OFF: upstream marks the library use experimental with wrong timing and says to leave it off;
+# the rubberband program (rundeps) is what it uses instead. WANT_LASH stays OFF: LASH is dead and not packaged;
+# session management is NSM, built in (X-NSM-Capable). WANT_OSS: Linux has no OSS.
+%cmake \
+    -DWANT_DEBUG=OFF \
+    -DWANT_QT6=ON \
+    -DWANT_LIBARCHIVE=ON \
+    -DWANT_LADSPA=ON \
+    -DWANT_LRDF=ON \
+    -DWANT_OSC=ON \
+    -DWANT_ALSA=ON \
+    -DWANT_JACK=ON \
+    -DWANT_PULSEAUDIO=ON \
+    -DWANT_PORTAUDIO=ON \
+    -DWANT_PORTMIDI=ON \
+    -DWANT_CPPUNIT=ON
+'''
+build = '''
+%cmake_build
+'''
+check = '''
+# the CppUnit suite is one program (src/tests/tests, no ctest entries); it writes a user configuration
+mkdir -p /tmp/h2home
+cd build/src/tests
+HOME=/tmp/h2home ./tests
+'''
+install = '''
+%cmake_install
+test -x "$pkgdir/usr/bin/hydrogen"
+test -f "$pkgdir/usr/share/hydrogen/data/doc/manual_en.html"
+test -f "$pkgdir/usr/share/hydrogen/data/drumkits/GMRockKit/drumkit.xml"
+grep -q '<audio_driver>PulseAudio</audio_driver>' "$pkgdir/usr/share/hydrogen/data/hydrogen.default.conf"
+f="$pkgdir/usr/share/applications/org.hydrogenmusic.Hydrogen.desktop"
+test -f "$f"
+# Search words for the software centre (dkde matches desktop Keywords, dkde issue #4): upstream's are
+# audio;sound;jackd;sampler;drum; and lack the words people search a drum machine by.
+# Added to its Keywords line, or a Keywords line in [Desktop Entry] when it has none.
+if grep -q '^Keywords=' "$f"; then
+    sed -i -e '/^Keywords=/s/[^;]$/&;/' -e '/^Keywords=/s/$/drums;drum machine;beat;rhythm;music;sequencer;/' "$f"
+else
+    sed -i '/^\[Desktop Entry\]$/a Keywords=drums;drum machine;beat;rhythm;music;sequencer;' "$f"
+fi
+grep -q '^Keywords=.*drums;drum machine;beat;rhythm;music;sequencer;' "$f"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/$name/COPYING"
+install -Dm644 data/doc/res/LICENSE "$pkgdir/usr/share/licenses/$name/docbook-res-LICENSE"
+install -Dm644 CHANGELOG.md "$pkgdir/usr/share/doc/$name/CHANGELOG.md"
+install -Dm644 README.md "$pkgdir/usr/share/doc/$name/README.md"
+'''

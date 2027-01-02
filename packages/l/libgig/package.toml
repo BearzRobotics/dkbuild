@@ -1,0 +1,38 @@
+# cf. NOTES.md
+name = "libgig"
+version = "4.6.1"
+release = 1
+summary = "C++ library for Gigasampler/GigaStudio, DLS, SoundFont 2, KORG and AKAI sample files"
+license = "GPL-2.0-or-later"
+homepage = "https://www.linuxsampler.org/libgig/"
+hostdeps = ["pkgconf"]
+builddeps = ["libsndfile-devel", "util-linux-devel"]
+
+source = [
+    { url = "https://download.linuxsampler.org/packages/libgig-4.6.1.tar.bz2", sha256 = "961e0fa8b306443d41b1ebbd2c6e4e9d8fb4db850450f80785c4d4590f12d8ca" },
+]
+
+setup = '''
+# Upstream installs the libraries in /usr/lib/libgig (pkglib_LTLIBRARIES), a directory musl's loader does not search, so
+# a program linked with them (LMMS's GigPlayer) would not start without an rpath. Installed in /usr/lib instead (make's
+# pkglibdir below); the pkg-config files follow.
+sed -i 's|^libdir=@libdir@/libgig$|libdir=@libdir@|' gig.pc.in akai.pc.in
+grep -q '^libdir=@libdir@$' gig.pc.in
+grep -q '^libdir=@libdir@$' akai.pc.in
+%configure
+'''
+build = '''
+%make pkglibdir=/usr/lib
+'''
+check = '''
+make -C src/testcases pkglibdir=/usr/lib check
+'''
+install = '''
+make DESTDIR="$pkgdir" pkglibdir=/usr/lib install
+test -e "$pkgdir/usr/lib/libgig.so"
+test -f "$pkgdir/usr/lib/libgig.a"
+test -z "$(find "$pkgdir/usr/lib" -mindepth 1 -maxdepth 1 -name libgig -type d)"
+grep -q '^libdir=/usr/lib$' "$pkgdir/usr/lib/pkgconfig/gig.pc"
+rm -f "$pkgdir"/usr/lib/*.la
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/$name/COPYING"
+'''

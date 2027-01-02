@@ -1,0 +1,63 @@
+# cf. NOTES.md
+name = "easyeffects"
+version = "8.4.0"
+release = 1
+summary = "Audio effects for PipeWire: equalizer, compressor, limiter, noise reduction for speakers, headphones and microphones"
+license = "GPL-3.0-or-later"
+homepage = "https://github.com/wwmm/easyeffects"
+hostdeps = ["cmake", "extra-cmake-modules", "gettext", "ninja", "pkgconf", "qt6-qttools"]
+builddeps = [
+    "qt6-qtbase-devel", "qt6-qtdeclarative-devel", "qt6-qtgraphs-devel",
+    "kcolorscheme-devel", "kconfig-devel", "kconfigwidgets-devel", "kcoreaddons-devel", "ki18n-devel",
+    "kiconthemes-devel", "kirigami-devel", "kirigami-addons-devel", "qqc2-desktop-style-devel",
+    "pipewire-devel", "lilv-devel", "lv2", "ladspa-sdk", "libebur128-devel", "fftw-devel", "speexdsp-devel",
+    "nlohmann-json-devel", "libmysofa-devel", "gsl-devel", "libbs2b-devel", "libsndfile-devel", "rnnoise-devel",
+    "soundtouch-devel", "webrtc-audio-processing-devel", "zita-convolver-devel", "onetbb-devel",
+]
+# The effects are LV2 plugins EasyEffects loads by URI at run time (cf. NOTES.md): LSP (equalizer, compressor, limiter,
+# gate, ...), Calf (exciter, bass enhancer, crusher, deesser, reverb, stereo tools), ZAM (maximizer), MDA (bass loudness)
+# and x42 (autotune). The QML modules are loaded at run time too.
+rundeps = [
+    "lsp-plugins", "calf", "zam-plugins", "mda-lv2", "x42-plugins",
+    "kirigami", "kirigami-addons", "qqc2-desktop-style", "qt6-qtgraphs", "qt6-qtdeclarative",
+]
+
+source = [
+    { url = "https://github.com/wwmm/easyeffects/archive/refs/tags/v8.4.0.tar.gz", sha256 = "453ae4c29f324fb779dca2a78ad7e717fda264ff6aa9aa5ccfe866c28d798b11" },
+]
+
+setup = '''
+# ENABLE_LIBCPP_WORKAROUNDS: upstream's own switch for libc++ systems (no parallel std::for_each, no floating-point
+# std::from_chars; the autogain test does not wrap libstdc++'s steady_clock symbol).
+# ENABLE_LIBPORTAL stays OFF, upstream's default: it is for the Flatpak build only (background/autostart through the portal);
+# outside Flatpak the program writes its autostart file itself.
+# ENABLE_RNNOISE: ON, the noise reduction effect.
+%cmake \
+    -DENABLE_LIBCPP_WORKAROUNDS=ON \
+    -DENABLE_RNNOISE=ON \
+    -DBUILD_TESTING=ON
+'''
+build = '''
+%cmake_build
+'''
+check = '''
+ctest --test-dir build --output-on-failure
+'''
+install = '''
+%cmake_install
+test -x "$pkgdir/usr/bin/easyeffects"
+f="$pkgdir/usr/share/applications/com.github.wwmm.easyeffects.desktop"
+test -f "$f"
+test -f "$pkgdir/usr/share/metainfo/com.github.wwmm.easyeffects.metainfo.xml"
+# Search words for the software centre (dkde matches desktop Keywords, dkde issue #4): upstream's name the effects
+# (limiter, compressor, reverberation, equalizer, autovolume) but not what people look for it by.
+# Added to its Keywords line, or a Keywords line in [Desktop Entry] when it has none.
+if grep -q '^Keywords=' "$f"; then
+    sed -i -e '/^Keywords=/s/[^;]$/&;/' -e '/^Keywords=/s/$/audio;sound;effects;microphone;voice;noise;bass;headphones;pipewire;/' "$f"
+else
+    sed -i '/^\[Desktop Entry\]$/a Keywords=audio;sound;effects;microphone;voice;noise;bass;headphones;pipewire;' "$f"
+fi
+grep -q '^Keywords=.*audio;sound;effects;microphone;voice;noise;bass;headphones;pipewire;' "$f"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$name/LICENSE"
+install -Dm644 README.md "$pkgdir/usr/share/doc/$name/README.md"
+'''

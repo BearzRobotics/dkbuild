@@ -1,0 +1,62 @@
+# cf. NOTES.md
+name = "lsp-plugins"
+version = "1.2.38"
+release = 1
+summary = "Linux Studio Plugins: equalizers, compressors, limiters, gates, reverbs and analyzers (LV2, VST2, VST3, CLAP, LADSPA, GStreamer, JACK)"
+license = "LGPL-3.0-or-later AND GPL-3.0-or-later AND LGPL-2.1-or-later AND ISC AND MIT"
+homepage = "https://lsp-plug.in"
+hostdeps = ["pkgconf", "php"]
+builddeps = [
+    "cairo-devel", "fontconfig-devel", "freetype-devel", "libsndfile-devel", "libx11-devel", "libxrandr-devel",
+    "mesa-devel", "pipewire-devel", "gstreamer-devel", "gst-plugins-base-devel",
+]
+# upstream has no test suite in a release build (the `test` feature builds a developer test runner that needs a display
+# and audio files from the git tree)
+options = ["!check", "jobs:12"]
+
+source = [
+    { url = "https://github.com/lsp-plugins/lsp-plugins/releases/download/1.2.38/lsp-plugins-src-1.2.38.tar.gz", sha256 = "85f1e6784b3f417551723f92eb03a0f8f3e697f990c8ca93bf9a0427bbe3b22c" },
+]
+
+setup = '''
+# The source archive carries every module the build needs (modules/), so no `make fetch` (git) is run.
+# Every format upstream builds on Linux by default: clap doc gst jack ladspa launcher lv2 pipewire standalone ui vst2 vst3 xdg,
+# spelled out so that a change of upstream's default is noticed. jack: the standalone plugins and the launcher talk JACK,
+# which is PipeWire's libjack here. LD and AR: the build links partial objects with `$(LD) -r`; there is no plain `ld`
+# in the build root, ld.lld is it.
+make config \
+    PREFIX=/usr \
+    FEATURES='clap doc gst jack ladspa launcher lv2 pipewire standalone ui vst2 vst3 xdg' \
+    CC="$CC" CXX="$CXX" LD=ld.lld AR=llvm-ar
+grep -q 'lv2' .config.mk
+'''
+build = '''
+%make LD=ld.lld
+'''
+install = '''
+%make LD=ld.lld DESTDIR="$pkgdir" install
+test -d "$pkgdir/usr/lib/lv2/lsp-plugins.lv2"
+test -d "$pkgdir/usr/lib/vst3/lsp-plugins.vst3"
+test -n "$(find "$pkgdir/usr/lib/clap" -name '*.clap')"
+test -n "$(find "$pkgdir/usr/lib/ladspa" -name '*.so')"
+test -x "$pkgdir/usr/bin/lsp-plugins"
+f="$pkgdir/usr/share/applications/lsp-plugins.desktop"
+test -f "$f"
+# the xdg step makes a menu directory and a desktop-directories directory it puts nothing in
+rmdir "$pkgdir/etc/xdg/menus/applications-merged" "$pkgdir/etc/xdg/menus" "$pkgdir/etc/xdg" "$pkgdir/etc" 2>/dev/null || true
+rmdir "$pkgdir/usr/share/desktop-directories" 2>/dev/null || true
+# Search words for the software centre (dkde matches desktop Keywords, dkde issue #4): upstream's say only
+# "audio;sound;jackd;lsp-plugins", not what the plugins are. Added to its Keywords line, or a Keywords line in [Desktop Entry] when it has none.
+if grep -q '^Keywords=' "$f"; then
+    sed -i -e '/^Keywords=/s/[^;]$/&;/' -e '/^Keywords=/s/$/effects;equalizer;compressor;limiter;plugins;mixing;/' "$f"
+else
+    sed -i '/^\[Desktop Entry\]$/a Keywords=effects;equalizer;compressor;limiter;plugins;mixing;' "$f"
+fi
+grep -q '^Keywords=.*effects;equalizer;compressor;limiter;plugins;mixing;' "$f"
+# offered as an add-on on the pages of the programs that load its plugins (docs/catalog.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.LSP.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.LSP.metainfo.xml"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/$name/COPYING"
+install -Dm644 COPYING.LESSER "$pkgdir/usr/share/licenses/$name/COPYING.LESSER"
+install -Dm644 modules/lsp-3rd-party/include/lv2/COPYING "$pkgdir/usr/share/licenses/$name/lv2-COPYING"
+install -Dm644 modules/lsp-3rd-party/include/clap/LICENSE "$pkgdir/usr/share/licenses/$name/clap-LICENSE"
+'''

@@ -1,0 +1,27 @@
+# cf. NOTES.md
+name = "hydrogen-drumkit-forzee-stereo"
+version = "2017.01.05"
+release = 1
+summary = "Forzee Stereo drumkit for Hydrogen: TAMA Superstar, Pearl snare, Paiste cymbals, recorded in stereo"
+license = "GPL-2.0-only"
+homepage = "https://sourceforge.net/projects/hydrogen/files/Sound%20Libraries/Main%20sound%20libraries/"
+rundeps = ["hydrogen"]
+options = ["!check", "!strip"]
+
+source = [
+    { url = "https://downloads.sourceforge.net/project/hydrogen/Sound%20Libraries/Main%20sound%20libraries/ForzeeStereo.h2drumkit", sha256 = "37b9f1d6d8fdf2a65aef5fcde5ac305c89983e1e23ce5b8194922640cce9146d", unpack = false, name = "ForzeeStereo.h2drumkit" },
+]
+
+install = '''
+# An .h2drumkit is a gzipped tar of one kit directory. Hydrogen reads system kits from /usr/share/hydrogen/data/drumkits.
+dest="$pkgdir/usr/share/hydrogen/data/drumkits"
+mkdir -p "$dest"
+tar -xzf /build/sources/ForzeeStereo.h2drumkit -C "$dest"
+test -f "$dest/ForzeeStereo/drumkit.xml"
+# the licence as recorded in NOTES.md
+grep -q '<license>This drumkit is distributed under the GPL version 2 license' "$dest/ForzeeStereo/drumkit.xml"
+find "$dest" -type d -exec chmod 755 {} +
+find "$dest" -type f -exec chmod 644 {} +
+install -Dm644 "$pkgfiles/README" "$pkgdir/usr/share/licenses/$name/README"
+install -Dm644 "$pkgfiles/org.fenriros.drumkits.ForzeeStereo.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.drumkits.ForzeeStereo.metainfo.xml"
+'''

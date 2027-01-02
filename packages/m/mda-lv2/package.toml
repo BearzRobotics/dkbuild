@@ -1,0 +1,30 @@
+# cf. NOTES.md
+name = "mda-lv2"
+version = "1.2.12"
+release = 1
+summary = "Paul Kellett's MDA audio plugins as LV2 (bass loudness, piano, EP, delay, leslie and more)"
+license = "GPL-2.0-or-later"
+homepage = "https://drobilla.net/software/mda-lv2.html"
+hostdeps = ["pkgconf", "meson"]
+builddeps = ["lv2"]
+# the only tests are lint checks (autoship, reuse) of the source tree
+options = ["!check"]
+
+source = [
+    { url = "https://download.drobilla.net/mda-lv2-1.2.12.tar.xz", sha256 = "8f2090433e60e90d9c4d0326970c845a3cb471951657cd9355d3dbca4040b873" },
+]
+
+setup = '''
+%meson -Dlv2dir=/usr/lib/lv2
+'''
+build = '''
+%meson_build
+'''
+install = '''
+%meson_install
+test -f "$pkgdir/usr/lib/lv2/mda.lv2/manifest.ttl"
+# EasyEffects' bass loudness effect loads this plugin by its URI
+grep -q '^mda:Loudness' "$pkgdir/usr/lib/lv2/mda.lv2/manifest.ttl"
+grep -q 'drobilla.net/plugins/mda/' "$pkgdir/usr/lib/lv2/mda.lv2/manifest.ttl"
+install -Dm644 LICENSES/GPL-2.0-or-later.txt "$pkgdir/usr/share/licenses/$name/GPL-2.0-or-later.txt"
+'''

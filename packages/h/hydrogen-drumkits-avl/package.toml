@@ -1,0 +1,33 @@
+# cf. NOTES.md
+name = "hydrogen-drumkits-avl"
+version = "2023.10.02"
+release = 1
+summary = "AVL Drumkits for Hydrogen: Black Pearl, Blonde Bop, Blonde Bop Hot Rod, Buskman's Holiday, Red Zeppelin"
+license = "CC-BY-SA-3.0"
+homepage = "http://www.bandshed.net/avldrumkits/"
+rundeps = ["hydrogen"]
+options = ["!check", "!strip"]
+
+source = [
+    { url = "https://downloads.sourceforge.net/project/hydrogen/Sound%20Libraries/Main%20sound%20libraries/AVLDrumkits-BlackPearl-2023.h2drumkit", sha256 = "d79621bc36f11e9ea307503eb8ae28881fd53dcc09c51278034ff65d85b56068", unpack = false, name = "AVLDrumkits-BlackPearl-2023.h2drumkit" },
+    { url = "https://downloads.sourceforge.net/project/hydrogen/Sound%20Libraries/Main%20sound%20libraries/AVLDrumkits-BlondeBop.h2drumkit", sha256 = "c77ab5fc94a4472ac38550f6f42ad68db1e0d1e9401751a967c48927283fd4a4", unpack = false, name = "AVLDrumkits-BlondeBop.h2drumkit" },
+    { url = "https://downloads.sourceforge.net/project/hydrogen/Sound%20Libraries/Main%20sound%20libraries/AVLDrumkits-BlondeBop-HotRod.h2drumkit", sha256 = "06a9a2cc067ca9bf57e5107f68231777f9ed9186bca1d5412d8d8574bdf6d6e4", unpack = false, name = "AVLDrumkits-BlondeBop-HotRod.h2drumkit" },
+    { url = "https://downloads.sourceforge.net/project/hydrogen/Sound%20Libraries/Main%20sound%20libraries/AVLDrumkits-BuskmansHoliday.h2drumkit", sha256 = "496ae1c98ffeeaf6cd07f7fe6042663da26111c76d9cb3c40a442be579dc3ec9", unpack = false, name = "AVLDrumkits-BuskmansHoliday.h2drumkit" },
+    { url = "https://downloads.sourceforge.net/project/hydrogen/Sound%20Libraries/Main%20sound%20libraries/AVLDrumkits-RedZeppelin-2023.h2drumkit", sha256 = "e2d4671201b25fe2898097eb17727a82569e55bb77fd6770178942ff23f65973", unpack = false, name = "AVLDrumkits-RedZeppelin-2023.h2drumkit" },
+]
+
+install = '''
+# An .h2drumkit is a gzipped tar of one kit directory. Hydrogen reads system kits from /usr/share/hydrogen/data/drumkits.
+dest="$pkgdir/usr/share/hydrogen/data/drumkits"
+mkdir -p "$dest"
+for k in AVLDrumkits-BlackPearl-2023 AVLDrumkits-BlondeBop AVLDrumkits-BlondeBop-HotRod AVLDrumkits-BuskmansHoliday AVLDrumkits-RedZeppelin-2023; do
+    tar -xzf "/build/sources/$k.h2drumkit" -C "$dest"
+    test -f "$dest/$k/drumkit.xml"
+    # the licence as recorded in NOTES.md (the author's site gives the version: CC-BY-SA 3.0)
+    grep -q '<license>CC BY-SA</license>' "$dest/$k/drumkit.xml"
+done
+find "$dest" -type d -exec chmod 755 {} +
+find "$dest" -type f -exec chmod 644 {} +
+install -Dm644 "$pkgfiles/README" "$pkgdir/usr/share/licenses/$name/README"
+install -Dm644 "$pkgfiles/org.fenriros.drumkits.AVL.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.drumkits.AVL.metainfo.xml"
+'''

@@ -1,0 +1,47 @@
+# cf. NOTES.md
+name = "stk"
+version = "5.0.1"
+release = 1
+summary = "The Synthesis ToolKit in C++: physical-model instruments, filters and audio I/O classes"
+license = "MIT"
+homepage = "https://ccrma.stanford.edu/software/stk/"
+hostdeps = ["autoconf", "automake", "pkgconf"]
+builddeps = ["alsa-lib-devel", "libpulse-devel", "pipewire-devel"]
+# no test suite (the projects/ directories are demos, some need Tcl/Tk)
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/thestk/stk/archive/refs/tags/5.0.1.tar.gz", sha256 = "1dd1a5063efa43d4bc9792d1394b395672fb2222cdb0e56c7c8e3f6db22ece86" },
+]
+
+setup = '''
+# the tag archive has configure.ac only
+autoreconf -fi
+# RAWWAVE_PATH: where the instruments find their wave tables (installed below), as Arch. The autotools build, not
+# CMake: CMake names the library libstk.so without a soname version and calls itself 4.6.1.
+# Realtime audio (RtAudio, RtMidi): JACK (PipeWire's libjack), PulseAudio and ALSA.
+RAWWAVE_PATH=/usr/share/stk/rawwaves/ %configure \
+    --enable-shared \
+    --enable-static \
+    --with-jack \
+    --with-pulse \
+    --with-alsa
+grep -q '^RAWWAVES = /usr/share/stk/rawwaves/' src/Makefile
+'''
+build = '''
+# only the library (src/); the top Makefile also builds the demo projects.
+# AR: the Makefile's own is `ar -rsc`; llvm-ar with the same flags.
+make -C src -j$jobs AR="llvm-ar -rsc"
+'''
+install = '''
+make -C src DESTDIR="$pkgdir" install
+# `make install` installs the shared library only; the static one it built too
+install -m644 src/libstk.a "$pkgdir/usr/lib/libstk.a"
+test -f "$pkgdir/usr/lib/libstk-5.0.1.so"
+test -f "$pkgdir/usr/include/stk/Stk.h"
+install -d "$pkgdir/usr/share/stk/rawwaves"
+install -m644 rawwaves/*.raw "$pkgdir/usr/share/stk/rawwaves/"
+test -f "$pkgdir/usr/share/stk/rawwaves/sinewave.raw"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$name/LICENSE"
+install -Dm644 README.md "$pkgdir/usr/share/doc/$name/README.md"
+'''
