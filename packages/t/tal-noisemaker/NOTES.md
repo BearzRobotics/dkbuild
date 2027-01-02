@@ -68,3 +68,7 @@ TAL-NoiseMaker, move it to packages").
 ## History (newest first)
 
 - 2021.03.15 r1 (2027-01-01, the maintainer: TAL-NoiseMaker from DISTRHO-Ports): written. Not built.
+
+2027-01-02: rundeps gain the X11 libraries JUCE opens with dlopen at run time (libX11, libXext, libXcursor,
+libXinerama, libXrender, libXrandr: juce_XSymbols_linux / juce_linux_X11_Symbols), which the library scan cannot see.
+Not built.

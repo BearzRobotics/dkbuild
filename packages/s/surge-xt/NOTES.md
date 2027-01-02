@@ -105,3 +105,7 @@ fixed commit in cmake/stage-extra-content.cmake; not packaged (releases only).
 ## History (newest first)
 
 - 1.4.2 r1 (2027-01-01, the user: music apps): written. Not built.
+
+2027-01-02: rundeps gain the X11 libraries JUCE opens with dlopen at run time (libX11, libXext, libXcursor,
+libXinerama, libXrender, libXrandr: juce_XSymbols_linux / juce_linux_X11_Symbols), which the library scan cannot see.
+Not built.
