@@ -1,0 +1,33 @@
+# cf. NOTES.md
+name = "python-pretty-midi"
+version = "0.2.11.post0"
+release = 1
+summary = "Read, write and analyse MIDI files in Python"
+license = "MIT AND GPL-2.0-only"
+homepage = "https://github.com/craffel/pretty-midi"
+hostdeps = ["python", "python-setuptools"]
+checkdeps = ["python-pytest", "python-numpy", "python-mido", "python-six"]
+rundeps = ["python", "python-numpy", "python-mido", "python-six", "python-pyfluidsynth"]
+
+source = [
+    { url = "https://files.pythonhosted.org/packages/9b/19/0c3822e73fa1364cf00aa5f57b9b72a216e35818bd75871308283e76ed8c/pretty_midi-0.2.11.post0.tar.gz", sha256 = "c91e40c9b087b0511f503c3efbba892b41e7048c831cafdccbf6ba965632a0bf" },
+]
+
+setup = '''
+# pretty_midi/fluidsynth.py (imported by the package itself) imports the importlib_resources backport for
+# files(); the standard library has had importlib.resources.files since Python 3.9. Use that, and do not
+# require the backport.
+sed -i 's|^import importlib_resources$|import importlib.resources as importlib_resources|' pretty_midi/fluidsynth.py
+grep -q '^import importlib.resources as importlib_resources$' pretty_midi/fluidsynth.py
+sed -i "/^        'importlib_resources',\$/d" setup.py
+test -z "$(grep importlib_resources setup.py)"
+'''
+check = '''
+PYTHONPATH="$PWD" python3 -m pytest -q -p no:cacheprovider tests
+'''
+install = '''
+python3 -m pip install --no-deps --no-build-isolation --no-index --no-compile \
+    --root "$pkgdir" --prefix /usr .
+test -f "$pkgdir"/usr/lib/python3*/site-packages/pretty_midi/TimGM6mb.sf2
+install -Dm644 LICENSE.txt "$pkgdir/usr/share/licenses/python-pretty-midi/LICENSE.txt"
+'''

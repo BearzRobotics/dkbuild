@@ -1,0 +1,83 @@
+# cf. NOTES.md
+name = "in-formant"
+version = "3.1.2"
+release = 1
+summary = "Real-time voice analysis: pitch, formants, spectrogram and vowel space"
+license = "Apache-2.0"
+homepage = "https://github.com/in-formant/in-formant"
+hostdeps = ["cmake", "ninja", "pkgconf", "python"]
+builddeps = ["qt6-qtbase-devel", "qt6-qtdeclarative-devel", "qt6-qtcharts-devel", "eigen-devel", "fftw-devel", "freetype-devel", "libsamplerate-devel", "tomlplusplus-devel", "portaudio-devel", "alsa-lib-devel", "libpulse-devel", "libglvnd-devel", "pytorch"]
+# QML modules (QtQuick.Controls.Material, QtCharts) are loaded at run time: the library scan does not see them
+rundeps = ["qt6-qtdeclarative", "qt6-qtcharts", "pytorch"]
+# upstream has no tests
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/in-formant/in-formant/archive/refs/tags/3.1.2.tar.gz", sha256 = "d18833b9d40b40fe2489102950346ad658fe6d6d766cb10935107b981e5532b1" },
+]
+
+setup = '''
+# The tarball bundles freetype and libsamplerate (external/, built with add_subdirectory): the system's are used
+# instead, and the copies are removed so the build cannot fall back to them.
+sed -i -e 's|^add_subdirectory(external/freetype EXCLUDE_FROM_ALL)$|find_package(Freetype REQUIRED)|' \
+    -e 's|^target_link_libraries(in-formant PRIVATE freetype)$|target_link_libraries(in-formant PRIVATE Freetype::Freetype)|' \
+    -e 's|^add_subdirectory(external/libsamplerate)$|pkg_check_modules(samplerate REQUIRED IMPORTED_TARGET samplerate)|' \
+    -e 's|^target_link_libraries(in-formant PRIVATE lsr)$|target_link_libraries(in-formant PRIVATE PkgConfig::samplerate)|' \
+    -e '\|^target_include_directories(in-formant PRIVATE external/libsamplerate/src)$|d' CMakeLists.txt
+grep -q '^target_link_libraries(in-formant PRIVATE Freetype::Freetype)$' CMakeLists.txt
+grep -q '^target_link_libraries(in-formant PRIVATE PkgConfig::samplerate)$' CMakeLists.txt
+test -z "$(grep 'external/freetype\|external/libsamplerate' CMakeLists.txt)"
+rm -rf external/freetype external/libsamplerate
+# external/tomlplusplus is a git submodule (empty in the tarball); its include path stays and finds nothing, so
+# <toml++/toml.h> comes from the system's toml++ 3.5.2 (the pinned 2.3 does not compile with libc++: no
+# <type_traits> for std::add_const_t). The toml++ calls in src/context/config.cpp compile against 3.5.2.
+test -z "$(ls external/tomlplusplus)"
+# std::fill without <algorithm>, which libstdc++ brought in through <vector> and libc++ does not
+# ("no member named 'fill' in namespace 'std'", found with clang++ -fsyntax-only against libc++)
+sed -i 's|^#include "linpred.h"$|&\n#include <algorithm>|' src/analysis/linpred/autocorr.cpp src/analysis/linpred/covar.cpp
+grep -q '^#include <algorithm>$' src/analysis/linpred/autocorr.cpp
+grep -q '^#include <algorithm>$' src/analysis/linpred/covar.cpp
+# Linux link line: -static-libstdc++ and libstdc++fs are GCC's; libc++ has std::filesystem in itself.
+sed -i '/^    target_link_libraries(in-formant PRIVATE -static-libstdc++ -lstdc++fs)$/d' CMakeLists.txt
+test -z "$(grep 'stdc++fs' CMakeLists.txt)"
+# Release builds compile every source with -flto but the link gets no -flto; LTO is not on in this tree
+# (SPEC.md, !lto): compile normally.
+sed -i '/^    set_property(SOURCE "${SOURCES}" PROPERTY COMPILE_FLAGS "-flto")$/d' CMakeLists.txt
+test -z "$(grep -- '"-flto"' CMakeLists.txt)"
+# The compiler flags are set, not appended to: the distribution's CFLAGS/CXXFLAGS would be dropped.
+sed -i -e 's|^    set(CMAKE_C_FLAGS "-Wall |    set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wall |' \
+    -e 's|^    set(CMAKE_CXX_FLAGS "-Wall |    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wall |' CMakeLists.txt
+grep -q '^    set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wall ' CMakeLists.txt
+grep -q '^    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wall ' CMakeLists.txt
+# ENABLE_TORCH: the "Deep" formant tracker (DeepFormants, resources/model.pt, TorchScript) as upstream's Linux
+# build has it (docker/Dockerfile.linux). libtorch is the pytorch package's, under site-packages/torch.
+torchdir="$(python3 -c 'import sysconfig; print(sysconfig.get_path("platlib"))')/torch/share/cmake/Torch"
+test -f "$torchdir/TorchConfig.cmake"
+%cmake \
+    -DCUR_VERSION=3.1.2 \
+    -DENABLE_TORCH=TRUE \
+    -DTorch_DIR="$torchdir"
+'''
+build = '''
+%cmake_build
+'''
+# upstream has no install rules (it made an AppImage with linuxdeploy): the program, its desktop file and icon
+install = '''
+install -Dm755 build/in-formant "$pkgdir/usr/bin/in-formant"
+install -Dm644 dist-res/in-formant.desktop "$pkgdir/usr/share/applications/in-formant.desktop"
+install -Dm644 dist-res/in-formant.png "$pkgdir/usr/share/icons/hicolor/512x512/apps/in-formant.png"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/in-formant/LICENSE"
+install -Dm644 external/armadillo/LICENSE.txt "$pkgdir/usr/share/licenses/in-formant/armadillo-LICENSE.txt"
+install -Dm644 external/rpmalloc/LICENSE "$pkgdir/usr/share/licenses/in-formant/rpmalloc-LICENSE"
+install -Dm644 resources/LICENSE-Roboto.txt "$pkgdir/usr/share/licenses/in-formant/LICENSE-Roboto.txt"
+install -Dm644 README.md How-does-it-work.md -t "$pkgdir/usr/share/doc/in-formant"
+# Search words for the software centre (dkde matches desktop Keywords, dkde issue #4): upstream's do not say this
+# is a voice or singing tool. Added to its Keywords line, or a Keywords line in [Desktop Entry] when it has none.
+f="$pkgdir/usr/share/applications/in-formant.desktop"
+if grep -q '^Keywords=' "$f"; then
+    sed -i -e '/^Keywords=/s/[^;]$/&;/' -e '/^Keywords=/s/$/voice;formant;pitch;singing;speech;analysis;/' "$f"
+else
+    sed -i '/^\[Desktop Entry\]$/a Keywords=voice;formant;pitch;singing;speech;analysis;' "$f"
+fi
+grep -q '^Keywords=.*voice;formant;pitch;singing;speech;analysis;' "$f"
+'''

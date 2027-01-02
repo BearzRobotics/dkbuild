@@ -1,0 +1,14 @@
+# dktest: what python-soundfile must do on an installed system (docs/dktest.md). Run with `dktest python-soundfile`.
+
+[[test]]
+name = "writes a FLAC file and reads the same samples back"
+run = '''
+python3 -c "
+import numpy as np, soundfile as sf
+x = (np.sin(2 * np.pi * 220 * np.arange(48000) / 48000) * 0.5).astype('float32')
+sf.write('a.flac', x, 48000, subtype='PCM_24')
+y, sr = sf.read('a.flac', dtype='float32')
+print(sr, len(y), bool(np.max(np.abs(x - y)) < 1e-5), sf.info('a.flac').format)
+"
+'''
+expect = "48000 48000 True FLAC"

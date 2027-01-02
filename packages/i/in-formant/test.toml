@@ -1,0 +1,21 @@
+# dktest: what in-formant must do on an installed system (docs/dktest.md). Run with `dktest in-formant`.
+# InFormant has no command line: it opens its window (Qt Quick, OpenGL) and the default audio input at once, and a test
+# has neither. What is checked: every library it links is found (Qt 6, FFTW, PortAudio, libtorch through its rpath).
+
+[[test]]
+name = "the program's libraries are all found"
+run = '''
+ldd /usr/bin/in-formant > libs.txt 2>&1 || true
+grep -c 'not found' libs.txt || true
+grep -oE 'lib(Qt6Charts|Qt6Quick|fftw3|portaudio|samplerate|freetype|torch_cpu|c10)\.so' libs.txt | LC_ALL=C sort -u
+'''
+expect = '''
+0
+libQt6Charts.so
+libQt6Quick.so
+libc10.so
+libfftw3.so
+libfreetype.so
+libportaudio.so
+libsamplerate.so
+libtorch_cpu.so'''

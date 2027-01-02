@@ -1,0 +1,16 @@
+# dktest: what vocaliscope must do on an installed system (docs/dktest.md). Run with `dktest vocaliscope`.
+# The page needs a browser with WebGL2 and a microphone. What is checked: every script and style the built page names
+# is installed, and the launcher's server (Python's http.server) starts on the loopback address.
+
+[[test]]
+name = "the built page and its assets are installed"
+run = '''
+cd /usr/share/vocaliscope
+n=0
+for f in $(grep -oE '(src|href)="\./assets/[^"]+"' index.html | sed -E 's/^(src|href)="\.\/(.*)"$/\2/'); do
+    test -f "$f" || echo "missing: $f"
+    n=$((n + 1))
+done
+test "$n" -ge 1 && echo ok
+'''
+expect = "ok"

@@ -1,0 +1,16 @@
+# dktest: what vocalscope must do on an installed system (docs/dktest.md). Run with `dktest vocalscope`.
+# The window needs a display; the headless command line runs the same analysis (librosa's pYIN).
+
+[[test]]
+name = "finds A3 in a 220 Hz sine"
+run = '''
+ffmpeg -v error -f lavfi -i sine=frequency=220:duration=2 a.wav
+vocalscope analyze a.wav --output out --formats csv > /dev/null
+python3 -c "
+import csv
+notes = [r['nearest_note'] for r in csv.DictReader(open('out/a.csv')) if r['voiced'] == 'true']
+print(max(set(notes), key=notes.count), len(notes) > 50)
+"
+'''
+expect = "A3 True"
+needs = ["ffmpeg"]

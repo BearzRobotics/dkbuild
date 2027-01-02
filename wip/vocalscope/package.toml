@@ -1,0 +1,32 @@
+# cf. NOTES.md
+name = "vocalscope"
+# a git snapshot, not a release (upstream has no tags or releases): waits in wip/ for the maintainer to opt it in
+version = "0_git20261109"
+release = 1
+summary = "Singing analysis: pitch tracking, singing-to-MIDI transcription and piano rendering"
+license = "GPL-3.0-only"
+homepage = "https://github.com/Luqman234/VocalScope"
+hostdeps = ["python", "python-setuptools", "python-wheel"]
+checkdeps = ["python-pytest", "python-psutil", "python-numpy", "python-scipy", "python-librosa", "python-soundfile", "python-matplotlib", "python-pretty-midi", "python-mir-eval"]
+rundeps = ["python", "python-numpy", "python-scipy", "python-librosa", "python-soundfile", "python-matplotlib", "python-pretty-midi", "python-pyfluidsynth", "python-mir-eval", "python-gobject", "gtk4", "libadwaita", "gstreamer", "gst-plugins-base", "gst-plugins-good", "pipewire", "soundfont-fluid"]
+
+source = [
+    # HEAD of main (2026-11-09), pinned by commit
+    { url = "https://github.com/Luqman234/VocalScope/archive/025220e47319926f7270e7ea666922b6aa726278.tar.gz", sha256 = "17a69b855fbc7e85841f4954981ab47714eaa1304c0e1f9fd91337dd4a027334" },
+]
+
+# the headless suite (pYIN, notes, export, MIDI); the GTK, real-output, neural (torchcrepe) and SoundFont tests need
+# a display, a PipeWire session, models or a --soundfont and are left out (conftest.py skips the last three itself)
+check = '''
+HOME="$(mktemp -d)" PYTHONPATH="$PWD/src" python3 -m pytest -q -p no:cacheprovider -m 'not gui and not audio_output' tests
+'''
+install = '''
+python3 -m pip install --no-deps --no-build-isolation --no-index --no-compile \
+    --root "$pkgdir" --prefix /usr .
+test -x "$pkgdir/usr/bin/vocalscope"
+# upstream has no desktop file or icon: files/vocalscope.desktop starts the GTK window (`vocalscope gui`)
+install -Dm644 "$pkgfiles/vocalscope.desktop" "$pkgdir/usr/share/applications/io.github.vocalscope.VocalScope.desktop"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/vocalscope/LICENSE"
+install -Dm644 THIRD_PARTY_NOTICES.md LICENSES/mirdata-BSD-3-Clause.txt -t "$pkgdir/usr/share/licenses/vocalscope"
+install -Dm644 README.md -t "$pkgdir/usr/share/doc/vocalscope"
+'''

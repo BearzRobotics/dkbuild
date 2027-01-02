@@ -1,0 +1,45 @@
+# cf. NOTES.md
+name = "vocaliscope"
+# a git snapshot, not a release (upstream has no tags or releases): waits in wip/ for the maintainer to opt it in
+version = "0_git20260707"
+release = 1
+summary = "Real-time vowel, formant and pitch visualizer for the voice (web app, in the browser)"
+license = "MIT"
+homepage = "https://github.com/vilofi/vocaliscope"
+hostdeps = ["nodejs"]
+rundeps = ["python", "xdg-utils"]
+options = ["!strip", "npmdeps"]
+
+source = [
+    # HEAD of main (2026-07-07), pinned by commit
+    { url = "https://github.com/vilofi/vocaliscope/archive/6911252035b212125f6e820e2f80f3f93b38b1a5.tar.gz", sha256 = "edd75d1266c7ebaa2437e9c5e284dfaeba83c96fe7354e821fe52d41ed96408a" },
+]
+
+environment = '''
+export HOME=/tmp/home npm_config_cache=/tmp/npm-cache npm_config_offline=true \
+    npm_config_audit=false npm_config_fund=false npm_config_update_notifier=false
+'''
+# upstream's package-lock.json (Vite 6, TypeScript, Vitest; Rollup's and esbuild's linux-x64 binaries, musl's
+# Rollup among them) is vendored by npmdeps
+setup = '''
+node /dkbuild/npm-offline.js /tmp/npm-cache package-lock.json
+npm ci --ignore-scripts
+'''
+# as upstream's CI (.github/workflows/deploy.yml): `npm run build` is tsc --noEmit, then vite build into dist/
+build = '''
+npm run build
+test -f dist/index.html
+'''
+# Vitest: the DSP unit tests on synthetic signals; vowels-local.test.ts skips itself (its recordings are private)
+check = '''
+npx vitest run
+'''
+install = '''
+d="$pkgdir/usr/share/vocaliscope"
+mkdir -p "$d"
+cp -R dist/. "$d/"
+install -Dm755 "$pkgfiles/vocaliscope" "$pkgdir/usr/bin/vocaliscope"
+install -Dm644 "$pkgfiles/vocaliscope.desktop" "$pkgdir/usr/share/applications/vocaliscope.desktop"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/vocaliscope/LICENSE"
+install -Dm644 README.md -t "$pkgdir/usr/share/doc/vocaliscope"
+'''

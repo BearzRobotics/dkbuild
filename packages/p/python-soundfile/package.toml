@@ -1,0 +1,27 @@
+# cf. NOTES.md
+name = "python-soundfile"
+version = "0.14.0"
+release = 1
+summary = "Read and write sound files in Python (libsndfile bindings)"
+license = "BSD-3-Clause"
+homepage = "https://github.com/bastibe/python-soundfile"
+hostdeps = ["python", "python-setuptools", "python-cffi", "python-pycparser"]
+builddeps = ["python-devel"]
+rundeps = ["python", "python-cffi", "python-numpy", "python-typing-extensions", "libsndfile"]
+# the sdist has no tests (tests/ holds only the script that generates upstream's test files)
+options = ["!check"]
+
+source = [
+    { url = "https://files.pythonhosted.org/packages/d2/db/949331952a6fb1c5b12e9de80fd08747966c2039d1a61db4764fbd3981c2/soundfile-0.14.0.tar.gz", sha256 = "ba1c1a2d618bca5c406647c83b89f07cc8810fa506a50622a6993ba130c1de11" },
+]
+
+install = '''
+# The module finds libsndfile with ctypes.util.find_library("sndfile"). On musl that has no ldconfig cache
+# to ask and falls back on running a compiler or ld, which an installed system may not have; its last try,
+# "libsndfile.so", is in libsndfile-devel only. Load the system library by its soname (libsndfile.so.1).
+sed -i "s|^        _libname = _find_library('sndfile')\$|        _libname = 'libsndfile.so.1'|" soundfile.py
+grep -q "^        _libname = 'libsndfile.so.1'\$" soundfile.py
+python3 -m pip install --no-deps --no-build-isolation --no-index --no-compile \
+    --root "$pkgdir" --prefix /usr .
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/python-soundfile/LICENSE"
+'''

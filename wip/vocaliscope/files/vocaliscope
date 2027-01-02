@@ -1,0 +1,36 @@
+#!/usr/bin/python3
+# Vocaliscope runs in the web browser. Its built page loads module scripts and starts an analysis worker, which
+# browsers refuse from file://, so this serves /usr/share/vocaliscope over HTTP on 127.0.0.1 only, on a free port
+# the system picks, and opens the page with xdg-open. Nothing listens until it is started, and it stops by itself
+# after 10 minutes without a request (the page keeps running once it has loaded) or at Ctrl+C.
+import functools
+import http.server
+import subprocess
+
+ROOT = "/usr/share/vocaliscope"
+IDLE_SECONDS = 600
+
+
+class Handler(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, format, *args):
+        pass
+
+
+def main():
+    handler = functools.partial(Handler, directory=ROOT)
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler) as httpd:
+        httpd.timeout = IDLE_SECONDS
+        idle = []
+        httpd.handle_timeout = lambda: idle.append(True)
+        url = "http://127.0.0.1:%d/index.html" % httpd.server_address[1]
+        print("Vocaliscope:", url, flush=True)
+        subprocess.Popen(["xdg-open", url])
+        try:
+            while not idle:
+                httpd.handle_request()
+        except KeyboardInterrupt:
+            pass
+
+
+if __name__ == "__main__":
+    main()

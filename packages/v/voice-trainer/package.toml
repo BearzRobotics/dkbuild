@@ -1,0 +1,25 @@
+# cf. NOTES.md
+name = "voice-trainer"
+version = "1.0.0"
+release = 1
+summary = "Voice training in the browser: live pitch graph, spectrogram, guided exercises and recording"
+license = "BSD-2-Clause"
+homepage = "https://github.com/AidaPaul/voice-trainer"
+rundeps = ["xdg-utils"]
+# one HTML file with its script inside: nothing to build, compile or strip
+options = ["!strip", "!check"]
+
+source = [
+    { url = "https://github.com/AidaPaul/voice-trainer/archive/refs/tags/v1.0.0.tar.gz", sha256 = "267f53bfb5e6d6113dd6f360c66474c4746477b45a266574cb4a4b55e2dfc826" },
+]
+
+install = '''
+d="$pkgdir/usr/share/voice-trainer"
+install -Dm644 index.html generator.html -t "$d"
+# the page loads nothing from the network: no script, style or font from elsewhere
+test -z "$(grep -E '(src|href)="https?://' index.html)"
+install -Dm755 "$pkgfiles/voice-trainer" "$pkgdir/usr/bin/voice-trainer"
+install -Dm644 "$pkgfiles/voice-trainer.desktop" "$pkgdir/usr/share/applications/voice-trainer.desktop"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/voice-trainer/LICENSE"
+install -Dm644 README.md CLAUDE.md -t "$pkgdir/usr/share/doc/voice-trainer"
+'''

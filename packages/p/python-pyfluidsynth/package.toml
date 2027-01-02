@@ -1,0 +1,32 @@
+# cf. NOTES.md
+name = "python-pyfluidsynth"
+version = "1.4.0"
+release = 1
+summary = "Python bindings for FluidSynth, the SoundFont synthesizer"
+license = "MIT"
+homepage = "https://github.com/nwhitehead/pyfluidsynth"
+hostdeps = ["python", "python-setuptools"]
+checkdeps = ["python-pytest", "python-numpy", "fluidsynth-libs"]
+rundeps = ["python", "python-numpy", "fluidsynth-libs"]
+
+source = [
+    { url = "https://files.pythonhosted.org/packages/a3/40/00985fe453bf85cfe1d586f236b97f84401e8ac203588e51840955ed835a/pyfluidsynth-1.4.0.tar.gz", sha256 = "6a9e1dbaf469fd11f45184f37ec28e198b1d6495ad74f61dc4a57726b2b1ba31" },
+]
+
+setup = '''
+# The module finds the library with ctypes.util.find_library("fluidsynth"). On musl that has no ldconfig
+# cache to ask and falls back on running a compiler or ld, which an installed system may not have ("Couldn't
+# find the FluidSynth library"). Load the system library by its soname (FluidSynth 2: libfluidsynth.so.3);
+# the other names in the loop (Windows builds) still go through find_library.
+sed -i 's|^        lib = find_library(lib_name)$|        lib = "libfluidsynth.so.3" if lib_name == "fluidsynth" else find_library(lib_name)|' fluidsynth.py
+grep -q '^        lib = "libfluidsynth.so.3" if lib_name == "fluidsynth" else find_library(lib_name)$' fluidsynth.py
+'''
+# the suite loads test/example.sf2 and renders into memory; no audio driver is opened
+check = '''
+PYTHONPATH="$PWD" python3 -m pytest -q -p no:cacheprovider tests
+'''
+install = '''
+python3 -m pip install --no-deps --no-build-isolation --no-index --no-compile \
+    --root "$pkgdir" --prefix /usr .
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/python-pyfluidsynth/LICENSE"
+'''

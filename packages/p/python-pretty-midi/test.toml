@@ -1,0 +1,19 @@
+# dktest: what python-pretty-midi must do on an installed system (docs/dktest.md). Run with `dktest python-pretty-midi`.
+
+[[test]]
+name = "writes a MIDI file, reads it back and synthesises it with the bundled SoundFont"
+run = '''
+python3 -c "
+import numpy as np, pretty_midi
+pm = pretty_midi.PrettyMIDI()
+piano = pretty_midi.Instrument(program=0)
+piano.notes.append(pretty_midi.Note(velocity=100, pitch=69, start=0.0, end=0.5))
+pm.instruments.append(piano)
+pm.write('a.mid')
+back = pretty_midi.PrettyMIDI('a.mid')
+n = back.instruments[0].notes[0]
+audio = back.fluidsynth(fs=44100)
+print(n.pitch, round(pretty_midi.note_number_to_hz(n.pitch)), bool(np.max(np.abs(audio)) > 0.01))
+"
+'''
+expect = "69 440 True"

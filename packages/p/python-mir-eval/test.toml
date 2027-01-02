@@ -1,0 +1,16 @@
+# dktest: what python-mir-eval must do on an installed system (docs/dktest.md). Run with `dktest python-mir-eval`.
+
+[[test]]
+name = "scores a pitch track against a reference"
+# the estimate is right in 3 of the 4 voiced frames (the last is an octave off): raw pitch accuracy 0.75
+run = '''
+python3 -c "
+import numpy as np, mir_eval
+t = np.arange(4) * 0.01
+ref = np.array([220.0, 220.0, 440.0, 440.0])
+est = np.array([220.0, 221.0, 440.0, 880.0])
+s = mir_eval.melody.evaluate(t, ref, t, est)
+print(s['Raw Pitch Accuracy'], s['Voicing Recall'])
+"
+'''
+expect = "0.75 1.0"

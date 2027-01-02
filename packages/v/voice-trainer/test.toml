@@ -1,0 +1,18 @@
+# dktest: what voice-trainer must do on an installed system (docs/dktest.md). Run with `dktest voice-trainer`.
+# The page runs in a browser with a microphone, neither of which a test has. What is checked: the page is installed
+# whole and loads nothing from the network, and the launcher points at it.
+
+[[test]]
+name = "the page is installed and self-contained"
+run = '''
+f=/usr/share/voice-trainer/index.html
+grep -c '</html>' "$f"
+grep -c 'navigator.mediaDevices.getUserMedia' "$f"
+grep -cE '(src|href)="https?://' "$f" || true
+grep -c 'xdg-open "$page"' /usr/bin/voice-trainer
+'''
+expect = '''
+1
+2
+0
+1'''
