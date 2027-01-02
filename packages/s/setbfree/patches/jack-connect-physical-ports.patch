@@ -1,0 +1,56 @@
+setBfree's JACK program connected its outputs by default to the ports matching "system:playback_":
+jackd's names for the sound card. PipeWire's JACK ports are named after the device (e.g.
+"Built-in Audio Analog Stereo:playback_FL"), so nothing matched and the organ was silent. Without
+jack.connect it now asks JACK for the physical playback ports (the default sink first under PipeWire);
+an explicit jack.connect regular expression, jack.out.left/right and an empty jack.connect (no
+connection) work as before. [FenrirOS; not upstream]
+
+diff '--color=auto' -ru pa/setBfree-0.8.17/doc/setBfree.1 pb/setBfree-0.8.17/doc/setBfree.1
+--- a/doc/setBfree.1
++++ b/doc/setBfree.1
+@@ -125,9 +125,9 @@
+ The midi port(s) to auto\-connect to. With alsa it's a single port\-name or number, jack accepts regular expressions.
+ .TP
+ jack.connect
+-S  ("system:playback_")
++S  (physical playback ports)
+ .IP
+-Auto connect both audio\-ports to a given regular\-expression. This setting is ignored if either of jack.out.{left|right} is specified.
++Auto connect both audio\-ports to a given regular\-expression; an empty value disables auto\-connection. This setting is ignored if either of jack.out.{left|right} is specified.
+ .TP
+ jack.out.left
+ S  ("")
+diff '--color=auto' -ru pa/setBfree-0.8.17/src/main.c pb/setBfree-0.8.17/src/main.c
+--- a/src/main.c
++++ b/src/main.c
+@@ -376,9 +376,9 @@
+ 		c++;
+ 	}
+ 
+-	if (c == 0 && jack_ports && strlen (jack_ports) > 0) {
+-		/* all of jack_port[] were NULL, try regexp */
+-		const char** found_ports = jack_get_ports (j_client, jack_ports, JACK_DEFAULT_AUDIO_TYPE, JackPortIsInput);
++	if (c == 0 && (!jack_ports || strlen (jack_ports) > 0)) {
++		/* all of jack_port[] were NULL, try regexp, or without one the physical playback ports */
++		const char** found_ports = jack_get_ports (j_client, jack_ports, JACK_DEFAULT_AUDIO_TYPE, JackPortIsInput | (jack_ports ? 0 : JackPortIsPhysical));
+ 		if (found_ports) {
+ 			for (i = 0; found_ports[i] && i < AUDIO_CHANNELS; ++i) {
+ 				if (jack_connect (j_client, jack_port_name (j_output_port[i]), found_ports[i])) {
+@@ -637,7 +637,7 @@
+ static const ConfigDoc doc[] = {
+ 	{ "midi.driver", CFG_TEXT, "\"jack\"", "The midi driver to use, 'jack' or 'alsa'", INCOMPLETE_DOC },
+ 	{ "midi.port", CFG_TEXT, "\"\"", "The midi port(s) to auto-connect to. With alsa it's a single port-name or number, jack accepts regular expressions.", INCOMPLETE_DOC },
+-	{ "jack.connect", CFG_TEXT, "\"system:playback_\"", "Auto connect both audio-ports to a given regular-expression. This setting is ignored if either of jack.out.{left|right} is specified.", INCOMPLETE_DOC },
++	{ "jack.connect", CFG_TEXT, "physical playback ports", "Auto connect both audio-ports to a given regular-expression; an empty value disables auto-connection. This setting is ignored if either of jack.out.{left|right} is specified.", INCOMPLETE_DOC },
+ 	{ "jack.out.left", CFG_TEXT, "\"\"", "Connect left-output to this jack-port (exact name)", INCOMPLETE_DOC },
+ 	{ "jack.out.right", CFG_TEXT, "\"\"", "Connect right-output to this jack-port (exact name)", INCOMPLETE_DOC },
+ 	DOC_SENTINEL
+@@ -736,7 +736,7 @@
+ 
+ 	for (i               = 0; i < AUDIO_CHANNELS; i++)
+ 		jack_port[i] = NULL;
+-	jack_ports           = strdup ("system:playback_");
++	jack_ports           = NULL; /* the physical playback ports */
+ 
+ 	const char*         optstring      = "c:CdDhHl:M:p:PrU:V";
+ 	const struct option long_options[] = {

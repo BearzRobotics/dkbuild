@@ -1,0 +1,86 @@
+# cf. NOTES.md
+name = "amsynth"
+version = "2.0.1"
+release = 1
+summary = "Analogue-modelling subtractive synthesizer: standalone, LV2, VST2 and DSSI, with hundreds of presets"
+license = "GPL-2.0-or-later AND GPL-3.0-only AND ISC AND 0BSD AND IJG"
+homepage = "https://github.com/amsynth/amsynth"
+# intltool and gettext: the desktop file, AppStream data and translations; pandoc: the man pages (from Markdown);
+# perl: the setup step's JUCE edits
+hostdeps = ["gettext", "intltool", "pandoc", "perl", "pkgconf"]
+builddeps = [
+    "alsa-lib-devel", "dssi-devel", "freetype-devel", "ladspa-sdk-devel", "liblo-devel", "libpng-devel",
+    "libx11-devel", "pipewire-devel", "zlib-ng-compat-devel",
+]
+# JUCE 7 opens these X11 libraries with dlopen (juce_linux_X11_Symbols.h), so nothing links them; pipewire-libs: the
+# JACK output (the default) runs on PipeWire's libjack.so.0
+rundeps = ["libx11", "libxext", "libxcursor", "libxinerama", "libxrender", "libxrandr", "pipewire-libs"]
+
+source = [
+    # the release tarball (configure generated; external/JUCE holds the JUCE 7.0.2 modules amsynth uses)
+    { url = "https://github.com/amsynth/amsynth/releases/download/release-2.0.1/amsynth-2.0.1.tar.gz", sha256 = "a9a41883b99154e180876eb4a9a3ff8e1fc34ccd5b5999ce18208f551cac4a26" },
+]
+
+setup = '''
+m=external/JUCE/modules/juce_core
+# musl has no <execinfo.h> (glibc's backtrace()): include it only where it exists, and let the stack-trace helper
+# (used by crash handlers only) say so instead of printing frames, as JUCE 8 and the libopenshot-audio recipe do.
+# JUCE's files have CRLF line ends: the patterns allow the \r.
+perl -0pi -e 's/#if ! \(JUCE_ANDROID \|\| JUCE_WASM\)(\r?\n)(\s*)#include <execinfo.h>/#if ! (JUCE_ANDROID || JUCE_WASM) \&\& __has_include (<execinfo.h>)$1$2#include <execinfo.h>/' $m/juce_core.cpp
+grep -q '^ #if ! (JUCE_ANDROID || JUCE_WASM) && __has_include (<execinfo.h>)' $m/juce_core.cpp
+perl -0pi -e 's/   #else(\r?\n)    void\* stack\[128\];/   #elif ! __has_include (<execinfo.h>)$1    result << "(no stack trace on this system)" << newLine;$1   #else$1    void* stack[128];/' $m/system/juce_SystemStats.cpp
+grep -q 'no stack trace on this system' $m/system/juce_SystemStats.cpp
+# struct stat64 is glibc's large-file name (musl's stat is 64-bit and has stat64 only with _LARGEFILE64_SOURCE):
+# plain stat except with glibc, as JUCE 8 does
+sed -i 's/^   #if JUCE_LINUX || (JUCE_IOS \&\& (! TARGET_OS_MACCATALYST)/   #if (JUCE_LINUX \&\& defined (__GLIBC__)) || (JUCE_IOS \&\& (! TARGET_OS_MACCATALYST)/' $m/native/juce_posix_SharedCode.h
+grep -q '^   #if (JUCE_LINUX && defined (__GLIBC__)) || (JUCE_IOS' $m/native/juce_posix_SharedCode.h
+# the user's language and region come from glibc-only nl_langinfo keys (_NL_IDENTIFICATION_*): on musl, JUCE's BSD
+# way ($LANG, no region)
+perl -0pi -e 's/#if JUCE_BSD(\r?\n\s+if \(auto langEnv)/#if JUCE_BSD || ! defined (__GLIBC__)$1/; s/#if JUCE_BSD(\r?\n\s+return \{\};\r?\n\s+#else\r?\n\s+return getLocaleValue \(_NL_IDENTIFICATION_TERRITORY\))/#if JUCE_BSD || ! defined (__GLIBC__)$1/' $m/native/juce_linux_SystemStats.cpp
+test "$(grep -c 'JUCE_BSD || ! defined (__GLIBC__)' $m/native/juce_linux_SystemStats.cpp)" = 2
+# Everything configure offers: the GUI, ALSA, JACK, OSS, NSM, MTS-ESP, DSSI (with its GUI), LV2, VST2, man pages.
+# LASH is dead upstream and not packaged.
+%configure \
+    --with-gui \
+    --with-alsa \
+    --with-jack \
+    --with-oss \
+    --with-nsm \
+    --with-mts-esp \
+    --with-dssi \
+    --with-lv2 \
+    --with-vst \
+    --with-pandoc \
+    --without-lash
+'''
+build = '''
+%make
+'''
+check = '''
+# amsynth-tests: the synth core (presets, parameters, voice allocation, tuning)
+%make check
+'''
+install = '''
+%make_install
+test -x "$pkgdir/usr/bin/amsynth"
+test -f "$pkgdir/usr/lib/lv2/amsynth.lv2/amsynth_lv2.so"
+test -f "$pkgdir/usr/lib/lv2/amsynth.lv2/amsynth_lv2ui.so"
+test -f "$pkgdir/usr/lib/lv2/amsynth.lv2/manifest.ttl"
+test -f "$pkgdir/usr/lib/vst/amsynth_vst.so"
+test -f "$pkgdir/usr/lib/dssi/amsynth_dssi.so"
+test -x "$pkgdir/usr/lib/dssi/amsynth_dssi/amsynth_dssi_ui"
+test -f "$pkgdir/usr/share/amsynth/banks/amsynth_factory.bank"
+test -f "$pkgdir/usr/share/man/man1/amsynth.1"
+# Search words for the software centre (dkde matches desktop Keywords, dkde issue #4): upstream has
+# music;synthesiser;softsynth;midi;jack;realtime;standalone; the ones it lacks are appended.
+f="$pkgdir/usr/share/applications/amsynth.desktop"
+grep -q '^Keywords=music;synthesiser;softsynth;midi;jack;realtime;standalone;$' "$f"
+sed -i 's/^Keywords=music;synthesiser;softsynth;midi;jack;realtime;standalone;$/&synthesizer;synth;instrument;analog;keyboard;/' "$f"
+grep -q '^Keywords=.*;standalone;synthesizer;synth;instrument;analog;keyboard;$' "$f"
+# AppStream add-on: offered on the pages of the hosts that load its plugins (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.amsynth.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.amsynth.metainfo.xml"
+l="$pkgdir/usr/share/licenses/amsynth"
+install -Dm644 COPYING "$l/COPYING"
+install -Dm644 external/JUCE/LICENSE.md "$l/JUCE-LICENSE.md"
+install -Dm644 external/MTS-ESP/LICENSE "$l/MTS-ESP-LICENSE"
+'''

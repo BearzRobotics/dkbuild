@@ -1,0 +1,31 @@
+# dktest: what zynaddsubfx must do on an installed system (docs/dktest.md). Run with `dktest zynaddsubfx`.
+# The synth has no offline render, so the program is checked by its version and the instrument by Carla's plugin
+# scanner (it loads an LV2 plugin without a display and runs it a little). Not ffmpeg's lv2 filter: the DPF in 3.0.6
+# requires the LV2 options feature, which ffmpeg does not give ("Options feature missing", tried on the host).
+
+[[test]]
+name = "the standalone synthesizer starts"
+run = "zynaddsubfx --version 2>&1 | grep '^Version:'"
+expect = "Version: 3.0.6"
+
+[[test]]
+name = "the LV2 instrument loads and runs"
+run = '''
+/usr/lib/carla/carla-discovery-native lv2 /usr/lib/lv2/ZynAddSubFX.lv2 > out
+grep -x 'carla-discovery::name::ZynAddSubFX' out
+grep '::error::' out || true
+'''
+expect = "carla-discovery::name::ZynAddSubFX"
+needs = ["carla"]
+timeout = 120
+
+[[test]]
+name = "the ZynReverb effect loads and runs"
+run = '''
+/usr/lib/carla/carla-discovery-native lv2 /usr/lib/lv2/ZynReverb.lv2 > out
+grep -x 'carla-discovery::name::ZynReverb' out
+grep '::error::' out || true
+'''
+expect = "carla-discovery::name::ZynReverb"
+needs = ["carla"]
+timeout = 120

@@ -1,0 +1,24 @@
+# dktest: what yoshimi must do on an installed system (docs/dktest.md). Run with `dktest yoshimi`.
+# Yoshimi's test invoker (dev_notes/Automated_Testing_Support.txt, CLI "set test") renders four notes of the default
+# instrument offline with the null backend into a raw float file; non-zero bytes show that it played. The LV2 plugin
+# is loaded and run by Carla's plugin scanner without a display.
+
+[[test]]
+name = "the synthesizer renders notes to a file"
+run = '''
+printf 'set test target out\nexecute\n' | HOME="$PWD" yoshimi --no-gui --null > log 2>&1
+grep -c '^TEST::Complete' log
+test "$(tr -d '\000' < out.raw | wc -c)" -gt 100000 && echo sound
+'''
+expect = "1\nsound"
+
+[[test]]
+name = "the LV2 instrument loads and runs"
+run = '''
+/usr/lib/carla/carla-discovery-native lv2 /usr/lib/lv2/yoshimi.lv2 > out
+grep -c '^carla-discovery::name::Yoshimi' out
+grep '::error::' out || true
+'''
+expect = "2"
+needs = ["carla"]
+timeout = 120

@@ -1,0 +1,55 @@
+# cf. NOTES.md
+name = "avldrums-lv2"
+version = "0.7.6"
+release = 1
+summary = "AVLinux drum kits as an LV2 drum sampler: Black Pearl, Red Zeppelin, Blonde Bop and Buskman's Holiday"
+license = "GPL-2.0-or-later AND LGPL-2.1-or-later AND ISC AND CC-BY-SA-3.0"
+homepage = "https://x42-plugins.com/x42/x42-avldrums"
+hostdeps = ["pkgconf"]
+builddeps = ["cairo-devel", "glib-devel", "glu-devel", "libglvnd-devel", "libx11-devel", "lv2-devel", "pango-devel"]
+
+source = [
+    # the GitHub tag archive: robtk (a git submodule) is empty in it
+    { url = "https://github.com/x42/avldrums.lv2/archive/refs/tags/v0.7.6.tar.gz", sha256 = "5bd17c7b9fa0674fe1f8182d287891ddc89c1a7205d6f47c3da7b19eaa646e95" },
+    # robtk, x42's GUI toolkit: the commit v0.7.6 pins as its submodule
+    { url = "https://github.com/x42/robtk/archive/c6c3ade30b1cffb12e4cd6eda5a46bf1c96cb318.tar.gz", sha256 = "ea46770f44cbd54c4282d814ae72fccd04a800edc07492ef3b8006b18fad1889" },
+]
+
+setup = '''
+# robtk (a git submodule upstream) is the second source: the commit the tag pins
+rmdir robtk 2>/dev/null || true
+mv /build/robtk-c6c3ade30b1cffb12e4cd6eda5a46bf1c96cb318 robtk
+test -f robtk/robtk.mk && test -f robtk/pugl/pugl_x11.c
+'''
+build = '''
+# avldrums_VERSION: without .git upstream falls back to "LV2" (and LV2 version 0.0). OPTIMIZATIONS replaces
+# upstream's -msse -msse2 -mfpmath=sse -O3 (our CFLAGS decide); the math flags are kept, as in x42-plugins.
+# STRIP=true: the packager strips.
+%make \
+    PREFIX=/usr \
+    avldrums_VERSION=0.7.6 \
+    OPTIMIZATIONS="-ffast-math -fno-finite-math-only -fomit-frame-pointer -DNDEBUG" \
+    STRIP=true
+'''
+install = '''
+make install \
+    DESTDIR="$pkgdir" \
+    PREFIX=/usr \
+    avldrums_VERSION=0.7.6 \
+    OPTIMIZATIONS="-ffast-math -fno-finite-math-only -fomit-frame-pointer -DNDEBUG" \
+    STRIP=true
+d="$pkgdir/usr/lib/lv2/avldrums.lv2"
+test -f "$d/avldrums.so" && test -f "$d/avldrumsUI_gl.so" && test -f "$d/manifest.ttl"
+for k in Black_Pearl_4_LV2 Red_Zeppelin_4_LV2 Blonde_Bop_LV2 Blonde_Bop_HR_LV2 Buskmans_Holiday_LV2; do
+    test -s "$d/$k.sf2"
+done
+# the version reached the plugin description (0.7.6 = 7 * 256 + 6 * 2)
+grep -q 'lv2:minorVersion 1804 ;' "$d/avldrums.ttl"
+# AppStream add-on: offered on the pages of the hosts that load the LV2 plugin (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.avldrums.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.avldrums.metainfo.xml"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/avldrums-lv2/COPYING"
+install -Dm644 robtk/COPYING "$pkgdir/usr/share/licenses/avldrums-lv2/robtk.COPYING"
+install -Dm644 fluidsynth/README "$pkgdir/usr/share/licenses/avldrums-lv2/fluidsynth.README"
+# the kits' licence and attribution (CC-BY-SA-3.0; their README asks that it travel with them)
+install -Dm644 sf2/README "$pkgdir/usr/share/licenses/avldrums-lv2/kits.README"
+'''

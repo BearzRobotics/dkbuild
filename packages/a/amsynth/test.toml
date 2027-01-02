@@ -1,0 +1,19 @@
+# dktest: what amsynth must do on an installed system (docs/dktest.md). Run with `dktest amsynth`.
+# The standalone has no offline render: it is checked by its version, the instrument by Carla's plugin scanner (it
+# loads the LV2 plugin without a display and runs it a little).
+
+[[test]]
+name = "the standalone synthesizer starts"
+run = "amsynth -v"
+expect = "amsynth 2.0.1"
+
+[[test]]
+name = "the LV2 instrument loads and runs"
+run = '''
+/usr/lib/carla/carla-discovery-native lv2 /usr/lib/lv2/amsynth.lv2 > out
+grep -x 'carla-discovery::name::amsynth' out
+grep '::error::' out || true
+'''
+expect = "carla-discovery::name::amsynth"
+needs = ["carla"]
+timeout = 120

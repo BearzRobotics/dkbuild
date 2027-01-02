@@ -1,0 +1,40 @@
+# dktest: what setbfree must do on an installed system (docs/dktest.md). Run with `dktest setbfree`.
+# The organ has no offline render (its programs are JACK clients), so the program is checked by its version and the
+# LV2 organ (it needs a worker) by Carla's plugin scanner, which loads and runs a plugin without a display; the
+# reverb runs a sine in ffmpeg's lv2 filter (the scratch build did: max_volume -19.8 dB).
+
+[[test]]
+name = "the organ program starts"
+run = "setBfree -V 2>&1 | head -n 1"
+expect = "setBfree 0.8.17"
+
+[[test]]
+name = "the LV2 organ loads and runs"
+run = '''
+/usr/lib/carla/carla-discovery-native lv2 /usr/lib/lv2/b_synth > out
+grep -x 'carla-discovery::name::setBfree DSP Tonewheel Organ' out
+grep '::error::' out || true
+'''
+expect = "carla-discovery::name::setBfree DSP Tonewheel Organ"
+needs = ["carla"]
+timeout = 120
+
+[[test]]
+name = "the LV2 rotary speaker loads and runs"
+run = '''
+/usr/lib/carla/carla-discovery-native lv2 /usr/lib/lv2/b_whirl > out
+grep -c '^carla-discovery::name::x42 Whirl - Rotary Speaker' out
+grep '::error::' out || true
+'''
+expect = "2"
+needs = ["carla"]
+timeout = 120
+
+[[test]]
+name = "the organ's reverb processes a sine"
+run = '''
+ffmpeg -nostats -f lavfi -i sine=frequency=220:duration=1 -af 'lv2=p=http\\://gareus.org/oss/lv2/b_reverb,volumedetect' -f null - 2>&1 |
+    awk '/max_volume/ { print ($5 > -60 ? "sound" : "silence") }'
+'''
+expect = "sound"
+needs = ["ffmpeg", "gawk"]

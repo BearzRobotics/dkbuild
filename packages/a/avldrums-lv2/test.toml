@@ -1,0 +1,14 @@
+# dktest: what avldrums-lv2 must do on an installed system (docs/dktest.md). Run with `dktest avldrums-lv2`.
+# The plugin has no offline render of its own: Carla's plugin scanner loads each of the nine kit plugins without a
+# display and runs them a little (which loads the SF2 kit through the LV2 worker).
+
+[[test]]
+name = "the LV2 drum kits load and run"
+run = '''
+/usr/lib/carla/carla-discovery-native lv2 /usr/lib/lv2/avldrums.lv2 > out
+grep -c '^carla-discovery::name::' out
+grep '::error::' out || true
+'''
+expect = "9"
+needs = ["carla"]
+timeout = 300

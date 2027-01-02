@@ -1,0 +1,105 @@
+# cf. NOTES.md
+name = "zynaddsubfx"
+version = "3.0.6"
+release = 1
+summary = "ZynAddSubFX: additive, subtractive and PAD synthesizer with instrument banks (standalone, LV2, VST2, DSSI)"
+license = "GPL-2.0-or-later AND MIT AND ISC AND BSD-3-Clause"
+homepage = "https://zynaddsubfx.sourceforge.io"
+# fltk: FLUID (in fltk, not fltk-devel) turns the editor's .fl files into C++; asciidoctor: the man page
+hostdeps = ["asciidoctor", "cmake", "fltk", "ninja", "pkgconf"]
+builddeps = [
+    "alsa-lib-devel", "dssi-devel", "fftw-devel", "fltk-devel", "ladspa-sdk-devel", "libglvnd-devel", "liblo-devel",
+    "libx11-devel", "libxpm-devel", "mxml-devel", "pipewire-devel", "portaudio-devel", "sndio-devel",
+    "zlib-ng-compat-devel",
+]
+# the JACK output (the default) runs on PipeWire's libjack.so.0
+rundeps = ["pipewire-libs"]
+patches = ["mxml4.patch", "fltk-1.4.patch", "jack-autoconnect-audio-ports.patch"]
+
+source = [
+    # the release tarball: the tag's tree with its submodules (DPF, rtosc, instruments) filled in
+    { url = "https://downloads.sourceforge.net/project/zynaddsubfx/zynaddsubfx/3.0.6/zynaddsubfx-3.0.6.tar.bz2", sha256 = "cbd160778f6cf147f9b0487719edc5197a1404f46d7c7bfd89e153f0d8ce71ae" },
+]
+
+setup = '''
+# the patches (cf. NOTES.md): Mini-XML 4, FLTK 1.4, JACK auto-connection to audio ports
+grep -q 'pkg_check_modules(MXML mxml4)' src/CMakeLists.txt
+grep -q 'include <FL/platform.H>' src/UI/MasterUI.fl
+grep -q 'JACK_DEFAULT_AUDIO_TYPE,$' src/Nio/JackEngine.cpp
+# libc++ does not include <cstdlib> (strtol) from <string>, nor <pthread.h> (pthread_t) from its headers, as
+# libstdc++ does
+sed -i 's/^#include <cstring>$/#include <cstdlib>\n#include <cstring>/' src/Misc/MsgParsing.cpp
+grep -q '^#include <cstdlib>$' src/Misc/MsgParsing.cpp
+sed -i 's/^#include <sys\/time.h>$/#include <pthread.h>\n#include <sys\/time.h>/' src/Nio/OssEngine.h
+grep -q '^#include <pthread.h>$' src/Nio/OssEngine.h
+# The real-time allocator (TLSF) aligns blocks to 8 bytes, and objects are constructed in them with placement new.
+# libc++'s std::function is 16-byte aligned (libstdc++'s is 8), so clang's aligned SSE stores (movaps) into a
+# PortamentoRealtime fault: KitTest crashes, and so does the synth when portamento starts. Ask TLSF for
+# max_align_t (16) alignment, which every type needs at most.
+sed -i 's/^    void \*mem = tlsf_malloc(impl->tlsf, mem_size);$/    void *mem = tlsf_memalign(impl->tlsf, alignof(std::max_align_t), mem_size);/' src/Misc/Allocator.cpp
+grep -q 'tlsf_memalign(impl->tlsf, alignof(std::max_align_t), mem_size);$' src/Misc/Allocator.cpp
+# Default audio (cf. NOTES.md): the standalone connects its JACK outputs to the default device's ports without -a
+# (upstream leaves them unconnected, so it is silent until the user wires it); MIDI inputs stay unconnected.
+sed -i 's/^bool   Nio::autoConnect     = false;$/bool   Nio::autoConnect     = true;/' src/Nio/Nio.cpp
+grep -q '^bool   Nio::autoConnect     = true;$' src/Nio/Nio.cpp
+# the ALSA output opens "default" (PipeWire) instead of the first card's raw hw:0 ($ALSA_DEVICE still overrides)
+sed -i 's/^        device = "hw:0";$/        device = "default";/' src/Nio/AlsaEngine.cpp
+grep -q '^        device = "default";$' src/Nio/AlsaEngine.cpp
+test -z "$(grep '"hw:0"' src/Nio/AlsaEngine.cpp)"
+# GuiModule=fltk: the classic FLTK editor (zynaddsubfx-ext-gui, also the plugins' external UI); NTK is not packaged and
+# Zyn-Fusion (zest) is not written yet. JACK output is the default (PipeWire's JACK), ALSA MIDI input, as upstream
+# chooses when both are there. CMAKE_POLICY_VERSION_MINIMUM: the CMakeLists ask for 2.8/3.0 policies, which CMake 4
+# refuses.
+%cmake \
+    -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+    -DGuiModule=fltk \
+    -DDefaultOutput=jack \
+    -DDefaultInput=alsa \
+    -DBASHCOMP_PKG_PATH=/usr/share/bash-completion/completions
+'''
+build = '''
+%cmake_build
+asciidoctor -b manpage doc/zynaddsubfx.1.txt -o build/zynaddsubfx.1
+'''
+check = '''
+# PortChecker is a Ruby script that starts the synth and probes every OSC port over UDP; upstream calls it broken
+# (zynaddsubfx issue 173) and Arch leaves it out too
+ctest --test-dir build --output-on-failure -E '^PortChecker$'
+'''
+install = '''
+%cmake_install
+test -x "$pkgdir/usr/bin/zynaddsubfx"
+test -x "$pkgdir/usr/bin/zynaddsubfx-ext-gui"
+test -f "$pkgdir/usr/lib/lv2/ZynAddSubFX.lv2/ZynAddSubFX.so"
+test -f "$pkgdir/usr/lib/lv2/ZynAddSubFX.lv2/ZynAddSubFX_ui.so"
+test -f "$pkgdir/usr/lib/lv2/ZynAddSubFX.lv2presets/manifest.ttl"
+for p in AlienWah Chorus Distortion DynamicFilter Echo Phaser Reverb; do
+    test -f "$pkgdir/usr/lib/lv2/Zyn$p.lv2/Zyn$p.so"
+    test -f "$pkgdir/usr/lib/vst/Zyn$p.so"
+done
+test -f "$pkgdir/usr/lib/vst/ZynAddSubFX.so"
+test -f "$pkgdir/usr/lib/dssi/libzynaddsubfx_dssi.so"
+test -d "$pkgdir/usr/share/zynaddsubfx/banks/Bass"
+test -d "$pkgdir/usr/share/zynaddsubfx/examples"
+# the completion script is installed by a shell script without #! that CMake runs directly; install it in any case
+install -Dm644 build/doc/bash-completion/zynaddsubfx "$pkgdir/usr/share/bash-completion/completions/zynaddsubfx"
+install -Dm644 build/zynaddsubfx.1 "$pkgdir/usr/share/man/man1/zynaddsubfx.1"
+install -Dm644 zynaddsubfx.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/zynaddsubfx.svg"
+# FenrirOS kernels have no OSS emulation (CONFIG_SND_OSSEMUL is off): the OSS launcher would start a silent synth
+rm "$pkgdir/usr/share/applications/zynaddsubfx-oss.desktop"
+# Search words for the software centre (dkde matches desktop Keywords, dkde issue #4): upstream has
+# audio;sound;jack|alsa;midi;synth;synthesizer; the ones it lacks are appended.
+for f in zynaddsubfx-jack zynaddsubfx-jack-multi zynaddsubfx-alsa; do
+    f="$pkgdir/usr/share/applications/$f.desktop"
+    grep -q '^Keywords=audio;sound;\(jack\|alsa\);midi;synth;synthesizer;$' "$f"
+    sed -i 's/^\(Keywords=audio;sound;\(jack\|alsa\);midi;synth;synthesizer;\)$/\1music;instrument;keyboard;/' "$f"
+    grep -q '^Keywords=.*;synthesizer;music;instrument;keyboard;$' "$f"
+done
+# AppStream add-on: offered on the pages of the hosts that load its plugins (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.ZynAddSubFX.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.ZynAddSubFX.metainfo.xml"
+l="$pkgdir/usr/share/licenses/zynaddsubfx"
+install -Dm644 COPYING "$l/COPYING"
+install -Dm644 rtosc/LICENSE "$l/rtosc-LICENSE"
+install -Dm644 DPF/LICENSE "$l/DPF-LICENSE"
+install -Dm644 tlsf/README.md "$l/tlsf-README.md"
+'''

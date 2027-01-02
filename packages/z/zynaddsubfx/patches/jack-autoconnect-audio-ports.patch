@@ -1,0 +1,36 @@
+JACK auto-connection: physical *audio* playback ports only, and a mono device.
+
+Upstream asks jack_get_ports() for physical input ports of any type (NULL), so
+the list can hold MIDI playback ports too; jack_connect() from an audio port to
+one of them fails and the synth stays silent. And it asserts that there are two
+ports, so a mono device aborts the program. FenrirOS, cf. NOTES.md.
+
+---
+--- a/src/Nio/JackEngine.cpp
++++ b/src/Nio/JackEngine.cpp
+@@ -204,19 +204,17 @@
+             const char **outPorts = jack_get_ports(
+                 jackClient,
+                 NULL,
+-                NULL,
++                JACK_DEFAULT_AUDIO_TYPE,
+                 JackPortIsPhysical
+                 | JackPortIsInput);
+-            if(outPorts != NULL) {
+-                //Verify that stereo is available
+-                assert(outPorts[0]);
+-                assert(outPorts[1]);
+-
+-                //Connect to physical outputs
++            if(outPorts != NULL && outPorts[0] != NULL) {
++                //Connect to physical outputs; both channels to the one
++                //port of a mono device
+                 jack_connect(jackClient, jack_port_name(
+                                  audio.ports[0]), outPorts[0]);
+                 jack_connect(jackClient, jack_port_name(
+-                                 audio.ports[1]), outPorts[1]);
++                                 audio.ports[1]),
++                             outPorts[1] ? outPorts[1] : outPorts[0]);
+             }
+             else
+                 cerr << "Warning, No outputs to autoconnect to" << endl;

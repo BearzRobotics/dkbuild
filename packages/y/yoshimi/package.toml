@@ -1,0 +1,63 @@
+# cf. NOTES.md
+name = "yoshimi"
+version = "2.3.6.6"
+release = 1
+summary = "Yoshimi: ZynAddSubFX-derived additive, subtractive and PAD synthesizer (standalone and LV2)"
+license = "GPL-2.0-or-later"
+homepage = "https://yoshimi.github.io"
+# fltk: FLUID (in fltk, not fltk-devel) turns the editor's .fl files into C++
+hostdeps = ["cmake", "fltk", "ninja", "pkgconf"]
+builddeps = [
+    "alsa-lib-devel", "argp-standalone", "cairo-devel", "fftw-devel", "fltk-devel", "fontconfig-devel",
+    "libx11-devel", "lv2-devel", "mxml-devel", "ncurses-devel", "pipewire-devel", "readline-devel",
+    "zlib-ng-compat-devel",
+]
+# the JACK output (the default) runs on PipeWire's libjack.so.0
+rundeps = ["pipewire-libs"]
+
+source = [
+    { url = "https://github.com/Yoshimi/yoshimi/archive/refs/tags/2.3.6.6.tar.gz", sha256 = "88750e9c58277945294f8610d99e43af85a493752f5e9b1e2c900200e0e99f7b" },
+]
+
+setup = '''
+# The FLTK editor and the LV2 plugin (with its external UI), upstream's defaults. musl has no argp: configure finds
+# argp-standalone's libargp. LV2_INSTALL_DIR is named: upstream takes $LV2_PATH instead when that directory exists.
+# No CPU flags: BuildForThisCPU (-march=native) and the -march options stay off; upstream's basic flags are
+# -ffast-math -fomit-frame-pointer with -O3.
+%cmake -S src \
+    -DBuildWithFLTK=ON \
+    -DLV2Plugin=ON \
+    -DLV2_INSTALL_DIR=lib/lv2
+'''
+build = '''
+%cmake_build
+'''
+check = '''
+# No test suite upstream; its test invoker (dev_notes/Automated_Testing_Support.txt) renders four notes of the
+# default instrument offline with the null backend and writes them as raw floats: they must not be silence.
+# The target is a plain file name (in the current directory): an absolute path came out empty in a scratch run.
+y="$PWD/build/yoshimi"
+h=$(mktemp -d)
+(cd "$h" && printf 'set test target out\nexecute\n' | HOME="$h" "$y" --no-gui --null > log 2>&1)
+grep -q '^TEST::Complete' "$h/log"
+test "$(tr -d '\000' < "$h/out.raw" | wc -c)" -gt 100000
+rm -rf "$h"
+'''
+install = '''
+%cmake_install
+test -x "$pkgdir/usr/bin/yoshimi"
+test -f "$pkgdir/usr/lib/lv2/yoshimi.lv2/yoshimi_lv2.so"
+test -f "$pkgdir/usr/lib/lv2/yoshimi.lv2/manifest.ttl"
+test -d "$pkgdir/usr/share/yoshimi/banks/Bass"
+test -f "$pkgdir/usr/share/metainfo/yoshimi.metainfo.xml"
+test -f "$pkgdir/usr/share/man/man1/yoshimi.1"
+# Search words for the software centre (dkde matches desktop Keywords, dkde issue #4): upstream's list lacks the
+# American spelling and the plain words; they are appended.
+f="$pkgdir/usr/share/applications/yoshimi.desktop"
+grep -q '^Keywords=music;synthesiser;softsynth;microtonal;multichannel;midi;alsa;jack;realtime;standalone;lv2;$' "$f"
+sed -i 's/^Keywords=music;synthesiser;softsynth;microtonal;multichannel;midi;alsa;jack;realtime;standalone;lv2;$/&synthesizer;synth;instrument;keyboard;/' "$f"
+grep -q '^Keywords=.*;lv2;synthesizer;synth;instrument;keyboard;$' "$f"
+# AppStream add-on: offered on the pages of the hosts that load its LV2 plugin (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.Yoshimi.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.Yoshimi.metainfo.xml"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/yoshimi/COPYING"
+'''

@@ -1,0 +1,80 @@
+# cf. NOTES.md
+name = "setbfree"
+version = "0.8.17"
+release = 1
+summary = "setBfree: DSP tonewheel organ with rotary speaker (JACK program and LV2 plugins)"
+license = "GPL-2.0-or-later AND ISC"
+homepage = "https://setbfree.org"
+hostdeps = ["pkgconf"]
+# fonts-dejavu: the GUI's font is found at build time and its path compiled in (FONTFILE)
+builddeps = [
+    "alsa-lib-devel", "cairo-devel", "fonts-dejavu", "ftgl-devel", "glu-devel", "libglvnd-devel", "liblo-devel",
+    "libx11-devel", "lv2-devel", "pango-devel", "pipewire-devel",
+]
+# pipewire-libs: the JACK programs run on PipeWire's libjack.so.0; fonts-dejavu: the organ GUI's font
+rundeps = ["fonts-dejavu", "pipewire-libs"]
+patches = ["jack-connect-physical-ports.patch"]
+
+source = [
+    # the GitHub tag archive: it holds robtk and pugl (vendored, not submodules at this tag)
+    { url = "https://github.com/pantherb/setBfree/archive/refs/tags/v0.8.17.tar.gz", sha256 = "de8e305f333ad573f6faf896684589d863a70fa9163687a08358813daffd8019" },
+]
+
+setup = '''
+# the patch: without jack.connect the headless organ connects to the physical playback ports, not "system:playback_"
+grep -q 'JackPortIsInput | (jack_ports ? 0 : JackPortIsPhysical)' src/main.c
+test -z "$(grep 'strdup ("system:playback_")' src/main.c)"
+# the GUI programs (setBfreeUI, x42-whirl) use robtk's jackwrap, which connects nothing unless built with
+# JACK_AUTOCONNECT (default 0). 2 = the audio outputs to the physical playback ports, which PipeWire's libjack lists
+# with the default sink first; not the inputs (x42-whirl is an effect: no microphone to the speakers) and not MIDI.
+# As in the x42-plugins recipe (the user, 2027-01-01). -C turns it off.
+grep -q '^#define JACK_AUTOCONNECT 0$' robtk/jackwrap.c
+'''
+build = '''
+export CPPFLAGS="$CPPFLAGS -DJACK_AUTOCONNECT=2"
+# VERSION: without .git upstream takes EXPORTED_VERSION from the Makefile, still 0.8.13; the LV2 plugins' versions
+# come from it too. INSTALL_EXTRA_LV2: the overdrive, reverb and chorus/vibrato also as their own LV2 plugins.
+# ENABLE_ALSA: the headless organ's ALSA sequencer MIDI input (besides JACK MIDI). OPTIMIZATIONS replaces upstream's
+# -msse -msse2 -mfpmath=sse -O3; the math flags are kept (as in x42-plugins). FONTFILE: the organ GUI's font (upstream
+# default: Bitstream Vera Bold, which DejaVu Sans Bold extends). STRIP=true: the packager strips.
+# Not ENABLE_CONVOLUTION (the headless organ's Leslie impulse response): it needs zita-convolver 3, we have 4.
+%make \
+    PREFIX=/usr \
+    VERSION=0.8.17 \
+    INSTALL_EXTRA_LV2=yes \
+    ENABLE_ALSA=yes \
+    OPTIMIZATIONS="-ffast-math -fno-finite-math-only -fomit-frame-pointer" \
+    FONTFILE=/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf \
+    STRIP=true
+'''
+install = '''
+export CPPFLAGS="$CPPFLAGS -DJACK_AUTOCONNECT=2"
+# the same variables as the build (install depends on `all`)
+make install \
+    DESTDIR="$pkgdir" \
+    PREFIX=/usr \
+    VERSION=0.8.17 \
+    INSTALL_EXTRA_LV2=yes \
+    ENABLE_ALSA=yes \
+    OPTIMIZATIONS="-ffast-math -fno-finite-math-only -fomit-frame-pointer" \
+    FONTFILE=/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf \
+    STRIP=true
+test -x "$pkgdir/usr/bin/setBfree" && test -x "$pkgdir/usr/bin/setBfreeUI" && test -x "$pkgdir/usr/bin/x42-whirl"
+for b in b_synth b_whirl b_overdrive b_reverb b_chorato; do
+    test -f "$pkgdir/usr/lib/lv2/$b/manifest.ttl"
+done
+test -f "$pkgdir/usr/lib/lv2/b_synth/b_synthUI.so" && test -f "$pkgdir/usr/lib/lv2/b_whirl/b_whirlUI_gl.so"
+test -f "$pkgdir/usr/share/setBfree/cfg/default.cfg" && test -f "$pkgdir/usr/share/setBfree/pgm/default.pgm"
+for m in setBfree setBfreeUI x42-whirl; do
+    install -Dm644 "doc/$m.1" "$pkgdir/usr/share/man/man1/$m.1"
+done
+# upstream has no desktop entries: ours (cf. NOTES.md)
+install -Dm644 "$pkgfiles/setBfree.desktop" "$pkgdir/usr/share/applications/setBfree.desktop"
+install -Dm644 "$pkgfiles/x42-whirl.desktop" "$pkgdir/usr/share/applications/x42-whirl.desktop"
+# AppStream add-on: offered on the pages of the hosts that load its LV2 plugins (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.setBfree.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.setBfree.metainfo.xml"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/setbfree/COPYING"
+install -Dm644 robtk/README "$pkgdir/usr/share/licenses/setbfree/robtk.README"
+install -Dm644 README.md "$pkgdir/usr/share/doc/setbfree/README.md"
+install -Dm644 ChangeLog "$pkgdir/usr/share/doc/setbfree/ChangeLog"
+'''
