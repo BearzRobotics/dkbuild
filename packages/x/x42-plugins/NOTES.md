@@ -35,12 +35,14 @@ pugl (also balance.lv2/pugl) is ISC (David Robillard), robtk/sofd (file dialog) 
 - sisco.lv2 can also build a GTK2 UI (BUILDGTK, default no); left at upstream's default: the OpenGL UI is the same
   scope, and the GTK2 one is only for hosts that cannot show an X11 UI.
 - Default audio devices (2027-01-01, the user: apps use the system's default input and output): the JACK programs make
-  no connections by default (robtk/jackwrap.c, JACK_AUTOCONNECT 0). Built with `-DJACK_AUTOCONNECT=3` they connect their
-  audio inputs and outputs to the first physical ports, and with `-C` they do not. PipeWire's libjack (1.6.12,
+  no connections by default (robtk/jackwrap.c, JACK_AUTOCONNECT 0: bit 1 audio in, 2 audio out, 4 MIDI in, 8 MIDI
+  out). Built with `-DJACK_AUTOCONNECT=2` they connect their audio outputs to the first physical playback ports, and
+  with `-C` they do not. PipeWire's libjack (1.6.12,
   pipewire-jack.c port_compare_func) sorts jack_get_ports so the default source's and the default sink's ports come
   first, so that is the device the desktop's sound settings chose. MIDI ports are not auto-connected.
-  Caution: programs with both an input and an output (x42-fil4, x42-fat1, x42-darc, ...) then pass the microphone to
-  the speakers, as any effect does; with a live microphone and speakers that can howl.
+  Outputs only (the user, 2027-01-01): with 3 (in and out) the programs with both (x42-fil4, x42-fat1, x42-darc, ...)
+  passed the microphone to the speakers, which howls with a live microphone and speakers. So the input is connected
+  by hand (qpwgraph, or Carla's patchbay), also for the input-only ones (x42-tuna, the meters, the scope).
 - UIs: the LV2 UIs are X11 OpenGL windows (pugl), shown by the host (Ardour, through suil); on a Wayland desktop they
   need XWayland. The plugins' DSP needs no display. Bundles without a custom UI (controlfilter, mididebug, midifilter,
   midigen, midimap, nodelay, onsettrigger, stereoroute, testsignal, xfade, zconvo) use the host's generic controls.
