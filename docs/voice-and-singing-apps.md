@@ -24,7 +24,21 @@ build in the next world run. Each recipe's NOTES.md has the details (versions, l
 | **Warm up** | |
 | `warmuppy` | Vocal warm-up exercises: plays scales and patterns to sing along with. |
 
-Already built and useful alongside them: `audacity` (record and listen back), `ardour` (multitrack recording).
+## Recording and writing music
+
+| Package | State | What it does for singing practice |
+|---|---|---|
+| `audacity` | built (4.0.2) | Record yourself and listen back; cut, loop and slow down a phrase; runs the Vamp pitch plugins above (Analyze menu). |
+| `ardour` | built (9.11.0) | Multitrack recording: sing over a backing track, record take after take, comp the best; runs LV2 plugins (tuners, EQ, reverb). |
+| `musescore` | recipe 4.7.8, not built yet | Write or open sheet music and play it back: learn a melody by ear, check intervals, make practice tracks at your own tempo and key. Its sounds are the soundfont add-ons below. |
+
+MuseScore's soundfonts are built and show up as add-ons on its page in the Software app: `soundfont-musescore-general`
+(its default sounds), `soundfont-fluid`, `soundfont-generaluser-gs`, `soundfont-salamander-grand-piano` and
+`soundfont-upright-piano-kw`.
+
+Being written now (they will be added here when committed): LMMS, Hydrogen, EasyEffects (microphone effects and
+noise removal through PipeWire), Carla, qpwgraph, Zrythm, Surge XT, and the LSP, x42, ZAM, Dragonfly Reverb and Calf
+plugin suites for Ardour, Audacity and the other hosts.
 
 ## Add-on packs
 
