@@ -87,3 +87,4 @@ hysteresis;reel-to-reel;lo-fi;ChowDSP;.
 ## History (newest first)
 
 - 2.11.4 r1 (2027-01-01, the user: every plugin for the audio apps): written. Not built.
+- 2027-01-02, the maintainer: the BSD-3-Clause reading of foleys_gui_magic is fine.

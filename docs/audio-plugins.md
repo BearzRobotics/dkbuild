@@ -350,7 +350,7 @@ redistribution grant.
 | Package | What it is | Upstream | Licence | Latest release | Status | Missing deps |
 |---|---|---|---|---|---|---|
 | chow-tape-model | ChowTapeModel analogue tape, LV2/VST3/CLAP/standalone | https://github.com/jatinchowdhury18/AnalogTapeModel | GPL-3.0 | v2.11.4 2023-11-05 | to write | none |
-| chow-centaur | ChowCentaur Klon pedal (RNN + WDF), LV2/VST3 | https://github.com/jatinchowdhury18/KlonCentaur | BSD-3-Clause | v1.4.0 2021-05-26 | not written: its toms917 (ACM TOMS Algorithm 917) code states no licence; ACM's pre-2013 terms may bar commercial use | none |
+| chow-centaur | ChowCentaur Klon pedal (RNN + WDF), LV2/VST3 | https://github.com/jatinchowdhury18/KlonCentaur | BSD-3-Clause | v1.4.0 2021-05-26 | left out (2027-01-02, the maintainer): its toms917 (ACM TOMS Algorithm 917) code states no licence; ACM's pre-2013 terms may bar commercial use | none |
 | wolf-shaper | waveshaper with a graph editor, LV2/VST3/DSSI/JACK | https://github.com/wolf-plugins/wolf-shaper | GPL-3.0-or-later | v1.0.2 2023-05-14 | to write | none |
 | bangr | sjaehn dynamic distortion, LV2 | https://github.com/sjaehn/BAngr | GPL-3.0 | 1.6.4 2026-03-07 | to write | none |
 | fire | multiband distortion | https://github.com/jerryuhoo/Fire | AGPL-3.0 | v2.1.1 2026-12-11 | to write | none |

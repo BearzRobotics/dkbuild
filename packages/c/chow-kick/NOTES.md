@@ -77,3 +77,4 @@ Keywords=drums;kick;bass drum;drum machine;808;synthesizer;synth;percussion;inst
 ## History (newest first)
 
 - 1.2.0 r1 (2027-01-01, the user: every plugin for the audio apps): written. Not built.
+- 2027-01-02, the maintainer: the BSD-3-Clause reading of foleys_gui_magic is fine.
