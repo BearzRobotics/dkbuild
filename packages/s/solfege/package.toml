@@ -1,0 +1,85 @@
+# cf. NOTES.md
+name = "solfege"
+version = "3.23.4"
+release = 1
+summary = "GNU Solfege: ear training (intervals, chords, scales, rhythm, singing exercises)"
+license = "GPL-3.0-or-later"
+homepage = "https://www.gnu.org/software/solfege/"
+hostdeps = ["python", "gettext", "texinfo", "txt2man", "swig", "libxslt", "docbook-xsl", "docbook-xml"]
+builddeps = ["python-devel"]
+rundeps = ["python", "python-gobject", "python-cairo", "gtk+3", "fluidsynth", "soundfont-fluid", "alsa-utils"]
+# the suite (test.py) builds GTK widgets and needs a display (Debian runs it under xvfb-run); the sandbox has none
+options = ["!check"]
+
+source = [
+    # 3.23.x is upstream's development series, the only one ported to Python 3 and GTK 3: opted in by the
+    # maintainer (2027-01-01; cf. NOTES.md)
+    { url = "https://alpha.gnu.org/gnu/solfege/solfege-3.23.4.tar.gz", sha256 = "b7a249c601a4e61a4defaa3db27c6d334eed9189f0a50f34f0cffc4edc3e8169" },
+]
+
+setup = '''
+# Python 3.7+ fills webbrowser._tryorder only on the first webbrowser.get(): before that it is None, and the
+# module-level reordering in mainwin.py fails with AttributeError when Solfege starts. Debian's
+# fix_webbrowser_register_issue.diff (savannah bug 58876): call get() first, and accept "no browser".
+sed -i 's/^    i = webbrowser\._tryorder\.index("x-www-browser")$/    webbrowser.get()\n&/' solfege/mainwin.py
+sed -i 's/^except ValueError:$/except (ValueError, webbrowser.Error):/' solfege/mainwin.py
+grep -q '^    webbrowser\.get()$' solfege/mainwin.py
+grep -q '^except (ValueError, webbrowser\.Error):$' solfege/mainwin.py
+
+# "is 0" on an int is a SyntaxWarning since Python 3.8 (Debian's fix_python3_warning.diff, savannah bug 58875)
+sed -i 's/if notelen is 0:/if notelen == 0:/; s/if skiplen is 0:/if skiplen == 0:/' solfege/mpd/lexer.py
+test -z "$(grep -n ' is 0:' solfege/mpd/lexer.py)"
+
+# FenrirOS has no "python", only python3 (Debian's fix_unversioned_python.diff)
+sed -i '1s|^#!/usr/bin/python$|#!/usr/bin/python3|' solfege/parsetree.py solfege/presetup.py
+grep -q '^#!/usr/bin/python3$' solfege/parsetree.py
+grep -q '^#!/usr/bin/python3$' solfege/presetup.py
+
+# upstream's desktop entry has no Comment and no Keywords, so a software centre search finds it only by name.
+# Debian's add_comment_to_desktop_file.diff and add_keywords_to_desktop_file.diff (savannah bugs 58872, 58873),
+# with "singing" and "voice" added by us: Solfege has sing-interval, sing-chord and sing-the-answer exercises.
+printf '%s\n' \
+    'Comment=Ear training software' \
+    'Keywords=music;education;practice;intervals;chords;rhythm;scales;dictation;intonation;harmonic;sing;singing;voice;cadences' \
+    >> solfege.desktop
+grep -q '^Comment=Ear training software$' solfege.desktop
+grep -q '^Keywords=.*;singing;voice;' solfege.desktop
+
+# the default synth is TiMidity++ (/usr/bin/timidity), which FenrirOS does not have: play MIDI and make WAV files with
+# FluidSynth and the FluidR3 General MIDI soundfont instead (both run dependencies). Users can change both in
+# Preferences; these are only the defaults a new user starts with.
+sed -i \
+    -e 's|^midi_player=/usr/bin/timidity$|midi_player=/usr/bin/fluidsynth|' \
+    -e 's|^midi_player_options=-idqq %s$|midi_player_options=-ni -q /usr/share/soundfonts/FluidR3_GM.sf2 %s|' \
+    -e 's|^midi_to_wav_cmd=timidity$|midi_to_wav_cmd=fluidsynth|' \
+    -e 's|^midi_to_wav_cmd_options=-Ow %(in)s -o %(out)s$|midi_to_wav_cmd_options=-ni -q -F %(out)s /usr/share/soundfonts/FluidR3_GM.sf2 %(in)s|' \
+    default.config
+grep -q '^midi_player=/usr/bin/fluidsynth$' default.config
+grep -q '^midi_player_options=-ni -q /usr/share/soundfonts/FluidR3_GM.sf2 %s$' default.config
+grep -q '^midi_to_wav_cmd=fluidsynth$' default.config
+grep -q '^midi_to_wav_cmd_options=-ni -q -F ' default.config
+
+# the manual's DocBook DTD and stylesheets come from the installed docbook-xml/docbook-xsl catalogs: no network
+# (Debian's xsltproc-nonet.patch)
+sed -i 's/^--xinclude \\$/--xinclude --nonet \\/' help/Makefile
+grep -q '^--xinclude --nonet \\$' help/Makefile
+
+# OSS: musl's <sys/soundcard.h> is there, so the OSS sequencer module (swig) is built too
+%configure \
+    --enable-oss-sound \
+    --enable-docbook-stylesheet=/usr/share/xsl/docbook/html/chunk.xsl
+'''
+# serial: the default target makes the generated lesson and .ly files first, then runs `make all` itself
+build = '''
+make
+# the English user manual (HTML, from DocBook); the translated manuals need xml2po (cf. NOTES.md)
+make help/C/index.html
+test -f help/C/index.html
+'''
+# nopycompile: no .pyc made here with $pkgdir in their paths
+install = '''
+make DESTDIR="$pkgdir" nopycompile=YES install
+test -f "$pkgdir/usr/share/solfege/help/C/index.html"
+test -f "$pkgdir/usr/share/applications/solfege.desktop"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/solfege/COPYING"
+'''
