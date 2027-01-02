@@ -606,7 +606,8 @@ dependencies. Recipes only; the maintainer builds.
 Decided 2027-01-01: **all snapshot-only items are opted in** (each recipe says so in its source comment and
 NOTES.md). **Audacity 3.7.9 ships beside Audacity 4** as `audacity3`: Audacity 4.0 hosts LV2, VST3 and Nyquist only,
 so Vamp and LADSPA add-ons extend `org.audacityteam.Audacity3`. The Debian-orig-only items and the huge downloads are
-opted in too. Still open: the licence questions below.
+opted in too. Socalabs: each plugin is pinned to
+its own latest tag. Still open: the other licence questions below.
 
 **Snapshot-only (no releases; opt-in needed)** — voice-relevant first: mod-pitchshifter (harmonizer; also "GPL"
 with no version), mod-splice-shifter, speech-denoiser (superseded; skip), zita-lv2 (zita-at2 autotune LV2;
