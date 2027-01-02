@@ -1,0 +1,83 @@
+# cf. NOTES.md
+name = "guitarix"
+version = "0.47.0"
+release = 1
+summary = "Virtual guitar amplifier and effects rack for JACK, with LV2 plugins"
+license = "GPL-2.0-or-later AND GPL-3.0-or-later AND MIT AND BSD-3-Clause AND MPL-2.0 AND 0BSD AND (AFL-2.0 OR LGPL-2.0-or-later) AND Apache-2.0"
+homepage = "https://guitarix.org"
+hostdeps = ["binutils", "gettext", "intltool", "perl", "pkgconf", "python", "sassc"]
+builddeps = ["avahi-devel", "bluez-devel", "boost-devel", "cairo-devel", "curl-devel", "fftw-devel", "glibmm2.4-devel", "gtk+3-devel", "gtkmm3.0-devel", "ladspa-sdk-devel", "liblo-devel", "libsigc++2-devel", "libsndfile-devel", "libx11-devel", "lilv-devel", "lrdf-devel", "lv2", "pipewire-devel", "zita-convolver-devel", "zita-resampler-devel"]
+# RobotoCondensed, the font its skins are drawn with (fonts-roboto-ttf has it; the copy in the tarball is not installed)
+rundeps = ["fonts-roboto-ttf"]
+# no test suite
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/brummer10/guitarix/releases/download/V0.47.0/guitarix2-0.47.0.tar.xz", sha256 = "f18abd3bd2cb05960d00f15f36c63f97eb1759f9571977e3e42191ff16b9b467" },
+]
+
+setup = '''
+# On the first start Guitarix connects no port (it connects only what it saved on its last exit), so it is silent until
+# the user connects it by hand. With no saved connection it now takes the first physical ports: PipeWire lists the
+# default source and sink first (pipewire-jack port_compare_func), JACK lists system:capture_1 and system:playback_1/2.
+# Once saved, the user's own connections are used as before.
+f=src/gx_head/engine/gx_jack.cpp
+sed -i '/^\/\/ ----- connect ports if we know them$/i // FenrirOS: default ports when nothing is saved (see the recipe)\nstatic void fenriros_default_ports(jack_client_t *c, unsigned long flags, list<string>\& a, list<string> *b) {\n    const char **p = jack_get_ports(c, NULL, JACK_DEFAULT_AUDIO_TYPE, JackPortIsPhysical | flags);\n    if (p \&\& p[0]) {\n        a.push_back(p[0]);\n        if (b) b->push_back(p[1] ? p[1] : p[0]);\n    }\n    if (p) jack_free(p);\n}\n' "$f"
+grep -q '^static void fenriros_default_ports(jack_client_t \*c, unsigned long flags, list<string>& a, list<string> \*b) {$' "$f"
+# the input (a physical capture port is a JACK output)
+sed -i '/^        list<string>& l = ports.input.conn;$/a\        if (l.empty()) fenriros_default_ports(client, JackPortIsOutput, l, 0);' "$f"
+grep -q '^        if (l.empty()) fenriros_default_ports(client, JackPortIsOutput, l, 0);$' "$f"
+# the two outputs, in both client layouts (amp and effects clients, or one client with --single)
+sed -i '/^    if (opt.get_jack_output(0).empty() && opt.get_jack_output(1).empty()) {$/a\        if (ports.output1.conn.empty() \&\& ports.output2.conn.empty()) fenriros_default_ports(client, JackPortIsInput, ports.output1.conn, \&ports.output2.conn);' "$f"
+test "$(grep -c '^        if (ports.output1.conn.empty() && ports.output2.conn.empty()) fenriros_default_ports(client, JackPortIsInput, ports.output1.conn, &ports.output2.conn);$' "$f")" = 2
+# Boost.System has been header-only since Boost 1.69 and 1.89 no longer ships libboost_system, so the configure checks
+# that link -lboost_system fail ("Checking for boost-system: not found"). The checks stay, without the library (as
+# Chimera's no-boost-system.patch; BOOST_SYSTEM is then an empty use list).
+sed -i -e 's/fragment=code, lib="boost_system", uselib_store="BOOST_SYSTEM",/fragment=code, uselib_store="BOOST_SYSTEM",/' \
+    -e 's/conf.check_cxx(msg = msg, fragment=code, lib="boost_system", mandatory=1)$/conf.check_cxx(msg = msg, fragment=code, mandatory=1)/' \
+    -e 's/lib=\["boost_iostreams","boost_system"\], uselib_store="BOOST_IOSTREAMS"/lib=["boost_iostreams"], uselib_store="BOOST_IOSTREAMS"/' wscript
+test -z "$(grep -e '^ *conf.check_cxx(.*boost_system' wscript)"
+# Not --optimization: it adds -march=<this CPU>/-msse4.2 from /proc/cpuinfo. Without it our CFLAGS stay the baseline; the
+# LV2 plugins add -msse2 -mfpmath=sse, which x86-64 always has. The zita libraries are the system's (zita-convolver 4,
+# zita-resampler 1), not the copies in src/. --no-ldconfig, --no-desktop-update: nothing is run on the build machine.
+# LD: the LV2 GUIs' images become objects with `$LD -r -b binary x.png` (src/LV2/xputty/resources/wscript). lld stops
+# there with "target emulation unknown: -m or at least one .o file required" when every input is binary; GNU ld takes
+# its default emulation (binutils' ld.bfd; Chimera uses binutils for the same reason).
+LD=ld.bfd python3 ./waf configure \
+    --prefix=/usr \
+    --libdir=/usr/lib \
+    --no-ldconfig \
+    --no-desktop-update \
+    --enable-nls
+'''
+build = '''
+python3 ./waf build -j$jobs
+'''
+install = '''
+python3 ./waf install --destdir="$pkgdir"
+test -x "$pkgdir/usr/bin/guitarix"
+test -f "$pkgdir/usr/lib/lv2/gx_amp.lv2/manifest.ttl"
+# Search words for the software centre (dkde matches desktop Keywords, dkde issue #4): upstream's have Guitar and
+# Amplifier but not the short words people type.
+f="$pkgdir/usr/share/applications/guitarix.desktop"
+if grep -q '^Keywords=' "$f"; then
+    sed -i -e '/^Keywords=/s/[^;]$/&;/' -e '/^Keywords=/s/$/amp;effects;tuner;/' "$f"
+else
+    sed -i '/^\[Desktop Entry\]$/a Keywords=amp;effects;tuner;' "$f"
+fi
+grep -q '^Keywords=.*amp;effects;tuner;' "$f"
+# the LV2 plugins offered on Ardour's and Audacity's pages (guitarix-lv2)
+install -Dm644 "$pkgfiles/org.fenriros.lv2.guitarix.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.lv2.guitarix.metainfo.xml"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/guitarix/COPYING"
+install -Dm644 IR/BestPlugins_Amps/LICENSE "$pkgdir/usr/share/licenses/guitarix/BestPlugins_Amps.LICENSE"
+install -Dm644 IR/BestPlugins_Bands/LICENSE "$pkgdir/usr/share/licenses/guitarix/BestPlugins_Bands.LICENSE"
+install -Dm644 src/NAM/NeuralAmpModelerCore/LICENSE "$pkgdir/usr/share/licenses/guitarix/NeuralAmpModelerCore.LICENSE"
+install -Dm644 src/RTNeural/RTNeural/LICENSE "$pkgdir/usr/share/licenses/guitarix/RTNeural.LICENSE"
+install -Dm644 src/NAM/NeuralAmpModelerCore/Dependencies/eigen/COPYING.MPL2 "$pkgdir/usr/share/licenses/guitarix/Eigen.COPYING.MPL2"
+install -Dm644 README "$pkgdir/usr/share/doc/guitarix/README"
+install -Dm644 changelog "$pkgdir/usr/share/doc/guitarix/changelog"
+'''
+
+[subpackages.lv2]
+summary = "Guitarix's amplifiers and effects as LV2 plugins (for Ardour, Audacity, Carla and other hosts)"
+paths = ["/usr/lib/lv2", "/usr/share/metainfo/org.fenriros.lv2.guitarix.metainfo.xml"]

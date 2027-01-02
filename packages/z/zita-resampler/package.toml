@@ -1,0 +1,48 @@
+# cf. NOTES.md
+name = "zita-resampler"
+version = "1.11.2"
+release = 1
+summary = "Fast, high-quality sample rate conversion library"
+license = "GPL-3.0-or-later"
+homepage = "https://kokkinizita.linuxaudio.org/linuxaudio/"
+builddeps = ["libsndfile-devel"]
+# no test suite (test/ holds speed tests and a JACK client, not checks)
+options = ["!check"]
+
+source = [
+    { url = "https://kokkinizita.linuxaudio.org/linuxaudio/downloads/zita-resampler-1.11.2.tar.xz", sha256 = "aa5c54e696069af26f3f1fed4a963113cc1237cddfd57ae5842abcb1acd5492c" },
+]
+
+setup = '''
+# -march=native would tune the library and the tools to the build machine's CPU, which a package for other machines must not do
+sed -i 's/^CXXFLAGS += -march=native$//' source/Makefile apps/Makefile
+test -z "$(grep -e '-march=native' source/Makefile apps/Makefile)"
+# the SSE2 code paths (<xmmintrin.h>) are x86 only; SSE2 is part of the x86-64 baseline, so they stay on x86_64
+case "$arch" in
+x86_64) ;;
+*)
+    sed -i 's/^CPPFLAGS += -DENABLE_SSE2$//' source/Makefile
+    test -z "$(grep -e 'ENABLE_SSE2' source/Makefile)"
+    ;;
+esac
+'''
+build = '''
+# LIBDIR: the Makefile's default is lib64 on x86_64
+%make -C source PREFIX=/usr LIBDIR=/usr/lib
+# the Makefile makes only the shared library; the static one from the same objects (built with -fPIC, fine in a .a)
+llvm-ar rcs source/libzita-resampler.a source/resampler.o source/vresampler.o source/resampler-table.o source/cresampler.o
+# zresample and zretune (sound file resampling and retuning) against the library just built; the flags go through
+# the environment because apps/Makefile adds its own with +=, which a command-line value would replace
+ln -sf libzita-resampler.so.1.11.2 source/libzita-resampler.so
+CPPFLAGS="-I../source" LDFLAGS="$LDFLAGS -L../source" %make -C apps
+'''
+install = '''
+%make -C source PREFIX=/usr LIBDIR=/usr/lib DESTDIR="$pkgdir" install
+install -m644 source/libzita-resampler.a "$pkgdir/usr/lib/libzita-resampler.a"
+%make -C apps PREFIX=/usr DESTDIR="$pkgdir" install
+test -L "$pkgdir/usr/lib/libzita-resampler.so.1"
+test -f "$pkgdir/usr/include/zita-resampler/resampler.h"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/$name/COPYING"
+install -Dm644 README "$pkgdir/usr/share/doc/$name/README"
+install -Dm644 -t "$pkgdir/usr/share/doc/$name" docs/*
+'''

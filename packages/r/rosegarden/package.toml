@@ -1,0 +1,42 @@
+# cf. NOTES.md
+name = "rosegarden"
+version = "26.12"
+release = 1
+summary = "MIDI and audio sequencer and music notation editor"
+license = "GPL-2.0-or-later AND LGPL-2.0-or-later AND LicenseRef-Public-Domain"
+homepage = "https://www.rosegardenmusic.com"
+hostdeps = ["cmake", "ninja", "pkgconf", "qt6-qttools"]
+builddeps = ["alsa-lib-devel", "dssi-devel", "fftw-devel", "gtk+2-devel", "ladspa-sdk-devel", "liblo-devel", "libsamplerate-devel", "libsndfile-devel", "lilv-devel", "lrdf-devel", "lv2", "pipewire-devel", "qt6-qt5compat-devel", "qt6-qtbase-devel", "qt6-qttools-devel", "zlib-ng-compat-devel"]
+# The unit tests are built only with BUILD_TESTING=ON, which also makes Rosegarden's code a shared library that the
+# install would put in /usr/lib (a release build links it statically into the program).
+options = ["!check"]
+
+source = [
+    { url = "https://downloads.sourceforge.net/project/rosegarden/rosegarden/26.12/rosegarden-26.12.tar.xz", sha256 = "42f3c53ccd02282ff7ba8a232a00309deaccce402535b1209ed9d34d6e8b02d7" },
+]
+
+setup = '''
+# Qt 6 (the default is still Qt 5). JACK is PipeWire's libjack (audio, and the "Synth plugin" instruments); MIDI is the
+# ALSA sequencer; DSSI and LV2 plugins through dssi.h and lilv; gtk+2 for LV2 plugin windows written in GTK 2.
+%cmake \
+    -DUSE_QT6=ON
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+%cmake_install
+test -x "$pkgdir/usr/bin/rosegarden"
+# Search words for the software centre (dkde matches desktop Keywords, dkde issue #4): upstream's have midi, sequencer,
+# music, notation and score, not that it records or is for composing.
+f="$pkgdir/usr/share/applications/com.rosegardenmusic.rosegarden.desktop"
+if grep -q '^Keywords=' "$f"; then
+    sed -i -e '/^Keywords=/s/[^;]$/&;/' -e '/^Keywords=/s/$/recording;composing;/' "$f"
+else
+    sed -i '/^\[Desktop Entry\]$/a Keywords=recording;composing;' "$f"
+fi
+grep -q '^Keywords=.*recording;composing;' "$f"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/rosegarden/COPYING"
+install -Dm644 README.md "$pkgdir/usr/share/doc/rosegarden/README.md"
+install -Dm644 data/fonts/README "$pkgdir/usr/share/doc/rosegarden/README.fonts"
+'''

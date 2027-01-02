@@ -1,0 +1,49 @@
+# cf. NOTES.md
+name = "dssi"
+version = "1.1.1"
+release = 1
+summary = "DSSI soft synth plugin API, with a JACK plugin host and example synths"
+license = "LGPL-2.1-or-later AND LicenseRef-jack-dssi-host AND LicenseRef-Public-Domain"
+homepage = "https://dssi.sourceforge.net"
+hostdeps = ["autoconf", "automake", "libtool", "pkgconf"]
+builddeps = ["alsa-lib-devel", "ladspa-sdk-devel", "liblo-devel", "libsamplerate-devel", "libsndfile-devel", "pipewire-devel"]
+
+source = [
+    { url = "https://downloads.sourceforge.net/project/dssi/dssi/1.1.1/dssi-1.1.1.tar.gz", sha256 = "f2c82b073a947c8255284249097667f9b14e660bf86186f3fcd3b3b3e087814e" },
+]
+
+setup = '''
+# The test program is built with -Werror, and current alsa-lib's <alsa/seq_event.h> (which dssi.h includes) has a
+# #warning asking for <alsa/asoundlib.h> instead: the test would fail on that warning alone. -Werror is dropped.
+sed -i 's/^controller_CFLAGS = -Wall -Werror /controller_CFLAGS = -Wall /' tests/Makefile.am
+grep -q '^controller_CFLAGS = -Wall -I' tests/Makefile.am
+# the 2011 libtool and config.guess/config.sub are regenerated (clang, musl)
+autoreconf -fi
+# The example GUIs (less_trivial_synth_qt_gui, trivial_sampler_qt_gui) need Qt 4, which is no longer packaged
+# (end of life since 2015): they are not built, the plugins themselves are.
+%configure
+'''
+build = '''
+%make
+'''
+check = '''
+%make check
+'''
+install = '''
+%make_install
+test -f "$pkgdir/usr/include/dssi.h"
+test -f "$pkgdir/usr/lib/pkgconfig/dssi.pc"
+test -x "$pkgdir/usr/bin/jack-dssi-host"
+test -f "$pkgdir/usr/lib/dssi/karplong.so"
+# libtool's .la files for the plugins (loaded with dlopen, never linked)
+rm -f "$pkgdir"/usr/lib/dssi/*.la
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/dssi/COPYING"
+install -Dm644 README "$pkgdir/usr/share/doc/dssi/README"
+install -Dm644 -t "$pkgdir/usr/share/doc/dssi" doc/RFC.txt doc/midi-controllers.txt doc/why-use.txt
+'''
+
+[subpackages.devel]
+summary = "Headers and development files"
+paths = ["/usr/include", "/usr/lib/pkgconfig"]
+# dssi.h includes <ladspa.h> and <alsa/seq_event.h>: a program built against it needs both headers
+depends = ["ladspa-sdk-devel", "alsa-lib-devel"]
