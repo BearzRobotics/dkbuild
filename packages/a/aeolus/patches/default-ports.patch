@@ -1,0 +1,30 @@
+FenrirOS: connect the JACK outputs to the first physical playback ports, found with jack_get_ports(),
+so Aeolus plays to the default output under PipeWire (cf. NOTES.md).
+
+--- a/source/audio.cc
++++ b/source/audio.cc
+@@ -246,6 +246,24 @@
+         exit (1);
+     }
+ 
++    // FenrirOS: connect the stereo outputs to the first two physical
++    // playback ports, found with jack_get_ports() instead of jackd's port
++    // names: PipeWire's JACK lists the default sink's ports first, so this
++    // is the desktop's default output. Upstream connects nothing. The
++    // B-format outputs (-B) are for a decoder, not for speakers, and are
++    // left for the user to connect.
++    if (! _bform)
++    {
++        const char **pla = jack_get_ports (_jack_handle, 0, JACK_DEFAULT_AUDIO_TYPE, JackPortIsPhysical | JackPortIsInput);
++        if (pla && pla [0])
++        {
++            jack_connect (_jack_handle, jack_port_name (_jack_opport [0]), pla [0]);
++            // a mono device: both sides to its one port
++            jack_connect (_jack_handle, jack_port_name (_jack_opport [1]), pla [1] ? pla [1] : pla [0]);
++        }
++        if (pla) jack_free (pla);
++    }
++
+     pthread_getschedparam (jack_client_thread_id (_jack_handle), &_policy, &spar);
+     _abspri = spar.sched_priority;
+     _relpri = spar.sched_priority -  sched_get_priority_max (_policy);

@@ -1,0 +1,39 @@
+# cf. NOTES.md
+name = "gmsynth-lv2"
+version = "0.6.4"
+release = 1
+summary = "x42 General MIDI Synth: LV2 instrument playing all 16 MIDI channels with its own GeneralUser GS soundfont"
+license = "GPL-2.0-or-later AND LGPL-2.0-or-later AND custom"
+homepage = "https://github.com/x42/gmsynth.lv2"
+hostdeps = ["pkgconf"]
+builddeps = ["glib-devel", "lv2-devel"]
+# no test suite upstream
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/x42/gmsynth.lv2/archive/refs/tags/v0.6.4.tar.gz", sha256 = "71e9877a41be595c3850a6af305893ad76f440dda7826bab138c3bc97ed0581e" },
+]
+
+build = '''
+# gmsynth_VERSION: the Makefile asks `git describe`, and there is no .git in a release archive (the LV2 minor/micro
+# version in the .ttl comes from it).
+# OPTIMIZATIONS: the Makefile's default adds -msse -msse2 -mfpmath=sse -O3 when `uname -m` is x86; given here it
+# replaces that, so our CFLAGS (-O2, -march=x86-64, which has SSE2) decide the code. The math flags are kept as in
+# x42-plugins (-fno-finite-math-only keeps inf/NaN checks).
+# STRIP=true: no stripping in the build; the packager does it.
+%make PREFIX=/usr gmsynth_VERSION=0.6.4 STRIP=true \
+    OPTIMIZATIONS="-ffast-math -fno-finite-math-only -fomit-frame-pointer -DNDEBUG"
+'''
+install = '''
+make install DESTDIR="$pkgdir" PREFIX=/usr gmsynth_VERSION=0.6.4 STRIP=true \
+    OPTIMIZATIONS="-ffast-math -fno-finite-math-only -fomit-frame-pointer -DNDEBUG"
+b="$pkgdir/usr/lib/lv2/gmsynth.lv2"
+test -f "$b/manifest.ttl" && test -f "$b/gmsynth.so" && test -f "$b/GeneralUser_LV2.sf2"
+# a tagged release: an even minor version and micro version 0 (git2lv2.mk)
+grep -q 'lv2:microVersion 0 ;lv2:minorVersion 1544 ;' "$b/gmsynth.ttl"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/$name/COPYING"
+install -Dm644 sf2/README "$pkgdir/usr/share/licenses/$name/GeneralUser-GS.README"
+install -Dm644 fluidsynth/README "$pkgdir/usr/share/doc/$name/fluidsynth.README"
+install -Dm644 sf2/CHANGELOG.md "$pkgdir/usr/share/doc/$name/GeneralUser-GS.CHANGELOG.md"
+install -Dm644 "$pkgfiles/org.fenriros.lv2.gmsynth.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.lv2.gmsynth.metainfo.xml"
+'''

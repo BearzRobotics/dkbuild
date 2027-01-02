@@ -1,0 +1,27 @@
+# cf. NOTES.md
+name = "aeolus-stops"
+version = "0.4.0"
+release = 1
+summary = "Stops for the Aeolus pipe organ synthesizer: 49 synthesis files for its pipe ranks and three instrument definitions"
+license = "GPL-2.0-or-later"
+homepage = "https://kokkinizita.linuxaudio.org/linuxaudio/aeolus/"
+options = ["!check", "!strip"]
+
+source = [
+    { url = "https://kokkinizita.linuxaudio.org/linuxaudio/downloads/stops-0.4.0.tar.bz2", sha256 = "0e79a0b8e006cb0f67bfcf1e9097db0b4e10c1bb30e6d5c401a29e882411fcb0" },
+]
+
+install = '''
+# /usr/share/aeolus/stops: the path aeolus is built to read (its compiled-in -S default, and /etc/aeolus.conf's).
+# The pipe files (*.ae0) and the three instruments (Aeolus, Aeolus1, Aeolus2: `definition` and `presets`); `waves`
+# is empty: Aeolus computes its wavetables at start and can save them only where the directory is writable.
+# install -m644: three of the tarball's files are mode 0600.
+dest="$pkgdir/usr/share/aeolus/stops"
+install -d "$dest/waves"
+install -m644 -t "$dest" ./*.ae0
+for i in Aeolus Aeolus1 Aeolus2; do
+    install -Dm644 -t "$dest/$i" "$i/definition" "$i/presets"
+done
+test -f "$dest/Aeolus/definition" && test -f "$dest/I_principal_8.ae0"
+test "$(find "$dest" -name '*.ae0' | wc -l)" -eq 49
+'''

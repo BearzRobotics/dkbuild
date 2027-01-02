@@ -1,0 +1,26 @@
+# dktest: what aeolus must do on an installed system (docs/dktest.md). Run with `dktest aeolus`.
+# Aeolus needs a JACK server (PipeWire) or a sound card, and a display for its window; a test has none. -h is read
+# before either is opened: it prints the version (and exits 1), which shows the program and its libraries
+# (libjack, zita-alsa-pcmi, clthreads, ...) load. The interface plugins it dlopens are checked with ldd.
+
+[[test]]
+name = "starts and prints its version"
+run = '''
+aeolus -h 2>&1 | sed -n 2p
+'''
+matches = '^Aeolus 0\.10\.4$'
+
+[[test]]
+name = "the interface plugins' libraries resolve"
+run = '''
+# musl's ldd reports a missing library as "Error loading shared library"
+ldd /usr/lib/aeolus/aeolus_x11.so /usr/lib/aeolus/aeolus_txt.so 2>&1 | grep 'Error loading shared library' || echo resolved
+'''
+expect = "resolved"
+
+[[test]]
+name = "built to read the packaged stops"
+run = '''
+grep -q /usr/share/aeolus/stops /usr/bin/aeolus && test -f /usr/share/aeolus/stops/Aeolus/definition && echo found
+'''
+expect = "found"

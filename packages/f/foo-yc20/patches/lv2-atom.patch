@@ -1,0 +1,185 @@
+FenrirOS: port the LV2 plugin from the event and uri-map extensions (deprecated; Ardour 9 no longer
+offers them) to an atom sequence with urid:map, same port index and symbol; the run loop as upstream
+master has it (commit c8ab9d3, after 1.3.0), which also advances the outputs per segment (cf. NOTES.md).
+
+--- a/src/lv2.cpp
++++ b/src/lv2.cpp
+@@ -21,10 +21,11 @@
+ 
+ #include <string.h>
+ 
+-#include <lv2.h>
+-#include <lv2/http/lv2plug.in/ns/ext/event/event.h>
+-#include <lv2/http/lv2plug.in/ns/ext/event/event-helpers.h>
+-#include <lv2/http/lv2plug.in/ns/ext/uri-map/uri-map.h>
++#include <lv2/core/lv2.h>
++#include <lv2/atom/atom.h>
++#include <lv2/atom/util.h>
++#include <lv2/midi/midi.h>
++#include <lv2/urid/urid.h>
+ 
+ #include <foo-yc20.h>
+ 
+@@ -37,12 +38,11 @@
+ 
+ 	// Registered ports
+ 	float *outputPorts[2];
+-	LV2_Event_Buffer *eventPort;
++	const LV2_Atom_Sequence *eventPort;
+ 	std::map<Control *, float *> controlParameters;
+ 
+ 	// MIDI
+-	LV2_Event_Feature *event_ref;
+-	int midi_event_id;
++	LV2_URID midi_event_id;
+ };
+ 
+ static LV2_Handle instantiate_FooYC20 (
+@@ -53,21 +53,19 @@
+ {
+ 	struct YC20_Handle_t *handle = new struct YC20_Handle_t;
+ 
+-	handle->midi_event_id = -1;
+-	handle->event_ref = NULL;
++	handle->midi_event_id = 0;
++	handle->eventPort = NULL;
+ 	
+ 	for (int i = 0; host_features[i]; i++) {
+-		if (strcmp(host_features[i]->URI, "http://lv2plug.in/ns/ext/uri-map") == 0) {
+-			LV2_URI_Map_Feature *map_feature = (LV2_URI_Map_Feature *)host_features[i]->data;
++		if (strcmp(host_features[i]->URI, LV2_URID__map) == 0) {
++			LV2_URID_Map *map = (LV2_URID_Map *)host_features[i]->data;
+ 
+-			handle->midi_event_id = map_feature->uri_to_id(map_feature->callback_data, "http://lv2plug.in/ns/ext/event", "http://lv2plug.in/ns/ext/midi#MidiEvent");
+-		} else if (strcmp(host_features[i]->URI, "http://lv2plug.in/ns/ext/event") == 0) {
+-			handle->event_ref = (LV2_Event_Feature *)host_features[i]->data;
++			handle->midi_event_id = map->map(map->handle, LV2_MIDI__MidiEvent);
+ 		}
+ 	}
+ 
+-        if (handle->midi_event_id == -1) {
+-                std::cerr << "Host is incapable of running YC20: "<< handle->midi_event_id << ", " << handle->event_ref << std::endl;
++        if (handle->midi_event_id == 0) {
++                std::cerr << "Host is incapable of running YC20: no urid:map" << std::endl;
+ 		delete handle;
+                 return NULL;
+         }
+@@ -94,7 +92,7 @@
+ 	}
+ 
+ 	if (port == 2) {
+-		handle->eventPort = (LV2_Event_Buffer *)data_location;
++		handle->eventPort = (const LV2_Atom_Sequence *)data_location;
+ 		return;
+ 	}
+ 
+@@ -147,9 +145,8 @@
+ 
+ 	struct YC20_Handle_t *handle = (struct YC20_Handle_t *)instance;
+ 
+-	LV2_Event *ev = NULL;
+-	LV2_Event_Iterator iterator;
+-
++	// the outputs advance with each segment computed (upstream 1.3.0 wrote every segment to the start)
++	float *outp[2] = { handle->outputPorts[0], handle->outputPorts[1] };
+ 	uint32_t frame = 0;
+ 
+ 	for (std::map<Control *, float *>::iterator i = handle->controlParameters.begin(); i != handle->controlParameters.end(); ++i) {
+@@ -157,50 +154,37 @@
+ 		*c->getZone() = *i->second;
+ 	}
+ 
+-	lv2_event_begin(&iterator, handle->eventPort);
+-
+-	while (lv2_event_is_valid(&iterator)) {
+-		ev = lv2_event_get(&iterator, NULL);
+-
++	LV2_ATOM_SEQUENCE_FOREACH(handle->eventPort, ev) {
+ 		// Parse event
+-		if (ev->type == 0) {
+-			if (handle->event_ref) {
+-				handle->event_ref->lv2_event_unref(handle->event_ref->callback_data, ev);
+-			}
+-		} else if (ev->type == handle->midi_event_id) {
+-			uint8_t *data = (uint8_t *)(ev+1);
++		if (ev->body.type == handle->midi_event_id) {
++			const uint8_t *data = (const uint8_t *)LV2_ATOM_BODY_CONST(&ev->body);
+ 			float value = 0;
+ 			int key = -1;
+ 
+ 			switch ( (data[0]) & 0xf0 ) {
+ 			case 0x90:
+-				if (data[2] == 0) {
+-					value = 0.0;
+-				} else {
+-					value = 1;
+-				}
+-				key = data[1] - 36;
++				value = (data[2] & 0x7f) == 0 ? 0.0 : 1.0;
++				key = (data[1] & 0x7f) - 36;
+ 				break;
+ 			case 0x80:
+ 				value = 0.0;
+-				key = data[1] - 36;
++				key = (data[1] & 0x7f) - 36;
+ 				break;
+ 			}
+ 			if (key >= 0 && key < 61) {
+ 				handle->yc20->setKey(key, value);
+ 			}
+-		}
+ 
+-		
+-		handle->yc20->getDSP()->compute(ev->frames - frame, NULL, handle->outputPorts);
+-
+-		frame = ev->frames;
+-
+-		lv2_event_increment(&iterator);
++			uint32_t evframes = ev->time.frames;
++			uint32_t ncompute = evframes - frame;
++			handle->yc20->getDSP()->compute(ncompute, NULL, outp);
++			outp[0] += ncompute;
++			outp[1] += ncompute;
++			frame = evframes;
++		}
+ 	}
+ 
+-	handle->yc20->getDSP()->compute(nframes - frame, NULL, handle->outputPorts);
+-
++	handle->yc20->getDSP()->compute(nframes - frame, NULL, outp);
+ }
+ 
+ static void deactivate_FooYC20 (LV2_Handle instance)
+--- a/src/foo-yc20.lv2/foo-yc20.ttl
++++ b/src/foo-yc20.lv2/foo-yc20.ttl
+@@ -2,7 +2,7 @@
+ @prefix doap: <http://usefulinc.com/ns/doap#> .
+ @prefix foaf: <http://xmlns.com/foaf/0.1/> .
+ @prefix ui:   <http://lv2plug.in/ns/extensions/ui#> .
+-@prefix lv2ev: <http://lv2plug.in/ns/ext/event#> .
++@prefix atom: <http://lv2plug.in/ns/ext/atom#> .
+ 
+ 
+ <http://studionumbersix.com/foo/lv2/yc20>
+@@ -11,8 +11,7 @@
+ 	doap:license	<http://usefulinc.com/doap/licenses/gpl>;
+ 	doap:maintainer	[ foaf:name "Sampo Savolainen" ; ] ;
+ 	ui:ui		<http://studionumbersix.com/foo/lv2/yc20/ui>;
+-	lv2:requiredFeature <http://lv2plug.in/ns/ext/event> ;
+-	lv2:requiredFeature <http://lv2plug.in/ns/ext/uri-map> ;
++	lv2:requiredFeature <http://lv2plug.in/ns/ext/urid#map> ;
+ 
+ 	lv2:port [
+ 		a lv2:AudioPort, lv2:OutputPort;
+@@ -27,8 +26,9 @@
+ 		lv2:name "Output R";
+ 	],
+ 	[
+-		a lv2:InputPort, lv2ev:EventPort;
+-		lv2ev:supportsEvent <http://lv2plug.in/ns/ext/midi#MidiEvent>;
++		a lv2:InputPort, atom:AtomPort;
++		atom:bufferType atom:Sequence;
++		atom:supports <http://lv2plug.in/ns/ext/midi#MidiEvent>;
+ 		lv2:index 2;
+ 		lv2:symbol "midi";
+ 		lv2:name "MIDI in";

@@ -1,0 +1,52 @@
+# cf. NOTES.md
+name = "foo-yc20"
+version = "1.3.0"
+release = 1
+summary = "Yamaha YC-20 combo organ emulation: JACK program (GTK 2) and LV2 instrument"
+license = "GPL-3.0-or-later"
+homepage = "https://github.com/sampov2/foo-yc20"
+hostdeps = ["pkgconf"]
+# pipewire-devel: PipeWire's jack.pc and libjack; lv2-devel: the atom/urid/midi headers of lv2-atom.patch
+builddeps = ["cairo-devel", "gtk+2-devel", "lv2-devel", "pipewire-devel"]
+patches = ["lv2-atom.patch", "default-ports.patch"]
+# no test suite upstream
+options = ["!check"]
+
+source = [
+    # the release's asset (the tag's files with VERSION=1.3.0 set in the Makefile, which the tag's archive lacks)
+    { url = "https://github.com/sampov2/foo-yc20/releases/download/1.3.0/foo-yc20-1.3.0.tar.bz2", sha256 = "50ee27290bc104e57dd83917f1cc7d6b1addcc9b583fb0db4565fd7ab2773fb7" },
+]
+
+setup = '''
+# the patches (cf. NOTES.md): the LV2 plugin takes MIDI as an atom sequence (urid:map), not the event extension that
+# Ardour 9 no longer offers; the JACK program's output goes to the default output
+grep -q 'LV2_ATOM_SEQUENCE_FOREACH' src/lv2.cpp
+test -z "$(grep -e 'ext/event' -e 'uri-map' src/lv2.cpp src/foo-yc20.lv2/foo-yc20.ttl)"
+grep -q 'JackPortIsPhysical | JackPortIsInput' src/yc20-jack.cpp
+'''
+build = '''
+# CFLAGS (the Makefile compiles C++ with it): given, it replaces the Makefile's -O3 -march=native -mtune=native
+# -mfpmath=sse default, so our -march=x86-64 decides the code; -ffast-math kept from upstream's (its Faust DSP is
+# written for it; denormals are flushed with the SSE control word, TURNOFFDENORMALS).
+# all: foo-yc20 (GTK 2 window), foo-yc20-cli (no window) and the LV2 bundle with its GTK 2 UI.
+%make PREFIX=/usr CFLAGS="$CXXFLAGS -ffast-math" all
+'''
+install = '''
+# the build's variables: PREFIX is compiled in (the graphics path), CFLAGS keeps a rebuild from the Makefile's default
+make PREFIX=/usr CFLAGS="$CXXFLAGS -ffast-math" DESTDIR="$pkgdir" install
+test -x "$pkgdir/usr/bin/foo-yc20" && test -x "$pkgdir/usr/bin/foo-yc20-cli"
+test -f "$pkgdir/usr/lib/lv2/foo-yc20.lv2/foo-yc20.so" && test -f "$pkgdir/usr/lib/lv2/foo-yc20.lv2/foo-yc20-lv2ui.so"
+test -f "$pkgdir/usr/share/foo-yc20/graphics/background.png"
+# Search words for the software centre (dkde matches desktop Keywords, dkde issue #4): upstream's desktop file has
+# none. Added to its Keywords line, or a Keywords line in [Desktop Entry] when it has none.
+f="$pkgdir/usr/share/applications/foo-yc20.desktop"
+if grep -q '^Keywords=' "$f"; then
+    sed -i -e '/^Keywords=/s/[^;]$/&;/' -e '/^Keywords=/s/$/organ;combo organ;yamaha;vintage;keyboard;synthesizer;midi;/' "$f"
+else
+    sed -i '/^\[Desktop Entry\]$/a Keywords=organ;combo organ;yamaha;vintage;keyboard;synthesizer;midi;' "$f"
+fi
+grep -q '^Keywords=.*organ;combo organ;yamaha;vintage;keyboard;synthesizer;midi;' "$f"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$name/LICENSE"
+install -Dm644 README "$pkgdir/usr/share/doc/$name/README"
+install -Dm644 "$pkgfiles/org.fenriros.lv2.FooYC20.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.lv2.FooYC20.metainfo.xml"
+'''

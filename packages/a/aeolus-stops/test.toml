@@ -1,0 +1,14 @@
+# dktest: what aeolus-stops must do on an installed system (docs/dktest.md). Run with `dktest aeolus-stops`.
+# Data for aeolus, which needs JACK or a sound card and a display to play it; the test checks that the default
+# instrument is where aeolus looks and names only stops that are installed.
+
+[[test]]
+name = "the default instrument's ranks are installed"
+run = '''
+d=/usr/share/aeolus/stops
+sed -n 's/^\/rank  *[A-Z]  *[0-9]*  *//p' "$d/Aeolus/definition" | sort -u > ranks
+test -s ranks
+while read -r f; do test -f "$d/$f" || echo "missing $f"; done < ranks
+echo checked
+'''
+expect = "checked"

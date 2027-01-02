@@ -1,0 +1,24 @@
+FenrirOS: with -u (set in /etc/aeolus.conf), read the instrument's presets when the user has none yet,
+so the first start has the default MIDI channel setup and registrations (cf. NOTES.md).
+
+--- a/source/model.cc
++++ b/source/model.cc
+@@ -1320,7 +1320,17 @@
+     {
+ 	sprintf (name, "%s/presets", _instrdir);
+     }
+-    if (! (F = fopen (name, "r"))) 
++    F = fopen (name, "r");
++    if (! F && _uhome)
++    {
++        // FenrirOS: with -u and no ~/.aeolus-presets yet (the first start),
++        // read the instrument's own presets, which also hold its MIDI channel
++        // setup; upstream then starts without one (no keyboard mapped to a
++        // MIDI channel) until the user sets it. Saving still writes the home file.
++	sprintf (name, "%s/presets", _instrdir);
++        F = fopen (name, "r");
++    }
++    if (! F) 
+     {
+ 	fprintf (stderr, "Can't open '%s' for reading\n", name);
+         return 1;

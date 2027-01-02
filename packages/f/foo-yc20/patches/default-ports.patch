@@ -1,0 +1,25 @@
+FenrirOS: connect the JACK output to the first physical playback ports, found with jack_get_ports(),
+so the organ plays to the default output under PipeWire (cf. NOTES.md).
+
+--- a/src/yc20-jack.cpp
++++ b/src/yc20-jack.cpp
+@@ -230,6 +230,19 @@
+ 
+                 throw "cannot activate client";
+         }
++
++	// FenrirOS: connect the mixed output to the first two physical
++	// playback ports, found with jack_get_ports() instead of jackd's port
++	// names: PipeWire's JACK lists the default sink's ports first, so this
++	// is the desktop's default output. Upstream connects nothing. The
++	// separate treble and bass outputs are left for the user.
++	const char **pla = jack_get_ports(jack_client, NULL, JACK_DEFAULT_AUDIO_TYPE, JackPortIsPhysical | JackPortIsInput);
++	if (pla && pla[0]) {
++		// the mono output to both sides
++		jack_connect(jack_client, jack_port_name(audio_output_port), pla[0]);
++		jack_connect(jack_client, jack_port_name(audio_output_port), pla[1] ? pla[1] : pla[0]);
++	}
++	if (pla) jack_free(pla);
+ }
+ 
+ void

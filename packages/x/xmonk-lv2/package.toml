@@ -1,0 +1,45 @@
+# cf. NOTES.md
+name = "xmonk-lv2"
+version = "0.4"
+release = 1
+summary = "Xmonk: sax-like physical-model voice with vowel (formant) control, an LV2 instrument with a MIDI keyboard UI"
+license = "0BSD AND GPL-2.0-or-later AND (AFL-2.0 OR LGPL-2.0-or-later)"
+homepage = "https://github.com/brummer10/Xmonk.lv2"
+# binutils: ld.bfd, for libxputty's images (build step)
+hostdeps = ["binutils", "pkgconf"]
+builddeps = ["cairo-devel", "libx11-devel", "lv2-devel"]
+# no test suite upstream
+options = ["!check"]
+
+source = [
+    # the release's asset: the 0.4 tag with its libxputty submodule included
+    { url = "https://github.com/brummer10/Xmonk.lv2/releases/download/0.4/Xmonk_0.4.tar.gz", sha256 = "5fa086e616f7cffd793fc2c7c8b37418e1b8c61685468bc7d36895c8b293b493" },
+]
+
+setup = '''
+# libxputty turns its images into objects with a literal `ld -r -b binary x.png`. The build root's ld (mold) and lld
+# cannot take only binary inputs ("target emulation unknown"); GNU ld can, as for xtuner and gxplugins-lv2, whose
+# libxputty already calls $(LD). The same here, and LD=ld.bfd below.
+sed -i 's|^\tcd $(RESOURCES_DIR) && ld -r -b binary |\tcd $(RESOURCES_DIR) \&\& $(LD) -r -b binary |' libxputty/Build/Makefile
+grep -q '&& $(LD) -r -b binary' libxputty/Build/Makefile
+# The UI's instantiate() takes `const struct _LV2UI_Descriptor *`, the struct tag of LV2 before 1.18; LV2 1.18 names
+# it `LV2UI_Descriptor`, so the old tag is another (incomplete) type and clang rejects the descriptor's function
+# pointer (incompatible-function-pointer-types is an error). The typedef fits both.
+sed -i 's|^static LV2UI_Handle instantiate(const struct _LV2UI_Descriptor \* descriptor,|static LV2UI_Handle instantiate(const LV2UI_Descriptor * descriptor,|' Xmonk/gui/Xmonk_x11ui.c
+test -z "$(grep -e '_LV2UI_Descriptor' Xmonk/gui/Xmonk_x11ui.c)"
+'''
+build = '''
+# SSE_CFLAGS: Xmonk/Makefile reads -msse3 (or -msse2/-msse) -mfpmath=sse from /proc/cpuinfo, the build machine's
+# CPU. Empty here: our CFLAGS decide (-march=x86-64, which has SSE2). STRIP=true: no stripping in the build; the
+# packager does it. INSTALL_DIR: the Makefile picks /usr/lib/lv2 only when `whoami` is root, else ~/.lv2.
+make LD=ld.bfd SSE_CFLAGS= STRIP=true INSTALL_DIR=/usr/lib/lv2
+'''
+install = '''
+make install DESTDIR="$pkgdir" LD=ld.bfd SSE_CFLAGS= STRIP=true INSTALL_DIR=/usr/lib/lv2
+b="$pkgdir/usr/lib/lv2/Xmonk.lv2"
+test -f "$b/manifest.ttl" && test -f "$b/Xmonk.so" && test -f "$b/Xmonk_ui.so"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$name/LICENSE"
+install -Dm644 libxputty/LICENSE "$pkgdir/usr/share/licenses/$name/libxputty.LICENSE"
+install -Dm644 README.md "$pkgdir/usr/share/doc/$name/README.md"
+install -Dm644 "$pkgfiles/org.fenriros.lv2.Xmonk.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.lv2.Xmonk.metainfo.xml"
+'''

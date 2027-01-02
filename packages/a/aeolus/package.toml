@@ -1,0 +1,54 @@
+# cf. NOTES.md
+name = "aeolus"
+version = "0.10.4"
+release = 1
+summary = "Synthesized pipe organ: three manuals and a pedal, temperaments, church reverb, played over MIDI (JACK/ALSA)"
+license = "GPL-3.0-or-later"
+homepage = "https://kokkinizita.linuxaudio.org/linuxaudio/aeolus/"
+hostdeps = ["pkgconf"]
+# pipewire-devel: PipeWire's jack.pc and libjack
+builddeps = ["alsa-lib-devel", "clthreads-devel", "clxclient-devel", "freetype-devel", "libx11-devel", "libxft-devel",
+    "pipewire-devel", "readline-devel", "zita-alsa-pcmi-devel"]
+# the stops it plays, at the path built in below
+rundeps = ["aeolus-stops"]
+patches = ["default-ports.patch", "presets-fallback.patch"]
+# no test suite
+options = ["!check"]
+
+source = [
+    { url = "https://kokkinizita.linuxaudio.org/linuxaudio/downloads/aeolus-0.10.4.tar.bz2", sha256 = "27dc6b77f3782ebbc6822f3d623e286f864f50011c86b5c9250f98549dbd4219" },
+]
+
+setup = '''
+# the patches (cf. NOTES.md): the stereo outputs go to the default output; -u reads the instrument's presets until the
+# user has saved their own
+grep -q 'JackPortIsPhysical | JackPortIsInput' source/audio.cc
+grep -q 'if (! F && _uhome)' source/model.cc
+# -march=native would tune the program to the build machine's CPU, which a package for other machines must not do
+sed -i '/^CXXFLAGS += -march=native$/d' source/Makefile
+test -z "$(grep -e '-march=native' source/Makefile)"
+# `make install` runs ldconfig, which musl does not have (and which a DESTDIR install must not run anyway)
+sed -i '/^\tldconfig /d' source/Makefile
+test -z "$(grep -e '^.ldconfig' source/Makefile)"
+# The stops: upstream's default is ./stops, relative to wherever aeolus is started. The packaged stops
+# (aeolus-stops) are in /usr/share/aeolus/stops, so that is the default, also when a ~/.aeolusrc without -S
+# replaces /etc/aeolus.conf.
+sed -i 's|^static const char \*S_val = "stops";$|static const char *S_val = "/usr/share/aeolus/stops";|' source/main.cc
+grep -q '^static const char \*S_val = "/usr/share/aeolus/stops";$' source/main.cc
+'''
+build = '''
+# LIBDIR: where the two user-interface plugins go (aeolus_x11.so, aeolus_txt.so; aeolus dlopens them from the path
+# built in): a directory of their own, as in Debian, rather than the Makefile's lib64
+%make -C source PREFIX=/usr LIBDIR=/usr/lib/aeolus
+'''
+install = '''
+%make -C source PREFIX=/usr LIBDIR=/usr/lib/aeolus DESTDIR="$pkgdir" install
+test -x "$pkgdir/usr/bin/aeolus"
+test -f "$pkgdir/usr/lib/aeolus/aeolus_x11.so" && test -f "$pkgdir/usr/lib/aeolus/aeolus_txt.so"
+# -u by default: presets go to ~/.aeolus-presets (the stops directory is read-only), as upstream's README asks of
+# binary packages
+install -Dm644 "$pkgfiles/aeolus.conf" "$pkgdir/etc/aeolus.conf"
+install -Dm644 "$pkgfiles/aeolus.desktop" "$pkgdir/usr/share/applications/aeolus.desktop"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/$name/COPYING"
+install -Dm644 -t "$pkgdir/usr/share/doc/$name" AUTHORS README
+'''

@@ -1,0 +1,53 @@
+# cf. NOTES.md
+name = "zita-alsa-pcmi"
+version = "0.6.1"
+release = 1
+summary = "Fons Adriaensen's C++ library for ALSA PCM devices in mmap mode (aeolus), with alsa_delay and alsa_loopback"
+license = "GPL-3.0-or-later"
+homepage = "https://kokkinizita.linuxaudio.org/linuxaudio/"
+builddeps = ["alsa-lib-devel"]
+# no test suite
+options = ["!check"]
+
+source = [
+    { url = "https://kokkinizita.linuxaudio.org/linuxaudio/downloads/zita-alsa-pcmi-0.6.1.tar.bz2", sha256 = "8a297ace3d7a474131ed3fa321069c131337785b56a237d6f168c85ee796d56c" },
+]
+
+setup = '''
+cd source
+# -march=native would tune the library to the build machine's CPU, which a package for other machines must not do
+sed -i '/^CXXFLAGS += -march=native$/d' Makefile
+test -z "$(grep -e '-march=native' Makefile)"
+# `make install` runs ldconfig, which musl does not have (and which a DESTDIR install must not run anyway)
+sed -i '/^\tldconfig$/d' Makefile
+test -z "$(grep -e '^.ldconfig' Makefile)"
+# the install makes only the .so link; the SONAME link (libzita-alsa-pcmi.so.0) programs load by is missing
+sed -i 's|^\tln -sf $(ZITA-ALSA-PCMI_MIN) $(DESTDIR)$(LIBDIR)/$(ZITA-ALSA-PCMI_SO)$|&\n\tln -sf $(ZITA-ALSA-PCMI_MIN) $(DESTDIR)$(LIBDIR)/$(ZITA-ALSA-PCMI_MAJ)|' Makefile
+grep -q 'ln -sf $(ZITA-ALSA-PCMI_MIN) $(DESTDIR)$(LIBDIR)/$(ZITA-ALSA-PCMI_MAJ)' Makefile
+'''
+build = '''
+cd source
+# LIBDIR: the Makefile's default is lib64 on x86_64
+%make PREFIX=/usr LIBDIR=/usr/lib
+# the Makefile makes only the shared library; the static one from the same object (built with -fPIC, fine in a .a)
+llvm-ar rcs libzita-alsa-pcmi.a zita-alsa-pcmi.o
+# the library's two example programs (README): alsa_delay measures a card's round-trip latency, alsa_loopback copies
+# capture to playback. They link the library just built; the header and the library come from ../source (through the
+# environment, so the Makefile's own `+=` flags still apply).
+ln -sf libzita-alsa-pcmi.so.0.6.1 libzita-alsa-pcmi.so
+cd ../apps
+CPPFLAGS="$CPPFLAGS -I../source" LDFLAGS="$LDFLAGS -L../source" %make PREFIX=/usr
+'''
+install = '''
+cd source
+%make PREFIX=/usr LIBDIR=/usr/lib DESTDIR="$pkgdir" install
+install -m644 libzita-alsa-pcmi.a "$pkgdir/usr/lib/libzita-alsa-pcmi.a"
+test -L "$pkgdir/usr/lib/libzita-alsa-pcmi.so.0"
+test -f "$pkgdir/usr/include/zita-alsa-pcmi.h"
+cd ../apps
+# the apps' install target creates $(BINDIR) without DESTDIR: installed here instead
+install -Dm755 -t "$pkgdir/usr/bin" alsa_delay alsa_loopback
+cd ..
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/$name/COPYING"
+install -Dm644 -t "$pkgdir/usr/share/doc/$name" AUTHORS README
+'''

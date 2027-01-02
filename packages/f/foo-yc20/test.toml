@@ -1,0 +1,23 @@
+# dktest: what foo-yc20 must do on an installed system (docs/dktest.md). Run with `dktest foo-yc20`.
+# The JACK programs need a JACK server (PipeWire) and the GUI a display, which a test has neither of: their libraries
+# are checked with ldd. The LV2 instrument has no audio input for ffmpeg's lv2 filter and plays nothing without MIDI;
+# Carla's scanner loads it (with urid:map, which the patched plugin requires) and runs it a little.
+
+[[test]]
+name = "the programs' libraries resolve"
+run = '''
+# musl's ldd reports a missing library as "Error loading shared library"
+ldd /usr/bin/foo-yc20 /usr/bin/foo-yc20-cli 2>&1 | grep 'Error loading shared library' || echo resolved
+'''
+expect = "resolved"
+
+[[test]]
+name = "the LV2 instrument loads and runs"
+run = '''
+/usr/lib/carla/carla-discovery-native lv2 /usr/lib/lv2/foo-yc20.lv2 > out
+grep -x 'carla-discovery::name::Foo YC20 Organ' out
+grep '::error::' out || true
+'''
+expect = "carla-discovery::name::Foo YC20 Organ"
+needs = ["carla"]
+timeout = 120
