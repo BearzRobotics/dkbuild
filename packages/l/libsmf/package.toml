@@ -1,0 +1,38 @@
+# cf. NOTES.md
+name = "libsmf"
+version = "1.3"
+release = 1
+summary = "Standard MIDI File library: load, edit and save .mid files, with the smfsh shell"
+license = "BSD-2-Clause"
+homepage = "https://sourceforge.net/projects/libsmf/"
+hostdeps = ["autoconf", "automake", "libtool", "pkgconf"]
+builddeps = ["glib-devel", "readline-devel", "ncurses-devel"]
+# no test suite upstream
+options = ["!check"]
+
+source = [
+    { url = "https://downloads.sourceforge.net/project/libsmf/libsmf/1.3/libsmf-1.3.tar.gz", sha256 = "d3549f15de94ac8905ad365639ac6a2689cb1b51fdfa02d77fa6640001b18099" },
+]
+
+setup = '''
+# The 2010 tarball's build scripts are too old for us: config.sub (2003) does not know the *-linux-musl
+# triplets, and its libtool predates clang. Regenerated from the unchanged configure.ac and Makefile.am;
+# the stale autom4te.cache shipped in the tarball goes first so nothing of the old run is reused.
+rm -rf autom4te.cache
+autoreconf --force --install
+grep -q 'musl' config.sub
+# --with-readline: smfsh's line editing (readline and ncurses, as configure.ac links them); the check fails
+# the build instead of silently leaving it out
+%configure --with-readline
+'''
+build = '''
+%make
+'''
+install = '''
+%make_install
+test -f "$pkgdir/usr/lib/libsmf.a"
+test -f "$pkgdir/usr/lib/pkgconfig/smf.pc"
+test -x "$pkgdir/usr/bin/smfsh"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/$name/COPYING"
+install -Dm644 NEWS "$pkgdir/usr/share/doc/$name/NEWS"
+'''

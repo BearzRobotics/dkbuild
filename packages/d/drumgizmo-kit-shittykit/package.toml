@@ -1,0 +1,35 @@
+# cf. NOTES.md
+name = "drumgizmo-kit-shittykit"
+version = "1.2"
+release = 1
+summary = "ShittyKit drum kit for DrumGizmo: 8-channel Stagg kit for folk-rock to heavy rock, with room mics"
+license = "CC-BY-4.0"
+homepage = "https://www.drumgizmo.org/wiki/doku.php?id=kits:shittykit"
+rundeps = ["drumgizmo"]
+# data only: no tests, nothing to strip
+options = ["!check", "!strip"]
+
+source = [
+    { url = "https://drumgizmo.org/kits/ShittyKit/ShittyKit1_2.zip", sha256 = "acf7c4b0fb01b9c764dca176a3603c25cd9685e5e82a5f7119d16cec7e7af807" },
+]
+
+install = '''
+# the zip's top directory ShittyKit/ is the build directory
+test -f ShittyKit.xml
+# the licence as recorded in NOTES.md (the kit's licence.html, and the kit's page on drumgizmo.org)
+grep -q 'creativecommons.org/licenses/by/4.0/' licence.html
+dest="$pkgdir/usr/share/drumgizmo/kits/ShittyKit"
+mkdir -p "$dest" "$pkgdir/usr/share/licenses/$name"
+install -m644 licence.html readmefirst.txt "$pkgdir/usr/share/licenses/$name/"
+install -m644 "$pkgfiles/LICENSE" "$pkgdir/usr/share/licenses/$name/LICENSE"
+# every file kept where it is, photos and Reaper project included: the author's readmefirst.txt asks to leave
+# the archive's files as they are (cf. NOTES.md)
+mv ./* "$dest/"
+find "$dest" -type d -exec chmod 755 {} +
+find "$dest" -type f -exec chmod 644 {} +
+test -f "$dest/midimap.xml"
+test -f "$dest/Shittykit dg.rpp"
+test "$(find "$dest" -name '*.wav' | wc -l)" -eq 139
+install -Dm644 "$pkgfiles/org.fenriros.drumgizmo.ShittyKit.metainfo.xml" \
+    "$pkgdir/usr/share/metainfo/org.fenriros.drumgizmo.ShittyKit.metainfo.xml"
+'''

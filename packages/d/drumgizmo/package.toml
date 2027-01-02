@@ -1,0 +1,79 @@
+# cf. NOTES.md
+name = "drumgizmo"
+version = "0.9.20"
+release = 1
+summary = "Acoustic drum sampler: multichannel drum kits as an LV2 instrument and a JACK/ALSA command-line program"
+license = "LGPL-3.0-or-later AND GPL-3.0-or-later AND GPL-2.0-or-later AND MIT AND Zlib AND ISC"
+homepage = "https://www.drumgizmo.org"
+hostdeps = ["pkgconf", "gettext"]
+builddeps = ["libsndfile-devel", "libsmf-devel", "lv2", "libx11-devel", "libxext-devel", "pipewire-devel",
+             "alsa-lib-devel"]
+
+source = [
+    { url = "https://www.drumgizmo.org/releases/drumgizmo-0.9.20/drumgizmo-0.9.20.tar.gz", sha256 = "005f2040b881dbd8fdeb7b88f384f2347202d2ac0458e0aa999214586abc576a" },
+]
+
+environment = '''
+# The unit tests (test/Makefile.am's TESTS, with translationtest as --with-nls adds it) minus `lv2`: that one
+# loads the plugin from LV2_PATH compiled in as the *installed* /usr/lib/lv2, which does not exist at check time
+# (it would test nothing, or an older installed copy). Given on the make command line, the list also decides
+# which test programs are built (noinst_PROGRAMS = $(TESTS)), so lilv/serd/openssl are not needed for it.
+export DG_TESTS="resource enginetest paintertest configfile audiocache audiocachefile audiocacheidmanager \
+audiocacheeventhandler randomtest atomictest syncedsettingstest imagecachetest semaphoretest drumkitcreatortest \
+bytesizeparsertest notifiertest dgxmlparsertest domloadertest configparsertest midimapparsertest eventsdstest \
+powermaptest midimappertest translationtest"
+'''
+setup = '''
+# FenrirOS default: the kit file browser of the plugin's GUI starts in /usr/share/drumgizmo/kits, where the
+# drumgizmo-kit-* packages install (upstream starts in the host's working directory until the user has browsed
+# once; FileBrowser::setPath falls back to that when the directory does not exist, i.e. no kit is installed).
+# A path the user browsed to is saved in ~/.drumgizmo/plugingui.conf and wins as before.
+sed -i 's|^\tdefaultKitPath.clear();$|\tdefaultKitPath = "/usr/share/drumgizmo/kits";|' plugingui/pluginconfig.cc
+grep -q 'defaultKitPath = "/usr/share/drumgizmo/kits";' plugingui/pluginconfig.cc
+# --enable-sse: the default ("auto") reads the build machine's /proc/cpuinfo and adds -msse3; level 2 adds
+# only -msse -msse2, which x86-64's baseline has anyway (no source tests the -DSSE it also sets). Off elsewhere.
+case "$arch" in
+x86_64) sse=--enable-sse=2 ;;
+*) sse=--disable-sse ;;
+esac
+# LV2 plugin with its X11 GUI, the drumgizmo/dgvalidator programs with every Linux engine: input midifile
+# (libsmf), jackmidi, alsamidi, test, dummy; output jackaudio (PipeWire's libjack), alsa, wavfile, dummy.
+# OSS is off by upstream's default on Linux (no <sys/soundcard.h> in musl). VST is not built: it needs
+# Steinberg's proprietary VST 2.4 SDK (--with-vst-sources), which cannot be packaged.
+%configure \
+    --enable-lv2 \
+    --enable-cli \
+    --enable-gui=x11 \
+    --with-lv2dir=/usr/lib/lv2 \
+    --with-nls \
+    --with-test \
+    "$sse"
+'''
+build = '''
+%make TESTS="$DG_TESTS"
+'''
+check = '''
+%make check TESTS="$DG_TESTS"
+'''
+install = '''
+%make_install TESTS="$DG_TESTS"
+test -f "$pkgdir/usr/lib/lv2/drumgizmo.lv2/drumgizmo.so"
+test -f "$pkgdir/usr/lib/lv2/drumgizmo.lv2/manifest.ttl"
+test ! -e "$pkgdir/usr/lib/lv2/drumgizmo.lv2/drumgizmo.la"
+test -x "$pkgdir/usr/bin/drumgizmo"
+test -x "$pkgdir/usr/bin/dgvalidator"
+# man_MANS puts the French pages beside the English ones as man1/*.fr.1; man looks for them in man/fr/man1
+for m in drumgizmo dgvalidator; do
+    mkdir -p "$pkgdir/usr/share/man/fr/man1"
+    mv "$pkgdir/usr/share/man/man1/$m.fr.1" "$pkgdir/usr/share/man/fr/man1/$m.1"
+    test -f "$pkgdir/usr/share/man/man1/$m.1"
+done
+# the kit packages install here (cf. setup); the directory itself belongs to drumgizmo
+mkdir -p "$pkgdir/usr/share/drumgizmo/kits"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/$name/COPYING"
+for f in AUTHORS ChangeLog NEWS README; do
+    install -Dm644 "$f" "$pkgdir/usr/share/doc/$name/$f"
+done
+install -Dm644 "$pkgfiles/org.fenriros.lv2.DrumGizmo.metainfo.xml" \
+    "$pkgdir/usr/share/metainfo/org.fenriros.lv2.DrumGizmo.metainfo.xml"
+'''
