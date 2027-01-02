@@ -1,0 +1,43 @@
+# cf. NOTES.md
+name = "ultrastar-songs-usdx"
+version = "0_git20231003"
+release = 1
+summary = "Karaoke songs for Performous and UltraStar Deluxe from UltraStar Deluxe's song collection (Creative Commons)"
+license = "CC-BY-4.0 AND CC0-1.0 AND CC-BY-SA-3.0 AND CC-BY-NC-3.0 AND CC-BY-NC-SA-2.0 AND CC-BY-NC-SA-3.0"
+homepage = "https://github.com/UltraStar-Deluxe/songs"
+options = ["!check", "!strip"]
+
+source = [
+    # A git commit, not a release (the collection has none): opted in by the maintainer (2027-01-01; cf. NOTES.md).
+    { url = "https://github.com/UltraStar-Deluxe/songs/archive/c9246c799050acec96a03183df4b85493d283d51.tar.gz", sha256 = "70249539a76e6cd2d9eb9316b987e28535d0186eb0a3aa823af5cee2146eb956" },
+]
+
+install = '''
+src="../songs-c9246c799050acec96a03183df4b85493d283d51/Creative Commons"
+[ -d "$src" ] || src="songs-c9246c799050acec96a03183df4b85493d283d51/Creative Commons"
+[ -d "$src" ] || src="Creative Commons"
+test -d "$src"
+dest="$pkgdir/usr/share/ultrastardx/songs/UltraStar Deluxe collection"
+mkdir -p "$dest" "$pkgdir/usr/share/licenses/$name"
+# Only the songs no other package has: the collection's Jonathan Coulton, Shearer, Joshua Morin, Dead Smiling
+# Pirates, Pornophonique and Steven Dunston songs are in ultrastar-songs-jc, -shearer, -libre and -restricted.
+for s in "Fairy Bot Orchestra - Heaven can't wait" "Silver Note - Chasing Marks" "Silver Note - Sonic Rainboom VIP" \
+         "Systemabsturz - Verdächtig" "The Wasteland Wailers - Dare Master" "Shearer - Consequence of Dawn"; do
+    test -f "$src/$s/license.txt"
+    cp -R "$src/$s" "$dest/"
+    install -Dm644 "$src/$s/license.txt" "$pkgdir/usr/share/licenses/$name/$s.txt"
+done
+# the licences as recorded in NOTES.md
+grep -q 'creativecommons.org/licenses/by/4.0' "$dest/Silver Note - Chasing Marks/license.txt"
+grep -q 'cc0' "$dest/Systemabsturz - Verdächtig/license.txt"
+grep -q 'creativecommons.org/licenses/by-nc/3.0' "$dest/The Wasteland Wailers - Dare Master/license.txt"
+grep -q 'by-nc-sa/3.0' "$dest/Fairy Bot Orchestra - Heaven can't wait/license.txt"
+grep -q 'Noncommercial-Share Alike 2.0' "$dest/Shearer - Consequence of Dawn/license.txt"
+find "$dest" -type d -exec chmod 755 {} +
+find "$dest" -type f -exec chmod 644 {} +
+# performous looks in /usr/share/games/ultrastar/songs (and follows links), UltraStar Deluxe in /usr/share/ultrastardx/songs
+mkdir -p "$pkgdir/usr/share/games/ultrastar/songs"
+ln -s "../../../ultrastardx/songs/UltraStar Deluxe collection" "$pkgdir/usr/share/games/ultrastar/songs/UltraStar Deluxe collection"
+install -Dm644 "$pkgfiles/org.fenriros.songs.UltraStarCollection.metainfo.xml" \
+    "$pkgdir/usr/share/metainfo/org.fenriros.songs.UltraStarCollection.metainfo.xml"
+'''
