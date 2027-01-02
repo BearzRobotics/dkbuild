@@ -1,0 +1,34 @@
+# dktest: what audacity3-openvino-models-whisper-small-tdrz must do on an installed system (docs/dktest.md).
+# The OpenVINO encoder loads and runs on the CPU plugin (a silent mel spectrogram in, finite numbers out), and the
+# ggml model starts with whisper.cpp's file magic. The transcription itself runs inside Audacity.
+
+[[test]]
+name = "the Whisper small.en-tdrz encoder runs on the CPU"
+needs = ["openvino-python"]
+run = '''
+set -- /usr/lib/openvino-models/ggml-small.en-tdrz-encoder-openvino.xml
+python3 - "$@" <<'END'
+import sys
+import numpy as np
+import openvino as ov
+
+core = ov.Core()
+for xml in sys.argv[1:]:
+    compiled = core.compile_model(core.read_model(xml), "CPU")
+    request = compiled.create_infer_request()
+    for i in compiled.inputs:
+        request.set_tensor(i, ov.Tensor(np.zeros(list(i.shape), dtype=i.element_type.to_dtype())))
+    request.infer()
+    finite = all(np.isfinite(request.get_tensor(o).data).all() for o in compiled.outputs if o.element_type.is_real())
+    print(xml.split("/openvino-models/")[1], "runs" if finite else "gives NaN")
+END
+'''
+expect = "ggml-small.en-tdrz-encoder-openvino.xml runs"
+timeout = 600
+
+[[test]]
+name = "the ggml model is a whisper.cpp model"
+run = '''
+od -A n -t x1 -N 4 /usr/lib/openvino-models/ggml-small.en-tdrz.bin | tr -d ' '
+'''
+expect = "6c6d6767"

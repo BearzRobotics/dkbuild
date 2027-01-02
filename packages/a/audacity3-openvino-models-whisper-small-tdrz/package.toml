@@ -1,0 +1,28 @@
+# cf. NOTES.md
+name = "audacity3-openvino-models-whisper-small-tdrz"
+version = "0_git20240415"
+release = 1
+summary = "Whisper small.en with tinydiarize speaker-turn tokens (English only) for Audacity 3's OpenVINO transcription"
+license = "MIT"
+homepage = "https://huggingface.co/Intel/whisper.cpp-openvino-models"
+hostdeps = ["unzip"]
+rundeps = ["audacity3-openvino"]
+# data only: no tests, nothing to strip
+options = ["!check", "!strip"]
+
+source = [
+    # Intel/whisper.cpp-openvino-models at its latest commit; the zip holds the three files, no directory
+    { url = "https://huggingface.co/Intel/whisper.cpp-openvino-models/resolve/d0c3075c40e4938fb2a4cccfc91704106d3e7d12/ggml-small.en-tdrz-models.zip", sha256 = "ea825cb105e48aa0796e332c93827339dd60aa1a61633df14bb6611bcef26b95", unpack = false, name = "ggml-small.en-tdrz-models.zip" },
+]
+
+install = '''
+dest="$pkgdir/usr/lib/openvino-models"
+mkdir -p "$dest"
+unzip -q /build/sources/ggml-small.en-tdrz-models.zip -d "$dest"
+for f in ggml-small.en-tdrz.bin ggml-small.en-tdrz-encoder-openvino.xml ggml-small.en-tdrz-encoder-openvino.bin; do
+    test -f "$dest/$f"
+done
+test "$(find "$dest" -type f | wc -l)" -eq 3
+chmod 644 "$dest"/*
+install -Dm644 "$pkgfiles/org.fenriros.audacity3.openvino.WhisperSmallTdrz.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.audacity3.openvino.WhisperSmallTdrz.metainfo.xml"
+'''

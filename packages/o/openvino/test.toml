@@ -1,0 +1,82 @@
+# dktest: what openvino must do on an installed system (docs/dktest.md). Run with `dktest openvino`.
+# A model small enough to write by hand (IR: one ReLU) runs on the CPU plugin through benchmark_app; the Python API
+# builds a model in memory, runs it on the CPU and checks the numbers, and saves and reads it back through the IR
+# frontend.
+
+[[test]]
+name = "benchmark_app runs an IR model on the CPU plugin"
+run = '''
+cat > relu.xml <<'END'
+<?xml version="1.0"?>
+<net name="relu" version="11">
+	<layers>
+		<layer id="0" name="input" type="Parameter" version="opset1">
+			<data shape="1,8" element_type="f32" />
+			<output>
+				<port id="0" precision="FP32" names="input">
+					<dim>1</dim>
+					<dim>8</dim>
+				</port>
+			</output>
+		</layer>
+		<layer id="1" name="relu" type="ReLU" version="opset1">
+			<input>
+				<port id="0" precision="FP32">
+					<dim>1</dim>
+					<dim>8</dim>
+				</port>
+			</input>
+			<output>
+				<port id="1" precision="FP32" names="output">
+					<dim>1</dim>
+					<dim>8</dim>
+				</port>
+			</output>
+		</layer>
+		<layer id="2" name="output" type="Result" version="opset1">
+			<input>
+				<port id="0" precision="FP32">
+					<dim>1</dim>
+					<dim>8</dim>
+				</port>
+			</input>
+		</layer>
+	</layers>
+	<edges>
+		<edge from-layer="0" from-port="0" to-layer="1" to-port="0" />
+		<edge from-layer="1" from-port="1" to-layer="2" to-port="0" />
+	</edges>
+</net>
+END
+# no relu.bin: a model without constants needs no weights file (the IR frontend skips a missing one)
+benchmark_app -m relu.xml -d CPU -api sync -niter 16 -hint none > out 2>&1 || { cat out; exit 1; }
+grep -o 'Count: *[0-9]* iterations' out | tr -s ' '
+'''
+expect = "Count: 16 iterations"
+timeout = 120
+
+[[test]]
+name = "the Python API runs a model on the CPU and reads back its IR"
+needs = ["openvino-python"]
+run = '''
+python3 - <<'END'
+import numpy as np
+import openvino as ov
+import openvino.opset13 as ops
+
+x = ops.parameter([2, 3], ov.Type.f32, name="x")
+model = ov.Model([ops.relu(ops.add(x, ops.constant(np.float32(1))))], [x], "t")
+core = ov.Core()
+print("CPU" in core.available_devices)
+out = core.compile_model(model, "CPU")(np.array([[-3, -2, -1], [0, 1, 2]], dtype=np.float32))[0]
+print(out.astype(int).tolist())
+ov.save_model(model, "t.xml")
+again = core.compile_model(core.read_model("t.xml"), "CPU")(np.full((2, 3), 2, dtype=np.float32))[0]
+print(again.astype(int).tolist())
+END
+'''
+expect = '''
+True
+[[0, 0, 0], [1, 2, 3]]
+[[3, 3, 3], [3, 3, 3]]'''
+timeout = 120

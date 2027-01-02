@@ -1,0 +1,184 @@
+# cf. NOTES.md
+name = "openvino"
+version = "2026.5.1"
+release = 1
+summary = "OpenVINO: run neural network models on CPUs and Intel GPUs (runtime, plugins, frontends)"
+license = "Apache-2.0"
+homepage = "https://docs.openvino.ai"
+archs = ["x86_64"]
+hostdeps = ["cmake", "ninja", "pkgconf", "python", "protobuf"]
+builddeps = ["onetbb-devel", "pugixml-devel", "protobuf-devel", "abseil-cpp-devel", "snappy-devel", "ocl-icd-devel", "opencl-headers-devel", "opencl-clhpp-devel", "nlohmann-json-devel", "rapidjson", "python-devel", "python-pybind11-devel", "zlib-ng-compat-devel", "linux-headers"]
+options = ["!check", "!lto", "jobs:8"]
+
+source = [
+    { url = "https://github.com/openvinotoolkit/openvino/archive/refs/tags/2026.5.1.tar.gz", sha256 = "0321ace1d8a8e91b1e018cdf8df99ba142cca33ec1d36cddeb7236c081c50878" },
+    # The tag archive has its git submodules empty. These are the commits the tag 2026.5.1 records for the ones this
+    # build uses (gh api repos/openvinotoolkit/openvino/contents/<path>?ref=2026.5.1); the others come from the system
+    # or are not built (NOTES.md).
+    # src/plugins/intel_cpu/thirdparty/onednn: Intel's oneDNN fork for the CPU plugin
+    { url = "https://github.com/openvinotoolkit/oneDNN/archive/12bc410b707814ea1e9082094cb2e930c9e6c319.tar.gz", sha256 = "461bd8b66e4f2bc1e9863a602607825a6b73828acfbfb167906650f805e914ab", unpack = false, name = "onednn-12bc410b707814ea1e9082094cb2e930c9e6c319.tar.gz" },
+    # src/plugins/intel_cpu/thirdparty/mlas
+    { url = "https://github.com/openvinotoolkit/mlas/archive/d1bc25ec4660cddd87804fcf03b2411b5dfb2e94.tar.gz", sha256 = "0a44fbfd4b13e8609d66ddac4b11a27c90c1074cde5244c91ad197901666004c", unpack = false, name = "mlas-d1bc25ec4660cddd87804fcf03b2411b5dfb2e94.tar.gz" },
+    # src/plugins/intel_gpu/thirdparty/onednn_gpu: upstream oneDNN for the GPU plugin
+    { url = "https://github.com/oneapi-src/oneDNN/archive/ea401d0eac9f4b7abb2fc52a38eb59bc17fe6067.tar.gz", sha256 = "d9526e3a127c12ad7b1419234125ea445dc62241f335a8ff21789e28802a9837", unpack = false, name = "onednn-gpu-ea401d0eac9f4b7abb2fc52a38eb59bc17fe6067.tar.gz" },
+    # src/plugins/intel_gpu/thirdparty/TernOCL: OpenCL kernels the GPU plugin embeds
+    { url = "https://github.com/libxsmm/TernOCL/archive/43ce83e1cdec77ecf83bf5680b1d4393d1b1e7e6.tar.gz", sha256 = "3788438366201dfa83e9b5a3c574fcb2f19a4f7b7fc46930a522a402f1d560b8", unpack = false, name = "TernOCL-43ce83e1cdec77ecf83bf5680b1d4393d1b1e7e6.tar.gz" },
+    # thirdparty/xbyak (header-only JIT assembler; not packaged)
+    { url = "https://github.com/herumi/xbyak/archive/431abd865e70a46d56f5aa0e1f87572decb60169.tar.gz", sha256 = "3d80df7150abaa2103a0c50bbc3e2a100fd7866b3c90e9608783c0a5c785bbe8", unpack = false, name = "xbyak-431abd865e70a46d56f5aa0e1f87572decb60169.tar.gz" },
+    # thirdparty/ittapi/ittapi (not packaged)
+    { url = "https://github.com/intel/ittapi/archive/ca45fef1a12cef3316e6ff362a4d36571270e392.tar.gz", sha256 = "62a0802b8680c2dbd6947bf7f020290ea9a7f0b523a846eb189759db956cd44a", unpack = false, name = "ittapi-ca45fef1a12cef3316e6ff362a4d36571270e392.tar.gz" },
+    # thirdparty/onnx/onnx: ONNX 1.2x, built static into the ONNX frontend (no system ONNX C++ library)
+    { url = "https://github.com/onnx/onnx/archive/2bb50465112feca9003e1ed654d77f01ff1415ca.tar.gz", sha256 = "fc8cd173cd3a942eb30cb04a95b10d91d9d7d86f6d34222cb931021129075d03", unpack = false, name = "onnx-2bb50465112feca9003e1ed654d77f01ff1415ca.tar.gz" },
+    # thirdparty/flatbuffers/flatbuffers: for the TensorFlow Lite frontend (flatbuffers is not packaged)
+    { url = "https://github.com/google/flatbuffers/archive/595bf0007ab1929570c7671f091313c8fc20644e.tar.gz", sha256 = "987300083ec1f1b095d5596ef8fb657ba46c45d786bc866a5e9029d7590a5e48", unpack = false, name = "flatbuffers-595bf0007ab1929570c7671f091313c8fc20644e.tar.gz" },
+    # thirdparty/gflags/gflags and thirdparty/zlib/zlib: the samples (benchmark_app) build them static, unconditionally
+    { url = "https://github.com/gflags/gflags/archive/8f30ebfb2b206a8bd3a97ffe3b59009a952343e6.tar.gz", sha256 = "783ee641aeab481d82670007db153a3061e140b8388dc499d07005b1e57991a8", unpack = false, name = "gflags-8f30ebfb2b206a8bd3a97ffe3b59009a952343e6.tar.gz" },
+    { url = "https://github.com/madler/zlib/archive/51b7f2abdade71cd9bb0e7a373ef2610ec6f9daf.tar.gz", sha256 = "d9e270d46252734aa49770fbc544125391617956266f220bd63216c834f3a522", unpack = false, name = "zlib-51b7f2abdade71cd9bb0e7a373ef2610ec6f9daf.tar.gz" },
+]
+
+setup = '''
+# The submodules where a git checkout of the tag has them
+for s in \
+    src/plugins/intel_cpu/thirdparty/onednn:onednn-12bc410b707814ea1e9082094cb2e930c9e6c319 \
+    src/plugins/intel_cpu/thirdparty/mlas:mlas-d1bc25ec4660cddd87804fcf03b2411b5dfb2e94 \
+    src/plugins/intel_gpu/thirdparty/onednn_gpu:onednn-gpu-ea401d0eac9f4b7abb2fc52a38eb59bc17fe6067 \
+    src/plugins/intel_gpu/thirdparty/TernOCL:TernOCL-43ce83e1cdec77ecf83bf5680b1d4393d1b1e7e6 \
+    thirdparty/xbyak:xbyak-431abd865e70a46d56f5aa0e1f87572decb60169 \
+    thirdparty/ittapi/ittapi:ittapi-ca45fef1a12cef3316e6ff362a4d36571270e392 \
+    thirdparty/onnx/onnx:onnx-2bb50465112feca9003e1ed654d77f01ff1415ca \
+    thirdparty/flatbuffers/flatbuffers:flatbuffers-595bf0007ab1929570c7671f091313c8fc20644e \
+    thirdparty/gflags/gflags:gflags-8f30ebfb2b206a8bd3a97ffe3b59009a952343e6 \
+    thirdparty/zlib/zlib:zlib-51b7f2abdade71cd9bb0e7a373ef2610ec6f9daf; do
+    d=${s%%:*}
+    mkdir -p "$d"
+    test -z "$(ls -A "$d")"
+    tar -xzf "/build/sources/${s#*:}.tar.gz" --no-same-owner --strip-components=1 -C "$d"
+done
+test -f src/plugins/intel_cpu/thirdparty/onednn/include/oneapi/dnnl/dnnl.h
+test -f src/plugins/intel_cpu/thirdparty/mlas/inc/mlas.h
+test -f src/plugins/intel_gpu/thirdparty/onednn_gpu/CMakeLists.txt
+test -f src/plugins/intel_gpu/thirdparty/TernOCL/int2_fp16_upcvt/int2_fp16_upcvt.cl
+test -f thirdparty/xbyak/xbyak/xbyak.h
+test -f thirdparty/onnx/onnx/onnx/onnx.in.proto
+test -f thirdparty/flatbuffers/flatbuffers/include/flatbuffers/flatbuffers.h
+
+# CPACK_GENERATOR=CONDA-FORGE: upstream's layout for distributions that ship their own dependencies
+# (cmake/developer_package/packaging/common-libraries.cmake): libraries in /usr/lib, plugins in
+# /usr/lib/openvino-<version>, CMake files in /usr/lib/cmake/openvino<version>, the Python package (installed
+# below, by component) in /usr/lib/python3.X/site-packages, no setupvars or install_dependencies scripts.
+# System libraries wherever upstream offers the switch (NOTES.md). Turned off, each for a reason:
+#   ENABLE_INTEL_NPU: the plugin drives Intel's NPU (Core Ultra) through Level Zero and Intel's NPU user-mode
+#     driver, neither of which is in the tree (NOTES.md);
+#   ENABLE_TBBBIND_2_5: upstream downloads it as a prebuilt glibc binary (cmake/dependencies.cmake);
+#   ENABLE_JS: the Node.js addon fetches node-api headers at configure time (FetchContent) and is installed only
+#     for npm;
+#   ENABLE_TESTS, the style checks and warnings as errors: development only.
+# DNNL_ARCH_OPT_FLAGS="": oneDNN builds with -msse4.1 unless told otherwise; its own documentation says
+# distributions pass "" (cmake/options.cmake). Its kernels are chosen at run time (JIT), so nothing is lost.
+# ENABLE_SSE42/AVX2/AVX512F stay on: those files are compiled per ISA and chosen at run time (cross_compiled_func).
+%cmake \
+    -DCPACK_GENERATOR=CONDA-FORGE \
+    -DCMAKE_COMPILE_WARNING_AS_ERROR=OFF \
+    -DENABLE_CLANG_FORMAT=OFF \
+    -DENABLE_NCC_STYLE=OFF \
+    -DENABLE_CPPLINT=OFF \
+    -DENABLE_TESTS=OFF \
+    -DENABLE_SAMPLES=ON \
+    -DENABLE_JS=OFF \
+    -DENABLE_PYTHON=ON \
+    -DENABLE_WHEEL=OFF \
+    -DENABLE_PYTHON_PACKAGING=OFF \
+    -DENABLE_INTEL_CPU=ON \
+    -DENABLE_INTEL_GPU=ON \
+    -DENABLE_ONEDNN_FOR_GPU=ON \
+    -DENABLE_INTEL_NPU=OFF \
+    -DENABLE_AUTO=ON \
+    -DENABLE_MULTI=ON \
+    -DENABLE_AUTO_BATCH=ON \
+    -DENABLE_HETERO=ON \
+    -DENABLE_TEMPLATE=ON \
+    -DENABLE_PROXY=ON \
+    -DENABLE_OV_IR_FRONTEND=ON \
+    -DENABLE_OV_ONNX_FRONTEND=ON \
+    -DENABLE_OV_PADDLE_FRONTEND=ON \
+    -DENABLE_OV_TF_FRONTEND=ON \
+    -DENABLE_OV_TF_LITE_FRONTEND=ON \
+    -DENABLE_OV_PYTORCH_FRONTEND=ON \
+    -DENABLE_OV_JAX_FRONTEND=ON \
+    -DENABLE_OV_GGUF_FRONTEND=ON \
+    -DTHREADING=TBB_ADAPTIVE \
+    -DENABLE_TBBBIND_2_5=OFF \
+    -DENABLE_SYSTEM_TBB=ON \
+    -DENABLE_SYSTEM_PUGIXML=ON \
+    -DENABLE_SYSTEM_PROTOBUF=ON \
+    -DProtobuf_USE_STATIC_LIBS=OFF \
+    -DENABLE_SYSTEM_SNAPPY=ON \
+    -DENABLE_SYSTEM_OPENCL=ON \
+    -DENABLE_SYSTEM_FLATBUFFERS=OFF \
+    -DENABLE_SYSTEM_LEVEL_ZERO=OFF \
+    -DDNNL_ARCH_OPT_FLAGS=
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+%cmake_install
+pyver=$(python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])')
+# The Python API (openvino, with its frontend modules), the model converter ovc and the Python benchmark tool:
+# components the CONDA-FORGE layout leaves out of the default install, in /usr/lib/python3.X/site-packages.
+for c in "pyopenvino_python$pyver" ovc benchmark_app; do
+    DESTDIR="$pkgdir" cmake --install build --strip --component "$c"
+done
+site="$pkgdir/usr/lib/python$pyver/site-packages"
+test -f "$site/openvino/__init__.py"
+test -n "$(find "$site/openvino" -maxdepth 1 -name '_pyopenvino*.so')"
+test -f "$site/openvino/tools/ovc/__main__.py"
+# Telemetry: openvino-telemetry (thirdparty/telemetry, sent to Google Analytics after an opt-in question) is not
+# shipped; ovc then uses its own stub (openvino/tools/ovc/telemetry_utils.py: `except ImportError`).
+test -z "$(find "$site" -maxdepth 1 -name 'openvino_telemetry*')"
+# Metadata, so that importlib.metadata.version("openvino") works (ovc and optimum-intel ask for it); pip's
+# setup.py would write it, this build does not run it.
+d="$site/openvino-$version.dist-info"
+mkdir -p "$d"
+printf 'Metadata-Version: 2.1\nName: openvino\nVersion: %s\nSummary: OpenVINO(TM) Runtime\nLicense: Apache-2.0\n' "$version" > "$d/METADATA"
+printf 'dkbuild\n' > "$d/INSTALLER"
+# the command-line tools the wheel's entry points would make
+install -d "$pkgdir/usr/bin"
+printf '#!/bin/sh\nexec python3 -m openvino.tools.ovc "$@"\n' > "$pkgdir/usr/bin/ovc"
+chmod 755 "$pkgdir/usr/bin/ovc"
+
+out=$(find bin -type d -path '*/intel64/Release' | head -n 1)
+test -n "$out"
+# The C++ samples are built (ov_samples) but only installed as sources; benchmark_app is the one users run
+# (measure a model on a device). The Python benchmark tool is reachable as `python3 -m openvino.tools.benchmark.main`.
+install -m755 "$out/benchmark_app" "$pkgdir/usr/bin/benchmark_app"
+# The template plugin (a reference plugin for plugin writers; it runs models with the reference
+# implementations) is built but installed only with the tests: beside the others, for core.register_plugin().
+install -m755 "$out/libopenvino_template_plugin.so" "$pkgdir/usr/lib/openvino-$version/"
+
+test -f "$pkgdir/usr/lib/openvino-$version/libopenvino_intel_cpu_plugin.so"
+test -f "$pkgdir/usr/lib/openvino-$version/libopenvino_intel_gpu_plugin.so"
+test -f "$pkgdir/usr/lib/openvino-$version/libopenvino_auto_plugin.so"
+test -f "$pkgdir/usr/lib/openvino-$version/libopenvino_hetero_plugin.so"
+for f in libopenvino libopenvino_c libopenvino_onnx_frontend libopenvino_ir_frontend libopenvino_tensorflow_lite_frontend; do
+    test -f "$pkgdir/usr/lib/$f.so.$version"
+done
+test -f "$pkgdir/usr/lib/pkgconfig/openvino.pc"
+test -d "$pkgdir/usr/lib/cmake/openvino$version"
+# nothing in the archive layout's directories
+test ! -e "$pkgdir/usr/runtime" && test ! -e "$pkgdir/usr/python" && test ! -e "$pkgdir/usr/setupvars.sh"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/openvino/LICENSE"
+for f in licensing/third-party-programs.txt licensing/runtime-third-party-programs.txt licensing/onednn_third-party-programs.txt; do
+    install -Dm644 "$f" "$pkgdir/usr/share/licenses/openvino/${f#licensing/}"
+done
+'''
+
+# Intel GPUs through OpenCL; needs an OpenCL driver for the GPU (NOTES.md)
+[subpackages.intel-gpu]
+summary = "OpenVINO GPU plugin (Intel graphics, through OpenCL)"
+paths = ["/usr/lib/openvino-*/libopenvino_intel_gpu_plugin.so"]
+
+[subpackages.python]
+summary = "OpenVINO Python API, the model converter (ovc) and the Python benchmark tool"
+paths = ["/usr/lib/python3*", "/usr/bin/ovc"]
+depends = ["python", "python-numpy"]

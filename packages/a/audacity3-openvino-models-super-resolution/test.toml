@@ -1,0 +1,39 @@
+# dktest: what audacity3-openvino-models-super-resolution must do on an installed system (docs/dktest.md).
+# The small networks load and run on the CPU plugin (zeros in, finite numbers out); the big ones load. The effect
+# itself runs inside Audacity.
+
+[[test]]
+name = "the AudioSR networks load and the small ones run on the CPU"
+needs = ["openvino-python"]
+run = '''
+set -- /usr/lib/openvino-models/audiosr/quant_conv.xml /usr/lib/openvino-models/audiosr/post_quant_conv.xml
+python3 - "$@" <<'END'
+import sys
+import numpy as np
+import openvino as ov
+
+core = ov.Core()
+for xml in sys.argv[1:]:
+    compiled = core.compile_model(core.read_model(xml), "CPU")
+    request = compiled.create_infer_request()
+    for i in compiled.inputs:
+        request.set_tensor(i, ov.Tensor(np.zeros(list(i.shape), dtype=i.element_type.to_dtype())))
+    request.infer()
+    finite = all(np.isfinite(request.get_tensor(o).data).all() for o in compiled.outputs if o.element_type.is_real())
+    print(xml.split("/openvino-models/")[1], "runs" if finite else "gives NaN")
+END
+python3 - <<'END'
+import openvino as ov
+core = ov.Core()
+for f in ("audiosr_encoder", "audiosr_decoder", "vae_feature_extract", "vocoder", "basic/ddpm"):
+    core.read_model("/usr/lib/openvino-models/audiosr/%s.xml" % f)
+print("all load")
+END
+test "$(stat -c %s /usr/lib/openvino-models/audiosr/mel_24000_cpu.raw)" = 1049600 && echo "mel filter bank"
+'''
+expect = '''
+audiosr/quant_conv.xml runs
+audiosr/post_quant_conv.xml runs
+all load
+mel filter bank'''
+timeout = 600

@@ -1,0 +1,25 @@
+# cf. NOTES.md
+name = "audacity3-openvino-models-noise-suppression"
+version = "2023.0"
+release = 1
+summary = "Open Model Zoo noise-suppression-denseunet-ll-0001 model for Audacity 3's OpenVINO effects"
+license = "Apache-2.0"
+homepage = "https://github.com/openvinotoolkit/open_model_zoo/tree/master/models/intel/noise-suppression-denseunet-ll-0001"
+rundeps = ["audacity3-openvino"]
+# data only: no tests, nothing to strip
+options = ["!check", "!strip"]
+
+source = [
+    # Open Model Zoo 2023.0 (the release the module's build guide downloads), FP16
+    { url = "https://storage.openvinotoolkit.org/repositories/open_model_zoo/2023.0/models_bin/1/noise-suppression-denseunet-ll-0001/FP16/noise-suppression-denseunet-ll-0001.xml", sha256 = "89116a01cc59f7ac3f1f1365c851e47c9089fd33ca86712c30dc1f0ee7d14803", unpack = false },
+    { url = "https://storage.openvinotoolkit.org/repositories/open_model_zoo/2023.0/models_bin/1/noise-suppression-denseunet-ll-0001/FP16/noise-suppression-denseunet-ll-0001.bin", sha256 = "da59b41a656b2948a4b45580b4870614d2dfa071a7566555aea4547423888e08", unpack = false },
+]
+
+install = '''
+dest="$pkgdir/usr/lib/openvino-models"
+for e in xml bin; do
+    install -Dm644 /build/sources/noise-suppression-denseunet-ll-0001.$e "$dest/noise-suppression-denseunet-ll-0001.$e"
+done
+grep -q '<net name=' "$dest/noise-suppression-denseunet-ll-0001.xml"
+install -Dm644 "$pkgfiles/org.fenriros.audacity3.openvino.DenseUNet.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.audacity3.openvino.DenseUNet.metainfo.xml"
+'''

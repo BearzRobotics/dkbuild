@@ -45,7 +45,7 @@ doc/audacity and locale/*/LC_MESSAGES/audacity.mo. Here:
 |---|---|---|
 | /usr/bin/audacity | /usr/bin/audacity3 | `AUDACITY_NAME` (sed in CMakeLists.txt; upstream's own switch) |
 | /usr/lib/audacity (libraries, RPATH) | /usr/lib/audacity3 | sed `_PKGLIB` |
-| /usr/lib/audacity/modules | /usr/lib/audacity3/modules | follows `_PKGLIB`; found at run time through `LowerCaseAppNameInPath` (sed) |
+| /usr/lib/audacity/modules | /usr/lib/audacity3/modules | follows `_PKGLIB`; found at run time beside Audacity's libraries (below) |
 | /usr/share/audacity (nyquist, plug-ins) | /usr/share/audacity3 | sed `_PKGDATA`; found through `AUDACITY_NAME` |
 | /usr/share/doc/audacity | /usr/share/doc/audacity3 | `AUDACITY_NAME` |
 | audacity.desktop | org.audacityteam.Audacity3.desktop (Name=Audacity 3, Exec …audacity3 %F, Icon=audacity3) | mv + sed; Exec/Icon from `AUDACITY_NAME` |
@@ -76,13 +76,67 @@ users), both use it. Settings from another distribution's Audacity 3 in ~/.confi
 (copy them to ~/.config/audacity3). Temporary project files: Audacity 3's default is /var/tmp/audacity-$USER,
 Audacity 4 keeps its own under its Qt data directory (SessionData).
 
+## Where the modules are found
+
+`ModuleManager::FindModules` looks in `<dir>/modules` for every directory of `FileNames::AudacityPathList()`. The
+one that holds them is the directory of Audacity's own libraries (`GetLibraryPath()`, dladdr of lib-files:
+/usr/lib/audacity3), so /usr/lib/audacity3/modules. `FileNames::ModulesDir()` is in that list too, but it is not
+that directory: it is `BaseDir()/modules`, and on Linux `BaseDir()` is the parent of wxStandardPaths' plugins
+directory (`wxFileName("/usr/lib/audacity3").GetPath()`), so /usr/lib/modules, which does not exist and is not
+used. The same `BaseDir()` is why Intel's module reads its models from /usr/lib/openvino-models (below).
+
+## Intel's OpenVINO AI module (audacity3-openvino)
+
+[openvino-plugins-ai-audacity](https://github.com/intel/openvino-plugins-ai-audacity) v3.7.1-R4.2 (2024-12-20,
+the latest release; GPL-3.0-only): `mod-openvino`, an Audacity module with AI effects that run on the CPU (or an
+Intel GPU) through OpenVINO: Music Separation (Demucs v4), Noise Suppression (DeepFilterNet 2/3,
+noise-suppression-denseunet-ll-0001), Whisper Transcription (whisper.cpp with the OpenVINO encoder; labels),
+Super Resolution (AudioSR) and Music Generation (MusicGen). Built here, in Audacity's tree, as upstream's Linux
+build does (copy `mod-openvino` to modules/, `add_subdirectory(mod-openvino)` after the module folders), and split
+into the subpackage `audacity3-openvino`: the rest of Audacity 3 does not depend on it.
+
+- Against 3.7.9: the release is written for 3.7.1. Every Audacity header it includes is the same in 3.7.9 or has
+  only additions (ShuttleGui.h: AddGradientButton; BasicUI.h: ProcessIdle; LabelTrack.h: podcast chapters, a
+  defaulted parameter of Export); modules/CMakeLists.txt is unchanged. Upstream's development branch (`next`,
+  R5, model manager, OpenVINO GenAI, MusicGen removed) has no release: not used.
+- Dependencies: openvino (C++ runtime; the CPU plugin is loaded with dlopen, so the subpackage depends on
+  `openvino`), libtorch from the pytorch package (`find_package(Torch)` from site-packages/torch/share/cmake; the
+  module gets an rpath to site-packages/torch/lib), whisper.cpp 1.9.6 with its OpenVINO encoder, built in this recipe
+  (below), OpenCL (ocl-icd, opencl-clhpp).
+- whisper.cpp: a second source, the same release as packages/w/whisper.cpp, built in `setup` (Audacity's configure,
+  which follows, looks for it) with `WHISPER_OPENVINO=ON`, static and position-independent, CPU backend only at the
+  baseline x86-64 level, no OpenMP, into /build/whisper-openvino; only mod-openvino links it (libwhisper.a, then
+  libggml, libggml-cpu, libggml-base, appended to its link). Nothing of it is installed but its licence. Why not the
+  whisper.cpp package: ffmpeg links that one, and with OpenVINO in it every ffmpeg-libs install would pull in
+  openvino and whisper.cpp would wait for the openvino build (the maintainer's decision, 2027-01-01). Upstream pins
+  whisper.cpp 1.5.4; 1.9.6 has every call and field the module uses except `whisper_full_params.speed_up` (removed
+  in 1.6.0; the module always sets it to false), whose assignment a sed removes. The decoder runs in ggml at the
+  baseline level (SSE2): slower than the package's per-CPU backends, but the encoder, the heavy part, runs in
+  OpenVINO, which dispatches by CPU itself.
+  openvino-tokenizers is not needed: only MusicGen loads it (`libopenvino_tokenizers.so`, at run time), and the
+  MusicGen models are not packaged.
+- Models: `BaseDir()/openvino-models`, and on Linux `FileNames::BaseDir()` is the directory above
+  wxStandardPaths' plugins directory (`/usr/lib/audacity3` → `/usr/lib`; upstream's guide copies them to
+  /usr/local/lib/openvino-models for its /usr/local build). So the model packages install /usr/lib/openvino-models:
+  audacity3-openvino-models-demucs, -deepfilternet, -noise-suppression, -whisper-base, -whisper-small,
+  -whisper-small-tdrz, -super-resolution. An effect lists only the models it finds. Compiled-model caches go to
+  ~/.local/share/audacity3/openvino-model-cache.
+- MusicGen: its models (Intel/musicgen-static-openvino) are CC-BY-NC-4.0, not free: not packaged. The effect
+  stays in the module and finds no model.
+- Default off: a new module is "New" in Preferences > Modules and is loaded only once the user enables it and
+  restarts Audacity (upstream behaviour, kept).
+- The python version is part of the rpath (/usr/lib/python3.X/site-packages/torch/lib): a new python3 minor
+  version needs pytorch and audacity3 rebuilt together.
+
 ## Source changes
 
 All in `setup`, each followed by a check: `AUDACITY_NAME`, `_PKGLIB`, `_PKGDATA` (CMakeLists.txt), the path
 lowering in lib-files/FileNames.cpp, and LoadLV2.cpp's `SUIL_MODULE_DIR`: upstream sets it to `PKGLIBDIR`, which its
 CMake copies from an undefined `_PKGLIBDIR`, so the variable is set to "" and suil (src/suil_internal.h) looks for
 "/libsuil_x11_in_gtk3.so": LV2 plugins with X11 interfaces open no window. The line is removed; the system suil
-uses its own module directory. VST3 SDK: `stdc++fs` removed from its link line (libc++ has std::filesystem built in).
+uses its own module directory. VST3 SDK: `stdc++fs` removed from its link line (libc++ has std::filesystem built in). mod-openvino: added to modules/CMakeLists.txt, the static
+whisper.cpp's ggml archives and an rpath to libtorch appended to its CMakeLists.txt, the `speed_up` assignment removed
+(above).
 
 ## Default audio
 
@@ -104,4 +158,6 @@ AudioIOBase.cpp, AudioSetupToolBar.cpp and DeviceManager.cpp; not run.) The desk
 
 ## History (newest first)
 
+- 3.7.9 r1 (2027-01-01, the user: start the OpenVINO chain for Audacity 3): Intel's OpenVINO module added as the
+  subpackage audacity3-openvino (not built yet, so no release bump). Not built.
 - 3.7.9 r1 (2027-01-01, the user: ship Audacity 3 beside 4): written. Not built.

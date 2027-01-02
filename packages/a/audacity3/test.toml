@@ -31,3 +31,21 @@ grep -x -e 'Name=Audacity 3' -e 'Exec=env GDK_BACKEND=x11 UBUNTU_MENUPROXY=0 aud
 expect = '''
 Name=Audacity 3
 Exec=env GDK_BACKEND=x11 UBUNTU_MENUPROXY=0 audacity3 %F'''
+
+[[test]]
+name = "the OpenVINO module is installed where Audacity 3 loads modules, with its libraries"
+needs = ["audacity3-openvino"]
+run = '''
+m=/usr/lib/audacity3/modules/mod-openvino.so
+test -f $m || { echo "missing $m"; exit 1; }
+# every library it links is found (libtorch through its rpath, Audacity's own through $ORIGIN/..; whisper.cpp is
+# linked in statically); symbols it takes
+# from the audacity3 program itself are reported as relocation errors by ldd and are not looked at
+ldd $m 2>&1 | grep 'Error loading shared library' && exit 1
+for l in libopenvino.so libtorch_cpu.so libc10.so; do
+    ldd $m | grep -q "$l" || echo "does not link $l"
+done
+ls /usr/lib/openvino-*/libopenvino_intel_cpu_plugin.so > /dev/null || echo "no CPU plugin"
+echo ok
+'''
+expect = "ok"

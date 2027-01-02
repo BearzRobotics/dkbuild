@@ -1,0 +1,26 @@
+# dktest: what audacity3-openvino-models-noise-suppression must do on an installed system (docs/dktest.md).
+# The model loads and runs on the CPU plugin (zeros in, finite numbers out); the module itself needs a display.
+
+[[test]]
+name = "the DenseUNet noise suppression model runs on the CPU"
+needs = ["openvino-python"]
+run = '''
+set -- /usr/lib/openvino-models/noise-suppression-denseunet-ll-0001.xml
+python3 - "$@" <<'END'
+import sys
+import numpy as np
+import openvino as ov
+
+core = ov.Core()
+for xml in sys.argv[1:]:
+    compiled = core.compile_model(core.read_model(xml), "CPU")
+    request = compiled.create_infer_request()
+    for i in compiled.inputs:
+        request.set_tensor(i, ov.Tensor(np.zeros(list(i.shape), dtype=i.element_type.to_dtype())))
+    request.infer()
+    finite = all(np.isfinite(request.get_tensor(o).data).all() for o in compiled.outputs if o.element_type.is_real())
+    print(xml.split("/openvino-models/")[1], "runs" if finite else "gives NaN")
+END
+'''
+expect = "noise-suppression-denseunet-ll-0001.xml runs"
+timeout = 300

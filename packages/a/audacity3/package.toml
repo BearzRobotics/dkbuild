@@ -6,7 +6,8 @@ summary = "Audio editor and recorder, the 3.x series (Vamp, LADSPA, macros, MIDI
 license = "GPL-3.0-only AND CC-BY-3.0"
 homepage = "https://www.audacityteam.org"
 hostdeps = ["cmake", "ninja", "pkgconf", "gettext"]
-builddeps = ["wxwidgets-devel", "gtk+3-devel", "libx11-devel", "alsa-lib-devel", "linux-headers", "portaudio-devel", "portmidi-devel", "libsndfile-devel", "soxr-devel", "lame-devel", "mpg123-devel", "libid3tag-devel", "wavpack-devel", "libogg-devel", "flac-devel", "opus-devel", "opusfile-devel", "libvorbis-devel", "twolame-devel", "soundtouch-devel", "vamp-plugin-sdk-devel", "lilv-devel", "suil-devel", "lv2", "serd-devel", "sord-devel", "sratom-devel", "zix-devel", "sqlite-devel", "libexpat-devel", "zlib-ng-compat-devel", "libpng-devel", "libjpeg-turbo-devel", "rapidjson", "util-linux-devel"]
+builddeps = ["wxwidgets-devel", "gtk+3-devel", "libx11-devel", "alsa-lib-devel", "linux-headers", "portaudio-devel", "portmidi-devel", "libsndfile-devel", "soxr-devel", "lame-devel", "mpg123-devel", "libid3tag-devel", "wavpack-devel", "libogg-devel", "flac-devel", "opus-devel", "opusfile-devel", "libvorbis-devel", "twolame-devel", "soundtouch-devel", "vamp-plugin-sdk-devel", "lilv-devel", "suil-devel", "lv2", "serd-devel", "sord-devel", "sratom-devel", "zix-devel", "sqlite-devel", "libexpat-devel", "zlib-ng-compat-devel", "libpng-devel", "libjpeg-turbo-devel", "rapidjson", "util-linux-devel",
+    "openvino-devel", "pytorch", "ocl-icd-devel", "opencl-headers-devel", "opencl-clhpp-devel"]
 # FFmpeg is opened with dlopen (libavformat.so.55 to .63), which the library scan does not see
 rundeps = ["ffmpeg-libs"]
 options = ["!check", "jobs:12"]
@@ -23,6 +24,11 @@ source = [
     { url = "https://codeload.github.com/steinbergmedia/vst3_cmake/tar.gz/2022b265cdbcd90b37294d3fb397f9766dbe4c06", sha256 = "d8bddb3d87d66b5078e803d271ef82ba51bc74f941e0ca8256e7145950db409e", unpack = false, name = "vst3_cmake-2022b265cdbcd90b37294d3fb397f9766dbe4c06.tar.gz" },
     # the manual for Help > Manual without a network (upstream's build downloads it only with audacity_package_manual)
     { url = "https://github.com/audacity/audacity-manual/releases/download/v3.7.9/audacity-manual-3.7.9.tar.gz", sha256 = "890a416172ddf6e34e6b2b49b062be3130202a4d5ad359c95d6d271118c5fb89", unpack = false, name = "audacity-manual-3.7.9.tar.gz" },
+    # Intel's OpenVINO AI module (GPL-3.0-only), latest release: built in Audacity's tree, shipped as audacity3-openvino
+    { url = "https://github.com/intel/openvino-plugins-ai-audacity/archive/refs/tags/v3.7.1-R4.2.tar.gz", sha256 = "552356179035fce459c11a679449a447057c182d76e89d5c3082b08f3d8c63e5" },
+    # whisper.cpp with its OpenVINO encoder, static, linked only into mod-openvino (the whisper.cpp package stays
+    # without OpenVINO: ffmpeg links it; NOTES.md). Same release as packages/w/whisper.cpp.
+    { url = "https://github.com/ggml-org/whisper.cpp/archive/refs/tags/v1.9.6.tar.gz", sha256 = "7ab15dc88022d2425ad94dcffd8abbf1b6d7018089b4e48d6b40780738e0b445" },
 ]
 
 setup = '''
@@ -58,9 +64,9 @@ sed -i -e 's|^   set( AUDACITY_NAME "audacity" )$|   set( AUDACITY_NAME "audacit
 grep -q '^   set( AUDACITY_NAME "audacity3" )$' CMakeLists.txt
 grep -q '^set( _PKGLIB "${_LIBDIR}/audacity3" )$' CMakeLists.txt
 grep -q '^set( _PKGDATA "${_DATADIR}/audacity3/" )$' CMakeLists.txt
-# At run time the modules (FileNames::ModulesDir), the resources and the manual are found from wxStandardPaths'
-# <prefix>/lib/Audacity and <prefix>/share/Audacity, whose last component this function lowers to "audacity": make it
-# the installed name, so that they are lib/audacity3/modules and share/audacity3/help/manual.
+# At run time the resources and the manual are found from wxStandardPaths' <prefix>/share/Audacity, whose last
+# component this function lowers to "audacity": make it the installed name, so that they are share/audacity3/...
+# (help/manual). The modules are not found through it (NOTES.md, "Where the modules are found").
 f=libraries/lib-files/FileNames.cpp
 sed -i 's|^      dir = dir.Left( nChars ) + "audacity";$|      dir = dir.Left( nChars ) + AUDACITY_NAME;|' $f
 grep -q '^      dir = dir.Left( nChars ) + AUDACITY_NAME;$' $f
@@ -72,6 +78,55 @@ grep -q 'set( PKGLIBDIR "${_PKGLIBDIR}" )' src/CMakeLists.txt
 test -z "$(grep -rn '_PKGLIBDIR' CMakeLists.txt cmake-proxies/cmake-modules)"
 sed -i '/^   wxSetEnv(wxT("SUIL_MODULE_DIR"), wxT(PKGLIBDIR));$/d' $f
 test -z "$(grep 'SUIL_MODULE_DIR' $f)"
+
+# Intel's OpenVINO AI module (openvino-plugins-ai-audacity v3.7.1-R4.2, NOTES.md): upstream's Linux build copies
+# mod-openvino into modules/ and adds it after the module folders (doc/build_doc/linux/README.md).
+cp -R /build/openvino-plugins-ai-audacity-3.7.1-R4.2/mod-openvino modules/
+sed -i '/^endforeach()$/a add_subdirectory(mod-openvino)' modules/CMakeLists.txt
+test "$(grep -c '^add_subdirectory(mod-openvino)$' modules/CMakeLists.txt)" = 1
+f=modules/mod-openvino/CMakeLists.txt
+# The module links whisper.cpp's static libwhisper.a (find_library in $WHISPERCPP_ROOTDIR/lib; the OpenVINO encoder,
+# an object library, is inside it), which needs ggml's archives after it; openvino again last, for the encoder.
+printf '\n%s\n' 'target_link_libraries(${TARGET} PRIVATE ${WHISPERCPP_ROOTDIR}/lib/libggml.a ${WHISPERCPP_ROOTDIR}/lib/libggml-cpu.a ${WHISPERCPP_ROOTDIR}/lib/libggml-base.a openvino::runtime)' >> $f
+grep -q '^target_link_libraries(${TARGET} PRIVATE ${WHISPERCPP_ROOTDIR}/lib/libggml.a ' $f
+# libtorch is in site-packages/torch/lib (the pytorch package), outside the loader's path: the module gets an rpath
+# to it beside Audacity's own ($ORIGIN, set by audacity_module)
+printf '\n%s\n' 'set_property(TARGET ${TARGET} APPEND PROPERTY INSTALL_RPATH "${LIBTORCH_ROOTDIR}/lib")' >> $f
+grep -q '^set_property(TARGET ${TARGET} APPEND PROPERTY INSTALL_RPATH "${LIBTORCH_ROOTDIR}/lib")$' $f
+# The module is written for whisper.cpp 1.5.4; the tree's 1.9.6 has every call and field it uses except
+# whisper_full_params.speed_up, removed in whisper.cpp 1.6.0. The module always sets it to false (OVWhisperTranscription.cpp).
+f=modules/mod-openvino/OVWhisperTranscription.cpp
+grep -q '^   bool speed_up = false;$' $f
+sed -i '/^      wparams.speed_up = params.speed_up;$/d' $f
+test -z "$(grep 'wparams.speed_up' $f)"
+# whisper.cpp 1.9.6 with WHISPER_OPENVINO, built here because Audacity's configure (below) looks for it: static and
+# position-independent (it goes into the module), CPU backend only at the baseline x86-64 level (as the whisper.cpp
+# package's static build; the encoder, the heavy part, runs in OpenVINO), no OpenMP (ggml's own threads). Nothing of
+# it is installed: the archives and headers go to a private prefix in /build that only the module's link reads.
+WHISPERCPP_ROOTDIR=/build/whisper-openvino
+(
+    cd /build/whisper.cpp-1.9.6 || exit 1
+    cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+        -DBUILD_SHARED_LIBS=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+        -DWHISPER_OPENVINO=ON \
+        -DGGML_NATIVE=OFF -DGGML_BACKEND_DL=OFF -DGGML_OPENMP=OFF \
+        -DGGML_AVX=OFF -DGGML_AVX2=OFF -DGGML_AVX512=OFF -DGGML_FMA=OFF -DGGML_F16C=OFF -DGGML_BMI2=OFF \
+        -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_EXAMPLES=OFF -DWHISPER_BUILD_SERVER=OFF
+    cmake --build build
+) || exit 1
+mkdir -p "$WHISPERCPP_ROOTDIR/lib" "$WHISPERCPP_ROOTDIR/include"
+find /build/whisper.cpp-1.9.6/build -name '*.a' -exec cp {} "$WHISPERCPP_ROOTDIR/lib/" \;
+cp /build/whisper.cpp-1.9.6/include/whisper.h /build/whisper.cpp-1.9.6/ggml/include/*.h "$WHISPERCPP_ROOTDIR/include/"
+for a in whisper ggml ggml-cpu ggml-base; do
+    test -f "$WHISPERCPP_ROOTDIR/lib/lib$a.a"
+done
+test -f "$WHISPERCPP_ROOTDIR/include/ggml.h"
+# the encoder is in libwhisper.a (WHISPER_OPENVINO took effect; without it the name appears nowhere in the archive)
+grep -qa whisper_openvino_init "$WHISPERCPP_ROOTDIR/lib/libwhisper.a"
+# where the module's CMakeLists.txt looks for libtorch (find_package(Torch)) and whisper.cpp
+LIBTORCH_ROOTDIR=$(echo /usr/lib/python3*/site-packages/torch)
+test -f "$LIBTORCH_ROOTDIR/share/cmake/Torch/TorchConfig.cmake"
+export LIBTORCH_ROOTDIR WHISPERCPP_ROOTDIR
 
 # libc++ does not include <algorithm>, <vector>, <memory> and the like on the way, as libstdc++ does; the audacity
 # recipe (Audacity 4, whose au3 part is this code) needed one header after another. Include the common ones in every
@@ -162,11 +217,23 @@ test ! -e "$pkgdir/usr/lib/audacity"
 test ! -e audacity
 test -d audacity3/nyquist && test -d audacity3/plug-ins
 test -f "$pkgdir/usr/lib/audacity3/modules/mod-script-pipe.so"
+test -f "$pkgdir/usr/lib/audacity3/modules/mod-openvino.so"
 cd "$src" || exit 1
 install -Dm644 LICENSE.txt "$pkgdir/usr/share/licenses/audacity3/LICENSE.txt"
 install -Dm644 /build/vst3sdk-3.7.12_build_20/LICENSE.txt "$pkgdir/usr/share/licenses/audacity3/VST3-SDK-LICENSE.txt"
+install -Dm644 /build/openvino-plugins-ai-audacity-3.7.1-R4.2/LICENSE.txt "$pkgdir/usr/share/licenses/audacity3/openvino-plugins-ai-audacity-LICENSE.txt"
+install -Dm644 /build/whisper.cpp-1.9.6/LICENSE "$pkgdir/usr/share/licenses/audacity3/whisper.cpp-LICENSE"
+install -Dm644 "$pkgfiles/org.fenriros.audacity3.OpenVINO.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.audacity3.OpenVINO.metainfo.xml"
 '''
 
 [subpackages.manual]
 summary = "Audacity 3 manual (HTML, for Help > Manual without a network)"
 paths = ["/usr/share/audacity3/help"]
+
+# Intel's OpenVINO AI module: disabled until the user enables it in Preferences > Modules (upstream behaviour).
+# The CPU plugin it runs its models on is in openvino (loaded with dlopen); the models are the
+# audacity3-openvino-models-* packages.
+[subpackages.openvino]
+summary = "Audacity 3 OpenVINO AI effects: music separation, noise suppression, Whisper transcription, super resolution"
+paths = ["/usr/lib/audacity3/modules/mod-openvino.so", "/usr/share/metainfo/org.fenriros.audacity3.OpenVINO.metainfo.xml"]
+depends = ["openvino"]

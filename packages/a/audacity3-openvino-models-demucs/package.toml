@@ -1,0 +1,24 @@
+# cf. NOTES.md
+name = "audacity3-openvino-models-demucs"
+version = "0_git20240305"
+release = 1
+summary = "Demucs v4 music separation model for Audacity 3's OpenVINO effects (vocals, drums, bass, other)"
+license = "MIT"
+homepage = "https://huggingface.co/Intel/demucs-openvino"
+rundeps = ["audacity3-openvino"]
+# data only: no tests, nothing to strip
+options = ["!check", "!strip"]
+
+source = [
+    # Intel/demucs-openvino at the commit the module's release (v3.7.1-R4.2) reads: htdemucs_v4.{xml,bin} at the top
+    { url = "https://huggingface.co/Intel/demucs-openvino/resolve/97fc578fb57650045d40b00bc84c7d156be77547/htdemucs_v4.xml", sha256 = "304e24325756089d6bb6583171dd1bea2327505e87c6cb6e010afea7463d9f0a", unpack = false, name = "htdemucs_v4.xml" },
+    { url = "https://huggingface.co/Intel/demucs-openvino/resolve/97fc578fb57650045d40b00bc84c7d156be77547/htdemucs_v4.bin", sha256 = "7aa84fa1f2b534bd6865a5609b8b5b028802fe761d6a09b1d30a1564f8fac6f8", unpack = false, name = "htdemucs_v4.bin" },
+]
+
+install = '''
+dest="$pkgdir/usr/lib/openvino-models"
+install -Dm644 /build/sources/htdemucs_v4.xml "$dest/htdemucs_v4.xml"
+install -Dm644 /build/sources/htdemucs_v4.bin "$dest/htdemucs_v4.bin"
+grep -q '<net name=' "$dest/htdemucs_v4.xml"
+install -Dm644 "$pkgfiles/org.fenriros.audacity3.openvino.Demucs.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.audacity3.openvino.Demucs.metainfo.xml"
+'''

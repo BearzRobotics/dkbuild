@@ -1,0 +1,28 @@
+# cf. NOTES.md
+name = "audacity3-openvino-models-whisper-base"
+version = "0_git20240415"
+release = 1
+summary = "Whisper base (74M parameters, multilingual) for Audacity 3's OpenVINO transcription"
+license = "MIT"
+homepage = "https://huggingface.co/Intel/whisper.cpp-openvino-models"
+hostdeps = ["unzip"]
+rundeps = ["audacity3-openvino"]
+# data only: no tests, nothing to strip
+options = ["!check", "!strip"]
+
+source = [
+    # Intel/whisper.cpp-openvino-models at its latest commit; the zip holds the three files, no directory
+    { url = "https://huggingface.co/Intel/whisper.cpp-openvino-models/resolve/d0c3075c40e4938fb2a4cccfc91704106d3e7d12/ggml-base-models.zip", sha256 = "18f6e87146bfe9986fa764657cca26695bcb7fa3ba5d77d6d6af1d38de720e4c", unpack = false, name = "ggml-base-models.zip" },
+]
+
+install = '''
+dest="$pkgdir/usr/lib/openvino-models"
+mkdir -p "$dest"
+unzip -q /build/sources/ggml-base-models.zip -d "$dest"
+for f in ggml-base.bin ggml-base-encoder-openvino.xml ggml-base-encoder-openvino.bin; do
+    test -f "$dest/$f"
+done
+test "$(find "$dest" -type f | wc -l)" -eq 3
+chmod 644 "$dest"/*
+install -Dm644 "$pkgfiles/org.fenriros.audacity3.openvino.WhisperBase.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.audacity3.openvino.WhisperBase.metainfo.xml"
+'''

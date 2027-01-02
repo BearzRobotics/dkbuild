@@ -1,0 +1,38 @@
+# cf. NOTES.md
+name = "audacity3-openvino-models-deepfilternet"
+version = "0_git20250604"
+release = 1
+summary = "DeepFilterNet 2 and 3 noise suppression models for Audacity 3's OpenVINO effects"
+license = "MIT"
+homepage = "https://huggingface.co/Intel/deepfilternet-openvino"
+rundeps = ["audacity3-openvino"]
+# data only: no tests, nothing to strip
+options = ["!check", "!strip"]
+
+source = [
+    # Intel/deepfilternet-openvino at its latest commit: deepfilternet2/ and deepfilternet3/, as the module reads them
+    { url = "https://huggingface.co/Intel/deepfilternet-openvino/resolve/0615a1b18be8585156130a98fdbca75e9719eda3/deepfilternet2/enc.xml", sha256 = "667881baeef4e44b66642e1ba4fed267b02a818ada05f57efecfc9cc755f2e07", unpack = false, name = "deepfilternet2-enc.xml" },
+    { url = "https://huggingface.co/Intel/deepfilternet-openvino/resolve/0615a1b18be8585156130a98fdbca75e9719eda3/deepfilternet2/erb_dec.xml", sha256 = "d06b04a3ece3079b3fd1869f9960a7c3c9db6cc724162c0efc2dadc6b40d8a81", unpack = false, name = "deepfilternet2-erb_dec.xml" },
+    { url = "https://huggingface.co/Intel/deepfilternet-openvino/resolve/0615a1b18be8585156130a98fdbca75e9719eda3/deepfilternet2/df_dec.xml", sha256 = "cde83f4a1b6dbc017b2966dc0bd6c389360a90988ef99a00639e7e8c9a60a361", unpack = false, name = "deepfilternet2-df_dec.xml" },
+    { url = "https://huggingface.co/Intel/deepfilternet-openvino/resolve/0615a1b18be8585156130a98fdbca75e9719eda3/deepfilternet2/enc.bin", sha256 = "ed35e70c2e8c8035909466c82af4fd447238821734bc2d85c92efe721a49145a", unpack = false, name = "deepfilternet2-enc.bin" },
+    { url = "https://huggingface.co/Intel/deepfilternet-openvino/resolve/0615a1b18be8585156130a98fdbca75e9719eda3/deepfilternet2/erb_dec.bin", sha256 = "f1df0fb3173ef334abf338b1f11e55c40ec413abdd77cfbf80867294c3de937f", unpack = false, name = "deepfilternet2-erb_dec.bin" },
+    { url = "https://huggingface.co/Intel/deepfilternet-openvino/resolve/0615a1b18be8585156130a98fdbca75e9719eda3/deepfilternet2/df_dec.bin", sha256 = "19862c41d157cceb1fd048087709f3a9b187fab883677ba12bf538f1bc5cfd14", unpack = false, name = "deepfilternet2-df_dec.bin" },
+    { url = "https://huggingface.co/Intel/deepfilternet-openvino/resolve/0615a1b18be8585156130a98fdbca75e9719eda3/deepfilternet3/enc.xml", sha256 = "ed385d86a59d84fcebf11bdceb2b2e3d2a7b4a1379a744dc9b0d47121622df32", unpack = false, name = "deepfilternet3-enc.xml" },
+    { url = "https://huggingface.co/Intel/deepfilternet-openvino/resolve/0615a1b18be8585156130a98fdbca75e9719eda3/deepfilternet3/erb_dec.xml", sha256 = "bc0cf4e25911714e074658cfeeccc686787a4d274889a88afef855b542689faa", unpack = false, name = "deepfilternet3-erb_dec.xml" },
+    { url = "https://huggingface.co/Intel/deepfilternet-openvino/resolve/0615a1b18be8585156130a98fdbca75e9719eda3/deepfilternet3/df_dec.xml", sha256 = "7366c6715fb2c0febbcd05b0d3f1e47d48eaeeb213fb2d7eeb2f4aa24b63dc42", unpack = false, name = "deepfilternet3-df_dec.xml" },
+    { url = "https://huggingface.co/Intel/deepfilternet-openvino/resolve/0615a1b18be8585156130a98fdbca75e9719eda3/deepfilternet3/enc.bin", sha256 = "fa1ed5feb4dd234e051188a2cda6c6f6efabefd87404cbae20fe6c9913dc9838", unpack = false, name = "deepfilternet3-enc.bin" },
+    { url = "https://huggingface.co/Intel/deepfilternet-openvino/resolve/0615a1b18be8585156130a98fdbca75e9719eda3/deepfilternet3/erb_dec.bin", sha256 = "d5e9dc11c071f72b343d5af5d344a504a903347d455952e8d4027da3ab47e792", unpack = false, name = "deepfilternet3-erb_dec.bin" },
+    { url = "https://huggingface.co/Intel/deepfilternet-openvino/resolve/0615a1b18be8585156130a98fdbca75e9719eda3/deepfilternet3/df_dec.bin", sha256 = "7bd50b92ae1c6175be9ddb3e8cf7f81b65b95223957bcd558cb2c6ef281aa435", unpack = false, name = "deepfilternet3-df_dec.bin" },
+]
+
+install = '''
+dest="$pkgdir/usr/lib/openvino-models"
+for v in deepfilternet2 deepfilternet3; do
+    for m in enc erb_dec df_dec; do
+        install -Dm644 /build/sources/$v-$m.xml "$dest/$v/$m.xml"
+        install -Dm644 /build/sources/$v-$m.bin "$dest/$v/$m.bin"
+    done
+done
+test "$(find "$dest" -type f | wc -l)" -eq 12
+install -Dm644 "$pkgfiles/org.fenriros.audacity3.openvino.DeepFilterNet.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.audacity3.openvino.DeepFilterNet.metainfo.xml"
+'''
