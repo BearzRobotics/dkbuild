@@ -1,0 +1,79 @@
+# cf. NOTES.md
+name = "onetrick-cryptid"
+version = "1.0.2"
+release = 1
+summary = "OneTrick CRYPTID: an FM drum machine (VST3, CLAP, standalone)"
+license = "GPL-3.0-or-later AND OFL-1.1 AND CC-BY-4.0 AND ISC AND MIT AND Apache-2.0 AND (MIT OR Apache-2.0) AND Zlib AND BSL-1.0 AND MPL-2.0 AND BSD-1-Clause AND Unicode-DFS-2016 AND Ubuntu-font-1.0"
+homepage = "https://punklabs.com"
+hostdeps = ["rust", "pkgconf"]
+# the editor (egui on baseview): an X11 window and a GLX context (xlib, xcursor, xlib-xcb, xcb-dri2, icccm). The
+# standalone: ALSA through cpal and midir; JACK is opened at run time (the jack crate's dlopen).
+builddeps = ["alsa-lib-devel", "libglvnd-devel", "libx11-devel", "libxcb-devel", "libxcursor-devel", "xcb-util-wm-devel"]
+# mesa: the editor draws with OpenGL through GLX. pipewire-libs: PipeWire's libjack.so.0, which the standalone's JACK
+# backend opens with dlopen (the library scan cannot see it).
+rundeps = ["mesa", "pipewire-libs"]
+# cargodeps: the crates of the release's Cargo.lock, git ones included (nih-plug, egui-baseview, rust-faust, vst3-sys,
+# assert-no-alloc, clap-sys). No check: upstream has no tests.
+options = ["cargodeps"]
+
+source = [
+    # the source archive Punk Labs publishes with each release (no public repository, no tags); its entries have no
+    # top directory, so $srcdir is /build
+    { url = "https://punklabs.com/content/projects/ot-cryptid/downloads/OneTrickCRYPTID-Source-v1.0.2.zip", sha256 = "12a3f3a6e76918f2869f1d3ff5edc274a09819c96f03907656f30236d7b5fba4" },
+]
+
+environment = '''
+export CARGO_HOME=/tmp/cargo-home CARGO_NET_OFFLINE=true
+'''
+setup = '''
+# nih-plug's standalone JACK backend connects the outputs to jackd's port names "system:playback_N", which PipeWire's
+# JACK does not have, so the program made no sound: it takes the physical playback ports JACK lists instead (PipeWire:
+# the default output first). Inputs stay unconnected, as upstream (no feedback). The same patch as the lamb recipe's.
+# vendor/nih_plug is a link into the read-only crate store: it is replaced by a copy first, and its checksum list is
+# emptied for the changed file to be accepted (as the ion recipe does).
+cp -RL vendor/nih_plug vendor/nih_plug.copy
+rm vendor/nih_plug
+mv vendor/nih_plug.copy vendor/nih_plug
+chmod -R u+w vendor/nih_plug
+test ! -L vendor/nih_plug
+patch -d vendor/nih_plug -p1 -i "$pkgfiles/nih-plug-jack-physical-ports.patch"
+grep -q 'jack::PortFlags::IS_PHYSICAL | jack::PortFlags::IS_INPUT' vendor/nih_plug/src/wrapper/standalone/backend/jack.rs
+test -z "$(grep 'format!("system:playback_' vendor/nih_plug/src/wrapper/standalone/backend/jack.rs)"
+sed -i 's/"files":{[^}]*}/"files":{}/' vendor/nih_plug/.cargo-checksum.json
+# anymap 1.0.0-beta.2 (nih_plug's) adds Send/Sync to a dyn pointer with `as`, which current Rust refuses (E0804, seen
+# with 1.101 in a host `cargo check`): the clone is of the same concrete Send/Sync type, so the marker is sound, and the
+# compiler's suggested transmute (same vtable) replaces the cast. As the lamb recipe; copied out of the store first.
+cp -RL vendor/anymap vendor/anymap.copy
+rm vendor/anymap
+mv vendor/anymap.copy vendor/anymap
+chmod -R u+w vendor/anymap
+sed -i 's/unsafe { Box::from_raw(raw as \*mut \$t) }/unsafe { Box::from_raw(core::mem::transmute::<*mut dyn CloneAny, *mut $t>(raw)) }/' vendor/anymap/src/any.rs
+grep -q 'Box::from_raw(core::mem::transmute::<\*mut dyn CloneAny, \*mut \$t>(raw))' vendor/anymap/src/any.rs
+test -z "$(grep 'raw as \*mut \$t' vendor/anymap/src/any.rs)"
+sed -i 's/"files":{[^}]*}/"files":{}/' vendor/anymap/.cargo-checksum.json
+'''
+# Upstream's build (README.txt): nih-plug's bundler, the workspace's xtask. It runs `cargo build` with the arguments
+# after the package name (so --frozen and --offline reach it) and puts the VST3 bundle, the CLAP file and the
+# standalone program (src/main.rs) into target/bundled, named as bundler.toml says. The DSP is upstream's Faust
+# output, committed in src/dsp/generated (cf. NOTES.md).
+build = '''
+cargo run --release --frozen --offline -j $jobs -p xtask -- bundle onetrick_cryptid --release --frozen --offline -j $jobs
+'''
+install = '''
+n="OneTrick CRYPTID"
+test -f "target/bundled/$n.vst3/Contents/x86_64-linux/$n.so"
+mkdir -p "$pkgdir/usr/lib/vst3"
+cp -R "target/bundled/$n.vst3" "$pkgdir/usr/lib/vst3/"
+install -Dm755 "target/bundled/$n.clap" "$pkgdir/usr/lib/clap/$n.clap"
+# the standalone program, under a command name without spaces (JACK, else ALSA's default device: cf. NOTES.md)
+install -Dm755 "target/bundled/$n" "$pkgdir/usr/bin/onetrick-cryptid"
+# AppStream add-on: offered on the pages of the hosts that load its VST3/CLAP plugin (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.OneTrickCRYPTID.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.OneTrickCRYPTID.metainfo.xml"
+d="$pkgdir/usr/share/doc/onetrick-cryptid"
+install -Dm644 README.txt "$d/README.txt"
+install -Dm644 CHANGELOG.txt "$d/CHANGELOG.txt"
+l="$pkgdir/usr/share/licenses/onetrick-cryptid"
+install -Dm644 LICENSE.txt "$l/LICENSE.txt"
+# the third-party notices: fonts (OFL-1.1), crates, nih-plug (ISC), samples
+install -Dm644 NOTICES.txt "$l/NOTICES.txt"
+'''

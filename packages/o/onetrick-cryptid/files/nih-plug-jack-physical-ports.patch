@@ -1,0 +1,26 @@
+--- a/src/wrapper/standalone/backend/jack.rs	2027-01-02 08:33:43.603924299 -0500
++++ b/src/wrapper/standalone/backend/jack.rs	2027-01-02 08:33:43.723261053 -0500
+@@ -438,12 +438,17 @@
+ 
+         // We don't connect the inputs automatically to avoid feedback loops, but this should be
+         // safe. And if this fails, then that's fine.
+-        for (i, output) in self.main_outputs.lock().iter().enumerate() {
+-            // The system ports are 1-indexed
+-            let port_no = i + 1;
+-
+-            let system_playback_port_name = &format!("system:playback_{port_no}");
+-            let _ = client.connect_ports_by_name(&output.name()?, system_playback_port_name);
++        // FenrirOS: the outputs go to the physical playback ports in the order JACK lists them
++        // (jack_get_ports), not to jackd's names "system:playback_N", which PipeWire's JACK does
++        // not have; PipeWire lists the default sink's ports first. Under jackd these are
++        // system:playback_1, _2, ... as before.
++        let playback_ports = client.ports(
++            None,
++            Some("audio"),
++            jack::PortFlags::IS_PHYSICAL | jack::PortFlags::IS_INPUT,
++        );
++        for (output, playback_port_name) in self.main_outputs.lock().iter().zip(playback_ports.iter()) {
++            let _ = client.connect_ports_by_name(&output.name()?, playback_port_name);
+         }
+ 
+         // This option can either be set to a single port all inputs should be connected to, or a
