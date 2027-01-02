@@ -1,0 +1,37 @@
+# cf. NOTES.md
+name = "drumgizmo-kit-drskit"
+version = "2.1"
+release = 1
+summary = "DRSKit drum kit for DrumGizmo: 13-channel acoustic kit recorded for jazz to rock (DRSDrums, Paiste cymbals)"
+license = "CC-BY-4.0"
+homepage = "https://www.drumgizmo.org/wiki/doku.php?id=kits:drskit"
+rundeps = ["drumgizmo"]
+# data only: no tests, nothing to strip
+options = ["!check", "!strip"]
+
+source = [
+    { url = "https://drumgizmo.org/kits/DRSKit/DRSKit2_1.zip", sha256 = "529f2dcad836593167d0cab218f125f591cd71199748fa681e05e3866667f090" },
+]
+
+install = '''
+# the zip's top directory DRSKit/ is the build directory
+test -f DRSKit_full.xml
+# the licence as recorded in NOTES.md (the kit's README.md, and the kit's page on drumgizmo.org)
+grep -q 'Creative Commons Attribution 4.0 International license (https://creativecommons.org/licenses/by/4.0/)' README.md
+grep -q '^\* Version: 2.1$' README.md
+dest="$pkgdir/usr/share/drumgizmo/kits/DRSKit"
+mkdir -p "$dest" "$pkgdir/usr/share/licenses/$name"
+install -m644 README.md "$pkgdir/usr/share/licenses/$name/README.md"
+install -m644 "$pkgfiles/LICENSE" "$pkgdir/usr/share/licenses/$name/LICENSE"
+# moved, not copied: 4.3 GB
+mv ./* "$dest/"
+find "$dest" -type d -exec chmod 755 {} +
+find "$dest" -type f -exec chmod 644 {} +
+for k in basic full minimal no_whiskers whiskers_only; do
+    test -f "$dest/DRSKit_$k.xml"
+    test -f "$dest/Midimap_$k.xml"
+done
+test "$(find "$dest" -name '*.wav' | wc -l)" -eq 541
+install -Dm644 "$pkgfiles/org.fenriros.drumgizmo.DRSKit.metainfo.xml" \
+    "$pkgdir/usr/share/metainfo/org.fenriros.drumgizmo.DRSKit.metainfo.xml"
+'''
