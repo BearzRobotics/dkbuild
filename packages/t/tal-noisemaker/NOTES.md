@@ -59,6 +59,12 @@ Extends `ardour9` (Ardour loads LV2 and Linux VST2) and `carla` (Carla loads bot
   decide whether to ship it.
 - Installed: the GPL 2 (doc/GPL.txt), the GPL 3 (from ports/swankyamp/LICENSE) and pnglib's licence.
 
+## Licence decision
+
+68 of its files are GPL-2.0-only and it links JUCE 5 (GPL-3.0); read strictly the two are incompatible. DISTRHO has
+shipped it so since 2014 and distributions carry it. The maintainer decided to ship it (2027-01-01: "ship
+TAL-NoiseMaker, move it to packages").
+
 ## History (newest first)
 
 - 2021.03.15 r1 (2027-01-01, the maintainer: TAL-NoiseMaker from DISTRHO-Ports): written. Not built.
