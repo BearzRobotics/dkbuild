@@ -1,0 +1,33 @@
+# dktest: what sirial must do on an installed system (docs/dktest.md). Run with `dktest sirial`.
+# Sirial is plugins only (LV2, VST3). ffmpeg's lv2 filter runs the LV2 effect's DSP over a 1 s sine (how loud the
+# result is depends on the default pattern, so the test asks only that it ran); Carla's scanner loads each plugin,
+# instantiates it and runs it a little, without a display.
+
+[[test]]
+name = "the LV2 effect processes a sine"
+run = '''ffmpeg -v error -f lavfi -i sine=frequency=220:duration=1 -af 'lv2=p=https\\://github.com/tiagolr/sirial' -f null - && echo ran'''
+expect = "ran"
+needs = ["ffmpeg"]
+timeout = 120
+
+[[test]]
+name = "the LV2 plugin loads and runs"
+run = '''
+/usr/lib/carla/carla-discovery-native lv2 /usr/lib/lv2/Sirial.lv2 > out
+grep -x 'carla-discovery::name::Sirial' out
+grep '::error::' out || true
+'''
+expect = "carla-discovery::name::Sirial"
+needs = ["carla"]
+timeout = 120
+
+[[test]]
+name = "the VST3 plugin loads and runs"
+run = '''
+/usr/lib/carla/carla-discovery-native vst3 /usr/lib/vst3/Sirial.vst3 > out
+grep -x 'carla-discovery::name::Sirial' out
+grep '::error::' out || true
+'''
+expect = "carla-discovery::name::Sirial"
+needs = ["carla"]
+timeout = 120

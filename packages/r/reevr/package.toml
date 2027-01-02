@@ -1,0 +1,83 @@
+# cf. NOTES.md
+name = "reevr"
+version = "1.4.0"
+release = 1
+summary = "REEV-R convolution reverb with pattern modulation (LV2 and VST3 plugins)"
+license = "GPL-3.0-only AND GPL-3.0-or-later AND AGPL-3.0-only AND ISC AND Zlib AND Libpng AND IJG AND BSD-3-Clause AND Ubuntu-font-1.0"
+homepage = "https://github.com/tiagolr/reevr"
+# perl: one multi-line edit in JUCE (juce_SystemStats.cpp)
+hostdeps = ["cmake", "ninja", "perl", "pkgconf"]
+builddeps = ["alsa-lib-devel", "fontconfig-devel", "freetype-devel", "libx11-devel", "libxcomposite-devel",
+             "libxcursor-devel", "libxext-devel", "libxinerama-devel", "libxrandr-devel", "libxrender-devel",
+             "linux-headers"]
+# libx11 ... libxrandr: JUCE opens them with dlopen (juce_XSymbols_linux.h / juce_linux_X11_Symbols.h) for the
+# plugins' editors
+rundeps = ["libx11", "libxext", "libxcursor", "libxinerama", "libxrender", "libxrandr"]
+# upstream has no tests
+options = ["!check"]
+
+source = [
+    # the tag's archive; its one git submodule, libs/JUCE (an empty directory in it), follows
+    { url = "https://github.com/tiagolr/reevr/archive/refs/tags/v1.4.0.tar.gz", sha256 = "d8d51a72178a75231a105737514351dd277c55abf01b8e1c16a21c100a3956fa" },
+    # libs/JUCE at the commit v1.4.0 records: JUCE's tag 8.0.7
+    { url = "https://github.com/juce-framework/JUCE/archive/refs/tags/8.0.7.tar.gz", sha256 = "2c57ed1fc6b8e58df011f227efb8c21b8527f0a593723184571f4a0098ec81bf" },
+]
+
+setup = '''
+rm -rf libs/JUCE
+cp -a ../JUCE-8.0.7 libs/JUCE
+test -f libs/JUCE/CMakeLists.txt
+# The plugin target asks JUCE to copy the built plugins into the builder's $HOME (~/.lv2, ~/.vst3) after each build.
+# The package installs them itself.
+sed -i 's/^        COPY_PLUGIN_AFTER_BUILD TRUE$/        COPY_PLUGIN_AFTER_BUILD FALSE/' CMakeLists.txt
+grep -q '^        COPY_PLUGIN_AFTER_BUILD FALSE$' CMakeLists.txt
+
+# musl and clang (JUCE 8.0.7 predates JUCE's own musl fixes of 8.0.17; the same changes as the stochas and proteus
+# recipes). JUCE's files have CRLF line ends: the patterns match the \r before the end of the line.
+m=libs/JUCE/modules/juce_core
+# musl has no <execinfo.h> (backtrace()): include it only where it exists, and say so instead of printing frames.
+sed -i 's/^ #if ! (JUCE_ANDROID || JUCE_WASM)\r$/ #if ! (JUCE_ANDROID || JUCE_WASM) \&\& __has_include (<execinfo.h>)\r/' $m/juce_core.cpp
+grep -q '^ #if ! (JUCE_ANDROID || JUCE_WASM) && __has_include (<execinfo.h>)' $m/juce_core.cpp
+perl -0pi -e 's/   #else(\r?\n)    void\* stack\[128\];/   #elif ! __has_include (<execinfo.h>)$1    result << "(no stack trace on this system)" << newLine;$1   #else$1    void* stack[128];/' $m/system/juce_SystemStats.cpp
+grep -q 'no stack trace on this system' $m/system/juce_SystemStats.cpp
+# struct stat64 is glibc's large-file name (musl's stat is 64-bit and has stat64 only with _LARGEFILE64_SOURCE): plain
+# stat except with glibc.
+f=$m/native/juce_SharedCode_posix.h
+sed -i 's/^   #if JUCE_LINUX || (JUCE_IOS \&\& (! TARGET_OS_MACCATALYST)/   #if (JUCE_LINUX \&\& defined (__GLIBC__)) || (JUCE_IOS \&\& (! TARGET_OS_MACCATALYST)/' "$f"
+grep -q '^   #if (JUCE_LINUX && defined (__GLIBC__)) || (JUCE_IOS' "$f"
+# The user's language and region come from glibc-only nl_langinfo keys (_NL_ADDRESS_*): elsewhere take JUCE's own BSD
+# branch (the language from $LANG, no region).
+f=$m/native/juce_SystemStats_linux.cpp
+sed -i '/^String SystemStats::getUserLanguage()\r$/,/^String SystemStats::getDisplayLanguage()/s/^   #if JUCE_BSD\r$/   #if JUCE_BSD || ! defined (__GLIBC__)\r/' "$f"
+test "$(grep -c '^   #if JUCE_BSD || ! defined (__GLIBC__)' "$f")" = 2
+# AudioPluginInstance's template constructor from a short[][2] array calls an AudioProcessor constructor that does
+# not exist; clang 19 and later reject it although nothing uses it (later JUCE removed it): remove it.
+f=libs/JUCE/modules/juce_audio_processors/processors/juce_AudioPluginInstance.h
+sed -i '/^    template <size_t numLayouts>\r$/{N;/\n    AudioPluginInstance (const short channelLayoutList\[numLayouts\]\[2\]) : AudioProcessor (channelLayoutList) {}\r$/d}' "$f"
+test -z "$(grep 'AudioPluginInstance (const short channelLayoutList' "$f")"
+grep -q 'AudioPluginInstance (const BusesProperties& ioLayouts)' "$f"
+
+# LV2 and VST3, as upstream's release CI builds them (BUILD_STANDALONE=OFF: upstream distributes no standalone
+# program; AU is macOS only). No CPU flags: upstream and JUCE add none, and FFTConvolver's SSE path is off unless
+# FFTCONVOLVER_USE_SSE is defined (it is not).
+%cmake -DBUILD_STANDALONE=OFF -DBUILD_VST3=ON -DBUILD_LV2=ON
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+# JUCE's plugin targets have no install rules: the artefacts are copied.
+a=build/REEVR_artefacts/Release
+test -f "$a/LV2/REEV-R.lv2/manifest.ttl"
+test -f "$a/VST3/REEV-R.vst3/Contents/x86_64-linux/REEV-R.so"
+mkdir -p "$pkgdir/usr/lib/lv2" "$pkgdir/usr/lib/vst3"
+cp -R "$a/LV2/REEV-R.lv2" "$pkgdir/usr/lib/lv2/"
+cp -R "$a/VST3/REEV-R.vst3" "$pkgdir/usr/lib/vst3/"
+# AppStream add-on: offered on the pages of the hosts that load its LV2/VST3 plugins (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.REEVR.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.REEVR.metainfo.xml"
+install -Dm644 README.md "$pkgdir/usr/share/doc/reevr/README.md"
+l="$pkgdir/usr/share/licenses/reevr"
+install -Dm644 LICENSE "$l/LICENSE"
+install -Dm644 libs/JUCE/LICENSE.md "$l/JUCE-LICENSE.md"
+install -Dm644 libs/JUCE/modules/juce_audio_processors/format_types/VST3_SDK/LICENSE.txt "$l/VST3_SDK-LICENSE.txt"
+'''

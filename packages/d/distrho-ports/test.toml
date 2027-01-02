@@ -1,0 +1,41 @@
+# dktest: what distrho-ports must do on an installed system (docs/dktest.md). Run with `dktest distrho-ports`.
+# Plugins only (LV2, VST2, VST3). One effect per JUCE generation runs over a sine in ffmpeg's lv2 filter (TAL-Reverb-2
+# on JUCE 5, SwankyAmp on JUCE 6.1; how loud the result is depends on their defaults, so the tests ask only that they
+# ran); Carla's scanner loads the JUCE 7 one (Syndicate, a plugin host in a plugin) and a
+# VST3, instantiates them and runs them a little, without a display.
+
+[[test]]
+name = "a JUCE 5 port (TAL-Reverb-2) processes a sine"
+run = '''ffmpeg -v error -f lavfi -i sine=frequency=220:duration=1 -af 'lv2=p=urn\\:juce\\:TalReverb2' -f null - && echo ran'''
+expect = "ran"
+needs = ["ffmpeg"]
+timeout = 120
+
+[[test]]
+name = "a JUCE 6.1 port (SwankyAmp) processes a sine"
+run = '''ffmpeg -v error -f lavfi -i sine=frequency=220:duration=1 -af 'lv2=p=urn\\:distrho\\:SwankyAmp' -f null - && echo ran'''
+expect = "ran"
+needs = ["ffmpeg"]
+timeout = 120
+
+[[test]]
+name = "the JUCE 7 port (Syndicate) loads and runs"
+run = '''
+/usr/lib/carla/carla-discovery-native lv2 /usr/lib/lv2/Syndicate.lv2 > out
+grep -c '^carla-discovery::name::' out
+grep '::error::' out || true
+'''
+expect = "1"
+needs = ["carla"]
+timeout = 120
+
+[[test]]
+name = "a VST3 plugin (Roth-AIR) loads and runs"
+run = '''
+/usr/lib/carla/carla-discovery-native vst3 /usr/lib/vst3/Roth-Air.vst3 > out
+grep -c '^carla-discovery::name::' out
+grep '::error::' out || true
+'''
+expect = "1"
+needs = ["carla"]
+timeout = 120

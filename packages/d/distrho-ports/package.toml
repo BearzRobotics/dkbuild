@@ -1,0 +1,176 @@
+# cf. NOTES.md
+name = "distrho-ports"
+version = "2021.03.15_git20250914"
+release = 1
+summary = "DISTRHO's JUCE plugin ports: TAL effects and vocoder, KlangFalter, LUFS Meter, Temper, SwankyAmp, Syndicate and more (LV2, VST2, VST3)"
+license = "GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-only AND GPL-3.0-or-later AND LGPL-2.1-or-later AND LGPL-3.0-or-later AND MIT AND BSD-2-Clause AND BSL-1.0 AND ISC AND Zlib AND Libpng AND IJG AND BSD-3-Clause"
+homepage = "https://github.com/DISTRHO/DISTRHO-Ports"
+# bash, file: scripts/generate-lv2.sh (the LV2 .ttl step after each LV2 plugin is linked) and
+# scripts/install-syndicate-scanner.sh are bash scripts, and the first asks `file` what the plugin binary is.
+# perl: multi-line edits in JUCE (juce_SystemStats.cpp)
+hostdeps = ["meson", "ninja", "perl", "pkgconf", "bash", "file"]
+# fftw: fftw3f's headers (meson.build asks for it on Linux); libglvnd: gl.pc (Temper's editor is OpenGL); alsa-lib:
+# JUCE's audio devices library; freetype, libx11, libxext: JUCE's graphics and windows
+builddeps = ["alsa-lib-devel", "fftw-devel", "freetype-devel", "libglvnd-devel", "libx11-devel", "libxcursor-devel",
+             "libxext-devel", "linux-headers"]
+# libx11 ... libxrandr: JUCE opens them with dlopen (juce_XSymbols_linux.h / juce_linux_X11_Symbols.h) for the
+# plugins' editors
+rundeps = ["libx11", "libxext", "libxcursor", "libxinerama", "libxrender", "libxrandr"]
+# no test suite upstream; 23 plugins, each compiled and linked once per format
+options = ["!check", "jobs:8"]
+
+source = [
+    # a git snapshot, not a release: opted in by the maintainer (2027-01-01, all snapshot-only plugins of
+    # docs/audio-plugins.md). DISTRHO-Ports' master at d3b62da (2025-09-14): the ports of the last release
+    # (2021-03-15) on updated JUCE forks, plus the ports added since (Roth-AIR, SwankyAmp's JUCE 6.1 move, Syndicate).
+    { url = "https://github.com/DISTRHO/DISTRHO-Ports/archive/d3b62da2e83c69b0866af5bb2e29ac78dc8014cf.tar.gz", sha256 = "30ac9d137f4c75ecf139b12f257966360ff571d57efb4a8a1738b473826dd524" },
+    # its git submodules (empty directories in the archive), DISTRHO's JUCE forks at the commits d3b62da records:
+    # libs/juce5/source (JUCE 5, the "legacy" ports), libs/juce6.1/source (Roth-AIR, SwankyAmp), libs/juce7/source
+    # (Syndicate). libs/juce6.0/source is Vitalium's only and not built here (setup).
+    { url = "https://github.com/DISTRHO/JUCE/archive/d1a2d5908202f2529886e07c3e65118c821cba98.tar.gz", sha256 = "901f67f4c9578e17f7d5426a245545cacae5ed3431d7e4cbf6960d73560e2855" },
+    { url = "https://github.com/DISTRHO/JUCE/archive/2cf0224df33e52ebbaebacc9a846d2be26cdcbcb.tar.gz", sha256 = "c5ba2d7acc9fe1be6115d9802b87429f5afb8d01c97c92607360f6e4069763de" },
+    { url = "https://github.com/DISTRHO/JUCE/archive/32979563345db3995e15d5c489b6a240db16b740.tar.gz", sha256 = "bac7a293d10fa9ed8391d24bbfe997263c7f4b5815b6c654bd15a09a9cd42533" },
+]
+
+environment = '''
+# libc++ does not give <type_traits> through the headers these JUCE versions include (std::result_of in
+# juce_WaveShaper.h, std::alignment_of in juce_AudioSampleBuffer.h): include it in every C++ file (as the vitalium and
+# tal-noisemaker recipes, built from the same tree).
+export CXXFLAGS="$CXXFLAGS -include type_traits"
+'''
+setup = '''
+# the submodules from their own archives
+for s in juce5:d1a2d5908202f2529886e07c3e65118c821cba98 juce6.1:2cf0224df33e52ebbaebacc9a846d2be26cdcbcb \
+         juce7:32979563345db3995e15d5c489b6a240db16b740; do
+    d=${s%%:*}
+    rm -rf "libs/$d/source"
+    cp -a "../JUCE-${s#*:}" "libs/$d/source"
+    test -f "libs/$d/source/modules/juce_core/juce_core.h"
+done
+
+# JUCE 6.0 (libs/juce6.0) serves Vitalium only, which is packaged on its own (vitalium) and left out here; meson
+# defines its library whatever the plugin selection, and `ninja` would compile it. Enter libs/juce6.0 and
+# ports-juce6.0 only when Vitalium is selected (so its submodule is not needed either).
+sed -i "s/^    subdir('juce6.0')\$/    if 'vitalium' in get_option('plugins')\n        subdir('juce6.0')\n    endif/" libs/meson.build
+grep -q "^        subdir('juce6.0')\$" libs/meson.build
+sed -i "s/^    subdir('ports-juce6.0')\$/    if 'vitalium' in get_option('plugins')\n        subdir('ports-juce6.0')\n    endif/" meson.build
+grep -q "^        subdir('ports-juce6.0')\$" meson.build
+
+# musl and clang in DISTRHO's JUCE forks (the same changes as the vitalium, tal-noisemaker, stochas and
+# noise-suppression-for-voice recipes, at each fork's line texts). JUCE's files have CRLF line ends: the patterns
+# match the \r before the end of the line.
+# - musl has no <execinfo.h> (backtrace()): include it only where it exists, and say so instead of printing frames.
+# - struct stat64 is glibc's large-file name (musl's stat is 64-bit and has stat64 only with _LARGEFILE64_SOURCE):
+#   plain stat except with glibc.
+# - the user's language and region come from glibc-only nl_langinfo keys (_NL_IDENTIFICATION_*, _NL_ADDRESS_*):
+#   elsewhere the language from $LANG and no region, as JUCE 8 does on non-glibc systems.
+# - AudioPluginInstance's template constructor from a short[][2] array calls an AudioProcessor constructor that does
+#   not exist; clang 19 and later reject it although nothing uses it (later JUCE removed it): remove it.
+# JUCE 5 (libs/juce5)
+m=libs/juce5/source/modules/juce_core
+sed -i 's/^ #if ! JUCE_ANDROID\r$/ #if ! JUCE_ANDROID \&\& __has_include (<execinfo.h>)\r/' $m/juce_core.cpp
+grep -q '^ #if ! JUCE_ANDROID && __has_include (<execinfo.h>)' $m/juce_core.cpp
+perl -0pi -e 's/   #else(\r?\n)    void\* stack\[128\];(\r?\n)    int frames = backtrace/   #elif ! __has_include (<execinfo.h>)$1    result << "(no stack trace on this system)" << newLine;$1   #else$1    void* stack[128];$2    int frames = backtrace/' $m/system/juce_SystemStats.cpp
+grep -q 'no stack trace on this system' $m/system/juce_SystemStats.cpp
+sed -i 's/^   #if JUCE_LINUX || (JUCE_IOS \&\& ! __DARWIN_ONLY_64_BIT_INO_T)/   #if (JUCE_LINUX \&\& defined (__GLIBC__)) || (JUCE_IOS \&\& ! __DARWIN_ONLY_64_BIT_INO_T)/' $m/native/juce_posix_SharedCode.h
+grep -q '^   #if (JUCE_LINUX && defined (__GLIBC__)) || (JUCE_IOS' $m/native/juce_posix_SharedCode.h
+f=$m/native/juce_linux_SystemStats.cpp
+sed -i -e 's/^String SystemStats::getUserLanguage()    { return getLocaleValue (_NL_IDENTIFICATION_LANGUAGE); }\r$/#if defined (__GLIBC__)\r\n&/' \
+    -e 's/^String SystemStats::getUserRegion()      { return getLocaleValue (_NL_IDENTIFICATION_TERRITORY); }\r$/&\n#else\r\nString SystemStats::getUserLanguage()    { auto* l = getenv ("LANG"); return l != nullptr ? String::fromUTF8 (l).upToLastOccurrenceOf (".UTF-8", false, true) : String(); }\r\nString SystemStats::getUserRegion()      { return {}; }\r\n#endif\r/' "$f"
+test "$(grep -c '^#if defined (__GLIBC__)' "$f")" = 1
+grep -q '^String SystemStats::getUserRegion()      { return {}; }' "$f"
+f=libs/juce5/source/modules/juce_audio_processors/processors/juce_AudioPluginInstance.h
+sed -i '/^    template <int numLayouts>\r$/{N;/\n    AudioPluginInstance (const short channelLayoutList\[numLayouts\]\[2\]) : AudioProcessor (channelLayoutList) {}\r$/d}' "$f"
+test -z "$(grep 'AudioPluginInstance (const short channelLayoutList' "$f")"
+grep -q 'AudioPluginInstance (const BusesProperties& ioLayouts)' "$f"
+# JUCE 6.1 (libs/juce6.1)
+m=libs/juce6.1/source/modules/juce_core
+sed -i 's/^ #if ! (JUCE_ANDROID || JUCE_WASM)\r$/ #if ! (JUCE_ANDROID || JUCE_WASM) \&\& __has_include (<execinfo.h>)\r/' $m/juce_core.cpp
+grep -q '^ #if ! (JUCE_ANDROID || JUCE_WASM) && __has_include (<execinfo.h>)' $m/juce_core.cpp
+perl -0pi -e 's/   #else(\r?\n)    void\* stack\[128\];(\r?\n)    auto frames = backtrace/   #elif ! __has_include (<execinfo.h>)$1    result << "(no stack trace on this system)" << newLine;$1   #else$1    void* stack[128];$2    auto frames = backtrace/' $m/system/juce_SystemStats.cpp
+grep -q 'no stack trace on this system' $m/system/juce_SystemStats.cpp
+sed -i 's/^   #if JUCE_LINUX || (JUCE_IOS \&\& ! __DARWIN_ONLY_64_BIT_INO_T)/   #if (JUCE_LINUX \&\& defined (__GLIBC__)) || (JUCE_IOS \&\& ! __DARWIN_ONLY_64_BIT_INO_T)/' $m/native/juce_posix_SharedCode.h
+grep -q '^   #if (JUCE_LINUX && defined (__GLIBC__)) || (JUCE_IOS' $m/native/juce_posix_SharedCode.h
+f=$m/native/juce_linux_SystemStats.cpp
+sed -i '/^String SystemStats::getUserLanguage()\r$/,/^String SystemStats::getDisplayLanguage()/s/^   #if JUCE_BSD\r$/   #if JUCE_BSD || ! defined (__GLIBC__)\r/' "$f"
+test "$(grep -c '^   #if JUCE_BSD || ! defined (__GLIBC__)' "$f")" = 2
+f=libs/juce6.1/source/modules/juce_audio_processors/processors/juce_AudioPluginInstance.h
+sed -i '/^    template <size_t numLayouts>\r$/{N;/\n    AudioPluginInstance (const short channelLayoutList\[numLayouts\]\[2\]) : AudioProcessor (channelLayoutList) {}\r$/d}' "$f"
+test -z "$(grep 'AudioPluginInstance (const short channelLayoutList' "$f")"
+grep -q 'AudioPluginInstance (const BusesProperties& ioLayouts)' "$f"
+# JUCE 7 (libs/juce7)
+m=libs/juce7/source/modules/juce_core
+sed -i 's/^ #if ! (JUCE_ANDROID || JUCE_WASM)\r$/ #if ! (JUCE_ANDROID || JUCE_WASM) \&\& __has_include (<execinfo.h>)\r/' $m/juce_core.cpp
+grep -q '^ #if ! (JUCE_ANDROID || JUCE_WASM) && __has_include (<execinfo.h>)' $m/juce_core.cpp
+perl -0pi -e 's/   #else(\r?\n)    void\* stack\[128\];(\r?\n)    auto frames = backtrace/   #elif ! __has_include (<execinfo.h>)$1    result << "(no stack trace on this system)" << newLine;$1   #else$1    void* stack[128];$2    auto frames = backtrace/' $m/system/juce_SystemStats.cpp
+grep -q 'no stack trace on this system' $m/system/juce_SystemStats.cpp
+f=$m/native/juce_SharedCode_posix.h
+sed -i 's/^   #if JUCE_LINUX || (JUCE_IOS \&\& (! TARGET_OS_MACCATALYST)/   #if (JUCE_LINUX \&\& defined (__GLIBC__)) || (JUCE_IOS \&\& (! TARGET_OS_MACCATALYST)/' "$f"
+grep -q '^   #if (JUCE_LINUX && defined (__GLIBC__)) || (JUCE_IOS' "$f"
+f=$m/native/juce_SystemStats_linux.cpp
+sed -i '/^String SystemStats::getUserLanguage()\r$/,/^String SystemStats::getDisplayLanguage()/s/^   #if JUCE_BSD\r$/   #if JUCE_BSD || ! defined (__GLIBC__)\r/' "$f"
+test "$(grep -c '^   #if JUCE_BSD || ! defined (__GLIBC__)' "$f")" = 2
+f=libs/juce7/source/modules/juce_audio_processors/processors/juce_AudioPluginInstance.h
+sed -i '/^    template <size_t numLayouts>\r$/{N;/\n    AudioPluginInstance (const short channelLayoutList\[numLayouts\]\[2\]) : AudioProcessor (channelLayoutList) {}\r$/d}' "$f"
+test -z "$(grep 'AudioPluginInstance (const short channelLayoutList' "$f")"
+grep -q 'AudioPluginInstance (const BusesProperties& ioLayouts)' "$f"
+
+# musl's <stddef.h> defines NULL as nullptr in C++ (glibc's as __null, an integer), and static_cast<char>(nullptr) is
+# ill-formed: the string terminators juced's OSC code (linked into drumsynth, eqinox and vex) writes as
+# static_cast<char>(NULL) become '\0'.
+for f in libs/juced/source/audio/osc/jucetice_OpenSoundBundle.cpp libs/juced/source/audio/osc/jucetice_OpenSoundMessage.cpp; do
+    sed -i "s/static_cast<char>(NULL)/'\\\\0'/g" "$f"
+    test -z "$(grep 'static_cast<char>(NULL)' "$f")"
+done
+grep -q "^            dataBuffer\[7\] = '\\\\0';\$" libs/juced/source/audio/osc/jucetice_OpenSoundBundle.cpp
+
+# The ports (-Dplugins). Left out (cf. NOTES.md): dexed, tal-noisemaker and vitalium (packaged on their own), obxd
+# (2DaT's OB-Xd, superseded by ob-xf), and the ports whose licence the tree does not state: arctican-function,
+# arctican-pilgrim, the five drowaudio-* effects, stereosourceseparation, wolpertinger. chow is not selectable
+# upstream. LV2 and VST2 (JUCE's own VST interface header, no Steinberg SDK) for every port, VST3 for the JUCE 6.1 and
+# 7 ones (DISTRHO offers no VST3 for the JUCE 5 ports).
+# optimizations (default on): -mtune=generic -msse -msse2 -mfpmath=sse, all in the x86-64 baseline; -ffast-math as
+# upstream.
+%meson -Dplugins=drumsynth,easySSP,eqinox,HiReSam,juce-opl,klangfalter,LUFSMeter,LUFSMeter-Multi,luftikus,pitchedDelay,refine,tal-dub-3,tal-filter,tal-filter-2,tal-reverb,tal-reverb-2,tal-reverb-3,tal-vocoder-2,temper,vex,roth-air,swankyamp,syndicate
+'''
+build = '''
+%meson_build
+'''
+install = '''
+%meson_install
+# every port's LV2 bundle (with the .ttl files the build generated) and VST2 plugin; VST3 for the JUCE 6.1/7 ports
+for p in drumsynth EasySSP eqinox HiReSam JuceOPL KlangFalter LUFSMeter LUFSMeterMulti Luftikus PitchedDelay ReFine \
+         TAL-Dub-3 TAL-Filter TAL-Filter-2 TAL-Reverb TAL-Reverb-2 TAL-Reverb-3 TAL-Vocoder-2 Temper vex \
+         Roth-Air SwankyAmp Syndicate; do
+    test -f "$pkgdir/usr/lib/lv2/$p.lv2/manifest.ttl"
+done
+for p in drumsynth EasySSP eqinox HiReSam JuceOPL KlangFalter LUFSMeter LUFSMeterMulti Luftikus PitchedDelay ReFine \
+         TAL-Dub-3 TAL-Filter TAL-Filter-2 TAL-Reverb TAL-Reverb-2 TAL-Reverb-3 TAL-Vocoder-2 Temper vex \
+         Roth-Air SwankyAmp; do
+    test -f "$pkgdir/usr/lib/vst/$p.so"
+done
+for p in Roth-Air SwankyAmp Syndicate; do
+    test -f "$pkgdir/usr/lib/vst3/$p.vst3/Contents/x86_64-linux/$p.so"
+done
+# Syndicate's plugin scanner beside each format, as scripts/install-syndicate-scanner.sh puts it
+test -x "$pkgdir/usr/lib/lv2/Syndicate.lv2/PluginScanServer"
+test -f "$pkgdir/usr/lib/vst/Syndicate.vst/Syndicate.so"
+test -x "$pkgdir/usr/lib/vst/Syndicate.vst/Resources/PluginScanServer"
+test -x "$pkgdir/usr/lib/vst3/Syndicate.vst3/Contents/Resources/PluginScanServer"
+# nothing else (the LV2 preset banks meson installs belong to tal-noisemaker and vitalium, not selected)
+test -z "$(find "$pkgdir/usr" -mindepth 1 -maxdepth 1 ! -name lib)"
+# AppStream add-on: offered on the pages of the hosts that load its plugins (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.DISTRHOPorts.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.DISTRHOPorts.metainfo.xml"
+install -Dm644 README.md "$pkgdir/usr/share/doc/distrho-ports/README.md"
+l="$pkgdir/usr/share/licenses/distrho-ports"
+install -Dm644 doc/GPL.txt "$l/GPL-2.0.txt"
+grep -q "Version 2, June 1991" "$l/GPL-2.0.txt"
+install -Dm644 doc/LGPL.txt "$l/LGPL-3.0.txt"
+# the GPL 3 text: the tree has it only as ports' LICENSE files
+install -Dm644 ports-juce6.1/swankyamp/LICENSE "$l/GPL-3.0.txt"
+grep -q "Version 3, 29 June 2007" "$l/GPL-3.0.txt"
+install -Dm644 ports-juce6.1/swankyamp/thirdparty/optional-lite/LICENSE.txt "$l/optional-lite-LICENSE.txt"
+install -Dm644 ports-juce5/easySSP/source/dsp-utility/LICENSE "$l/easySSP-dsp-utility-LICENSE"
+install -Dm644 libs/juce5/source/modules/juce_graphics/image_formats/pnglib/LICENSE "$l/pnglib-LICENSE"
+install -Dm644 libs/juce7/source/modules/juce_audio_processors/format_types/VST3_SDK/LICENSE.txt "$l/VST3_SDK-LICENSE.txt"
+'''
