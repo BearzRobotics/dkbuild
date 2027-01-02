@@ -57,8 +57,8 @@ errors. Not checked: configure, linking, the program at run time.
 
 GPL-2.0-only for the code (COPYING; the sources say "version 2 of the GNU General Public License"; Debian's
 copyright file says GPL-2). The drum and bass WAV loops in data/ are of unknown origin: the README thanks their
-authors but says the author cannot remember where he got them. They are shipped as upstream and Debian ship them;
-the maintainer may decide to drop them (the organ works without; the rhythm section then has no loops).
+authors but says the author cannot remember where he got them. They are shipped as upstream and Debian ship them:
+the maintainer's decision (2027-01-02) is to keep them.
 
 ## History (newest first)
 

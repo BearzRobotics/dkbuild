@@ -45,8 +45,8 @@ have. Not checked: linking, the ttl generator run, running.
   (or public domain).
 - The editor's fonts, compiled into the plugin (artwork/, Artwork.cpp): ProggySquare.ttf (Tristan Grimmer, the
   Proggy fonts' MIT-style licence) and **Crisp.ttf** ("by Chris Pine", 2003): no licence in the tree or in the font's
-  name table; it is a freeware font of unstated terms (`LicenseRef-Crisp-font`). **Maintainer decision**: accept
-  it as upstream distributes it, or replace it. Neither font's licence text is in the tree.
+  name table; it is a freeware font of unstated terms (`LicenseRef-Crisp-font`). The maintainer accepted it
+  as upstream distributes it (2027-01-02). Neither font's licence text is in the tree.
 - Installed: LICENSE, DPF's, vco's, blink's, fontstash's and stb's licence files.
 
 ## History (newest first)

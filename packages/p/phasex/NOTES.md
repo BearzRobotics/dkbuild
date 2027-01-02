@@ -61,7 +61,8 @@ part of GTK's pkg-config chain), linking, anything at run time.
 - Patches: public domain (LICENSE).
 - The PHASEX logo and knob images: the author's, "All Rights Reserved", with permission to distribute them with free
   and open source software and to use the logo for PHASEX built from the author's source, including distribution
-  packages with local patches (LicenseRef-phasex-artwork; LICENSE, installed). Debian ships them in main.
+  packages with local patches (LicenseRef-phasex-artwork; LICENSE, installed). Debian ships them in main. The
+  maintainer accepted these terms as they are (2027-01-02).
 
 ## History (newest first)
 
