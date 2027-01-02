@@ -1,0 +1,37 @@
+# cf. NOTES.md
+name = "whysynth"
+version = "20170701"
+release = 1
+summary = "Versatile DSSI soft synth: analogue, wavetable, granular, FM, PADsynth oscillators, with a GTK 2 editor"
+license = "GPL-2.0-or-later AND LicenseRef-Public-Domain"
+homepage = "https://github.com/smbolton/whysynth"
+hostdeps = ["pkgconf"]
+builddeps = ["alsa-lib-devel", "dssi-devel", "fftw-devel", "gtk+2-devel", "liblo-devel"]
+
+source = [
+    # the release tarball (configure generated, libtool 2.4.6)
+    { url = "https://github.com/theabolton/whysynth/releases/download/20170701/whysynth-20170701.tar.bz2", sha256 = "a602d685a6bf48b01a82e1c077a50fe3d115805865ecfe49f531d8bd20b00b0b" },
+]
+
+setup = '''
+%configure
+# configure builds the GTK 2 editor only when it finds GTK+ 2.24 (a warning, not an error, when it does not)
+grep -q '^ui_PROGRAMS = WhySynth_gtk' src/Makefile
+'''
+build = '''
+%make
+'''
+install = '''
+%make_install
+test -f "$pkgdir/usr/lib/dssi/whysynth.so"
+test -x "$pkgdir/usr/lib/dssi/whysynth/WhySynth_gtk"
+test -f "$pkgdir/usr/share/whysynth/current_default_patches.WhySynth"
+# libtool's .la file for the plugin (loaded with dlopen, never linked)
+rm -f "$pkgdir/usr/lib/dssi/whysynth.la"
+# AppStream add-on: offered on the pages of the hosts that load DSSI plugins (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.whysynth.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.whysynth.metainfo.xml"
+l="$pkgdir/usr/share/licenses/whysynth"
+install -Dm644 COPYING "$l/COPYING"
+install -Dm644 extra/COPYING-patches "$l/COPYING-patches"
+install -Dm644 -t "$pkgdir/usr/share/doc/whysynth" README.rst AUTHORS ChangeLog doc/*.png doc/wavetable_guide
+'''

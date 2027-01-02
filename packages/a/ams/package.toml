@@ -1,0 +1,43 @@
+# cf. NOTES.md
+name = "ams"
+version = "2.2.1"
+release = 1
+summary = "AlsaModularSynth: modular synthesizer (VCOs, filters, envelopes, LADSPA) patched on screen, for JACK or ALSA"
+license = "GPL-2.0-only AND ISC"
+homepage = "https://alsamodular.sourceforge.net"
+# qt5-qttools: lrelease builds the translations (configure stops without lupdate and lrelease)
+hostdeps = ["pkgconf", "qt5-qttools"]
+builddeps = [
+    "alsa-lib-devel", "fftw-devel", "ladspa-sdk-devel", "pipewire-devel", "qt5-qtbase-devel", "zita-alsa-pcmi-devel",
+]
+# pipewire-libs: the JACK driver (tried first) runs on PipeWire's libjack.so.0
+rundeps = ["pipewire-libs"]
+patches = ["jack-autoconnect.patch"]
+
+source = [
+    # the latest release, from SourceForge (configure generated)
+    { url = "https://downloads.sourceforge.net/project/alsamodular/alsamodular/2.2.1/ams-2.2.1.tar.bz2", sha256 = "fa261286e829c3ee6efef69be76e960d18fc3f7875f2dfe2732871c789e21451" },
+]
+
+setup = '''
+# Default audio: without JACK, ams falls back to ALSA and opened "plughw:0,0" (the first card) unless -d is given:
+# the ALSA "default" device (PipeWire here) instead.
+sed -i 's/^#define DEFAULT_PCMNAME   "plughw:0,0"$/#define DEFAULT_PCMNAME   "default"/' src/main.h
+grep -q '^#define DEFAULT_PCMNAME   "default"$' src/main.h
+# Qt 5 (the default), the ALSA driver through zita-alsa-pcmi, JACK with session support, LADSPA from /usr/lib/ladspa
+%configure --with-ladspa-path=/usr/lib/ladspa
+grep -q '^#define HAVE_LIBZITA_ALSA_PCMI 1' src/config.h
+'''
+build = '''
+%make
+'''
+install = '''
+%make_install
+test -x "$pkgdir/usr/bin/ams"
+test -f "$pkgdir/usr/share/ams/translations/ams_de.qm"
+test -d "$pkgdir/usr/share/ams/demos"
+test -f "$pkgdir/usr/share/man/man1/ams.1"
+install -Dm644 "$pkgfiles/ams.desktop" "$pkgdir/usr/share/applications/ams.desktop"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/ams/COPYING"
+install -Dm644 -t "$pkgdir/usr/share/doc/ams" README AUTHORS ChangeLog NEWS THANKS
+'''

@@ -1,0 +1,31 @@
+FenrirOS: the JACK outputs out_0/out_1 are connected to the first two physical
+playback ports (jack_get_ports), so ams plays to the default output out of the box;
+upstream connects nothing (cf. NOTES.md).
+
+--- a/src/synthdata.cpp	2027-01-02 09:22:00.946170002 -0500
++++ b/src/synthdata.cpp	2027-01-02 09:22:01.089391887 -0500
+@@ -586,6 +586,24 @@
+         exit (1);
+     }
+ 
++    /* FenrirOS: play to the default output out of the box: out_0 and out_1 go
++     * to the first two physical playback ports (PipeWire lists the default
++     * output first; the first one twice on a mono device). Not when a JACK
++     * session restores the connections. */
++    if (synthoptions->global_jack_session_uuid.isEmpty() && play_ports > 0) {
++        const char **phys = jack_get_ports(jack_handle, NULL,
++                JACK_DEFAULT_AUDIO_TYPE, JackPortIsPhysical | JackPortIsInput);
++        if (phys != NULL) {
++            if (phys[0] != NULL) {
++                jack_connect(jack_handle, jack_port_name(jack_out[0]), phys[0]);
++                if (play_ports > 1)
++                    jack_connect(jack_handle, jack_port_name(jack_out[1]),
++                            phys[1] != NULL ? phys[1] : phys[0]);
++            }
++            jack_free(phys);
++        }
++    }
++
+     if (synthoptions->verbose == 1)
+         qWarning("Connected to JACK with %d inputs and %d outputs",
+             capt_ports, play_ports);

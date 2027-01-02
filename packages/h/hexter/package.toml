@@ -1,0 +1,41 @@
+# cf. NOTES.md
+name = "hexter"
+version = "1.1.1"
+release = 1
+summary = "Yamaha DX7 FM synthesizer emulation as a DSSI plugin, with a GTK 2 editor and the DX7/TX7 factory banks"
+license = "GPL-2.0-or-later"
+homepage = "https://github.com/smbolton/hexter"
+hostdeps = ["pkgconf"]
+builddeps = ["alsa-lib-devel", "dssi-devel", "gtk+2-devel", "liblo-devel", "ncurses-devel", "readline-devel"]
+
+source = [
+    # the release tarball (configure generated, libtool 2.4.6)
+    { url = "https://github.com/theabolton/hexter/releases/download/version_1.1.1/hexter-1.1.1.tar.bz2", sha256 = "9965db09b88c16726ec0dc4085e9be07ac1d8e46eae923f37141656e1424254d" },
+]
+
+setup = '''
+# Both user interfaces: the GTK 2 editor (hexter_gtk, the default) and the text one (hexter_text, readline).
+# Fixed-point rendering (upstream's default).
+%configure \
+    --with-gtk2 \
+    --with-textui
+grep -q '^#define BUILD_GTKUI 1' config.h
+grep -q '^#define BUILD_TEXTUI 1' config.h
+'''
+build = '''
+%make
+'''
+install = '''
+%make_install
+test -f "$pkgdir/usr/lib/dssi/hexter.so"
+test -x "$pkgdir/usr/lib/dssi/hexter/hexter_gtk"
+test -x "$pkgdir/usr/lib/dssi/hexter/hexter_text"
+test -f "$pkgdir/usr/share/hexter/dx7_roms.dx7"
+# libtool's .la file for the plugin (loaded with dlopen, never linked)
+rm -f "$pkgdir/usr/lib/dssi/hexter.la"
+# AppStream add-on: offered on the pages of the hosts that load DSSI plugins (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.hexter.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.hexter.metainfo.xml"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/hexter/COPYING"
+install -Dm644 -t "$pkgdir/usr/share/doc/hexter" README.rst AUTHORS ChangeLog
+install -Dm644 -t "$pkgdir/usr/share/doc/hexter" extra/default_patches.dx7 doc/*.jpg
+'''

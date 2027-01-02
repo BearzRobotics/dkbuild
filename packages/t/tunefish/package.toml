@@ -1,0 +1,73 @@
+# cf. NOTES.md
+name = "tunefish"
+version = "4.2.0"
+release = 1
+summary = "Tunefish 4: virtual-analog synthesizer from the demoscene, VST2 plugin"
+license = "GPL-3.0-or-later AND GPL-3.0-only AND ISC AND Zlib AND Libpng AND IJG AND BSD-3-Clause"
+homepage = "https://tunefish-synth.com"
+hostdeps = ["perl", "pkgconf"]
+builddeps = ["alsa-lib-devel", "curl-devel", "freetype-devel", "libglvnd-devel", "libx11-devel", "libxext-devel",
+             "libxinerama-devel", "linux-headers"]
+rundeps = ["libx11", "libxext", "libxcursor", "libxinerama", "libxrender", "libxrandr"]
+# no test suite upstream
+options = ["!check"]
+
+source = [
+    # the latest release's tag archive (RELEASE_4_2_0, 2018-05-04; GitHub paynebc/tunefish), JUCE 5.3.0 included
+    { url = "https://github.com/paynebc/tunefish/archive/refs/tags/RELEASE_4_2_0.tar.gz", sha256 = "58583218e5707ff8d6c94eb61f62de27e687d31335a968db2caeeb874d91b7c0" },
+]
+
+setup = '''
+m=src/tunefish4/JuceLibraryCode/modules
+# musl has no <execinfo.h> (backtrace()): include it only where it exists, and say so instead of printing frames
+# (as JUCE 8 and the tal-noisemaker recipe do).
+sed -i 's/^ #if ! JUCE_ANDROID$/ #if ! JUCE_ANDROID \&\& __has_include (<execinfo.h>)/' $m/juce_core/juce_core.cpp
+grep -q '^ #if ! JUCE_ANDROID && __has_include (<execinfo.h>)' $m/juce_core/juce_core.cpp
+perl -0pi -e 's/   #else\n    void\* stack\[128\];\n    int frames = backtrace/   #elif ! __has_include (<execinfo.h>)\n    result << "(no stack trace on this system)" << newLine;\n   #else\n    void* stack[128];\n    int frames = backtrace/' $m/juce_core/system/juce_SystemStats.cpp
+grep -q 'no stack trace on this system' $m/juce_core/system/juce_SystemStats.cpp
+# struct stat64 is glibc's large-file name (musl's stat is 64-bit): plain stat except with glibc (as JUCE 8 does).
+sed -i 's/^   #if JUCE_LINUX || (JUCE_IOS \&\& ! __DARWIN_ONLY_64_BIT_INO_T)/   #if (JUCE_LINUX \&\& defined (__GLIBC__)) || (JUCE_IOS \&\& ! __DARWIN_ONLY_64_BIT_INO_T)/' $m/juce_core/native/juce_posix_SharedCode.h
+grep -q '^   #if (JUCE_LINUX && defined (__GLIBC__)) || (JUCE_IOS' $m/juce_core/native/juce_posix_SharedCode.h
+# The user's language and region come from glibc-only nl_langinfo keys (_NL_IDENTIFICATION_*): elsewhere the language
+# from $LANG and no region, as JUCE 8 does on non-glibc systems.
+f=$m/juce_core/native/juce_linux_SystemStats.cpp
+sed -i -e 's/^String SystemStats::getUserLanguage()    { return getLocaleValue (_NL_IDENTIFICATION_LANGUAGE); }$/#if defined (__GLIBC__)\n&/' \
+    -e 's/^String SystemStats::getUserRegion()      { return getLocaleValue (_NL_IDENTIFICATION_TERRITORY); }$/&\n#else\nString SystemStats::getUserLanguage()    { auto* l = getenv ("LANG"); return l != nullptr ? String::fromUTF8 (l).upToLastOccurrenceOf (".UTF-8", false, true) : String(); }\nString SystemStats::getUserRegion()      { return {}; }\n#endif/' "$f"
+test "$(grep -c '^#if defined (__GLIBC__)' "$f")" = 1
+grep -q '^String SystemStats::getUserRegion()      { return {}; }' "$f"
+# AudioPluginInstance's template constructor from a short[][2] array calls an AudioProcessor constructor that does
+# not exist; clang 19 and later reject it although nothing uses it (later JUCE removed it): remove it.
+f=$m/juce_audio_processors/processors/juce_AudioPluginInstance.h
+sed -i '/^    template <int numLayouts>$/{N;/\n    AudioPluginInstance (const short channelLayoutList\[numLayouts\]\[2\]) : AudioProcessor (channelLayoutList) {}$/d}' "$f"
+test -z "$(grep 'AudioPluginInstance (const short channelLayoutList' "$f")"
+# FreeType 2.13 made FT_Outline's contours unsigned short and its tags unsigned char; JUCE 5 declares them short and
+# char: take the types FreeType gives (as later JUCE does).
+f=$m/juce_graphics/native/juce_freetype_Fonts.cpp
+sed -i -e 's/^        const short\* const contours = outline.contours;/        const auto* const contours = outline.contours;/' \
+    -e 's/^        const char\* const tags = outline.tags;/        const auto* const tags = outline.tags;/' "$f"
+grep -q '^        const auto\* const contours = outline.contours;' "$f"
+grep -q '^        const auto\* const tags = outline.tags;' "$f"
+# Tunefish has no web view, but the Projucer export builds JUCE 5.3's WebBrowserComponent (JUCE_WEB_BROWSER
+# defaults to 1) and asks pkg-config for webkit2gtk-4.0 (the libsoup 2 API) and GTK 3: FenrirOS's webkitgtk has the
+# 4.1 API only (USE_SOUP2=OFF). The build turns the component off (CPPFLAGS, build step), and the two packages
+# leave the Makefile's pkg-config lists (four flag lines and check-pkg-config's). libcurl stays (JUCE's URL class).
+f=src/tunefish4/Builds/LinuxMakefile/Makefile
+sed -i -e 's/ webkit2gtk-4\.0 gtk+-x11-3\.0)/)/' -e 's/ webkit2gtk-4\.0 gtk+-x11-3\.0$//' "$f"
+test -z "$(grep 'webkit2gtk\|gtk+-x11' "$f")"
+test "$(grep -c 'alsa freetype2 libcurl x11 xext xinerama)' "$f")" = 4
+grep -q 'pkg-config --print-errors alsa freetype2 libcurl x11 xext xinerama$' "$f"
+'''
+build = '''
+cd src/tunefish4/Builds/LinuxMakefile
+# CONFIG=Release (-O3 -fpermissive, no debug); TARGET_ARCH replaces the Makefile's default -march=native with the
+# x86-64 baseline; JUCE_WEB_BROWSER=0 as the setup explains. V=1 shows the commands.
+%make CONFIG=Release TARGET_ARCH="-march=x86-64" CPPFLAGS="-DJUCE_WEB_BROWSER=0" V=1
+'''
+install = '''
+install -Dm755 src/tunefish4/Builds/LinuxMakefile/build/Tunefish4.so "$pkgdir/usr/lib/vst/Tunefish4.so"
+# AppStream add-on: offered on the pages of the hosts that load its plugin (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.Tunefish4.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.Tunefish4.metainfo.xml"
+install -Dm644 -t "$pkgdir/usr/share/doc/tunefish" README.md README.txt CHANGES.txt
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/tunefish/COPYING"
+grep -q 'Version 3, 29 June 2007' "$pkgdir/usr/share/licenses/tunefish/COPYING"
+'''

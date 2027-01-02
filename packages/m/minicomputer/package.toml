@@ -1,0 +1,52 @@
+# cf. NOTES.md
+name = "minicomputer"
+version = "1.41"
+release = 1
+summary = "Minicomputer: eight-voice industrial-grade digital JACK synthesizer with an FLTK editor"
+license = "GPL-3.0-or-later"
+homepage = "https://minicomputer.sourceforge.net"
+hostdeps = ["pkgconf"]
+builddeps = ["alsa-lib-devel", "fltk-devel", "liblo-devel", "pipewire-devel"]
+# pipewire-libs: the engine is a JACK client (PipeWire's libjack.so.0)
+rundeps = ["pipewire-libs"]
+patches = ["jack-autoconnect.patch"]
+
+source = [
+    # the last release (2010-01-31); the tarball has no top directory
+    { url = "https://downloads.sourceforge.net/project/minicomputer/minicomputer/MinicomputerV1.41.tar.gz", sha256 = "b4d5f0be2b9af7ffcd2015d00c8e582959ce8e6d3b039f90f5551477b12d67e2" },
+]
+
+setup = '''
+# The engine's OSC handlers take `void *data` where liblo's lo_method_handler passes an lo_message; clang 16+
+# rejects the incompatible function pointers. The parameter gets liblo's type (it is not used).
+sed -i 's/void \*data, void \*user_data)/lo_message data, void *user_data)/' cpu/main.c
+test "$(grep -c 'lo_message data, void \*user_data)' cpu/main.c)" = 6
+test -z "$(grep 'void \*data, void \*user_data)' cpu/main.c)"
+# The editor calls access()/R_OK, but Memory.h has its <unistd.h> commented out (glibc's C++ headers included it
+# on the way; libc++'s do not).
+sed -i 's|^//    #include <unistd.h>|#include <unistd.h>|' editor/Memory.h
+grep -q '^#include <unistd.h>' editor/Memory.h
+'''
+build = '''
+# The build system is an SConstruct written for Python 2 (print statements; SCons runs on Python 3 now). It builds
+# two programs from fixed sources; the same is done here. Its CPU and GCC-only flags (-msse -mfpmath=sse
+# -fwhole-program -fprefetch-loop-arrays ...) are left out; -O3 -ffast-math for the engine and -O3 for the editor
+# are kept.
+# shellcheck disable=SC2046,SC2086
+$CC $CFLAGS -O3 -ffast-math -o minicomputerCPU cpu/main.c $LDFLAGS \
+    $(pkg-config --cflags --libs jack liblo alsa) -lpthread -lm
+# shellcheck disable=SC2046,SC2086
+$CXX $CXXFLAGS -O3 $(fltk-config --cxxflags) $(pkg-config --cflags liblo alsa) -o minicomputer \
+    editor/main.cpp editor/Memory.cpp editor/syntheditor.cxx $LDFLAGS \
+    $(fltk-config --ldflags) $(pkg-config --libs liblo alsa) -lpthread
+'''
+install = '''
+install -Dm755 -t "$pkgdir/usr/bin" minicomputer minicomputerCPU
+# The editor reads and writes its sound and multi memories in ~/.miniComputer; upstream's installpresets.sh copies
+# the factory ones there. Installed here for the user to copy (cf. NOTES.md).
+install -Dm644 -t "$pkgdir/usr/share/minicomputer/factoryPresets" factoryPresets/*.txt
+install -Dm644 "$pkgfiles/minicomputer.desktop" "$pkgdir/usr/share/applications/minicomputer.desktop"
+install -Dm644 minicomputer.xpm "$pkgdir/usr/share/pixmaps/minicomputer.xpm"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/minicomputer/COPYING"
+install -Dm644 -t "$pkgdir/usr/share/doc/minicomputer" README CHANGES minicomputerManual.pdf
+'''

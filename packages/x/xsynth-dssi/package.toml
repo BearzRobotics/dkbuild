@@ -1,0 +1,45 @@
+# cf. NOTES.md
+name = "xsynth-dssi"
+version = "0.9.4"
+release = 1
+summary = "Classic two-oscillator analogue-style DSSI soft synth (after Xsynth), with a GTK 2 editor"
+license = "GPL-2.0-or-later"
+homepage = "https://dssi.sourceforge.net/download.html#Xsynth-DSSI"
+hostdeps = ["pkgconf"]
+builddeps = ["alsa-lib-devel", "dssi-devel", "gtk+2-devel", "liblo-devel"]
+
+source = [
+    # the last release (2010), from the DSSI project's SourceForge files (configure generated)
+    { url = "https://downloads.sourceforge.net/project/dssi/xsynth-dssi/0.9.4/xsynth-dssi-0.9.4.tar.gz", sha256 = "d3d24941a509c6193eac2b2ee3c9a6057c832565a0b66e58c3bd2e89afd8dc02" },
+]
+
+setup = '''
+# The knob widget keeps its GType in a guint (32 bits): a GType is a gsize, and a type registered at run time is a
+# pointer to its type node, so on x86-64 the value can be cut off and the GUI crash when it makes a knob (Debian's
+# 0002-Fix-GtkKnob-type-handling.patch is about this). The type is kept as a GType (the smallest change; GTK+ 2's
+# gtk_type_unique() returns one).
+sed -i -e 's/^guint gtk_knob_get_type(void) {$/GType gtk_knob_get_type(void) {/' \
+    -e 's/^  static guint knob_type = 0;$/  static GType knob_type = 0;/' src/gtkknob.c
+sed -i 's/^guint          gtk_knob_get_type(void);$/GType          gtk_knob_get_type(void);/' src/gtkknob.h
+grep -q '^GType gtk_knob_get_type(void) {$' src/gtkknob.c
+grep -q '^  static GType knob_type = 0;$' src/gtkknob.c
+grep -q '^GType          gtk_knob_get_type(void);$' src/gtkknob.h
+%configure
+# configure builds the GTK 2 editor only when it finds GTK+ 2 (a warning, not an error, when it does not)
+grep -q '^ui_PROGRAMS = Xsynth_gtk' src/Makefile
+'''
+build = '''
+%make
+'''
+install = '''
+%make_install
+test -f "$pkgdir/usr/lib/dssi/xsynth-dssi.so"
+test -x "$pkgdir/usr/lib/dssi/xsynth-dssi/Xsynth_gtk"
+test -f "$pkgdir/usr/share/xsynth-dssi/factory_patches.Xsynth"
+# libtool's .la file for the plugin (loaded with dlopen, never linked)
+rm -f "$pkgdir/usr/lib/dssi/xsynth-dssi.la"
+# AppStream add-on: offered on the pages of the hosts that load DSSI plugins (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.xsynth-dssi.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.xsynth-dssi.metainfo.xml"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/xsynth-dssi/COPYING"
+install -Dm644 -t "$pkgdir/usr/share/doc/xsynth-dssi" README AUTHORS ChangeLog extra/friendly_patches.Xsynth
+'''

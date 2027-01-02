@@ -1,0 +1,31 @@
+FenrirOS: the JACK output connects to the first two physical playback ports
+(jack_get_ports) instead of the JACK 0.x names "alsa_pcm:playback_1/2", which no
+server has today (cf. NOTES.md).
+
+--- a/src/jackoutput.C	2027-01-02 08:59:39.015858941 -0500
++++ b/src/jackoutput.C	2027-01-02 08:59:39.046101923 -0500
+@@ -77,10 +77,20 @@
+       return (2);
+     };
+ 
+-  jack_connect (jackclient, jack_port_name (outport_left),
+-                "alsa_pcm:playback_1");
+-  jack_connect (jackclient, jack_port_name (outport_right),
+-                "alsa_pcm:playback_2");
++  /* FenrirOS: the first two physical playback ports (the first one twice on a
++     mono device), not JACK 0.x's "alsa_pcm:playback_N" names */
++  const char **phys = jack_get_ports (jackclient, NULL, JACK_DEFAULT_AUDIO_TYPE,
++                                      JackPortIsPhysical | JackPortIsInput);
++  if (phys != NULL)
++    {
++      if (phys[0] != NULL)
++        {
++          jack_connect (jackclient, jack_port_name (outport_left), phys[0]);
++          jack_connect (jackclient, jack_port_name (outport_right),
++                        phys[1] != NULL ? phys[1] : phys[0]);
++        }
++      jack_free (phys);
++    }
+ 
+ 
+   pthread_mutex_init (&jmutex, NULL);

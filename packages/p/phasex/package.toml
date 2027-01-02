@@ -1,0 +1,69 @@
+# cf. NOTES.md
+name = "phasex"
+version = "0.14.97"
+release = 1
+summary = "PHASEX: phase-modulation and subtractive synthesizer for JACK, with arpeggiator and patch bank"
+license = "GPL-3.0-or-later AND LicenseRef-Public-Domain AND LicenseRef-phasex-artwork"
+homepage = "https://github.com/williamweston/phasex"
+# autoconf, automake: the tag has no configure; desktop-file-utils: misc/Makefile.am installs the desktop entry with
+# desktop-file-install; file, which: configure finds the word size with `file $(which true)`
+hostdeps = ["autoconf", "automake", "desktop-file-utils", "file", "pkgconf", "which"]
+builddeps = ["alsa-lib-devel", "glib-devel", "gtk+2-devel", "libsamplerate-devel", "libx11-devel", "pipewire-devel"]
+# pipewire-libs: the JACK output (the default driver) runs on PipeWire's libjack.so.0
+rundeps = ["pipewire-libs"]
+
+source = [
+    # the release tag (the latest; GitHub's tag archive, no configure)
+    { url = "https://github.com/williamweston/phasex/archive/refs/tags/0.14.97.tar.gz", sha256 = "9f6430ea7cb06178cbec5d1673eae9344cf14f8d9ed92c9ae6937522803cb041" },
+]
+
+setup = '''
+# CPU flags: configure tests the GCC version from `$CC -v` ("gcc version ..."), which clang does not print; with an
+# empty version it picks "-mtune=i686 -march=i386" (GCC < 4.2), otherwise "-mtune=generic". No CPU flags here: our
+# CFLAGS decide (Debian's 02-gcc_flags.patch empties the same two). It also adds -m$ARCH_BITS, which a native build
+# does not need (Debian removes it too).
+# shellcheck disable=SC2016
+sed -i -e 's/^\t\t\tARCH_OPT_CFLAGS="-mtune=i686 -march=i386"$/\t\t\tARCH_OPT_CFLAGS=""/' \
+    -e 's/^\t\t\tARCH_OPT_CFLAGS="-mtune=generic"$/\t\t\tARCH_OPT_CFLAGS=""/' \
+    -e '/OPT_CFLAGS="-pipe /s/ -m\$ARCH_BITS / /' configure.ac
+test -z "$(sed -n '/^\t"none"|"generic")$/,/^\t\t;;$/p' configure.ac | grep -e '-march' -e '-mtune')"
+test "$(sed -n '/^\t"none"|"generic")$/,/^\t\t;;$/p' configure.ac | grep -c 'ARCH_OPT_CFLAGS=""')" = 2
+# shellcheck disable=SC2016
+test -z "$(grep 'OPT_CFLAGS="-pipe .*-m\$ARCH_BITS' configure.ac)"
+# JACK's port rename callback returns void (JackPortRenameCallback); phasex's returns int, and clang 16+ rejects the
+# incompatible function pointer. Debian's 05-Correct-callback-return-type.patch, as a perl edit.
+perl -0pi -e 's/^int\n(jack_port_rename_handler\(jack_port_id_t UNUSED\(port\),)/void\n$1/m; s/(\t\tcur = cur->next;\n\t\}\n)\n\treturn 0;\n\}/$1\}/' src/jack.c
+test "$(grep -B1 '^jack_port_rename_handler(' src/jack.c | head -1)" = void
+test -z "$(sed -n '/^jack_port_rename_handler(/,/^}/p' src/jack.c | grep 'return 0;')"
+# With the ALSA driver (JACK is the default) and no device set, phasex opens the first hardware card ("hw:N,M"):
+# the ALSA "default" device (PipeWire here) instead, as the default-audio rule asks.
+sed -i -e 's/alsa_pcm_device = strdup(alsa_pcm_capture_hw->alsa_name);/alsa_pcm_device = strdup("default");/' \
+    -e 's/alsa_pcm_device = strdup(alsa_pcm_playback_hw->alsa_name);/alsa_pcm_device = strdup("default");/' src/alsa_pcm.c
+test "$(grep -c 'alsa_pcm_device = strdup("default");' src/alsa_pcm.c)" = 2
+autoreconf -fi
+# LASH is dead upstream and not packaged
+%configure --without-lash
+# the version comes from scripts/version-sh (`git describe`, else the phasex-version file)
+grep -q '^PACKAGE_VERSION = 0.14.97$' Makefile
+grep -q -- '-DARCH_BITS=64 ' src/Makefile
+'''
+build = '''
+%make
+'''
+install = '''
+%make_install
+test -x "$pkgdir/usr/bin/phasex"
+test -f "$pkgdir/usr/share/phasex/sys-patches/culvert.phx"
+f="$pkgdir/usr/share/applications/phasex.desktop"
+test -f "$f"
+# The desktop entry's icon is a file path into /usr/share/phasex; the hicolor icons are installed as phasex-icon.
+sed -i 's|^Icon=.*|Icon=phasex-icon|' "$f"
+grep -q '^Icon=phasex-icon$' "$f"
+test -f "$pkgdir/usr/share/icons/hicolor/48x48/apps/phasex-icon.png"
+# Search words for the software centre (dkde matches desktop Keywords, dkde issue #4): upstream has none.
+sed -i '/^\[Desktop Entry\]$/a Keywords=synthesizer;synth;instrument;phase modulation;analog;arpeggiator;midi;jack;keyboard;' "$f"
+grep -q '^Keywords=synthesizer;synth;instrument;' "$f"
+rm -f "$pkgdir/usr/share/icons/hicolor/icon-theme.cache"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/phasex/LICENSE"
+install -Dm644 GPL-3.0.txt "$pkgdir/usr/share/licenses/phasex/GPL-3.0.txt"
+'''

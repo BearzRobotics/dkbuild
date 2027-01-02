@@ -1,0 +1,67 @@
+# cf. NOTES.md
+name = "bristol"
+version = "0.60.11"
+release = 1
+summary = "Bristol: emulations of vintage synthesizers, organs and electric pianos (Moog, ARP, Oberheim, Hammond...)"
+license = "GPL-3.0-or-later AND LGPL-2.1-or-later"
+homepage = "https://bristol.sourceforge.net"
+hostdeps = ["pkgconf"]
+builddeps = ["alsa-lib-devel", "libx11-devel", "pipewire-devel"]
+# pipewire-libs: the JACK driver (PipeWire's libjack.so.0)
+rundeps = ["pipewire-libs"]
+# Debian's patches (cf. NOTES.md): 01 startBristol's PATH/LD_LIBRARY_PATH exports, 03 alsa/iatomic.h, 04 GCC 10's
+# -fno-common (globals defined in headers), 05 implicit int and implicit function declarations (C99)
+patches = [
+    "01-export_statements.patch", "03-rm_alsa-iatomic.h.patch", "04-gcc_10.patch",
+    "05-implicit-function-declaration.patch",
+]
+
+source = [
+    # the last release (2013), from SourceForge (configure generated, libtool 2.4.2)
+    { url = "https://downloads.sourceforge.net/project/bristol/bristol/0.60/bristol-0.60.11.tar.gz", sha256 = "7d1f0bbd0d7d303fc77c6b9549b61708d7a83b4dc007818011b1f55d1fa922ba" },
+]
+
+setup = '''
+# The engine is built with "-msse -mfpmath=sse" (CPU flags, x86 only): dropped, as Debian's 02-disable_sse.patch
+# does. Edited in the generated Makefile.in (the one used): a newer Makefile.am would make make run automake.
+sed -i 's/ -msse -mfpmath=sse / /' bristol/Makefile.in
+grep -q '@ALSA_CFLAGS@ -ffast-math -fomit-frame-pointer -O2' bristol/Makefile.in
+test -z "$(grep -e '-msse' -e '-mfpmath' bristol/Makefile.in)"
+# musl (found by compiling the tree with clang on the host):
+# brightoninternals.h uses u_char but includes only <stdio.h>, which brings in <sys/types.h> with glibc only
+sed -i 's|^#include <stdio.h>$|#include <stdio.h>\n#include <sys/types.h>|' include/brighton/brightoninternals.h
+grep -q '^#include <sys/types.h>$' include/brighton/brightoninternals.h
+# struct sched_param's member is sched_priority (POSIX); __sched_priority is glibc's internal name for it
+sed -i 's/schedparam\.__sched_priority/schedparam.sched_priority/g' bristol/bristol.c
+test "$(grep -c 'schedparam\.sched_priority' bristol/bristol.c)" = 3
+test -z "$(grep '__sched_priority' bristol/bristol.c)"
+# <sys/unistd.h> is a glibc alias of <unistd.h>
+sed -i 's|^#include <sys/unistd.h>$|#include <unistd.h>|' libbristolmidi/inetServer.c
+test -z "$(grep 'sys/unistd.h' libbristolmidi/inetServer.c)"
+# inetClient.c calls strcpy() without <string.h> (an implicit declaration, an error in clang 16+)
+sed -i 's|^#include <stdio.h>$|#include <stdio.h>\n#include <string.h>|' libbristolmidi/inetClient.c
+grep -q '^#include <string.h>$' libbristolmidi/inetClient.c
+# Default audio: with the ALSA driver (the default) and no -audiodev, the engine opened "plughw:0,0" (the first
+# card): the ALSA "default" device (PipeWire here) instead.
+sed -i 's/^#define bAAD "plughw:0,0"$/#define bAAD "default"/' include/bristol/bristol.h
+grep -q '^#define bAAD "default"$' include/bristol/bristol.h
+# libbristolmidi is the only shared library, private to bristol and brighton (no headers installed): in
+# /usr/lib/bristol, as Debian does. OSS, ALSA, JACK (audio, MIDI, session) are found by configure; ALSA stays the
+# default driver for audio and MIDI (cf. NOTES.md).
+%configure --libdir=/usr/lib/bristol
+'''
+build = '''
+%make
+'''
+install = '''
+%make_install
+test -x "$pkgdir/usr/bin/bristol"
+test -x "$pkgdir/usr/bin/brighton"
+test -x "$pkgdir/usr/bin/startBristol"
+test -d "$pkgdir/usr/share/bristol/memory"
+test -d "$pkgdir/usr/share/bristol/bitmaps"
+rm -f "$pkgdir"/usr/lib/bristol/*.la
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/bristol/COPYING"
+install -Dm644 COPYING.GPL "$pkgdir/usr/share/licenses/bristol/COPYING.GPL"
+install -Dm644 -t "$pkgdir/usr/share/doc/bristol" README HOWTO AUTHORS ChangeLog NEWS
+'''

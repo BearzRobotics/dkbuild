@@ -1,0 +1,42 @@
+FenrirOS: with ALSA (the build used here) the default device is ALSA's "default"
+(PipeWire) instead of the first card's hw device (cf. NOTES.md).
+
+--- a/src/RtAudio.h	2027-01-02 09:11:52.946603786 -0500
++++ b/src/RtAudio.h	2027-01-02 09:11:52.981579666 -0500
+@@ -1037,6 +1037,8 @@
+   ~RtApiAlsa();
+   RtAudio::Api getCurrentApi() { return RtAudio::LINUX_ALSA; }
+   unsigned int getDeviceCount( void );
++  unsigned int getDefaultOutputDevice( void );
++  unsigned int getDefaultInputDevice( void );
+   RtAudio::DeviceInfo getDeviceInfo( unsigned int device );
+   void closeStream( void );
+   void startStream( void );
+--- a/src/RtAudio.cpp	2027-01-02 09:11:52.946737221 -0500
++++ b/src/RtAudio.cpp	2027-01-02 09:11:52.987579677 -0500
+@@ -6757,6 +6757,25 @@
+   if ( stream_.state != STREAM_CLOSED ) closeStream();
+ }
+ 
++// FenrirOS: RtApiAlsa lists the cards' hw devices first and ALSA's "default" device
++// last (when it opens); the base class's default is device 0, the first card. Make
++// "default" (PipeWire, or the user's ALSA configuration) the default device.
++unsigned int RtApiAlsa :: getDefaultOutputDevice( void )
++{
++  unsigned int nDevices = getDeviceCount();
++  snd_ctl_t *handle;
++  if ( nDevices > 0 && snd_ctl_open( &handle, "default", SND_CTL_NONBLOCK ) == 0 ) {
++    snd_ctl_close( handle );
++    return nDevices - 1;
++  }
++  return 0;
++}
++
++unsigned int RtApiAlsa :: getDefaultInputDevice( void )
++{
++  return getDefaultOutputDevice();
++}
++
+ unsigned int RtApiAlsa :: getDeviceCount( void )
+ {
+   unsigned nDevices = 0;

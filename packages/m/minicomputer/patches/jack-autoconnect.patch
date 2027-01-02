@@ -1,0 +1,28 @@
+FenrirOS: the engine connects its mix outputs to the first two physical playback
+ports (jack_get_ports), so it plays to the default output out of the box; upstream
+connects nothing (cf. NOTES.md).
+
+--- a/cpu/main.c	2027-01-02 08:57:49.149371928 -0500
++++ b/cpu/main.c	2027-01-02 08:57:49.209071030 -0500
+@@ -1337,6 +1337,21 @@
+ 	#endif
+ 	/* tell jack that we are ready to do our thing */
+ 	jack_activate(client);
++	/* FenrirOS: play to the default output out of the box: the mix outputs go to the
++	 * first two physical playback ports (PipeWire lists the default output first;
++	 * the first one twice on a mono device) */
++	{
++		const char **phys = jack_get_ports(client, NULL, JACK_DEFAULT_AUDIO_TYPE,
++		                                   JackPortIsPhysical | JackPortIsInput);
++		if (phys != NULL) {
++			if (phys[0] != NULL) {
++				jack_connect(client, jack_port_name(port[8]), phys[0]);
++				jack_connect(client, jack_port_name(port[9]),
++				             phys[1] != NULL ? phys[1] : phys[0]);
++			}
++			jack_free(phys);
++		}
++	}
+ 	
+ 	/* wait until this app receives a SIGINT (i.e. press 
+ 	 * ctrl-c in the terminal) see signalled() above */

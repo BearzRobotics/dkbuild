@@ -1,0 +1,60 @@
+# cf. NOTES.md
+name = "nekobee"
+version = "0.1.8"
+release = 1
+summary = "TB-303-style bass line DSSI soft synth, with a GTK 2 editor"
+license = "GPL-2.0-or-later"
+homepage = "https://github.com/gordonjcp/nekobee"
+hostdeps = ["pkgconf"]
+builddeps = ["alsa-lib-devel", "dssi-devel", "gtk+2-devel", "liblo-devel"]
+
+source = [
+    # the release tag (the latest; GitHub's tag archive)
+    { url = "https://github.com/gordonjcp/nekobee/archive/refs/tags/0.1.8.tar.gz", sha256 = "b9c8283611a5979ed0340759067755e16fadb770e137bd416ee3d898f38493de" },
+]
+
+setup = '''
+# gui_main.h defines the global user_friendly_id in the header (a tentative definition): every GUI file that
+# includes it defines the variable, which links only with -fcommon (clang and GCC 10+ default to -fno-common, so
+# "multiple definition"). Upstream's later fix (commit c953a8d, 2021): extern in the header, defined in gui_main.c.
+sed -i 's/^char \*user_friendly_id;$/extern char *     user_friendly_id;/' src/gui_main.h
+sed -i 's/^char \*     osc_host_url;$/char *     user_friendly_id;\n&/' src/gui_main.c
+grep -q '^extern char \*     user_friendly_id;$' src/gui_main.h
+grep -q '^char \*     user_friendly_id;$' src/gui_main.c
+# The knob widget keeps its GType in a guint (32 bits): a GType is a gsize, and a type registered at run time is a
+# pointer to its type node, so on x86-64 the value can be cut off and the editor crash when it makes a knob. The
+# type is kept as a GType (GTK+ 2's gtk_type_unique() returns one).
+sed -i -e 's/^guint gtk_knob_get_type(void) {$/GType gtk_knob_get_type(void) {/' \
+    -e 's/^  static guint knob_type = 0;$/  static GType knob_type = 0;/' src/gtkknob.c
+sed -i 's/^extern guint gtk_knob_get_type(void);$/extern GType gtk_knob_get_type(void);/' src/gtkknob.h
+grep -q '^GType gtk_knob_get_type(void) {$' src/gtkknob.c
+grep -q '^  static GType knob_type = 0;$' src/gtkknob.c
+grep -q '^extern GType gtk_knob_get_type(void);$' src/gtkknob.h
+# The build system is waf 1.5.18 (2010), a Python 2 program (no Python 2 here). The wscript builds two targets from
+# fixed source lists and writes a config.h with one define; the build step compiles the same lists directly, and
+# this is that config.h.
+printf '#define INSTALL_DIR "/usr/lib/dssi/nekobee"\n' > config.h
+'''
+build = '''
+# The wscript's two targets, with its sources, include paths and define: the DSSI plugin nekobee.so and its GUI
+# nekobee_gtk. The plugin uses libm (upstream links it through the environment's LINKFLAGS, as Debian does).
+cflags="$CFLAGS -DHAVE_CONFIG_H -I. -Isrc"
+# shellcheck disable=SC2046,SC2086
+$CC $cflags -fPIC $(pkg-config --cflags dssi liblo) -shared $LDFLAGS -o nekobee.so \
+    src/nekobee-dssi.c src/nekobee_data.c src/nekobee_ports.c src/nekobee_synth.c src/nekobee_voice.c \
+    src/nekobee_voice_render.c src/minblep_tables.c -lm
+# shellcheck disable=SC2046,SC2086
+$CC $cflags $(pkg-config --cflags gtk+-2.0 liblo dssi) $LDFLAGS -o nekobee_gtk \
+    src/gui_callbacks.c src/gui_data.c src/gui_interface.c src/gtkknob.c src/gui_main.c src/nekobee_data.c \
+    src/nekobee_ports.c $(pkg-config --libs gtk+-2.0 liblo) -lm
+'''
+install = '''
+install -Dm755 nekobee.so "$pkgdir/usr/lib/dssi/nekobee.so"
+install -Dm755 nekobee_gtk "$pkgdir/usr/lib/dssi/nekobee/nekobee_gtk"
+# the GUI's knob and switch pictures, read from INSTALL_DIR (the wscript installs extra/* there)
+install -Dm644 -t "$pkgdir/usr/lib/dssi/nekobee" extra/knob.png extra/switch.png
+# AppStream add-on: offered on the pages of the hosts that load DSSI plugins (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.nekobee.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.nekobee.metainfo.xml"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/nekobee/COPYING"
+install -Dm644 README "$pkgdir/usr/share/doc/nekobee/README"
+'''

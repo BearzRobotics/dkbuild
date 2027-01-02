@@ -1,0 +1,47 @@
+# cf. NOTES.md
+name = "din"
+version = "66.3"
+release = 1
+summary = "DIN Is Noise: microtonal synthesizer played with the mouse, with drones, curves and Tcl scripting"
+license = "GPL-2.0-only AND MIT AND BSD-3-Clause"
+homepage = "https://dinisnoise.org"
+hostdeps = ["pkgconf"]
+builddeps = ["alsa-lib-devel", "glu-devel", "libglvnd-devel", "sdl12-compat-devel", "tcl-devel"]
+
+patches = ["alsa-default-device.patch"]
+
+source = [
+    # the release's source tarball from the author's site (configure generated)
+    { url = "https://dinisnoise.org/files/din-66.3.tar.gz", sha256 = "f42d5008d7a55ec4ba123da73ae025457fccb7abdbf05afe3ff0f9a44319858b" },
+]
+
+setup = '''
+# The bundled RtAudio/RtMidi are built for ALSA, as upstream's README says (-D__LINUX_ALSA__; the other choice is
+# JACK, cf. NOTES.md).
+%configure CXXFLAGS="$CXXFLAGS -D__LINUX_ALSA__"
+grep -q -- '-D__LINUX_ALSA__' src/Makefile
+'''
+build = '''
+%make
+'''
+install = '''
+%make_install
+test -x "$pkgdir/usr/bin/din"
+test -f "$pkgdir/usr/share/din/factory/din.hlp"
+f="$pkgdir/usr/share/applications/din.desktop"
+test -f "$f"
+# upstream's desktop entry has CRLF line ends (a \r at the end of every value): LF, as the spec has it
+sed -i 's/\r$//' "$f"
+test -z "$(grep "$(printf '\r')" "$f")"
+# Search words for the software centre (dkde matches desktop Keywords, dkde issue #4): upstream has none.
+sed -i '/^\[Desktop Entry\]/a Keywords=synthesizer;synth;instrument;microtonal;drone;noise;experimental;midi;' "$f"
+grep -q '^Keywords=synthesizer;synth;instrument;microtonal;' "$f"
+l="$pkgdir/usr/share/licenses/din"
+install -Dm644 COPYING "$l/COPYING"
+# the bundled RtAudio/RtMidi (MIT-style) and kiss_fft (BSD-3-Clause): their notices are in the file headers
+sed -n '1,/\*\//p' src/RtAudio.h > "$l/RtAudio-LICENSE"
+sed -n '1,/\*\//p' src/kiss_fft.c > "$l/kiss_fft-LICENSE"
+grep -q 'Permission is hereby granted' "$l/RtAudio-LICENSE"
+grep -q 'Redistribution and use' "$l/kiss_fft-LICENSE"
+install -Dm644 -t "$pkgdir/usr/share/doc/din" README AUTHORS CHANGELOG NEWS BUGS TODO
+'''

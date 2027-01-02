@@ -1,0 +1,26 @@
+# dktest: what string-machine must do on an installed system (docs/dktest.md). Run with `dktest string-machine`.
+# String Machine is an LV2 and VST2 instrument. Carla's plugin scanner loads each plugin without a display, runs it
+# a little and prints what it found.
+
+[[test]]
+name = "the LV2 bundle declares the plugin"
+run = '''
+mkdir lv2 && ln -s /usr/lib/lv2/string-machine.lv2 lv2/
+LV2_PATH="$PWD/lv2" lv2ls
+'''
+expect = "http://jpcima.sdf1.org/lv2/string-machine"
+needs = ["lilv"]
+
+[[test]]
+name = "the LV2 plugin loads and runs"
+run = "/usr/lib/carla/carla-discovery-native lv2 /usr/lib/lv2/string-machine.lv2 | grep -e '::name::' -e '::error::'"
+expect = "carla-discovery::name::String machine"
+needs = ["carla"]
+timeout = 120
+
+[[test]]
+name = "the VST2 plugin loads and runs"
+run = "/usr/lib/carla/carla-discovery-native vst2 /usr/lib/vst/string-machine-vst.so | grep -e '::name::' -e '::error::'"
+expect = "carla-discovery::name::String machine"
+needs = ["carla"]
+timeout = 120
