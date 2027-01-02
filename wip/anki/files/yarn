@@ -1,0 +1,12 @@
+#!/bin/sh
+# Stands in for YARN_BINARY in Anki's OFFLINE_BUILD. Anki's runner calls
+# `yarn install --offline --ignore-scripts` (flags of yarn 1), but its
+# package.json asks for yarn 4 (yarn.lock is berry's format), which has
+# neither flag. yarn 4 (/tmp/yarn.js, a recipe source) installs from the npm
+# store that dkbuild serves on 127.0.0.1 (its YARN_* environment); scripts
+# stay off (.yarnrc.yml: enableScripts: false).
+set -e
+if [ "$1" = install ]; then
+    exec node /tmp/yarn.js install --immutable
+fi
+exec node /tmp/yarn.js "$@"

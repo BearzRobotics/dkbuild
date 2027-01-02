@@ -1,0 +1,35 @@
+LWT (Learning with Texts, community edition) on FenrirOS
+========================================================
+
+Code in /usr/share/lwt (the web root is this directory; nginx must not serve
+src/, vendor/, config/ and the like: see nginx-lwt.conf). Its .env is
+/etc/lwt/env; var/ (logs) and media/ (your audio files) live in /var/lib/lwt
+(links from the code directory). PHP runs as _php. Nothing is enabled by the
+package: no web server site, no database, no account.
+
+LWT needs MariaDB (or MySQL), PHP with mysqli, mbstring, dom and zip, and a
+web server with PHP (nginx + php-fpm below).
+
+Security: by default LWT is single-user WITHOUT a login. Keep it on
+127.0.0.1 (as nginx-lwt.conf does) unless you turn on multi-user mode
+(MULTI_USER_ENABLED=true in the env file, then create accounts) and put TLS
+in front of it.
+
+1. MariaDB: create a database and a user for LWT (not root):
+     CREATE DATABASE lwt CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+     CREATE USER 'lwt'@'localhost' IDENTIFIED BY '<password>';
+     GRANT ALL ON lwt.* TO 'lwt'@'localhost';
+2. cp /usr/share/lwt/.env.example /etc/lwt/env
+   chown root:_php /etc/lwt/env; chmod 0640 /etc/lwt/env
+   set DB_HOST=localhost, DB_USER=lwt, DB_PASSWORD, DB_NAME=lwt (and APP_URL
+   if it is reached under another address). LWT creates its tables on the
+   first request.
+3. nginx: cp /usr/share/doc/lwt/nginx-lwt.conf /etc/nginx/http.d/lwt.conf
+   (optionally the php-fpm pool php-fpm-lwt.conf in /etc/php/php-fpm.d/),
+   add nginx's user to the _php group (it serves media/ from /var/lib/lwt),
+   and enable the services: dinitctl enable mariadb php-fpm nginx
+4. Open http://127.0.0.1:8080/ .
+
+Chinese word splitting uses the Jieba parser (python-jieba, installed with
+this package; config/parsers.php points at /usr/bin/python3). The MeCab
+parsers for Japanese need MeCab, which is not packaged yet.

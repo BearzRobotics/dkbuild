@@ -12,9 +12,9 @@ Requested software that is not a recipe yet, and what each needs (2026-11-10):
 - frida: its build downloads a prebuilt toolchain and SDK (glibc) from
   build.frida.re; on musl both have to be built from source first
   (releng/deps.py), as a snapshot.
-- anki: its build (a Rust "ninja" runner) downloads Node, Python wheels and
-  crates as it goes; needs a snapshot that pre-runs those, or the npm, crate and
-  Python stores wired into its build.
+- anki: wip/anki (26.11, 2027-01-01): upstream's OFFLINE_BUILD mode wired to the stores (cargodeps, npmdeps +
+  yarnberry for its yarn 4 lock, pydeps for mypy-protobuf) with two small shims (uv, yarn). `check` passes; not
+  fetched (fetch only reads packages/) and not built. See wip/anki/NOTES.md, "What remains".
 - geogebra: written 2026-11-11 as packages/g/geogebra (Classic 5, Gradle, gradledeps) with apache-ant, jna, javagiac and jogamp for its native parts (musl builds on java.library.path instead of the glibc ones in its Maven jars).
 - euro-office: an OnlyOffice fork (~30 repositories; core builds V8 and Qt
   pieces with downloads). A snapshot of its build-tools checkout first.
@@ -75,3 +75,13 @@ against Chimera's templates, 2026-11-11; the desktop-critical ones are done):
 - android-tools: adb's mDNS discovery is on (2026-11-11): the
   `cargolock=<dir>` option vendors from the Cargo.lock a recipe keeps in
   files/ (made once with cargo generate-lockfile, then pinned).
+
+Git snapshots from the package request (github.com/BearzRobotics/dkbuild/issues/1,
+2027-01-01), complete recipes pinned to the HEAD commit; each waits for the
+maintainer to opt it in (no tags or releases upstream):
+
+- vocalscope: singing analysis (pitch, singing-to-MIDI, piano rendering; GTK4).
+  Also blocked on python-librosa, which needs numba and llvmlite, and llvmlite
+  builds only against LLVM 22 (the tree has 23). See wip/vocalscope/NOTES.md.
+- vocaliscope: real-time vowel/formant/pitch visualizer, a Vite web app served
+  to the browser on 127.0.0.1 by its launcher (Japanese interface).

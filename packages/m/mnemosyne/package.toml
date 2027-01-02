@@ -1,0 +1,66 @@
+# cf. NOTES.md
+name = "mnemosyne"
+version = "2.11"
+release = 1
+summary = "Spaced-repetition flash-card program"
+license = "AGPL-3.0-or-later AND LGPL-3.0-or-later"
+homepage = "https://mnemosyne-proj.org"
+hostdeps = ["python", "python-setuptools", "python-pyqt6", "make"]
+rundeps = ["python", "python-pyqt6", "python-pyqt6-webengine", "python-matplotlib", "python-argon2-cffi", "python-cheroot", "python-webob", "python-legacy-cgi", "python-gtts", "python-google-trans-new"]
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/mnemosyne-proj/mnemosyne/archive/refs/tags/2.11.tar.gz", sha256 = "a042252c2fb8c69c44d048e3f3cfca142189fe7d1bb55e0ad98f8edeeb3ae1cd" },
+]
+
+setup = '''
+# The launcher finds its toolbar icons ("icons:" in the .ui files) at
+# <script>/../../../pixmaps, which is the source tree's pixmaps/ when run in
+# place but "/pixmaps" once installed as /usr/bin/mnemosyne. The icons are
+# installed in /usr/share/mnemosyne/pixmaps; point the system-install path there.
+sed -i 's|os.path.abspath(__file__ + "/../../../pixmaps")|"/usr/share/mnemosyne/pixmaps"|' mnemosyne/pyqt_ui/mnemosyne
+grep -q '^    "/usr/share/mnemosyne/pixmaps")$' mnemosyne/pyqt_ui/mnemosyne
+'''
+build = '''
+# the Qt Designer forms -> ui_*.py (upstream's pyuic6 wrapper around PyQt6.uic),
+# and the translations -> mo/<lang>/LC_MESSAGES/mnemosyne.mo (po/msgfmt.py)
+make -C mnemosyne/pyqt_ui PYTHON=python3
+make -C po PYTHON=python3
+test -f mnemosyne/pyqt_ui/ui_main_wdgt.py
+test -f mo/de/LC_MESSAGES/mnemosyne.mo
+# setup.py's package list (no Android/embedded parts); `build` only, the
+# installation below is done by hand because setup.py's data_files put the
+# icons in <prefix>/pixmaps
+python3 setup.py build
+'''
+install = '''
+pyver=$(python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])')
+sp="$pkgdir/usr/lib/python$pyver/site-packages"
+mkdir -p "$sp"
+cp -a build/lib/mnemosyne build/lib/openSM2sync "$sp/"
+test -f "$sp/mnemosyne/pyqt_ui/ui_main_wdgt.py"
+install -Dm755 build/scripts-*/mnemosyne "$pkgdir/usr/bin/mnemosyne"
+head -1 "$pkgdir/usr/bin/mnemosyne" | grep -q '^#!.*python3'
+for f in pixmaps/*.png pixmaps/*.svg; do
+    install -Dm644 "$f" "$pkgdir/usr/share/mnemosyne/pixmaps/${f#pixmaps/}"
+done
+for d in mo/*/; do
+    l=${d#mo/}; l=${l%/}
+    install -Dm644 "mo/$l/LC_MESSAGES/mnemosyne.mo" "$pkgdir/usr/share/locale/$l/LC_MESSAGES/mnemosyne.mo"
+done
+install -Dm644 mnemosyne.desktop "$pkgdir/usr/share/applications/mnemosyne.desktop"
+install -Dm644 pixmaps/mnemosyne.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/mnemosyne.svg"
+install -Dm644 pixmaps/mnemosyne.png "$pkgdir/usr/share/icons/hicolor/128x128/apps/mnemosyne.png"
+install -Dm644 mnemosyne.1 "$pkgdir/usr/share/man/man1/mnemosyne.1"
+install -Dm644 mnemosyne/LICENSE "$pkgdir/usr/share/licenses/mnemosyne/LICENSE"
+install -Dm644 openSM2sync/LICENSE "$pkgdir/usr/share/licenses/mnemosyne/openSM2sync-LICENSE"
+# Search words for the software centre (dkde matches desktop Keywords, dkde issue #4): upstream's
+# (education;learning;flash cards;) lack the words people search for. Added to its Keywords line.
+f="$pkgdir/usr/share/applications/mnemosyne.desktop"
+if grep -q '^Keywords=' "$f"; then
+    sed -i -e '/^Keywords=/s/[^;]$/&;/' -e '/^Keywords=/s/$/flashcards;language;vocabulary;memory;/' "$f"
+else
+    sed -i '/^\[Desktop Entry\]$/a Keywords=flashcards;language;vocabulary;learning;memory;' "$f"
+fi
+grep -q '^Keywords=.*flashcards;language;vocabulary;' "$f"
+'''

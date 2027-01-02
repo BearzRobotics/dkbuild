@@ -1,0 +1,28 @@
+#!/bin/sh
+# Started by the desktop entry (in a terminal, which shows Lute's messages;
+# closing it stops Lute): start Lute on 127.0.0.1 and open it in the web
+# browser once it answers. If Lute is already running there, only the browser
+# is opened.
+port=5001
+url="http://localhost:$port"
+
+answers() {
+    python3 -I -c 'import socket, sys; socket.create_connection(("127.0.0.1", int(sys.argv[1])), 1).close()' "$port" 2>/dev/null
+}
+
+if answers; then
+    exec xdg-open "$url"
+fi
+python3 -m lute.main --local --port "$port" &
+pid=$!
+i=0
+while [ "$i" -lt 120 ]; do
+    if answers; then
+        xdg-open "$url"
+        break
+    fi
+    kill -0 "$pid" 2>/dev/null || break
+    sleep 1
+    i=$((i + 1))
+done
+wait "$pid"

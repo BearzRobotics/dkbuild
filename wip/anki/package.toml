@@ -1,0 +1,82 @@
+# cf. NOTES.md
+name = "anki"
+version = "26.11"
+release = 1
+summary = "Spaced-repetition flashcard program"
+license = "AGPL-3.0-or-later"
+homepage = "https://apps.ankiweb.net"
+archs = ["x86_64", "aarch64"]
+hostdeps = ["bash", "rust", "nodejs", "protobuf", "python", "python-build", "python-hatchling", "python-pyqt6", "python-protobuf", "ninja", "pkgconf", "llvm-libunwind"]
+builddeps = ["openssl-devel", "python-devel"]
+rundeps = ["python", "python-pyqt6", "python-pyqt6-webengine", "python-decorator", "python-markdown", "python-orjson", "python-protobuf", "python-requests", "python-pysocks", "python-typing-extensions", "python-distro", "python-beautifulsoup4", "python-flask", "python-asgiref", "python-jsonschema", "python-send2trash", "python-waitress", "python-truststore", "python-packaging", "mpv", "lame"]
+options = ["!check", "cargodeps", "npmdeps", "yarnberry", "pydeps"]
+
+source = [
+    { url = "https://github.com/ankitects/anki/archive/refs/tags/26.11.tar.gz", sha256 = "73bee71ac56d9b12ee9ebfd043c95350646dfde99f89d21816b35c3bdc845754" },
+    # the translations: the tag's two submodules (ftl/core-repo, ftl/qt-repo), at the commits 26.11 pins
+    { url = "https://github.com/ankitects/anki-core-i18n/archive/63a316b9c2ef7590104b20d1cc595a214aae5d49.tar.gz", sha256 = "2f78473fb0647e7f5797e340f5ec47ed810329844a8a477c53880ba13b780b71" },
+    { url = "https://github.com/ankitects/anki-desktop-ftl/archive/5f3558dab71781816a7013efb11bb72b66cb9452.tar.gz", sha256 = "5974c92a0c7aebbfae85a198b4bc121ecb20f289639a0314a98363de61582de9" },
+    # yarn 4.11.0, package.json's packageManager (one JS file)
+    { url = "https://repo.yarnpkg.com/4.11.0/packages/yarnpkg-cli/bin/yarn.js", sha256 = "b0efc6597348fab50c777d2ff4b09e814974058cf012c3d687c9e80bca824358", unpack = false },
+]
+
+environment = '''
+export HOME=/tmp/home CARGO_NET_OFFLINE=true
+# Anki's own switches for distribution builds (docs/linux.md, "Packaging considerations"): no downloads, the
+# system's node, protoc and yarn; UV_BINARY is files/uv (uv is not in the tree), YARN_BINARY files/yarn.
+export OFFLINE_BUILD=1 NODE_BINARY=/usr/bin/node PROTOC_BINARY=/usr/bin/protoc PROTOC=/usr/bin/protoc \
+    UV_BINARY=/tmp/anki-tools/uv YARN_BINARY=/tmp/anki-tools/yarn
+# RELEASE=2: the release-lto profile, as upstream's tools/build (RELEASE=2 ./ninja wheels)
+export RELEASE=2
+# the yarn store: .yarnrc.yml's npmMinimalAgeGate (7 days) needs publish times the local registry may not serve
+export YARN_ENABLE_IMMUTABLE_INSTALLS=true YARN_IGNORE_PATH=1 YARN_NPM_MINIMAL_AGE_GATE=0
+# Rust-based npm addons built for musl (rollup, parcel's watcher) link libgcc_s.so.1, which this system does
+# not have; LLVM's libunwind has the same _Unwind_* functions. A private link for this build only (as ntfy).
+mkdir -p /tmp/gccshim
+ln -sf /usr/lib/libunwind.so.1 /tmp/gccshim/libgcc_s.so.1
+export LD_LIBRARY_PATH="/tmp/gccshim${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+'''
+setup = '''
+mkdir -p /tmp/anki-tools
+install -m755 $pkgfiles/uv $pkgfiles/yarn /tmp/anki-tools/
+cp /build/sources/yarn.js /tmp/yarn.js
+# rust-toolchain.toml pins Rust 1.99.0 through rustup; the tree's Rust is newer, which upstream says is fine
+# ("If rust-toolchain.toml is removed, newer Rust versions can be used", docs/linux.md)
+rm rust-toolchain.toml
+test ! -e rust-toolchain.toml
+# the translations (OFFLINE_BUILD condition 2: "copied/linked to ftl/qt-repo and ftl/core-repo")
+rmdir ftl/core-repo ftl/qt-repo
+cp -a /build/anki-core-i18n-63a316b9c2ef7590104b20d1cc595a214aae5d49 ftl/core-repo
+cp -a /build/anki-desktop-ftl-5f3558dab71781816a7013efb11bb72b66cb9452 ftl/qt-repo
+test -d ftl/core-repo/core && test -d ftl/qt-repo/desktop
+# the Python environment (condition 3): the system Python with its packages (PyQt6 for the .ui files,
+# protobuf, hatchling, build), plus mypy-protobuf's protoc-gen-mypy from the pydeps store
+mkdir -p out
+python3 -m venv --system-site-packages --without-pip out/pyenv
+out/pyenv/bin/python -m pip install --no-deps --no-compile mypy-protobuf types-protobuf
+test -x out/pyenv/bin/protoc-gen-mypy
+# the build hash, written by the runner from `git rev-parse` unless present: the tag's commit
+printf '3bd44804' > out/buildhash
+'''
+build = '''
+# the default targets (pylib, qt): the Rust bridge, the web components, the anki and aqt wheels
+./ninja wheels
+ls out/wheels/
+'''
+install = '''
+# The wheels carry manylinux tags (ANKI_WHEEL_TAG, build/configure/src/python.rs), which pip refuses on musl;
+# installed under a plain linux tag (same files; the tag is only in the name pip checks).
+mkdir -p /tmp/wheels
+for w in out/wheels/*.whl; do
+    b=$(basename "$w" | sed 's/manylinux_[0-9]*_[0-9]*_/linux_/')
+    cp "$w" "/tmp/wheels/$b"
+done
+python3 -m pip install --no-deps --no-index --no-compile --root "$pkgdir" --prefix /usr /tmp/wheels/*.whl
+test -x "$pkgdir/usr/bin/anki"
+l="qt/installer/linux-template/{{ cookiecutter.format }}/{{ cookiecutter.app_name }}"
+install -Dm644 "$l/anki.desktop" "$pkgdir/usr/share/applications/anki.desktop"
+install -Dm644 "$l/anki.png" "$pkgdir/usr/share/pixmaps/anki.png"
+install -Dm644 "$l/anki.xml" "$pkgdir/usr/share/mime/packages/anki.xml"
+install -Dm644 "$l/anki.1" "$pkgdir/usr/share/man/man1/anki.1"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/anki/LICENSE"
+'''

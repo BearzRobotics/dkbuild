@@ -1,0 +1,34 @@
+# cf. NOTES.md
+name = "lute-v3"
+version = "3.10.3"
+release = 1
+summary = "Learn languages by reading (Learning Using Texts, local web app)"
+license = "MIT"
+homepage = "https://luteorg.github.io/lute-manual/"
+hostdeps = ["python", "python-flit-core"]
+rundeps = ["python", "python-flask", "python-flask-sqlalchemy", "python-flask-wtf", "python-sqlalchemy", "python-wtforms", "python-natto-py", "python-jaconv", "python-platformdirs", "python-requests", "python-beautifulsoup4", "python-pyyaml", "python-waitress", "python-openepub", "python-pyparsing", "python-pypdf", "python-subtitle-parser", "python-ahocorapy", "xdg-utils"]
+options = ["!check"]
+
+source = [
+    # PyPI's sdist (lute3): unlike the git tag's archive, it carries lute/db/language_defs (a git submodule)
+    { url = "https://files.pythonhosted.org/packages/01/6e/aa87cb86dc0cb52dfe65eaf8096ac94e2892786174492663c01197add675/lute3-3.10.3.tar.gz", sha256 = "ab48b8e44f1d69d9fa3403a3d8226b5d88e94a11ddd7cb440cb69771aa519643" },
+]
+
+install = '''
+python3 -m pip install --no-deps --no-build-isolation --no-index --no-compile \
+    --root "$pkgdir" --prefix /usr .
+pyver=$(python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])')
+sp="$pkgdir/usr/lib/python$pyver/site-packages"
+test -f "$sp/lute/db/language_defs/english/definition.yaml"
+# Lute reads lute/config/config.yml and, when it is missing, copies
+# config.yml.prod there on first start: inside site-packages, which a user
+# cannot write. Ship that copy (data in the user's PlatformDirs data folder).
+cp "$sp/lute/config/config.yml.prod" "$sp/lute/config/config.yml"
+grep -q '^ENV: prod$' "$sp/lute/config/config.yml"
+# our `lute` (127.0.0.1 only) replaces pip's entry point (every interface)
+install -Dm755 $pkgfiles/lute "$pkgdir/usr/bin/lute"
+install -Dm755 $pkgfiles/lute-desktop "$pkgdir/usr/libexec/lute/lute-desktop"
+install -Dm644 $pkgfiles/lute.desktop "$pkgdir/usr/share/applications/lute.desktop"
+install -Dm644 lute/static/img/apple-touch-icon-114x114.png "$pkgdir/usr/share/pixmaps/lute.png"
+install -Dm644 LICENSE.txt "$pkgdir/usr/share/licenses/lute-v3/LICENSE.txt"
+'''

@@ -1,0 +1,30 @@
+# cf. NOTES.md
+name = "python-google-trans-new"
+version = "1.1.9"
+release = 1
+summary = "Unofficial client for Google Translate's web endpoint"
+license = "MIT"
+homepage = "https://github.com/lushan88a/google_trans_new"
+hostdeps = ["python", "python-setuptools"]
+rundeps = ["python", "python-requests", "python-urllib3"]
+options = ["!check"]
+
+source = [
+    { url = "https://files.pythonhosted.org/packages/4e/37/c4b72558b6b645bee86557479677c97e4161cb13fc3cc6ac55f872782559/google_trans_new-1.1.9.tar.gz", sha256 = "9f6643420334cc1b94ebd84e03774736e76c0564208efb1bc9c5019b9820e19b" },
+    # the sdist has no licence file: the repository's, at its last commit (2022-10-06)
+    { url = "https://raw.githubusercontent.com/lushan88a/google_trans_new/2a9dadc969ed714dd285e6049eb4f1b438ec63ef/LICENSE", sha256 = "a4916ac109c7eab4551c399bc9c40abad48c77e057d4f5ea88378a6dfc023842", unpack = false, name = "google_trans_new-LICENSE" },
+]
+
+setup = '''
+# Upstream sends every request with verify=False (and silences urllib3's warning), so the text being
+# translated goes to Google without checking the server's TLS certificate. Drop the argument: requests
+# then verifies against the system CA store, as every other client does.
+sed -i '/^ *verify=False,$/d' google_trans_new/google_trans_new.py
+test -z "$(grep -n 'verify=False' google_trans_new/google_trans_new.py)"
+'''
+install = '''
+python3 -m pip install --no-deps --no-build-isolation --no-index --no-compile \
+    --root "$pkgdir" --prefix /usr .
+test -f "$pkgdir"/usr/lib/python3*/site-packages/google_trans_new/google_trans_new.py
+install -Dm644 /build/sources/google_trans_new-LICENSE "$pkgdir/usr/share/licenses/python-google-trans-new/LICENSE"
+'''

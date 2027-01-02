@@ -1,0 +1,79 @@
+# cf. NOTES.md
+name = "lwt"
+version = "3.8.2"
+release = 1
+summary = "Learning with Texts: learn languages by reading (web app)"
+license = "Unlicense"
+homepage = "https://hugofara.github.io/lwt/"
+archs = ["x86_64", "aarch64"]
+hostdeps = ["php", "composer", "unzip", "python", "nodejs", "llvm-libunwind"]
+rundeps = ["php", "php-fpm", "nginx", "python-jieba"]
+options = ["!check", "!strip", "npmdeps"]
+
+source = [
+    { url = "https://github.com/HugoFara/learning-with-texts/archive/refs/tags/3.8.2.tar.gz", sha256 = "6e0da34cf7f5879d8bb6bad6060c8bc728a0e1a182e09d0f9e04c14c677e6a01" },
+    { url = "https://codeload.github.com/googleapis/php-jwt/legacy.zip/0501f5729b9e2448516674aff07c7d1727869b8e", sha256 = "22aac93a4ef3d44eac8c97880937b495d8a9af30b3e3c2930f05c4ee53c16c02", unpack = false },  # firebase/php-jwt
+    { url = "https://codeload.github.com/guzzle/guzzle/legacy.zip/b920e5fcaf81d761b8fabe600ca90999beaefdb7", sha256 = "c535eca8501284cd0699d459001dee4cefe4bc975d32b7e90af54421b032fe48", unpack = false },  # guzzlehttp/guzzle
+    { url = "https://codeload.github.com/guzzle/promises/legacy.zip/094d0ec418eb3b1411ea271a180ec95cae6ae933", sha256 = "1b963c5ed6c88938959d8e3755bfc4e8d182f2d46a0196389005792ebad5124f", unpack = false },  # guzzlehttp/promises
+    { url = "https://codeload.github.com/guzzle/psr7/legacy.zip/cdc139396207a5eba10c242d241fb014cb098390", sha256 = "ee322c519cb0077a6b3369296a011edd004601df6f0299d0e72b364508588012", unpack = false },  # guzzlehttp/psr7
+    { url = "https://codeload.github.com/thephpleague/oauth2-client/legacy.zip/8cedfef9d01a8d1fd2ecfabb41734b17592c4b71", sha256 = "57cf2c62e256a95a8c2cfd16b3d5e25f944338f91a1104852cd0dd42bbc72dc6", unpack = false },  # league/oauth2-client
+    { url = "https://codeload.github.com/thephpleague/oauth2-google/legacy.zip/23ba9a808fd88d7c9a9fdec5548c4861b3a4b295", sha256 = "9c98c910de7281069327916c4f5c281b547bdab6b04886086dc0eb20f486bee5", unpack = false },  # league/oauth2-google
+    { url = "https://codeload.github.com/PHPMailer/PHPMailer/legacy.zip/1bc1716a507a65e039d4ac9d9adebbbd0d346e15", sha256 = "b40f8f2ceb2bfbcb0fe2010e8961537fbbd81316c620e61c3c4db3b0aa13da08", unpack = false },  # phpmailer/phpmailer
+    { url = "https://codeload.github.com/php-fig/http-client/legacy.zip/bb5906edc1c324c9a05aa0873d40117941e5fa90", sha256 = "5d3fc583e721d451a0cc2073680476236199cd1680a0d9da1756e8152496deb5", unpack = false },  # psr/http-client
+    { url = "https://codeload.github.com/php-fig/http-factory/legacy.zip/2b4765fddfe3b508ac62f829e852b1501d3f6e8a", sha256 = "a3c397252b6c1c15e60ad6fae927d61edbf4059f3473080bb1b3b40deabf80d2", unpack = false },  # psr/http-factory
+    { url = "https://codeload.github.com/php-fig/http-message/legacy.zip/402d35bcb92c70c026d1a6a9883f06b2ead23d71", sha256 = "d561d2c36e2e3c0ee8b54e0e9652b3bfa13cd763e5e6f93400969001f3a7968d", unpack = false },  # psr/http-message
+    { url = "https://codeload.github.com/symfony/deprecation-contracts/legacy.zip/f3202fa1b5097b0af062dc978b32ecf63404e31d", sha256 = "3d91410609aa4f579406a4908e2960155fc3efd6c643884869f875aa73f9687d", unpack = false },  # symfony/deprecation-contracts
+    { url = "https://codeload.github.com/symfony/polyfill-php80/legacy.zip/9c6a5d6b01ca51d486c813e9a9c0ed55f208bb74", sha256 = "51579864c52acda1b834811f2f7f9818301641329387492c33d2a29de4d54bc5", unpack = false },  # symfony/polyfill-php80
+    { url = "https://codeload.github.com/symfony/polyfill-php82/legacy.zip/843bbe8b2a7934307b749751eede0f111f5d1cfc", sha256 = "ab96ee62e8db90679222c8fcfd40a0557de830f46e0950ddb1e0bf4d91d4e22f", unpack = false },  # symfony/polyfill-php82
+    { url = "https://codeload.github.com/TheNetworg/oauth2-azure/legacy.zip/8a65bb5f72bb772676e2758261b3c088dd422f72", sha256 = "5eb3298954b7c3729fa0827ef0ad5b5b28f02790c0c74579f343b2bd5454612d", unpack = false },  # thenetworg/oauth2-azure
+]
+
+environment = '''
+export HOME=/tmp/home npm_config_cache=/tmp/npm-cache npm_config_offline=true \
+    npm_config_audit=false npm_config_fund=false npm_config_update_notifier=false
+# The musl builds of the Rust-based npm addons vite 8 loads (rolldown, lightningcss) link libgcc_s.so.1, which
+# this system does not have; LLVM's libunwind has the same _Unwind_* functions. A private link for this build
+# only, as in ntfy and trilium.
+mkdir -p /tmp/gccshim
+ln -sf /usr/lib/libunwind.so.1 /tmp/gccshim/libgcc_s.so.1
+export LD_LIBRARY_PATH="/tmp/gccshim${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+'''
+setup = '''
+# config/parsers.php points the Jieba (Chinese) parser at upstream's Docker
+# image paths (a venv in /opt/lwt-parsers, scripts in /opt/lwt/parsers). Here
+# Jieba is python-jieba and the scripts are in /usr/share/lwt/parsers. Only the
+# jieba entry is changed; the MeCab entries keep their paths (MeCab is not
+# packaged, so LWT reports them unavailable).
+sed -i "/^    'jieba' => \\[$/,/^    \\],$/ { s|'/opt/lwt-parsers/bin/python3'|'/usr/bin/python3'|; s|'/opt/lwt/parsers/jieba_tokenize.py'|'/usr/share/lwt/parsers/jieba_tokenize.py'| }" config/parsers.php
+grep -q "^        'args' => \\['/usr/share/lwt/parsers/jieba_tokenize.py'\\],$" config/parsers.php
+node /dkbuild/npm-offline.js /tmp/npm-cache package-lock.json
+npm ci --ignore-scripts
+'''
+build = '''
+# the front end, as upstream's Dockerfile: vite (dist/, sw.js) and the themes (dist/themes)
+npm run build:all
+test -f sw.js
+test -d dist/themes
+# PHP dependencies: composer.lock's packages from the recipe's sources, offline
+python3 $pkgfiles/composer-local.py composer.lock /build/sources
+composer install --no-dev --no-scripts --prefer-dist --optimize-autoloader --ignore-platform-reqs
+test -f vendor/autoload.php
+'''
+install = '''
+d="$pkgdir/usr/share/lwt"
+mkdir -p "$d"
+# what upstream's image serves, without the development files (tests, cypress,
+# docs sources, node_modules, the separate NLP container in services/)
+cp -a index.php router.php offline.html favicon.ico sw.js assets dist src vendor config data db locale \
+    parsers resources composer.json composer.lock .env.example .htaccess "$d/"
+# the writable and per-machine parts: configuration in /etc/lwt, logs and
+# media in /var/lib/lwt (created by tmpfiles)
+ln -s /etc/lwt/env "$d/.env"
+ln -s /var/lib/lwt/var "$d/var"
+ln -s /var/lib/lwt/media "$d/media"
+install -Dm644 $pkgfiles/tmpfiles.conf "$pkgdir/usr/lib/tmpfiles.d/lwt.conf"
+install -Dm644 $pkgfiles/nginx-lwt.conf "$pkgdir/usr/share/doc/lwt/nginx-lwt.conf"
+install -Dm644 $pkgfiles/php-fpm-lwt.conf "$pkgdir/usr/share/doc/lwt/php-fpm-lwt.conf"
+install -Dm644 $pkgfiles/README.FenrirOS "$pkgdir/usr/share/doc/lwt/README.FenrirOS"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/lwt/LICENSE"
+'''

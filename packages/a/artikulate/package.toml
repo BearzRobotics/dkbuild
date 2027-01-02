@@ -1,0 +1,38 @@
+# cf. NOTES.md
+name = "artikulate"
+version = "26.12.0"
+release = 1
+summary = "Pronunciation trainer: record yourself and compare with native speakers"
+license = "GPL-2.0-or-later AND LGPL-2.1-or-later AND BSD-2-Clause"
+homepage = "https://apps.kde.org/artikulate/"
+hostdeps = ["cmake", "ninja", "pkgconf", "extra-cmake-modules", "gettext", "qt6-qttools"]
+builddeps = ["qt6-qtbase-devel", "qt6-qtdeclarative-devel", "qt6-qtmultimedia-devel", "karchive-devel", "kconfig-devel", "kcrash-devel", "ki18n-devel", "kitemmodels-devel", "knewstuff-devel", "kirigami-devel", "kdoctools-devel", "libxml2-devel"]
+rundeps = ["kirigami", "kirigami-addons", "knewstuff", "qt6-qtmultimedia"]
+options = ["!check"]
+
+source = [
+    { url = "https://download.kde.org/stable/release-service/26.12.0/src/artikulate-26.12.0.tar.xz", sha256 = "493bc52906a6cde0b2ee0cfed2bf797a6bd0c68c37afb039c25bf8dcb1ced1d3" },
+]
+
+setup = '''
+%cmake \
+    -DBUILD_TESTING=OFF
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+%cmake_install
+test -x "$pkgdir/usr/bin/artikulate"
+install -dm755 "$pkgdir/usr/share/licenses/artikulate"
+cp LICENSES/* "$pkgdir/usr/share/licenses/artikulate/"
+# Search words for the software centre (dkde matches desktop Keywords, dkde issue #4): upstream's
+# desktop file has no Keywords line. Added in [Desktop Entry].
+f="$pkgdir/usr/share/applications/org.kde.artikulate.desktop"
+if grep -q '^Keywords=' "$f"; then
+    sed -i -e '/^Keywords=/s/[^;]$/&;/' -e '/^Keywords=/s/$/pronunciation;language;speaking;accent;learning;/' "$f"
+else
+    sed -i '/^\[Desktop Entry\]$/a Keywords=pronunciation;language;speaking;accent;learning;' "$f"
+fi
+grep -q '^Keywords=.*pronunciation;language;speaking;' "$f"
+'''

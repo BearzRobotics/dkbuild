@@ -1,0 +1,22 @@
+#!/bin/sh
+# Stands in for uv (not in the tree) in Anki's OFFLINE_BUILD: the build runs
+# only `uv build --wheel --out-dir=DIR --project=DIR` (BuildWheel in
+# build/configure/src/python.rs). The same PEP 517 build, with the same backend
+# (hatchling) and Anki's hatch_build.py hooks, through python-build in the
+# build's pyenv, without isolation and offline. ANKI_WHEEL_TAG and
+# UV_PROJECT_ENVIRONMENT come from the ninja rule; the first is read by the hook.
+set -e
+[ "$1" = build ] || { echo "uv shim: only 'uv build' is supported, got: $*" >&2; exit 1; }
+shift
+out='' project=''
+for a in "$@"; do
+    case $a in
+        --wheel) ;;
+        --out-dir=*) out=${a#--out-dir=} ;;
+        --project=*) project=${a#--project=} ;;
+        *) echo "uv shim: unsupported argument: $a" >&2; exit 1 ;;
+    esac
+done
+[ -n "$out" ] && [ -n "$project" ] || { echo "uv shim: --out-dir and --project are required" >&2; exit 1; }
+exec "${UV_PROJECT_ENVIRONMENT:?}/bin/python" -m build --wheel --no-isolation --skip-dependency-check \
+    --outdir "$out" "$project"
