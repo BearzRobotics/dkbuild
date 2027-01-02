@@ -70,3 +70,4 @@ administrator: overrides and the boot.d links that enable a service).
   (findmnt --verify: "wrong order: /dev/pts specified before /dev"); a test checks the order. The permissive sed still
   applies (3 of 3). Not built.
 - 0.0.9_rc26 r1 (2027-01-02, the user: release rc.26): the copied system is labelled before the users are made when the live system runs SELinux (chpasswd failed with "Module is unknown" on the enforcing live ISO).
+- 0.0.9_rc27 r1 (2027-01-02, the user: fix dkinstaller issue #1): swap partitions with existing partitions (needs dinit-services r28, which turns on fstab swap at boot), and the new system's /proc is mounted before the root password: rc.26's labelling alone still failed chpasswd under enforcing ("Authentication token manipulation error"; pam_unix needs /proc/self/attr/fscreate in the target). Not built.
