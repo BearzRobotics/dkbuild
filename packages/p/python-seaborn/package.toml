@@ -1,0 +1,32 @@
+# cf. NOTES.md
+name = "python-seaborn"
+version = "0.13.2"
+release = 1
+summary = "Statistical data visualization on top of matplotlib and pandas"
+license = "BSD-3-Clause"
+homepage = "https://seaborn.pydata.org"
+hostdeps = ["python", "python-flit-core"]
+checkdeps = ["python-pytest", "python-numpy", "python-pandas", "python-matplotlib", "python-scipy"]
+# scipy (upstream's `stats` extra) is a rundep: kdeplot, regplot's confidence bands and clustermap need it;
+# statsmodels (the same extra: lowess and robust regression fits) is not packaged
+rundeps = ["python", "python-numpy", "python-pandas", "python-matplotlib", "python-scipy"]
+
+source = [
+    { url = "https://files.pythonhosted.org/packages/86/59/a451d7420a77ab0b98f7affa3a1d78a313d2f7281a57afb1a34bae8ab412/seaborn-0.13.2.tar.gz", sha256 = "93e60a40988f4d65e9f4885df477e2fdaff6b73a9ded434c1ab356dd57eefff7" },
+]
+
+check = '''
+# A subset of upstream's suite that runs in minutes: the whole suite takes an hour or more. Tests that download
+# seaborn's example datasets skip themselves without a network (test_utils.py's _network decorator).
+MPLBACKEND=Agg PYTHONPATH="$PWD" python3 -m pytest -q -p no:cacheprovider \
+    tests/test_palettes.py tests/test_rcmod.py tests/test_utils.py
+'''
+install = '''
+python3 -m pip install --no-deps --no-build-isolation --no-index --no-compile \
+    --root "$pkgdir" --prefix /usr .
+test -f "$pkgdir"/usr/lib/python3*/site-packages/seaborn/distributions.py
+install -Dm644 LICENSE.md "$pkgdir/usr/share/licenses/python-seaborn/LICENSE.md"
+for f in licences/*; do
+    install -Dm644 "$f" "$pkgdir/usr/share/licenses/python-seaborn/${f#licences/}"
+done
+'''

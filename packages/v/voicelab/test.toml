@@ -1,0 +1,36 @@
+# dktest: what voicelab must do on an installed system (docs/dktest.md). Run with `dktest voicelab`.
+# The window needs a display; its measurement nodes are run here on a generated tone, as the window runs them
+# (file_path and voice set, then process()). Importing the toolkit loads PyQt5, parselmouth, librosa,
+# scikit-learn, pandas and seaborn, as the program does.
+
+[[test]]
+name = "measures the pitch (Praat, yin, subharmonics) and the HNR of a 150 Hz tone"
+run = '''
+python3 - <<'END'
+import wave
+import numpy as np
+import parselmouth
+from voicelab.src.Voicelab.toolkits.Voicelab import MeasurePitchNode, MeasureHarmonicityNode
+sr = 44100
+t = np.arange(sr) / sr
+# a steady 150 Hz voice-like tone: 29 harmonics falling off as 1/k
+x = sum(np.sin(2 * np.pi * 150 * k * t) / k for k in range(1, 30))
+x = 0.5 * x / np.max(np.abs(x))
+with wave.open("a.wav", "wb") as w:
+    w.setnchannels(1)
+    w.setsampwidth(2)
+    w.setframerate(sr)
+    w.writeframes((x * 32767).astype("<i2").tobytes())
+s = parselmouth.Sound("a.wav")
+results = []
+for cls in (MeasurePitchNode, MeasureHarmonicityNode):
+    node = cls(cls.__name__)
+    node.args["file_path"] = "a.wav"
+    node.args["voice"] = (s.values, s.sampling_frequency)
+    results.append(node.process())
+p, h = results
+print(round(p["Mean Pitch (F0) (Praat To Pitch (ac))"]), round(p["Mean Pitch (Yin)"]),
+      round(p["Subharmonic Mean Pitch"]), h["Harmonics to Noise Ratio"] > 30)
+END
+'''
+expect = "150 150 150 True"

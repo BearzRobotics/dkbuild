@@ -1,0 +1,59 @@
+# cf. NOTES.md
+name = "voicelab"
+version = "2.0.0"
+release = 1
+summary = "Automated, reproducible voice analysis: pitch, formants, jitter, shimmer, HNR, CPP, vocal tract length"
+license = "MIT"
+homepage = "https://github.com/Voice-Lab/VoiceLab"
+hostdeps = ["python", "python-poetry-core", "python-pillow"]
+# PyQt5's QtMultimedia (QSound) plays the loaded voices: qt5-qtmultimedia has the ALSA and PulseAudio outputs.
+# librosa is imported at start-up (its yin pitch track is part of Measure Pitch); seaborn by the plot nodes.
+rundeps = ["python", "python-numpy", "python-scipy", "python-pandas", "python-openpyxl", "python-scikit-learn", "python-matplotlib", "python-seaborn", "python-librosa", "python-praat-parselmouth", "python-pyqt5", "python-qdarkstyle", "qt5-qtmultimedia"]
+# upstream's two test modules read audio and CSV files from the author's home directory and a data set not in
+# the sdist; test.toml runs the measurements instead
+options = ["!check"]
+
+source = [
+    { url = "https://files.pythonhosted.org/packages/c6/1a/dd7da8ca94b69cb14b9f5bd8bc3cc290c8b33faa8585b3f53fce680d1ad8/voicelab-2.0.0.tar.gz", sha256 = "2e41ff04e29c77fd4528a160fe53c5bf9daab455f80db8ea36d2650a35d2aa90" },
+]
+
+install = '''
+# Relax upstream's pins (the maintainer's decision, 2027-01-02): Python <=3.11.3 makes pip refuse to install it on
+# 3.15, and the exact pins (QDarkStyle 2.8.1, librosa 0.9.2, openpyxl 3.0.6, seaborn 0.11.1) name versions
+# the tree does not have. They become lower bounds; NOTES.md lists what was checked with the newer versions.
+sed -i -e 's/^python = ">=3.9, <=3.11.3"$/python = ">=3.9"/' \
+    -e 's/^QDarkStyle = "2.8.1"$/QDarkStyle = ">=2.8.1"/' \
+    -e 's/^librosa = "0.9.2"$/librosa = ">=0.9.2"/' \
+    -e 's/^openpyxl = "3.0.6"$/openpyxl = ">=3.0.6"/' \
+    -e 's/^seaborn = "0.11.1"$/seaborn = ">=0.11.1"/' pyproject.toml
+test "$(sed -n '/^\[tool.poetry.dependencies\]$/,/^$/p' pyproject.toml | grep -c '= ">=')" = 8
+
+# numpy 2 no longer turns a one-element array into a Python float (numpy 1.25 warned). Three places did:
+# - SHRP pitch (part of Measure Pitch): compute_shr returns the array `index` as the peak when there is one
+#   candidate, and f0_value[n] = newfre[peak_index] * 2 then fails ("setting an array element with a sequence"),
+#   so every subharmonic result was an error message. Take its one element, as the two-candidate branch does.
+f=voicelab/src/Voicelab/toolkits/Voicelab/MeasureSHRPNode.py
+sed -i 's/^        peak_index = index$/        peak_index = index\[0\]/' "$f"
+grep -q '^        peak_index = index\[0\]$' "$f"
+# - Shimmer PCA: the PCA scores are an (n, 1) array, float() of a row fails and every file got
+#   "Shimmer PCA Failed". Take the row's element, as MeasureJitterNode.end() already does.
+f=voicelab/src/Voicelab/toolkits/Voicelab/MeasureShimmerNode.py
+sed -i 's/^\(                        results\[i\]\[self\]\["PCA Result"\] = float(pca_results\[i\]\))$/\1[0])/' "$f"
+grep -q '= float(pca_results\[i\]\[0\])$' "$f"
+# - Formant position (Measure Vocal Tract Estimates, 30 files or more): the same (n, 1) array.
+f=voicelab/src/Voicelab/toolkits/Voicelab/MeasureVocalTractEstimatesNode.py
+sed -i 's/^\(                        results\[i\]\[self\]\["Formant Position"\] = float(formant_positions\[i\]\))$/\1[0])/' "$f"
+grep -q '= float(formant_positions\[i\]\[0\])$' "$f"
+
+python3 -m pip install --no-deps --no-build-isolation --no-index --no-compile \
+    --root "$pkgdir" --prefix /usr .
+test -x "$pkgdir/usr/bin/voicelab"
+test -f "$pkgdir"/usr/lib/python3*/site-packages/voicelab/src/Voicelab/toolkits/Voicelab/MeasurePitchNode.py
+
+install -Dm644 "$pkgfiles/voicelab.desktop" "$pkgdir/usr/share/applications/voicelab.desktop"
+# upstream's only icon is a 16x16 Windows .ico; the menu needs a PNG
+python3 -c 'import sys; from PIL import Image; Image.open(sys.argv[1]).save(sys.argv[2])' \
+    voicelab/src/Voicelab/favicon.ico voicelab.png
+install -Dm644 voicelab.png "$pkgdir/usr/share/icons/hicolor/16x16/apps/voicelab.png"
+install -Dm644 voicelab/src/LICENSE "$pkgdir/usr/share/licenses/voicelab/LICENSE"
+'''

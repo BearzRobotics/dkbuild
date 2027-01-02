@@ -1,0 +1,24 @@
+# cf. NOTES.md
+name = "python-qdarkstyle"
+version = "3.2.3"
+release = 1
+summary = "Dark and light style sheets for Qt applications (PyQt5, PyQt6, PySide2, PySide6)"
+license = "MIT AND CC-BY-4.0"
+homepage = "https://github.com/ColinDuquesnoy/QDarkStyleSheet"
+hostdeps = ["python", "python-setuptools"]
+# qtpy picks the Qt binding; the program using the style depends on the binding it wants
+rundeps = ["python", "python-qtpy"]
+# the one test module (test_sass_compiler.py) needs qtsass, a developer tool to rebuild the style sheets, not packaged
+options = ["!check"]
+
+source = [
+    { url = "https://files.pythonhosted.org/packages/ef/1e/5bf72a61a7636058e25eaa7503c050dae9445de75fad6f71ba08f2174e49/QDarkStyle-3.2.3.tar.gz", sha256 = "0c0b7f74a6e92121008992b369bab60468157db1c02cd30d64a5e9a3b402f1ae" },
+]
+
+install = '''
+python3 -m pip install --no-deps --no-build-isolation --no-index --no-compile \
+    --root "$pkgdir" --prefix /usr .
+# the compiled style sheet is package data: the style is useless without it
+test -f "$pkgdir"/usr/lib/python3*/site-packages/qdarkstyle/dark/darkstyle.qss
+install -Dm644 LICENSE.rst "$pkgdir/usr/share/licenses/python-qdarkstyle/LICENSE.rst"
+'''
