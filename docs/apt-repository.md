@@ -17,7 +17,7 @@ beside the apk signing key:
 |---|---|
 | the key ring (private key, no passphrase, so the build signs unattended) | `~build/.config/dkbuild/apt-gpg/` (mode 700) |
 | the public key, binary form (what users install) | `~build/.config/dkbuild/fenriros-apt.gpg` |
-| the backup: private key, public key, revocation certificate, README | `~build/fenriros-apt-key-backup/`, to be copied to the keys flash drive |
+| the backup: private key, public key, revocation certificate, README | `~build/fenriros-key-backup/`, to be copied to the keys flash drive |
 
 - Name: `FenrirOS apt repository`, with no e-mail address (the public key is published, and an address in it
   would be too).
