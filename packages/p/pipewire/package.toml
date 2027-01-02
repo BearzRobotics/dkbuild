@@ -1,22 +1,7 @@
-# Imported from Chimera Linux cports: main/pipewire/template.py
-# cports is BSD-2-Clause, Copyright (c) Chimera Linux contributors.
-# needed by: wireplumber (the session manager), the desktop's audio and screen sharing.
-# Lean where Chimera enables everything: only ALSA, D-Bus, the PulseAudio server
-# (pipewire-pulse), the ALSA plugin, V4L2 and the core SPA plugins. No pw-cat
-# (pw-play, pw-record: needs libsndfile), no Bluetooth,
-# JACK, GStreamer, libcamera, avahi, echo cancelling, LV2 or ffmpeg: none of them
-# is in the image or the tree. No logind (the system uses seatd), no rtkit:
-# realtime limits come from PAM/rlimits. Patches and dinit services are Chimera's
-# (readiness.patch makes pipewire tell dinit when it is ready).
-# r2: static libraries too (in pipewire-static), for fully static programs on musl.
-# 2026-11-11: Bluetooth audio (SBC, AAC, aptX, LC3, Opus), AirPlay (RAOP) and Avahi,
-# pw-cat (sndfile), the PulseAudio tunnel, LV2 filters, X11 bell, its
-# GStreamer plugin and its JACK library; LDAC and WebRTC echo cancelling
-# (r7, r8). r9: spatial audio (libmysofa), cameras (libcamera), network audio (ROC).
-# r10: PipeWire's libjack in /usr/lib (-Dlibjack-path, as Chimera), not /usr/lib/pipewire-0.3/jack: programs linked against JACK (ffmpeg, SDL 3, fluidsynth, mpg123) find it, and it provides so:libjack.so.0.
+# cf. NOTES.md
 name = "pipewire"
 version = "1.6.12"
-release = 2
+release = 4
 summary = "Server and user space API to deal with multimedia pipelines"
 license = "MIT"
 homepage = "https://pipewire.org"
@@ -94,4 +79,12 @@ install -Dm644 $pkgfiles/pipewire.user "$pkgdir/usr/lib/dinit.d/user/pipewire"
 install -Dm644 $pkgfiles/pipewire-pulse.user "$pkgdir/usr/lib/dinit.d/user/pipewire-pulse"
 # the user, 2026-12-13: real-time limits for the audio group (pam_limits); see the file
 install -Dm644 $pkgfiles/audio-limits.conf "$pkgdir/etc/security/limits.d/25-audio-rlimits.conf"
+# ALSA programs go through PipeWire: alsa-lib reads /etc/alsa/conf.d, never /usr/share/alsa/alsa.conf.d where the
+# ALSA plugin's configuration is installed, so the ALSA "default" device was the first sound card and not the device
+# chosen in the desktop's sound settings (Performous, PortAudio and SDL programs). Linked as Arch's pipewire-alsa does.
+for f in 50-pipewire.conf 99-pipewire-default.conf; do
+    test -f "$pkgdir/usr/share/alsa/alsa.conf.d/$f"
+    install -dm755 "$pkgdir/etc/alsa/conf.d"
+    ln -s "../../../usr/share/alsa/alsa.conf.d/$f" "$pkgdir/etc/alsa/conf.d/$f"
+done
 '''
