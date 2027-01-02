@@ -1,0 +1,41 @@
+# cf. NOTES.md
+name = "musescore-plugin-tin-whistle"
+version = "4.2"
+release = 1
+summary = "MuseScore plugin: tin whistle and low whistle fingering tablature"
+license = "GPL-2.0-only"
+homepage = "https://github.com/jgadsden/tin-whistle-tablature"
+rundeps = ["musescore"]
+options = ["!check", "!strip"]
+
+source = [
+    { url = "https://github.com/jgadsden/tin-whistle-tablature/archive/refs/tags/v4.2.tar.gz", sha256 = "ab11c38c8440e73b3dbe99347f41b0dcc8facd4d83dce7a9bcca799c9b9ae667" },
+]
+
+setup = '''
+# MuseScore 4.4 and later run on Qt 6, which has no QtQuick.Dialogs 1.x: the import fails and the plugin does not load.
+# Without it, MessageDialog is the one the plugin API gives (import MuseScore 3.0), which has title, text,
+# detailedText, open() and onAccepted but no icon; its standardButtons is a list, defaulting to OK. So the import and
+# the two icon/standardButtons lines of each dialog go, as upstream did after 4.2 ("fix for running on version 4.4",
+# not released yet; cf. NOTES.md).
+f=tin_whistle_tablature.qml
+sed -i -e '/^import QtQuick\.Dialogs 1\.3$/d' \
+    -e '/^      icon: StandardIcon\.Warning$/d' \
+    -e '/^      standardButtons: StandardButton\.Ok$/d' "$f"
+test -z "$(grep -e 'QtQuick\.Dialogs' -e 'StandardIcon' -e 'StandardButton' "$f")"
+test "$(grep -c '^   MessageDialog {$' "$f")" -eq 2
+grep -q '^import MuseScore 3\.0$' "$f"
+'''
+install = '''
+# MuseScore's system-wide plugin folder: <its data folder>/plugins, scanned recursively for *.qml beside its own
+# plugins. The data folder is named after MuseScore's minor version, so a MuseScore 4.8 moves it (cf. NOTES.md).
+d="$pkgdir/usr/share/mscore-4.7/plugins/tin_whistle_tablature"
+install -Dm644 tin_whistle_tablature.qml "$d/tin_whistle_tablature.qml"
+# MuseScore 4 instrument list with the extra whistles (tin whistles in F, G, E flat; low whistles in D, F, G), for
+# Preferences > Score > Instrument list 2
+install -Dm644 all-whistles-v4.xml "$pkgdir/usr/share/$name/all-whistles-v4.xml"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$name/LICENSE"
+install -Dm644 README.md "$pkgdir/usr/share/doc/$name/README.md"
+install -Dm644 "$pkgfiles/org.fenriros.musescore.TinWhistleTablature.metainfo.xml" \
+    "$pkgdir/usr/share/metainfo/org.fenriros.musescore.TinWhistleTablature.metainfo.xml"
+'''

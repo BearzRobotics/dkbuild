@@ -450,11 +450,11 @@ redistribution grant.
 | audacity-nyquist-plugins | extra Nyquist effects, generators, analysers | https://plugins.audacityteam.org/nyquist-plugins | GPL-2.0-only (mostly) | unversioned single files | snapshot-only: needs opt-in | none |
 | **MuseScore** | | | | | | |
 | (bundled extensions) | colour notes, courtesy accidentals, note names, tuning, intervals, lyrics export, retrograde | https://github.com/musescore/MuseScore | GPL-3.0 | 4.7.8 | in tree (part of musescore) | none |
-| musescore-plugin-xen-tuner | microtonal/xenharmonic tuning | https://github.com/euwbah/musescore-xen-tuner | GPL-3.0 | v0.4.0 2025-06-04 | to write | none |
-| musescore-plugin-fretboard | fretboard note input | https://github.com/dmitrio95/fretboard-plugin | MIT | v0.6.1 2026-07-09 | to write | none |
-| musescore-plugin-fingering-diagram | woodwind/brass fingering diagrams | https://github.com/eduardomourar/fingering-diagram | GPL-3.0 | v1.8.0 2026-12-11 | to write | none |
-| musescore-plugin-tin-whistle | tin-whistle tablature | https://github.com/jgadsden/tin-whistle-tablature | GPL-2.0 | v4.2 2024-04-22 | to write | none |
-| musescore-plugin-saxophone-fingerings | saxophone fingerings | https://github.com/ecstrema/saxophone-fingerings | MIT | tag "MS4" 2023-10-30 | to write | none |
+| musescore-plugin-xen-tuner | microtonal/xenharmonic tuning | https://github.com/euwbah/musescore-xen-tuner | GPL-3.0 | v0.4.0 2025-06-04 | not written: a MuseScore 3.6 plugin; upstream cannot get it to work on MuseScore 4 (issue #3 open) | none |
+| musescore-plugin-fretboard | fretboard note input | https://github.com/dmitrio95/fretboard-plugin | MIT | v0.6.1 2026-07-09 | written (2027-01-02) | none |
+| musescore-plugin-fingering-diagram | woodwind/brass fingering diagrams | https://github.com/eduardomourar/fingering-diagram | GPL-3.0 | v1.8.0 2026-12-11 | written (2027-01-02), with fonts-fiati 0.4.1 | none |
+| musescore-plugin-tin-whistle | tin-whistle tablature | https://github.com/jgadsden/tin-whistle-tablature | GPL-2.0 | v4.2 2024-04-22 | written (2027-01-02): QtQuick.Dialogs 1.3 import removed for Qt 6; its Tin Whistle Tab font is not free (no sale, no changes), so the user downloads it | none |
+| musescore-plugin-saxophone-fingerings | saxophone fingerings | https://github.com/ecstrema/saxophone-fingerings | MIT | tag "MS4" 2023-10-30 | not written: upstream says it does not work in MuseScore 4 (MuseScore issue #19252) | none |
 | musescore-plugin-tempo-changes | gradual tempo changes | https://github.com/jeetee/MuseScore_TempoChanges | BSD-3-Clause | 3.4.1 2022-01-20 (MuseScore 4 support came later) | snapshot-only: needs opt-in | none |
 | musescore-plugins (XiaoMigros tools, integer notation) | assorted | https://github.com/XiaoMigros | GPL-3.0 | no releases | snapshot-only: needs opt-in | none |
 | harmonica tablature, shape notes, duration editor | popular MuseScore plugins | github.com/musescore, github.com/lgvr123 | no licence | — | not packageable: no licence | — |

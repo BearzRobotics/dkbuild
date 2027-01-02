@@ -1,0 +1,33 @@
+# dktest: what musescore-plugin-fingering-diagram must do on an installed system (docs/dktest.md).
+# Run with `dktest musescore-plugin-fingering-diagram`.
+
+[[test]]
+name = "sits in MuseScore's own plugin folder and parses"
+# note_names is one of the plugins MuseScore installs: the plugin must be beside it, or MuseScore does not see it
+run = '''
+p=/usr/share/mscore-4.7/plugins
+test -f "$p/note_names/notenames.qml"
+test -f "$p/fingeringdiagram/fingeringdiagram.png"
+# qmllint exits non-zero on a syntax error only (MuseScore's own modules are unknown to it: warnings)
+/usr/lib/qt6/bin/qmllint "$p/fingeringdiagram/fingeringdiagram.qml" > lint 2>&1 || { cat lint; exit 1; }
+echo ok
+'''
+expect = "ok"
+needs = ["qt6-qtdeclarative"]
+
+[[test]]
+name = "adds Fiati fingering diagrams to a score"
+# MuseScore's converter runs the plugin (--extension, the way upstream's own tests do) on upstream's example score
+# without its diagrams and saves the result; offscreen stands in for the display. The plugin finds its font, draws
+# with it, and its id (the path below the plugin folder) shows MuseScore found it in the system folder.
+run = '''
+mkdir out
+sed '/<Fingering>/,/<\/Fingering>/d' /usr/share/doc/musescore-plugin-fingering-diagram/sample.mscx > in.mscx
+test "$(grep -c '<Fingering>' in.mscx)" -eq 0
+QT_QPA_PLATFORM=offscreen mscore -o out/out.mscx in.mscx \
+    --extension musescore://extensions/v1/fingeringdiagram/fingeringdiagram.qml > log 2>&1 || { cat log; exit 1; }
+test "$(grep -c '<Fingering>' out/out.mscx)" -gt 100 || { cat log; exit 1; }
+grep -q '<family>Fiati</family>' out/out.mscx && echo diagrams
+'''
+expect = "diagrams"
+timeout = 300

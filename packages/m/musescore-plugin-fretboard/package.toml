@@ -1,0 +1,30 @@
+# cf. NOTES.md
+name = "musescore-plugin-fretboard"
+version = "0.6.1"
+release = 1
+summary = "MuseScore plugin: a guitar fretboard panel to see and enter tablature notes"
+license = "MIT"
+homepage = "https://github.com/dmitrio95/fretboard-plugin"
+rundeps = ["musescore"]
+options = ["!check", "!strip"]
+
+source = [
+    { url = "https://github.com/dmitrio95/fretboard-plugin/archive/refs/tags/v0.6.1.tar.gz", sha256 = "706edc54105a293adf0b52167b1ae62bb6b7cda031407e44ffca49e9b355394a" },
+]
+
+install = '''
+# MuseScore's system-wide plugin folder: <its data folder>/plugins, scanned recursively for *.qml beside its own
+# plugins. The data folder is named after MuseScore's minor version, so a MuseScore 4.8 moves it (cf. NOTES.md).
+# Fretboard.qml is the plugin; it loads the other QML files from its own folder.
+d="$pkgdir/usr/share/mscore-4.7/plugins/fretboard"
+for f in *.qml; do
+    install -Dm644 "$f" "$d/$f"
+done
+test -f "$d/Fretboard.qml"
+test -f "$d/MU44FretboardDockPanel.qml"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$name/LICENSE"
+install -Dm644 README.md "$pkgdir/usr/share/doc/$name/README.md"
+install -Dm644 CHANGELOG.md "$pkgdir/usr/share/doc/$name/CHANGELOG.md"
+install -Dm644 "$pkgfiles/org.fenriros.musescore.Fretboard.metainfo.xml" \
+    "$pkgdir/usr/share/metainfo/org.fenriros.musescore.Fretboard.metainfo.xml"
+'''

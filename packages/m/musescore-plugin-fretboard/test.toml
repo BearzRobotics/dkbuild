@@ -1,0 +1,24 @@
+# dktest: what musescore-plugin-fretboard must do on an installed system (docs/dktest.md).
+# Run with `dktest musescore-plugin-fretboard`. The plugin is a panel in MuseScore's window (a dock, opened from the
+# Plugins menu), which a test without a display cannot open: the test checks where it is and that its QML parses.
+
+[[test]]
+name = "sits in MuseScore's own plugin folder and parses"
+# note_names is one of the plugins MuseScore installs: the plugin must be beside it, or MuseScore does not see it.
+# qmllint exits non-zero on a syntax error only (MuseScore's own modules are unknown to it: warnings).
+run = '''
+p=/usr/share/mscore-4.7/plugins
+test -f "$p/note_names/notenames.qml"
+for f in "$p"/fretboard/*.qml; do
+    /usr/lib/qt6/bin/qmllint "$f" > lint 2>&1 || { cat lint; exit 1; }
+done
+LC_ALL=C ls "$p/fretboard"
+'''
+expect = """
+Fretboard.qml
+FretboardComponent.qml
+MU40CheckBox.qml
+MU40FretboardDockPanel.qml
+MU44CheckBox.qml
+MU44FretboardDockPanel.qml"""
+needs = ["qt6-qtdeclarative"]

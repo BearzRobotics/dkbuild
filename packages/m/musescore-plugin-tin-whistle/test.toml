@@ -1,0 +1,23 @@
+# dktest: what musescore-plugin-tin-whistle must do on an installed system (docs/dktest.md).
+# Run with `dktest musescore-plugin-tin-whistle`. The plugin needs the Tin Whistle Tab font, which is not packaged
+# (cf. NOTES.md); without it, it opens a message window, so the test does not run it: it checks where it is, that the
+# QML parses, and that it no longer imports QtQuick.Dialogs 1.x, which MuseScore 4.4+ (Qt 6) cannot load.
+
+[[test]]
+name = "sits in MuseScore's own plugin folder and parses"
+# note_names is one of the plugins MuseScore installs: the plugin must be beside it, or MuseScore does not see it.
+# qmllint exits non-zero on a syntax error only (MuseScore's own modules are unknown to it: warnings).
+run = '''
+p=/usr/share/mscore-4.7/plugins
+test -f "$p/note_names/notenames.qml"
+f="$p/tin_whistle_tablature/tin_whistle_tablature.qml"
+/usr/lib/qt6/bin/qmllint "$f" > lint 2>&1 || { cat lint; exit 1; }
+test -z "$(grep 'QtQuick.Dialogs' "$f")" && echo ok
+'''
+expect = "ok"
+needs = ["qt6-qtdeclarative"]
+
+[[test]]
+name = "the extra whistles' instrument list is there"
+run = "grep -o 'Instrument id=\"d-low-whistle\"' /usr/share/musescore-plugin-tin-whistle/all-whistles-v4.xml"
+expect = 'Instrument id="d-low-whistle"'
