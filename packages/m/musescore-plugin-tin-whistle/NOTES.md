@@ -40,3 +40,5 @@ no "or later").
 
 - 4.2 r1 (2027-01-01, the user: every plugin for the audio apps): written, with upstream's Qt 6 dialog fix as a sed.
   Not built.
+
+- 2027-01-02, the user: ship it, with the font left to the user (its licence forbids sale and changes).

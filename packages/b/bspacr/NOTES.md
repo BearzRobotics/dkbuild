@@ -37,3 +37,5 @@ GPL-3.0 per LICENSE (the plugin's own sources carry no header); its BWidgets cop
 ## History (newest first)
 
 - 1.2.0 r1 (2027-01-01, the user: every plugin for the audio apps): written. Not built.
+
+- 2027-01-02, the user: keep it (an April Fools plugin, said so in its summary).

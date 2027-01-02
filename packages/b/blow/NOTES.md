@@ -45,3 +45,5 @@ deletes that one file rather than ship it without a known licence. inc/junkfood2
 ## History (newest first)
 
 - 1.2.0 r1 (2027-01-01, the user: every plugin for the audio apps): written. Not built.
+
+- 2027-01-02, the user: keep it (an April Fools plugin, said so in its summary).
