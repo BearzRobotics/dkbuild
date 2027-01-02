@@ -1,0 +1,55 @@
+# cf. NOTES.md
+name = "freepats-gm-percussion"
+version = "20200822"
+release = 1
+summary = "FreePats General MIDI percussion set as a Hydrogen drumkit, an SFZ instrument and an SF2 soundfont"
+license = "GPL-3.0-or-later AND GPL-2.0-or-later AND CC0-1.0"
+homepage = "https://freepats.zenvoid.org/SoundSets/general-midi.html"
+# data only
+options = ["!check", "!strip"]
+
+source = [
+    { url = "https://freepats.zenvoid.org/SoundSets/GM-PercussionSet/FreePatsGM-Percussion-H2-20200822.tar.xz", sha256 = "5c497ec5ad3e97c675b7c5b732d6f52e4020e60eb3e9850e507202dfcd8ee68e", unpack = false, name = "FreePatsGM-Percussion-H2-20200822.tar.xz" },
+    { url = "https://freepats.zenvoid.org/SoundSets/GM-PercussionSet/FreePatsGM-Percussion-SFZ-20200822.tar.xz", sha256 = "8d1fbf75467f55fef26fa752273f7fea5729fad5c80db7ad3f5c685358779641", unpack = false, name = "FreePatsGM-Percussion-SFZ-20200822.tar.xz" },
+    { url = "https://freepats.zenvoid.org/SoundSets/GM-PercussionSet/FreePatsGM-Percussion-SF2-20200822.tar.xz", sha256 = "a342ade875b88885d6da7d1b60e79a4385abc9357b7469b205272e734571140e", unpack = false, name = "FreePatsGM-Percussion-SF2-20200822.tar.xz" },
+]
+
+install = '''
+# the three archives are unpacked here, each into its own directory (cf. NOTES.md)
+mkdir -p /tmp/fp
+for f in H2 SFZ SF2; do
+    tar -xJf "/build/sources/FreePatsGM-Percussion-$f-20200822.tar.xz" -C /tmp/fp
+done
+h=/tmp/fp/FreePatsGM-Percussion-H2-20200822
+z=/tmp/fp/FreePatsGM-Percussion-SFZ-20200822
+s=/tmp/fp/FreePatsGM-Percussion-SF2-20200822
+# the licence as recorded in NOTES.md: GPL 3 or later with FreePats' exception (the three readme.txt are the same)
+grep -q 'GNU General Public License version 3 or' "$s/readme.txt"
+grep -q 'As a special exception, if you create a composition' "$s/readme.txt"
+cmp "$s/readme.txt" "$z/readme.txt"
+cmp "$s/readme.txt" "$h/readme.txt"
+
+# Hydrogen: the .h2drumkit inside is a gzipped tar of one kit directory; Hydrogen reads system kits from
+# /usr/share/hydrogen/data/drumkits
+dest="$pkgdir/usr/share/hydrogen/data/drumkits"
+mkdir -p "$dest"
+tar -xzf "$h/FreePatsGM-20200822.h2drumkit" -C "$dest"
+grep -q '<license>GNU GPL v3 + special exception</license>' "$dest/FreePats GM set 20200822/drumkit.xml"
+
+# SFZ: one directory per instrument under /usr/share/sfz, as sfz-cowsynth
+sfz="$pkgdir/usr/share/sfz/freepats-gm-percussion"
+mkdir -p "$sfz"
+cp -R "$z/FreePatsGM-Percussion-20200822.sfz" "$z/samples" "$sfz/"
+
+# SF2
+install -Dm644 "$s/FreePatsGM-Percussion-20200822.sf2" "$pkgdir/usr/share/soundfonts/FreePatsGM-Percussion-20200822.sf2"
+
+find "$dest" "$sfz" -type d -exec chmod 755 {} +
+find "$dest" "$sfz" -type f -exec chmod 644 {} +
+install -Dm644 "$s/gpl.txt" "$pkgdir/usr/share/licenses/$name/gpl.txt"
+install -Dm644 "$s/cc0.txt" "$pkgdir/usr/share/licenses/$name/cc0.txt"
+# readme.txt carries the exception and each sound's author, origin and licence
+install -Dm644 "$s/readme.txt" "$pkgdir/usr/share/licenses/$name/readme.txt"
+install -Dm644 "$pkgfiles/org.fenriros.FreePatsGMPercussion.metainfo.xml" \
+    "$pkgdir/usr/share/metainfo/org.fenriros.FreePatsGMPercussion.metainfo.xml"
+'''

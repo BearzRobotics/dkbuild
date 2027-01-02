@@ -1,0 +1,32 @@
+# cf. NOTES.md
+name = "sfz-upright-piano-kw"
+version = "20220221"
+release = 1
+summary = "Upright Piano KW: sampled Kawai upright piano (SFZ instrument with FLAC samples, for sfizz and liquidsfz)"
+license = "CC0-1.0"
+homepage = "https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html"
+hostdeps = ["7zip"]
+# data only
+options = ["!check", "!strip"]
+
+source = [
+    { url = "https://freepats.zenvoid.org/Piano/UprightPianoKW/UprightPianoKW-SFZ+FLAC-20220221.7z", sha256 = "3a66da3b25a2fd9499d90bcf09f1aee4431825796e249361b48af59b1201e703", unpack = false, name = "UprightPianoKW-SFZ+FLAC-20220221.7z" },
+]
+
+install = '''
+# dkbuild does not unpack .7z: the file is in /build/sources (cf. NOTES.md)
+7zz x -o/tmp/upright "/build/sources/UprightPianoKW-SFZ+FLAC-20220221.7z" > /dev/null
+s=/tmp/upright/UprightPianoKW-SFZ+FLAC-20220221
+grep -q 'Creative Commons CC0' "$s/readme.txt"
+# one directory per instrument under /usr/share/sfz, as sfz-cowsynth
+d="$pkgdir/usr/share/sfz/upright-piano-kw"
+mkdir -p "$d"
+cp -R "$s/UprightPianoKW-20220221.sfz" "$s/photo.jpg" "$s/samples" "$d/"
+find "$d" -type d -exec chmod 755 {} +
+find "$d" -type f -exec chmod 644 {} +
+test "$(find "$d/samples" -name '*.flac' | wc -l)" = 66
+install -Dm644 "$s/cc0.txt" "$pkgdir/usr/share/licenses/$name/cc0.txt"
+install -Dm644 "$s/readme.txt" "$pkgdir/usr/share/doc/$name/readme.txt"
+install -Dm644 "$pkgfiles/org.fenriros.sfz.UprightPianoKW.metainfo.xml" \
+    "$pkgdir/usr/share/metainfo/org.fenriros.sfz.UprightPianoKW.metainfo.xml"
+'''

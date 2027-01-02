@@ -1,0 +1,30 @@
+# cf. NOTES.md
+name = "soundfont-freepats-gm"
+version = "20221026"
+release = 1
+summary = "FreePats General MIDI sound set (sf2): free instruments for FluidSynth, Qsynth, MuseScore and other synths"
+license = "GPL-3.0-or-later AND GPL-2.0-or-later AND CC0-1.0"
+homepage = "https://freepats.zenvoid.org/SoundSets/general-midi.html"
+hostdeps = ["7zip"]
+# data only
+options = ["!check", "!strip"]
+
+source = [
+    { url = "https://freepats.zenvoid.org/SoundSets/FreePats-GeneralMIDI/FreePatsGM-SF2-20221026.7z", sha256 = "c2f5c777851e3ad86cba119bf91aa6b915022512e81c37ea010ee6a3f8b5415d", unpack = false, name = "FreePatsGM-SF2-20221026.7z" },
+]
+
+install = '''
+# dkbuild does not unpack .7z: the file is in /build/sources (cf. NOTES.md)
+7zz x -o/tmp/freepats /build/sources/FreePatsGM-SF2-20221026.7z > /dev/null
+d=/tmp/freepats/FreePatsGM-SF2-20221026
+# the licence as recorded in NOTES.md: GPL 3 or later with FreePats' exception for compositions
+grep -q 'GNU General Public License version 3 or' "$d/readme.txt"
+grep -q 'As a special exception, if you create a composition' "$d/readme.txt"
+install -Dm644 "$d/FreePatsGM-20221026.sf2" "$pkgdir/usr/share/soundfonts/FreePatsGM-20221026.sf2"
+install -Dm644 "$d/gpl.txt" "$pkgdir/usr/share/licenses/$name/gpl.txt"
+install -Dm644 "$d/cc0.txt" "$pkgdir/usr/share/licenses/$name/cc0.txt"
+# readme.txt carries the exception and each instrument's author, origin and licence
+install -Dm644 "$d/readme.txt" "$pkgdir/usr/share/licenses/$name/readme.txt"
+install -Dm644 "$pkgfiles/org.fenriros.soundfont.FreePatsGM.metainfo.xml" \
+    "$pkgdir/usr/share/metainfo/org.fenriros.soundfont.FreePatsGM.metainfo.xml"
+'''

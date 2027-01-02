@@ -1,0 +1,58 @@
+# cf. NOTES.md
+name = "hydrogen-drumkits-extra"
+version = "2018.08.18"
+release = 1
+summary = "More free drumkits for Hydrogen: Gimme A Hand, BJA Pacific, SF3007, Colombo, Millo, rumpf, ArtemioLabs kits, guitar strums"
+license = "GPL-1.0-or-later AND GPL-2.0-only AND GPL-2.0-or-later AND CC-BY-3.0 AND LicenseRef-CC-BY-SA-3.0-US AND WTFPL"
+homepage = "https://sourceforge.net/projects/hydrogen/files/Sound%20Libraries/Main%20sound%20libraries/"
+rundeps = ["hydrogen"]
+# data only
+options = ["!check", "!strip"]
+
+# hydro.smoors.de (Hydrogen's online kit list) serves http only: its https certificate is for another name; the
+# sha256 pins the files (cf. NOTES.md)
+source = [
+    { url = "https://downloads.sourceforge.net/project/hydrogen/Sound%20Libraries/Main%20sound%20libraries/Gimme%20A%20Hand%201.0.h2drumkit", sha256 = "f0cd2e52f0dbc8d6a001f203ee47cd691d8d028d30501ce332a52659aa62a07a", unpack = false, name = "GimmeAHand-1.0.h2drumkit" },
+    { url = "https://downloads.sourceforge.net/project/hydrogen/Sound%20Libraries/Main%20sound%20libraries/ElectricEmpireKit.h2drumkit", sha256 = "7229f52268483119c3a8b1e62dc85f801e37b6c34834e8c603d8aaec0445c5f9", unpack = false, name = "ElectricEmpireKit.h2drumkit" },
+    { url = "https://downloads.sourceforge.net/project/hydrogen/Sound%20Libraries/Main%20sound%20libraries/HardElectro1.h2drumkit", sha256 = "cfde7e4c7a25f0d72d0674b4d849471b9d309e28372709b509e743aad8c30d5c", unpack = false, name = "HardElectro1.h2drumkit" },
+    { url = "https://downloads.sourceforge.net/project/hydrogen/Sound%20Libraries/Main%20sound%20libraries/VariBreaks.h2drumkit", sha256 = "ed7bfa21abc05712ea89860b7e680808d14d567d49377fbc65914a9dd518e14d", unpack = false, name = "VariBreaks.h2drumkit" },
+    { url = "https://downloads.sourceforge.net/project/hydrogen/Sound%20Libraries/Main%20sound%20libraries/Millo-Drums_v.1.h2drumkit", sha256 = "c43d5b25938e95bcce4a204892e668b289f419b993e006bdf3f28c9c374b10c9", unpack = false, name = "Millo-Drums_v.1.h2drumkit" },
+    { url = "https://downloads.sourceforge.net/project/hydrogen/Sound%20Libraries/Main%20sound%20libraries/Millo_MultiLayered2.h2drumkit", sha256 = "c81cebee6a4d0df70fee7456c13bbdfe2c50b39b62888cb03c0768f885eb74dd", unpack = false, name = "Millo_MultiLayered2.h2drumkit" },
+    { url = "https://downloads.sourceforge.net/project/hydrogen/Sound%20Libraries/Main%20sound%20libraries/Millo_MultiLayered3.h2drumkit", sha256 = "5927572af24f9a2737f94c7c8e816e22d6b28f00e19d575495c1a97351a79096", unpack = false, name = "Millo_MultiLayered3.h2drumkit" },
+    { url = "https://downloads.sourceforge.net/project/hydrogen/Sound%20Libraries/Main%20sound%20libraries/ColomboAcousticDrumkit.h2drumkit", sha256 = "30d30e6c9aeb25597454034cee58495b410a8f95b3d689c9a0c4e2915af7871f", unpack = false, name = "ColomboAcousticDrumkit.h2drumkit" },
+    { url = "https://downloads.sourceforge.net/project/hydrogen/Sound%20Libraries/Main%20sound%20libraries/BJA_Pacific.h2drumkit", sha256 = "a485753a2a60a1ce30e782784c0f26a84bbbee6bdb324b40c04a1f09f3668305", unpack = false, name = "BJA_Pacific.h2drumkit" },
+    { url = "https://downloads.sourceforge.net/project/hydrogen/Sound%20Libraries/Main%20sound%20libraries/SF3007-2011-Set-03.h2drumkit", sha256 = "cffa12c5a176d9c9532bafacba773c0a0f7e2fe71ea5a14dae402d2de0726ccb", unpack = false, name = "SF3007-2011-Set-03.h2drumkit" },
+    { url = "http://hydro.smoors.de/rumpf_kit_z01_h2.h2drumkit", sha256 = "83f24b15c82d0b34ceaeeb86c5283201b7dd3f5e32b53dfd222d04886bc98740", unpack = false, name = "rumpf_kit_z01_h2.h2drumkit" },
+    { url = "http://hydro.smoors.de/belofilms_GuitarStrums.h2drumkit", sha256 = "996143d4f2174fd9b1875359b334684a7ba92849775803ca0c01e6c6408ac1e8", unpack = false, name = "belofilms_GuitarStrums.h2drumkit" },
+]
+
+install = '''
+# An .h2drumkit is a tar (gzipped) of one kit directory. Hydrogen reads system kits from /usr/share/hydrogen/data/drumkits.
+dest="$pkgdir/usr/share/hydrogen/data/drumkits"
+mkdir -p "$dest"
+for f in GimmeAHand-1.0 ElectricEmpireKit HardElectro1 VariBreaks Millo-Drums_v.1 Millo_MultiLayered2 Millo_MultiLayered3 \
+    ColomboAcousticDrumkit BJA_Pacific SF3007-2011-Set-03 rumpf_kit_z01_h2 belofilms_GuitarStrums; do
+    tar -xzf "/build/sources/$f.h2drumkit" -C "$dest"
+done
+# BJA_Pacific's archive was made on a Mac: drop its AppleDouble (._*) metadata files, which are not samples
+find "$dest" -name '._*' -type f -delete
+test -z "$(find "$dest" -name '._*')"
+# the licences as recorded in NOTES.md, each checked where the kit states it
+for d in "Gimme A Hand 1.0" ElectricEmpireKit HardElectro1 VariBreaks; do
+    grep -q '<license>GPL</license>' "$dest/$d/drumkit.xml"
+done
+for d in Millo-Drums_v.1 Millo_MultiLayered2 Millo_MultiLayered3; do
+    grep -q '<licence>GPL</licence>' "$dest/$d/drumkit.xml"
+    grep -q 'Version 2, June 1991' "$dest/$d/LICENCE"
+done
+grep -q 'Licence: GNU GPL v2 or later' "$dest/ColomboAcousticDrumkit/README"
+grep -q '<license>Attribution-Share Alike 3.0 United States</license>' "$dest/BJA_Pacific/drumkit.xml"
+grep -q '<license>What the Fuck Public License (WTFPL)</license>' "$dest/SF3007-2011-Set-03/drumkit.xml"
+grep -q 'creativecommons.org/licenses/by/3.0' "$dest/rumpf_kit_z01_h2/README.txt"
+grep -q '<license>CC-BY 3.0 Unported</license>' "$dest/belofilms_GuitarStrums/drumkit.xml"
+test "$(find "$dest" -name drumkit.xml | wc -l)" = 12
+find "$dest" -type d -exec chmod 755 {} +
+find "$dest" -type f -exec chmod 644 {} +
+install -Dm644 "$pkgfiles/README" "$pkgdir/usr/share/licenses/$name/README"
+install -Dm644 "$pkgfiles/org.fenriros.drumkits.Extra.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.drumkits.Extra.metainfo.xml"
+'''

@@ -1,0 +1,50 @@
+# cf. NOTES.md
+name = "freepats-muldjordkit"
+version = "20201018"
+release = 1
+summary = "MuldjordKit (FreePats version): a rock and metal drum kit for Hydrogen, SFZ players and SoundFont synths"
+license = "CC-BY-4.0"
+homepage = "https://github.com/freepats/muldjordkit"
+hostdeps = ["7zip"]
+# data only
+options = ["!check", "!strip"]
+
+source = [
+    { url = "https://github.com/freepats/muldjordkit/releases/download/2020-10-18/MuldjordKit-20201018.h2drumkit", sha256 = "0c229b453d27accc22294febf8c505cbaced88b8f754989531aabe95c078b181", unpack = false, name = "MuldjordKit-20201018.h2drumkit" },
+    { url = "https://github.com/freepats/muldjordkit/releases/download/2020-10-18/MuldjordKit-SFZ%2BFLAC-20201018.7z", sha256 = "89261006296a9a4d93dfda2c1c5a3925215e24329f408c2c8bc1bcf6ea123c8f", unpack = false, name = "MuldjordKit-SFZ-FLAC-20201018.7z" },
+    { url = "https://github.com/freepats/muldjordkit/releases/download/2020-10-18/MuldjordKit-SF2-20201018.7z", sha256 = "aef4c9e0a96f9a899a7838f65ff07565f6af247bbb4ff31e24dba3331a671a96", unpack = false, name = "MuldjordKit-SF2-20201018.7z" },
+]
+
+install = '''
+# dkbuild does not unpack .7z or .h2drumkit: the files are in /build/sources (cf. NOTES.md)
+7zz x -o/tmp/muldjord /build/sources/MuldjordKit-SFZ-FLAC-20201018.7z > /dev/null
+7zz x -o/tmp/muldjord /build/sources/MuldjordKit-SF2-20201018.7z > /dev/null
+z="/tmp/muldjord/MuldjordKit SFZ+FLAC-20201018"
+s=/tmp/muldjord/MuldjordKit-SF2-20201018
+# the licence as recorded in NOTES.md
+grep -q 'Creative Commons Attribution 4.0 International License' "$z/README.txt"
+grep -q '^Attribution 4.0 International' "$z/LICENSE.txt"
+
+# Hydrogen: an .h2drumkit is a gzipped tar of one kit directory; Hydrogen reads system kits from
+# /usr/share/hydrogen/data/drumkits
+dest="$pkgdir/usr/share/hydrogen/data/drumkits"
+mkdir -p "$dest"
+tar -xzf /build/sources/MuldjordKit-20201018.h2drumkit -C "$dest"
+grep -q '<license>Creative Commons Attribution 4.0</license>' "$dest/MuldjordKit 20201018/drumkit.xml"
+
+# SFZ: one directory per instrument under /usr/share/sfz, as sfz-cowsynth
+sfz="$pkgdir/usr/share/sfz/muldjordkit"
+mkdir -p "$sfz"
+cp -R "$z/MuldjordKit 20201018.sfz" "$z/samples" "$sfz/"
+test "$(find "$sfz/samples" -name '*.flac' | wc -l)" = 370
+
+# SF2, named without the space of upstream's file name
+install -Dm644 "$s/MuldjordKit 20201018.sf2" "$pkgdir/usr/share/soundfonts/MuldjordKit-20201018.sf2"
+
+find "$dest" "$sfz" -type d -exec chmod 755 {} +
+find "$dest" "$sfz" -type f -exec chmod 644 {} +
+install -Dm644 "$z/LICENSE.txt" "$pkgdir/usr/share/licenses/$name/LICENSE.txt"
+install -Dm644 "$z/README.txt" "$pkgdir/usr/share/doc/$name/README.txt"
+install -Dm644 "$pkgfiles/org.fenriros.FreePatsMuldjordKit.metainfo.xml" \
+    "$pkgdir/usr/share/metainfo/org.fenriros.FreePatsMuldjordKit.metainfo.xml"
+'''

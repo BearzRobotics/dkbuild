@@ -1,0 +1,53 @@
+# dktest: what hydrogen-drumkits-extra must do on an installed system (docs/dktest.md). Run with `dktest hydrogen-drumkits-extra`.
+
+[[test]]
+name = "every sample the kits name is there"
+# Millo_MultiLayered2 names two samples its archive never had (a cowbell and a placeholder): upstream's kit, as is
+run = '''
+for k in "Gimme A Hand 1.0" ElectricEmpireKit HardElectro1 VariBreaks Millo-Drums_v.1 Millo_MultiLayered2 Millo_MultiLayered3 ColomboAcousticDrumkit BJA_Pacific SF3007-2011-Set-03 rumpf_kit_z01_h2 belofilms_GuitarStrums; do
+    d="/usr/share/hydrogen/data/drumkits/$k"
+    sed -n 's|.*<filename>\(.*\)</filename>.*|\1|p' "$d/drumkit.xml" | sort -u > names
+    while IFS= read -r f; do [ -s "$d/$f" ] || echo "$k: $f is not there"; done < names
+    echo "$k: $(wc -l < names) samples"
+done
+'''
+expect = """
+Gimme A Hand 1.0: 65 samples
+ElectricEmpireKit: 32 samples
+HardElectro1: 16 samples
+VariBreaks: 16 samples
+Millo-Drums_v.1: 17 samples
+Millo_MultiLayered2: emptySample.flac is not there
+Millo_MultiLayered2: misc_Cowbell.flac is not there
+Millo_MultiLayered2: 54 samples
+Millo_MultiLayered3: 40 samples
+ColomboAcousticDrumkit: 27 samples
+BJA_Pacific: 86 samples
+SF3007-2011-Set-03: 69 samples
+rumpf_kit_z01_h2: 82 samples
+belofilms_GuitarStrums: 295 samples
+"""
+
+[[test]]
+name = "Hydrogen validates the kits"
+timeout = 300
+# h2cli validates a kit archive (.h2drumkit, a gzipped tar of its folder) against the current and older drumkit schemas
+run = '''
+for k in "Gimme A Hand 1.0" ElectricEmpireKit HardElectro1 VariBreaks Millo-Drums_v.1 Millo_MultiLayered2 Millo_MultiLayered3 ColomboAcousticDrumkit BJA_Pacific SF3007-2011-Set-03 rumpf_kit_z01_h2 belofilms_GuitarStrums; do
+    tar -czf kit.h2drumkit -C /usr/share/hydrogen/data/drumkits "$k"
+    if h2cli -l kit.h2drumkit 2>/dev/null | grep -q 'drumkit \[kit.h2drumkit\] is valid$'; then echo "$k: valid"; else echo "$k: INVALID"; fi
+done
+'''
+expect = """
+Gimme A Hand 1.0: valid
+ElectricEmpireKit: valid
+HardElectro1: valid
+VariBreaks: valid
+Millo-Drums_v.1: valid
+Millo_MultiLayered2: valid
+Millo_MultiLayered3: valid
+ColomboAcousticDrumkit: valid
+BJA_Pacific: valid
+SF3007-2011-Set-03: valid
+rumpf_kit_z01_h2: valid
+belofilms_GuitarStrums: valid"""

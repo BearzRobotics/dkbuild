@@ -1,0 +1,50 @@
+# dktest: what freepats-gm-percussion must do on an installed system (docs/dktest.md). Run with `dktest freepats-gm-percussion`.
+# The MIDI file, written with printf, is note 60 (Hi Bongo in General MIDI) on channel 1: the SF2's only preset is
+# bank 0, program 0, and the SFZ maps the GM drum notes. Silence would be all zero bytes.
+
+[[test]]
+name = "the soundfont plays a drum"
+run = '''
+printf 'MThd\000\000\000\006\000\000\000\001\000\140MTrk\000\000\000\014\000\220\074\144\140\200\074\100\000\377\057\000' > c.mid
+fluidsynth -ni -q -T raw -F c.raw -r 44100 /usr/share/soundfonts/FreePatsGM-Percussion-20200822.sf2 c.mid
+test "$(tr -d '\000' < c.raw | wc -c)" -gt 1000 && echo sound
+'''
+expect = "sound"
+needs = ["fluidsynth"]
+
+[[test]]
+name = "the SFZ instrument plays a drum"
+# sfizz_render writes a 16-bit WAV: the samples follow the 44-byte header
+run = '''
+printf 'MThd\000\000\000\006\000\000\000\001\000\140MTrk\000\000\000\014\000\220\074\144\140\200\074\100\000\377\057\000' > c.mid
+sfizz_render --sfz /usr/share/sfz/freepats-gm-percussion/FreePatsGM-Percussion-20200822.sfz --midi c.mid --wav out.wav --use-eot
+test "$(tail -c +45 out.wav | tr -d '\000' | wc -c)" -gt 1000 && echo sound
+'''
+expect = "sound"
+needs = ["sfizz"]
+
+[[test]]
+name = "every sample the Hydrogen kit names is there"
+run = '''
+k="FreePats GM set 20200822"
+d="/usr/share/hydrogen/data/drumkits/$k"
+sed -n 's|.*<filename>\(.*\)</filename>.*|\1|p' "$d/drumkit.xml" | sort -u > names
+while IFS= read -r f; do [ -s "$d/$f" ] || echo "$k: $f is not there"; done < names
+echo "$k: $(wc -l < names) samples"
+'''
+expect = """
+FreePats GM set 20200822: 186 samples
+"""
+
+[[test]]
+name = "Hydrogen validates the kit"
+timeout = 180
+# h2cli validates a kit archive (.h2drumkit, a gzipped tar of its folder) against the current and older drumkit schemas
+run = '''
+k="FreePats GM set 20200822"
+tar -czf kit.h2drumkit -C /usr/share/hydrogen/data/drumkits "$k"
+if h2cli -l kit.h2drumkit 2>/dev/null | grep -q 'drumkit \[kit.h2drumkit\] is valid$'; then echo "$k: valid"; else echo "$k: INVALID"; fi
+'''
+expect = """
+FreePats GM set 20200822: valid"""
+needs = ["hydrogen"]
