@@ -98,3 +98,4 @@ and `org.audacityteam.Audacity3`.
 
 - 2.1.1 r1 (2027-01-02, the user: every plugin for the audio apps): written. Not built.
 - 2027-01-02, the maintainer: ship Fire with its CC BY-NC-SA 4.0 artwork, as upstream does (as Cardinal).
+- 2027-01-02, the maintainer: keep the name "fire". The README's naming request (section 7) is not part of the licence, and the package stays open source and non-commercial, as ALT Linux (Fire-plugin) and openSUSE multimedia:proaudio (Fire) ship it.
