@@ -1,0 +1,25 @@
+FenrirOS: the standalone connects its output to the first two physical playback ports
+(jack_get_ports), never to jackd's "system:playback_N" names; outputs only (cf. NOTES.md).
+
+--- a/Ratatouille/standalone/jack.cc
++++ b/Ratatouille/standalone/jack.cc
+@@ -86,6 +86,19 @@
+         }
+         r->enableEngine(1);
+         r->readConfig();
++
++        // FenrirOS: connect the output to the first two physical playback ports (the mono output to both), found
++        // with jack_get_ports() instead of jackd's "system:playback_N" names: PipeWire's libjack lists the default
++        // sink's ports first (see the recipe's NOTES.md). The input is left for the user to connect, so a
++        // microphone is not played through the amp to the speakers.
++        if (!jack_port_connected(out_port)) {
++            const char **ports = jack_get_ports(client, NULL, JACK_DEFAULT_AUDIO_TYPE, JackPortIsPhysical | JackPortIsInput);
++            if (ports) {
++                for (int i = 0; i < 2 && ports[i]; i++)
++                    jack_connect(client, jack_port_name(out_port), ports[i]);
++                jack_free(ports);
++            }
++        }
+     }
+ }
+ 

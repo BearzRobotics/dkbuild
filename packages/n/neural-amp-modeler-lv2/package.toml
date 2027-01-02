@@ -1,0 +1,72 @@
+# cf. NOTES.md
+name = "neural-amp-modeler-lv2"
+version = "0.2.5"
+release = 1
+summary = "Neural Amp Modeler (.nam) and AIDA-X model player, as an LV2 plugin"
+license = "GPL-3.0-only AND MIT AND BSD-3-Clause AND LicenseRef-pffft"
+homepage = "https://github.com/mikeoliphant/neural-amp-modeler-lv2"
+hostdeps = ["cmake", "ninja", "pkgconf"]
+# eigen-devel, nlohmann-json-devel: the system's copies instead of NeuralAudio's eigen submodule and json copy (setup);
+# lv2: the headers instead of the deps/lv2 submodule
+builddeps = ["eigen-devel", "lv2", "nlohmann-json-devel"]
+# no test suite upstream (NeuralAudio's tests are model benchmarks in Utils, not built)
+options = ["!check"]
+
+source = [
+    # the tag's archive (GitHub's release has only binaries); its submodules (empty directories in it) follow, each at
+    # the commit the tag, or the submodule's own commit, records
+    { url = "https://github.com/mikeoliphant/neural-amp-modeler-lv2/archive/refs/tags/v0.2.5.tar.gz", sha256 = "b17124d9b9c95e8ae37f15e2685b1bd3ba4b1f2e7a9939c6c519058ab75eecea" },
+    # deps/NeuralAudio (Mike Oliphant's model engine, no releases of its own used here; commit of 2026-12-18)
+    { url = "https://github.com/mikeoliphant/NeuralAudio/archive/5ccca52f92bc0ec96142f40e0df53a17c461d3cb.tar.gz", sha256 = "4d70429971679ceea44def2ee37e15a80bb2e009146618dec5ee332f56b1dff4" },
+    # NeuralAudio's submodules deps/NeuralAmpModelerCore, deps/RTNeural (Mike Oliphant's forks), deps/math_approx and
+    # deps/AudioDsp; its deps/eigen submodule is the system's Eigen 5.0.1 instead (setup), Utils/deps/argparse is
+    # used only by the utilities, which are not built
+    { url = "https://github.com/mikeoliphant/NeuralAmpModelerCore/archive/6c22f3f4aa3b13108cd2040296c856d077b7236b.tar.gz", sha256 = "ca1f6b5b03846565c9699ee29c6b59e7d971ec5d35f8dadb95b9b2083ffa13f8" },
+    { url = "https://github.com/mikeoliphant/RTNeural/archive/5909c44909cd6100367f62cd04b348de85d57dbf.tar.gz", sha256 = "76f7f6160e681acbb4dd1fff4cfc23a3b61f51f0df2f8b3b5449c010628e4013" },
+    { url = "https://github.com/Chowdhury-DSP/math_approx/archive/f6d55e70f0c5e888d3a0c4e252b02b530210c78a.tar.gz", sha256 = "3c638ff556d7874c01ccc327a84b9b09ed2334846341195e3f0d26803418a432" },
+    { url = "https://github.com/mikeoliphant/AudioDsp/archive/48cf7928dc5a447d81247afc13b2549e9da431be.tar.gz", sha256 = "0fb62e529cb1554a2d0c855a6f79b9dc9e8eb14cd243e4e86faf5bb6233abd20" },
+]
+
+setup = '''
+# the submodules (empty directories in the tag archive) from their own archives
+rm -rf deps/NeuralAudio
+cp -a ../NeuralAudio-5ccca52f92bc0ec96142f40e0df53a17c461d3cb deps/NeuralAudio
+d=deps/NeuralAudio/deps
+rm -rf $d/NeuralAmpModelerCore $d/RTNeural $d/math_approx $d/AudioDsp
+cp -a ../NeuralAmpModelerCore-6c22f3f4aa3b13108cd2040296c856d077b7236b $d/NeuralAmpModelerCore
+cp -a ../RTNeural-5909c44909cd6100367f62cd04b348de85d57dbf $d/RTNeural
+cp -a ../math_approx-f6d55e70f0c5e888d3a0c4e252b02b530210c78a $d/math_approx
+cp -a ../AudioDsp-48cf7928dc5a447d81247afc13b2549e9da431be $d/AudioDsp
+test -f $d/NeuralAmpModelerCore/NAM/dsp.cpp && test -f $d/RTNeural/CMakeLists.txt
+test -f $d/math_approx/include/math_approx/math_approx.hpp && test -f $d/AudioDsp/deps/pffft/pffft.c
+# The system's Eigen 5.0.1 and nlohmann/json 3.12.0: NeuralAudio's CMake takes Eigen from deps/eigen (a submodule at
+# Eigen's 5.0 branch, the 5.0.1 release commit) for itself and RTNeural, and json from its own deps/json (3.12.0),
+# which it also precompiles into RTNeural. Each directory becomes a link to the system's. deps/lv2 (a submodule)
+# stays empty: the system's LV2 headers in /usr/include are found instead.
+rm -rf $d/eigen $d/json
+ln -s /usr/include/eigen3 $d/eigen
+ln -s /usr/include/nlohmann $d/json
+test -f $d/eigen/Eigen/Dense && test -f $d/json/json.hpp
+# No CPU flags: USE_NATIVE_ARCH (-march=x86-64-v3) is off by default, RTNeural's AVX option is off, AudioDsp's AVX2
+# variant is built only for its own C API (off when included). NeuralAudio's utilities (BUILD_UTILS) are off.
+%cmake
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+%cmake_install
+test -f "$pkgdir/usr/lib/lv2/neural_amp_modeler.lv2/manifest.ttl"
+test -f "$pkgdir/usr/lib/lv2/neural_amp_modeler.lv2/neural_amp_modeler.so"
+install -Dm644 README.md "$pkgdir/usr/share/doc/neural-amp-modeler-lv2/README.md"
+l="$pkgdir/usr/share/licenses/neural-amp-modeler-lv2"
+install -Dm644 LICENCE.md "$l/LICENCE.md"
+install -Dm644 deps/NeuralAudio/LICENSE "$l/NeuralAudio.LICENSE"
+install -Dm644 deps/NeuralAudio/deps/NeuralAmpModelerCore/LICENSE "$l/NeuralAmpModelerCore.LICENSE"
+install -Dm644 deps/NeuralAudio/deps/RTNeural/LICENSE "$l/RTNeural.LICENSE"
+install -Dm644 deps/NeuralAudio/deps/math_approx/LICENSE "$l/math_approx.LICENSE"
+install -Dm644 deps/NeuralAudio/deps/AudioDsp/LICENSE "$l/AudioDsp.LICENSE"
+install -Dm644 deps/NeuralAudio/deps/AudioDsp/THIRD-PARTY-NOTICES.txt "$l/AudioDsp.THIRD-PARTY-NOTICES.txt"
+install -Dm644 deps/NeuralAudio/deps/AudioDsp/deps/pffft/LICENSE.txt "$l/pffft.LICENSE"
+install -Dm644 "$pkgfiles/org.fenriros.lv2.NeuralAmpModeler.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.lv2.NeuralAmpModeler.metainfo.xml"
+'''

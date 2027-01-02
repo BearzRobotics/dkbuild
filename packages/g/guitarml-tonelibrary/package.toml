@@ -1,0 +1,30 @@
+# cf. NOTES.md
+name = "guitarml-tonelibrary"
+version = "1.0"
+release = 1
+summary = "GuitarML ToneLibrary: neural captures of guitar amps and pedals for Proteus (and NeuralPi, SmartAmp, SmartAmpPro)"
+license = "GPL-3.0-only"
+homepage = "https://github.com/GuitarML/ToneLibrary"
+# data: nothing to compile, test or strip
+options = ["!check", "!strip"]
+
+source = [
+    # the v1.0 tag ("Proteus", 2022-10-11): 89 files, 3.2 MB packed, 7.6 MB installed
+    { url = "https://github.com/GuitarML/ToneLibrary/archive/refs/tags/v1.0.tar.gz", sha256 = "511f6d1148d68f4fabe4df4edef943761ec9adc2541e65209d67a44cdb669861" },
+]
+
+install = '''
+# one directory per plugin; each model only works in the plugin its directory names (README.md)
+dest="$pkgdir/usr/share/guitarml/ToneLibrary"
+for d in Proteus NeuralPi SmartAmp SmartAmpPro; do
+    mkdir -p "$dest/$d"
+    cp "$d"/*.json "$d/README.md" "$dest/$d/"
+done
+chmod 644 "$dest"/*/*
+test -f "$dest/Proteus/TS9_DriveKnob.json" && test -f "$dest/NeuralPi/ProCoRat.json"
+test "$(find "$dest/Proteus" -name '*.json' | wc -l)" = 16
+install -Dm644 README.md "$pkgdir/usr/share/doc/guitarml-tonelibrary/README.md"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/guitarml-tonelibrary/LICENSE"
+install -Dm644 "$pkgfiles/org.fenriros.tones.GuitarMLToneLibrary.metainfo.xml" \
+    "$pkgdir/usr/share/metainfo/org.fenriros.tones.GuitarMLToneLibrary.metainfo.xml"
+'''

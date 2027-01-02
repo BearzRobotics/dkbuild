@@ -1,0 +1,92 @@
+# cf. NOTES.md
+name = "ratatouille-lv2"
+version = "0.9.12"
+release = 1
+summary = "Neural amp model mixer (NAM and RTNeural) with two IR loaders: LV2, CLAP and VST2 plugins and a standalone program"
+license = "BSD-3-Clause AND MIT AND GPL-2.0-or-later AND GPL-3.0-or-later AND 0BSD AND Apache-2.0 AND Zlib AND (MIT OR Unlicense) AND (AFL-2.0 OR LGPL-2.0-or-later)"
+homepage = "https://github.com/brummer10/Ratatouille.lv2"
+# vim-xxd: libxputty embeds its images and fonts with `xxd -i`; which: how its Makefile looks for xxd (build step)
+hostdeps = ["pkgconf", "vim-xxd", "which"]
+# eigen-devel, nlohmann-json-devel: the system's copies replace the ones in the tarball (setup); pipewire-devel:
+# jack.pc and the JACK headers for the standalone; portaudio-devel: its PortAudio (ALSA "default") audio path
+builddeps = ["cairo-devel", "eigen-devel", "libsndfile-devel", "libx11-devel", "lv2", "nlohmann-json-devel",
+             "pipewire-devel", "portaudio-devel"]
+# no test suite upstream
+options = ["!check"]
+# the standalone's JACK path connects its output to the default output (NOTES.md, "Default audio")
+patches = ["ratatouille-jack-outputs.patch"]
+
+source = [
+    # the release's source asset: the v0.9.12 tag with its submodules (libxputty, NeuralAmpModelerCore with its Eigen
+    # and json, RTNeural with its Eigen and json, FFTConvolver) in place
+    { url = "https://github.com/brummer10/Ratatouille.lv2/releases/download/v0.9.12/Ratatouille.lv2-v0.9.12-src.tar.xz", sha256 = "a62200828a75d794ffc9fab13934d1b5cd8f9a9e873d72c05749ab63a4a8d304" },
+]
+
+setup = '''
+# The system's Eigen 5.0.1 and nlohmann/json 3.12.0 instead of the copies in the tarball (NeuralAmpModelerCore's are
+# the same versions; RTNeural's are Eigen 3.4.90 and json 3.11.1): the makefile puts these directories on the include
+# path (-I.../eigen/, -I.../nlohmann/, -I.../modules/Eigen/, -I.../modules/json/) and RTNeural includes
+# "../modules/json/json.hpp", so each becomes a link to the system's directory.
+for d in NeuralAmpModelerCore/Dependencies/eigen RTNeural/modules/Eigen; do
+    rm -rf "$d"
+    ln -s /usr/include/eigen3 "$d"
+done
+for d in NeuralAmpModelerCore/Dependencies/nlohmann RTNeural/modules/json; do
+    rm -rf "$d"
+    ln -s /usr/include/nlohmann "$d"
+done
+test -f NeuralAmpModelerCore/Dependencies/eigen/Eigen/Dense && test -f RTNeural/modules/Eigen/Eigen/Dense
+test -f NeuralAmpModelerCore/Dependencies/nlohmann/json.hpp && test -f RTNeural/modules/json/json.hpp
+# FFTConvolver's Utilities.h includes <xmmintrin.h> inside `namespace fftconvolver` (on x86 it always does: __SSE__ is
+# defined). clang's xmmintrin.h includes <stdlib.h>, and libc++'s stdlib.h then declares C++ templates inside that
+# namespace and fails ("no template named 'is_integral'"). Included once at file scope first, its include guard makes
+# the inner #include empty (as the impulseloader recipe does).
+sed -i 's|^#include <new>$|&\n// FenrirOS: <xmmintrin.h> at file scope (see the recipe)\n#if defined(__SSE__)\n#include <xmmintrin.h>\n#endif|' FFTConvolver/Utilities.h
+grep -q '^// FenrirOS: <xmmintrin.h> at file scope (see the recipe)$' FFTConvolver/Utilities.h
+# The standalone's PortAudio code hides PortAudio's device-probe messages by assigning to `stderr` around
+# Pa_Initialize(); musl declares stderr `FILE *const`, so that does not compile. With glibc only: elsewhere the
+# messages are printed.
+sed -i -e 's|^        stderr = fp;$|#if defined(__GLIBC__)\n&\n#endif|' -e 's|^        stderr = old;$|#if defined(__GLIBC__)\n&\n#endif|' Ratatouille/standalone/xpa.h
+test "$(grep -c '^#if defined(__GLIBC__)$' Ratatouille/standalone/xpa.h)" = 2
+# the patch took effect
+grep -q 'JackPortIsPhysical | JackPortIsInput' Ratatouille/standalone/jack.cc
+'''
+build = '''
+# SSE_CFLAGS (given on the command line, so the makefile's `+=` to it is ignored too): libxputty/Build/Makefile.base
+# reads /proc/cpuinfo, the build machine's CPU, and adds -msse3 -mfpmath=sse -mfxsr and -march=x86-64-v3 (or -v2);
+# empty, our CFLAGS decide (plain -march=x86-64). FFTConvolver's SSE code (FFT_FLAG) needs only SSE, in the baseline.
+# STRIP=true: no stripping in the build; the packager does it. The makefile uses clang++ itself when it is there.
+make SSE_CFLAGS= STRIP=true AR=llvm-ar
+'''
+install = '''
+# The makefile chooses /usr/lib/... only when `whoami` says root, else the home directory: the paths are given. It
+# installs the desktop file and icon only as root (and then runs update-desktop-database): done below instead.
+make install DESTDIR="$pkgdir" SSE_CFLAGS= STRIP=true INSTALL_DIR=/usr/lib/lv2 EXE_INSTALL_DIR=/usr/bin \
+    CLAP_INSTAL_DIR=/usr/lib/clap VST2_INSTAL_DIR=/usr/lib/vst
+test -f "$pkgdir/usr/lib/lv2/Ratatouille.lv2/manifest.ttl"
+test -f "$pkgdir/usr/lib/lv2/Ratatouille.lv2/Ratatouille.so"
+test -f "$pkgdir/usr/lib/lv2/Ratatouille.lv2/Ratatouille_ui.so"
+test -f "$pkgdir/usr/lib/clap/Ratatouille.clap"
+test -f "$pkgdir/usr/lib/vst/Ratatouillevst.so"
+test -x "$pkgdir/usr/bin/Ratatouille"
+install -Dm644 Ratatouille/standalone/Ratatouille.desktop "$pkgdir/usr/share/applications/Ratatouille.desktop"
+install -Dm644 Ratatouille/standalone/Ratatouille.svg "$pkgdir/usr/share/pixmaps/Ratatouille.svg"
+# Search words for the software centre (dkde matches desktop Keywords, dkde issue #4): upstream's desktop file has
+# none. Added to its Keywords line, or a Keywords line in [Desktop Entry] when it has none.
+f="$pkgdir/usr/share/applications/Ratatouille.desktop"
+if grep -q '^Keywords=' "$f"; then
+    sed -i -e '/^Keywords=/s/[^;]$/&;/' -e '/^Keywords=/s/$/guitar;amp;amplifier;neural;NAM;cabinet;impulse response;/' "$f"
+else
+    sed -i '/^\[Desktop Entry\]$/a Keywords=guitar;amp;amplifier;neural;NAM;cabinet;impulse response;' "$f"
+fi
+grep -q '^Keywords=.*guitar;amp;amplifier;neural;NAM;cabinet;impulse response;' "$f"
+l="$pkgdir/usr/share/licenses/ratatouille-lv2"
+install -Dm644 LICENSE "$l/LICENSE"
+install -Dm644 NeuralAmpModelerCore/LICENSE "$l/NeuralAmpModelerCore.LICENSE"
+install -Dm644 RTNeural/LICENSE "$l/RTNeural.LICENSE"
+install -Dm644 FFTConvolver/COPYING.txt "$l/FFTConvolver.COPYING"
+install -Dm644 libxputty/LICENSE "$l/libxputty.LICENSE"
+install -Dm644 libxputty/xputty/resources/LICENSE.txt "$l/Roboto.LICENSE"
+install -Dm644 README.md "$pkgdir/usr/share/doc/ratatouille-lv2/README.md"
+install -Dm644 "$pkgfiles/org.fenriros.plugins.Ratatouille.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.Ratatouille.metainfo.xml"
+'''

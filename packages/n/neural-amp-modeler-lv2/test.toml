@@ -1,0 +1,15 @@
+# dktest: what neural-amp-modeler-lv2 must do on an installed system (docs/dktest.md). Run with
+# `dktest neural-amp-modeler-lv2`. The plugin requires the LV2 worker (it loads .nam files in the background), which
+# ffmpeg's lv2 filter does not give; Carla's scanner gives it, loads the plugin and runs it a little (with no model
+# loaded it passes the input through).
+
+[[test]]
+name = "the LV2 plugin loads and runs"
+run = '''
+/usr/lib/carla/carla-discovery-native lv2 /usr/lib/lv2/neural_amp_modeler.lv2 > out
+grep -x 'carla-discovery::name::Neural Amp Modeler' out
+grep '::error::' out || true
+'''
+expect = "carla-discovery::name::Neural Amp Modeler"
+needs = ["carla"]
+timeout = 120

@@ -1,0 +1,19 @@
+# dktest: what guitarml-tonelibrary must do on an installed system (docs/dktest.md). Run with
+# `dktest guitarml-tonelibrary`. Proteus, the program that reads the models, has no command line to load one, so the
+# test reads every Proteus model as Proteus does: JSON with an LSTM "model_data" and a "state_dict" of weights.
+
+[[test]]
+name = "every Proteus model is a readable LSTM model"
+run = '''
+python3 -I -c '
+import glob, json
+n = 0
+for f in glob.glob("/usr/share/guitarml/ToneLibrary/Proteus/*.json"):
+    m = json.load(open(f))
+    assert m["model_data"]["unit_type"] == "LSTM" and m["state_dict"], f
+    n += 1
+print(n)
+'
+'''
+expect = "16"
+needs = ["python3"]

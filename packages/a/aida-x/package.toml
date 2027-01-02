@@ -1,0 +1,88 @@
+# cf. NOTES.md
+name = "aida-x"
+version = "1.1.1"
+release = 1
+summary = "AIDA DSP neural amp model player with cabinet IR loader: LV2, VST2, VST3 and CLAP plugins and a standalone program"
+license = "GPL-3.0-or-later AND BSD-3-Clause AND MIT AND ISC AND Zlib AND (Unlicense OR MIT-0) AND LicenseRef-pffft"
+homepage = "https://github.com/AidaDSP/AIDA-X"
+# python3: DPF's res2c.py turns the default model, IR and images into C++ (build step)
+hostdeps = ["cmake", "ninja", "pkgconf", "python3"]
+# eigen-devel, nlohmann-json-devel: the system's copies replace RTNeural's (setup); alsa-lib-devel, libpulse-devel,
+# sdl2-compat-devel: the standalone's native-audio fallbacks when no JACK server answers (as stomptuner)
+builddeps = ["alsa-lib-devel", "dbus-devel", "eigen-devel", "libglvnd-devel", "libpulse-devel", "libx11-devel",
+             "libxcursor-devel", "libxext-devel", "libxrandr-devel", "nlohmann-json-devel", "sdl2-compat-devel"]
+# pipewire-libs: PipeWire's libjack.so.0, which DPF's JACK bridge opens with dlopen for the standalone (cf. NOTES.md)
+rundeps = ["pipewire-libs"]
+# no test suite upstream
+options = ["!check"]
+
+source = [
+    # the release's source asset: the 1.1.1 tag with its submodules (DPF with pugl, dpf-widgets, RTNeural with its
+    # Eigen and json, FFTConvolver, r8brain, dr_libs) in place
+    { url = "https://github.com/AidaDSP/AIDA-X/releases/download/1.1.1/AIDA-X-1.1.1-src.tar.xz", sha256 = "c7bb6ca151c8c58cd785b49e1d3a5bd4d17cb1fc335e3bc1d0a2cfee06792a8a" },
+]
+
+setup = '''
+# The system's Eigen 5.0.1 and nlohmann/json 3.12.0 instead of RTNeural's copies (Eigen 3.4.90, json 3.11.1):
+# RTNeural's CMake puts modules/Eigen on the include path and its code includes "../modules/json/json.hpp", so each
+# directory becomes a link to the system's.
+m=modules/rtneural/modules
+rm -rf $m/Eigen $m/json
+ln -s /usr/include/eigen3 $m/Eigen
+ln -s /usr/include/nlohmann $m/json
+test -f $m/Eigen/Eigen/Dense && test -f $m/json/json.hpp
+# FFTConvolver's Utilities.h includes <xmmintrin.h> inside `namespace fftconvolver` (on x86 it always does: __SSE__ is
+# defined). clang's xmmintrin.h includes <stdlib.h>, and libc++'s stdlib.h then declares C++ templates inside that
+# namespace and fails ("no template named 'is_integral'"). Included once at file scope first, its include guard makes
+# the inner #include empty (as the impulseloader recipe does).
+sed -i 's|^#include <new>$|&\n// FenrirOS: <xmmintrin.h> at file scope (see the recipe)\n#if defined(__SSE__)\n#include <xmmintrin.h>\n#endif|' modules/FFTConvolver/Utilities.h
+grep -q '^// FenrirOS: <xmmintrin.h> at file scope (see the recipe)$' modules/FFTConvolver/Utilities.h
+# The standalone (DPF's JACK program) connects no ports, so it is silent until the user connects it.
+# files/dpf-jack-autoconnect.patch (the stomptuner recipe's, NOTES.md) adds an optional connection to the first
+# physical ports when FENRIROS_JACK_AUTOCONNECT is defined (build step): here the outputs only.
+patch -d modules/dpf -p1 < "$pkgfiles/dpf-jack-autoconnect.patch"
+grep -q '^       #ifdef FENRIROS_JACK_AUTOCONNECT$' modules/dpf/distrho/src/DistrhoPluginJACK.cpp
+# FENRIROS_JACK_AUTOCONNECT=2: the two outputs to the first two playback ports (PipeWire's libjack lists the default
+# sink's first). Not the input: a microphone played through the amp to the speakers would howl. The define is read
+# only by DistrhoPluginJACK.cpp.
+export CXXFLAGS="$CXXFLAGS -DFENRIROS_JACK_AUTOCONNECT=2"
+# No CPU flags: RTNeural's AVX option (RTNEURAL_USE_AVX) and xsimd backend are off upstream; DPF's CMake adds none.
+# Upstream's target list also names `au`, which DPF builds only on macOS.
+%cmake
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+# DPF's CMake has no install rules: the bundles are copied from build/bin.
+b=build/bin
+test -f $b/AIDA-X.lv2/manifest.ttl && test -f $b/AIDA-X.clap && test -f $b/AIDA-X-vst2.so
+test -f $b/AIDA-X.vst3/Contents/x86_64-linux/AIDA-X.so && test -x $b/AIDA-X
+mkdir -p "$pkgdir/usr/lib/lv2" "$pkgdir/usr/lib/vst3" "$pkgdir/usr/lib/vst" "$pkgdir/usr/lib/clap"
+cp -a $b/AIDA-X.lv2 "$pkgdir/usr/lib/lv2/"
+cp -a $b/AIDA-X.vst3 "$pkgdir/usr/lib/vst3/"
+install -m755 $b/AIDA-X-vst2.so "$pkgdir/usr/lib/vst/AIDA-X-vst2.so"
+install -m755 $b/AIDA-X.clap "$pkgdir/usr/lib/clap/AIDA-X.clap"
+install -Dm755 $b/AIDA-X "$pkgdir/usr/bin/AIDA-X"
+# desktop entry and icon for the standalone program (upstream ships none for Linux)
+install -Dm644 "$pkgfiles/aida-x.desktop" "$pkgdir/usr/share/applications/aida-x.desktop"
+install -Dm644 graphics/ax.svg "$pkgdir/usr/share/pixmaps/aida-x.svg"
+install -Dm644 "$pkgfiles/org.fenriros.plugins.AIDA-X.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.AIDA-X.metainfo.xml"
+install -Dm644 README.md "$pkgdir/usr/share/doc/aida-x/README.md"
+l="$pkgdir/usr/share/licenses/aida-x"
+install -Dm644 LICENSE "$l/LICENSE"
+install -Dm644 modules/dpf/LICENSE "$l/DPF.LICENSE"
+install -Dm644 modules/dpf/LICENSING.md "$l/DPF.LICENSING.md"
+install -Dm644 modules/dpf/dgl/src/pugl-upstream/COPYING "$l/pugl.COPYING"
+install -Dm644 modules/dpf/distrho/src/xaymar-vst2/LICENSE "$l/vst2sdk.LICENSE"
+install -Dm644 modules/dpf/distrho/src/jackbridge/rtaudio/LICENSE "$l/rtaudio.LICENSE"
+install -Dm644 modules/dpf-widgets/LICENSE "$l/dpf-widgets.LICENSE"
+install -Dm644 modules/dpf-widgets/opengl/Blendish/LICENSE "$l/Blendish.LICENSE"
+install -Dm644 modules/rtneural/LICENSE "$l/RTNeural.LICENSE"
+install -Dm644 modules/FFTConvolver/COPYING.txt "$l/FFTConvolver.COPYING"
+install -Dm644 modules/r8brain/LICENSE "$l/r8brain.LICENSE"
+install -Dm644 modules/dr_libs/LICENSE "$l/dr_libs.LICENSE"
+# pffft.cpp's FFTPACK/NCAR licence asks for its notice with binaries: the file's first comment
+sed -n '1,/\*\//p' modules/r8brain/pffft.cpp > "$l/pffft.LICENSE"
+grep -q "University Corporation for Atmospheric" "$l/pffft.LICENSE"
+'''

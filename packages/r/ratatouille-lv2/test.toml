@@ -1,0 +1,15 @@
+# dktest: what ratatouille-lv2 must do on an installed system (docs/dktest.md). Run with `dktest ratatouille-lv2`.
+# The plugin requires the LV2 worker (it loads models and IR files in the background), which ffmpeg's lv2 filter does
+# not give; Carla's scanner gives it, loads the plugin and runs it a little. The standalone needs a display and an
+# audio server; `--help` is not a Ratatouille option (it starts the GUI), so it is not run.
+
+[[test]]
+name = "the LV2 plugin loads and runs"
+run = '''
+/usr/lib/carla/carla-discovery-native lv2 /usr/lib/lv2/Ratatouille.lv2 > out
+grep -x 'carla-discovery::name::Ratatouille' out
+grep '::error::' out || true
+'''
+expect = "carla-discovery::name::Ratatouille"
+needs = ["carla"]
+timeout = 120

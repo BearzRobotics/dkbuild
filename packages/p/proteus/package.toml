@@ -1,0 +1,120 @@
+# cf. NOTES.md
+name = "proteus"
+version = "1.2"
+release = 1
+summary = "GuitarML neural amp and pedal capture player: LV2 and VST3 plugins and a standalone program"
+license = "GPL-3.0-only AND BSD-3-Clause AND ISC AND Zlib AND Libpng AND IJG"
+homepage = "https://github.com/GuitarML/Proteus"
+hostdeps = ["cmake", "ninja", "perl", "pkgconf"]
+# libsamplerate-devel, nlohmann-json(-devel): the system's instead of the libsamplerate and json submodules (setup);
+# nlohmann-json holds the CMake package files, -devel the headers
+builddeps = ["alsa-lib-devel", "fontconfig-devel", "freetype-devel", "libglvnd-devel", "libsamplerate-devel",
+             "libx11-devel", "libxcomposite-devel", "libxcursor-devel", "libxext-devel", "libxinerama-devel",
+             "libxrandr-devel", "libxrender-devel", "linux-headers", "nlohmann-json", "nlohmann-json-devel", "pipewire-devel"]
+# pipewire-libs: PipeWire's libjack.so.0, which JUCE opens with dlopen for its JACK device type (the default device
+# type is ALSA's "default", i.e. PipeWire; cf. NOTES.md)
+# JUCE 7 opens libX11, libXext, libXcursor, libXinerama, libXrender and libXrandr with dlopen (juce_XSymbols_linux.h),
+# which the library scan does not see
+rundeps = ["pipewire-libs", "libx11", "libxext", "libxcursor", "libxinerama", "libxrender", "libxrandr"]
+# no test suite upstream; a JUCE plugin compiled once per format
+options = ["!check", "jobs:8"]
+
+source = [
+    # the tag's archive; its git submodules (empty directories in it) follow, at the commits v1.2 records
+    { url = "https://github.com/GuitarML/Proteus/archive/refs/tags/v1.2.tar.gz", sha256 = "f600a016461058a53e91148446565a5537178bab42e47cf7c9cd3d2f829c39cd" },
+    # modules/JUCE: a develop commit two after its tag 7.0.1 (2022-07-13)
+    { url = "https://github.com/juce-framework/JUCE/archive/4c43bf429e90690cb1f05b7c8a044cc9f5a59e7d.tar.gz", sha256 = "462acc0c421ab9f1025fc0695e620c7677c3a2860feae95127ed2433f29dedfc" },
+    { url = "https://github.com/jatinchowdhury18/RTNeural/archive/0ffc489faea93cc084ac351232c3b6239c88f332.tar.gz", sha256 = "0d1a1ef1b291751e0e302ad82c231f8c1d565952932e3c802cccaa22de06d4e2" },
+    # RTNeural's own submodule modules/xsimd, at the commit that RTNeural commit pins: xsimd's release 8.0.5
+    { url = "https://github.com/xtensor-stack/xsimd/archive/dbba514a7e918b4147396ae4d84ba349f5d9e893.tar.gz", sha256 = "a915136dac700d4a42d6ed48d44b5c1c48d5acf5443f6d04ac2c90b122a3a6b7" },
+    { url = "https://github.com/Chowdhury-DSP/chowdsp_utils/archive/50563b5a1a62e2723685924c1df81e5ffa7fa0f9.tar.gz", sha256 = "a65ac0f1462dda9203c1742079b7196796ba158aff0333e2d8ffe8f3e115e3f4" },
+]
+
+environment = '''
+# libc++ does not give <type_traits> through the headers JUCE 7 includes (std::alignment_of in
+# juce_AudioSampleBuffer.h): include it in every C++ file (as the vaporizer2 recipe).
+export CXXFLAGS="$CXXFLAGS -include type_traits"
+'''
+setup = '''
+# the submodules (empty directories in the tag archive) from their own archives; modules/json and
+# modules/libsamplerate are the system's instead (below)
+rm -rf modules/JUCE modules/RTNeural modules/chowdsp_utils
+cp -a ../JUCE-4c43bf429e90690cb1f05b7c8a044cc9f5a59e7d modules/JUCE
+cp -a ../RTNeural-0ffc489faea93cc084ac351232c3b6239c88f332 modules/RTNeural
+rm -rf modules/RTNeural/modules/xsimd
+cp -a ../xsimd-dbba514a7e918b4147396ae4d84ba349f5d9e893 modules/RTNeural/modules/xsimd
+cp -a ../chowdsp_utils-50563b5a1a62e2723685924c1df81e5ffa7fa0f9 modules/chowdsp_utils
+test -f modules/JUCE/CMakeLists.txt && test -f modules/RTNeural/CMakeLists.txt
+test -f modules/RTNeural/modules/xsimd/include/xsimd/xsimd.hpp && test -f modules/chowdsp_utils/CMakeLists.txt
+
+# The system's nlohmann/json 3.12.0 instead of the json submodule (a development commit of 2022-04, after 3.10.5): its CMake
+# package gives the same target, nlohmann_json::nlohmann_json. RTNeural's own copy (modules/json, included as
+# "../modules/json/json.hpp") becomes a link to the system's too.
+sed -i 's|^add_subdirectory(json)$|find_package(nlohmann_json 3 REQUIRED)|' modules/CMakeLists.txt
+grep -q '^find_package(nlohmann_json 3 REQUIRED)$' modules/CMakeLists.txt
+rm -rf modules/RTNeural/modules/json
+ln -s /usr/include/nlohmann modules/RTNeural/modules/json
+test -f modules/RTNeural/modules/json/json.hpp
+# The system's libsamplerate (0.2.2) instead of the libsamplerate submodule (an unreleased 2022 commit): a pkg-config
+# target under the name `samplerate` that the plugin links (chowdsp_dsp's resamplers use it,
+# CHOWDSP_USE_LIBSAMPLERATE=1); the submodule's version message goes.
+sed -i -e 's|^add_subdirectory(libsamplerate)$|find_package(PkgConfig REQUIRED)\npkg_check_modules(SAMPLERATE REQUIRED IMPORTED_TARGET GLOBAL samplerate)\nadd_library(samplerate ALIAS PkgConfig::SAMPLERATE)|' \
+    -e '/^subproject_version(libsamplerate libsamplerate_version)$/d' \
+    -e '/^message(STATUS "VERSION for libsamplerate: ${libsamplerate_version}")$/d' modules/CMakeLists.txt
+grep -q '^add_library(samplerate ALIAS PkgConfig::SAMPLERATE)$' modules/CMakeLists.txt
+test -z "$(grep 'add_subdirectory(libsamplerate)\|subproject_version(libsamplerate' modules/CMakeLists.txt)"
+
+m=modules/JUCE/modules/juce_core
+# JUCE's files have CRLF line ends: the patterns match the \r before the end of the line. The same changes as the
+# vaporizer2 (JUCE 7.0.9) and vitalium (JUCE 6) recipes, at this JUCE's file names.
+# musl has no <execinfo.h> (backtrace()): include it only where it exists, and say so instead of printing frames
+# (as JUCE 8 does).
+sed -i 's/^ #if ! (JUCE_ANDROID || JUCE_WASM)\r$/ #if ! (JUCE_ANDROID || JUCE_WASM) \&\& __has_include (<execinfo.h>)\r/' $m/juce_core.cpp
+grep -q '^ #if ! (JUCE_ANDROID || JUCE_WASM) && __has_include (<execinfo.h>)' $m/juce_core.cpp
+perl -0pi -e 's/   #else(\r?\n)    void\* stack\[128\];/   #elif ! __has_include (<execinfo.h>)$1    result << "(no stack trace on this system)" << newLine;$1   #else$1    void* stack[128];/' $m/system/juce_SystemStats.cpp
+grep -q 'no stack trace on this system' $m/system/juce_SystemStats.cpp
+# struct stat64 is glibc's large-file name (musl's stat is 64-bit and has stat64 only with _LARGEFILE64_SOURCE): plain
+# stat except with glibc (as JUCE 8 does).
+sed -i 's/^   #if JUCE_LINUX || (JUCE_IOS \&\& ! __DARWIN_ONLY_64_BIT_INO_T)/   #if (JUCE_LINUX \&\& defined (__GLIBC__)) || (JUCE_IOS \&\& ! __DARWIN_ONLY_64_BIT_INO_T)/' $m/native/juce_posix_SharedCode.h
+grep -q '^   #if (JUCE_LINUX && defined (__GLIBC__)) || (JUCE_IOS' $m/native/juce_posix_SharedCode.h
+# The user's language and region come from glibc-only nl_langinfo keys (_NL_IDENTIFICATION_*): elsewhere take JUCE's
+# own BSD branch (the language from $LANG, no region), as JUCE 8 does on non-glibc systems.
+f=$m/native/juce_linux_SystemStats.cpp
+sed -i '/^String SystemStats::getUserLanguage()\r$/,/^String SystemStats::getDisplayLanguage()/s/^   #if JUCE_BSD\r$/   #if JUCE_BSD || ! defined (__GLIBC__)\r/' "$f"
+test "$(grep -c '^   #if JUCE_BSD || ! defined (__GLIBC__)' "$f")" = 2
+# AudioPluginInstance's template constructor from a short[][2] array calls an AudioProcessor constructor that does
+# not exist; clang 19 and later reject it although nothing uses it (later JUCE removed it): remove it.
+f=modules/JUCE/modules/juce_audio_processors/processors/juce_AudioPluginInstance.h
+sed -i '/^    template <size_t numLayouts>\r$/{N;/\n    AudioPluginInstance (const short channelLayoutList\[numLayouts\]\[2\]) : AudioProcessor (channelLayoutList) {}\r$/d}' "$f"
+test -z "$(grep 'AudioPluginInstance (const short channelLayoutList' "$f")"
+grep -q 'AudioPluginInstance (const BusesProperties& ioLayouts)' "$f"
+
+# Formats: upstream's list on Linux is VST3, Standalone and LV2 (AU is macOS only; AAX only with Avid's SDK, absent).
+# No CPU flags: RTNeural's xsimd backend (forced on upstream) follows the compiler's target (SSE2 here); RTNeural's
+# AVX option is off; JUCE adds none.
+%cmake
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+# JUCE's plugin targets have no install rules: the artefacts are copied.
+a=build/Proteus_artefacts/Release
+test -f $a/LV2/Proteus.lv2/manifest.ttl && test -d $a/VST3/Proteus.vst3 && test -x $a/Standalone/Proteus
+mkdir -p "$pkgdir/usr/lib/lv2" "$pkgdir/usr/lib/vst3"
+cp -a $a/LV2/Proteus.lv2 "$pkgdir/usr/lib/lv2/"
+cp -a $a/VST3/Proteus.vst3 "$pkgdir/usr/lib/vst3/"
+install -Dm755 $a/Standalone/Proteus "$pkgdir/usr/bin/Proteus"
+# desktop entry and icon for the standalone program (upstream ships none for Linux)
+install -Dm644 "$pkgfiles/proteus.desktop" "$pkgdir/usr/share/applications/proteus.desktop"
+install -Dm644 resources/logo.png "$pkgdir/usr/share/icons/hicolor/256x256/apps/proteus.png"
+install -Dm644 "$pkgfiles/org.fenriros.plugins.Proteus.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.Proteus.metainfo.xml"
+install -Dm644 README.md "$pkgdir/usr/share/doc/proteus/README.md"
+l="$pkgdir/usr/share/licenses/proteus"
+install -Dm644 LICENSE.txt "$l/LICENSE.txt"
+install -Dm644 modules/JUCE/LICENSE.md "$l/JUCE-LICENSE.md"
+install -Dm644 modules/JUCE/modules/juce_audio_processors/format_types/VST3_SDK/LICENSE.txt "$l/VST3_SDK-LICENSE.txt"
+install -Dm644 modules/RTNeural/LICENSE "$l/RTNeural-LICENSE"
+install -Dm644 modules/RTNeural/modules/xsimd/LICENSE "$l/xsimd-LICENSE"
+install -Dm644 modules/chowdsp_utils/LICENSE "$l/chowdsp_utils-LICENSE"
+'''

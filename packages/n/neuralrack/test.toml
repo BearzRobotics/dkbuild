@@ -1,0 +1,20 @@
+# dktest: what neuralrack must do on an installed system (docs/dktest.md). Run with `dktest neuralrack`.
+# The plugin requires the LV2 worker (it loads models and IR files in the background), which ffmpeg's lv2 filter does
+# not give; Carla's scanner gives it, loads the plugin and runs it a little. The standalone needs a display and an
+# audio server; its `--help` prints and exits before it opens either.
+
+[[test]]
+name = "the LV2 plugin loads and runs"
+run = '''
+/usr/lib/carla/carla-discovery-native lv2 /usr/lib/lv2/Neuralrack.lv2 > out
+grep -x 'carla-discovery::name::Neuralrack' out
+grep '::error::' out || true
+'''
+expect = "carla-discovery::name::Neuralrack"
+needs = ["carla"]
+timeout = 120
+
+[[test]]
+name = "the standalone program starts and prints its help"
+run = "Neuralrack --help"
+contains = "a Neural Model and Impulse Response File loader"

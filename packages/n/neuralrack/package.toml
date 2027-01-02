@@ -1,0 +1,95 @@
+# cf. NOTES.md
+name = "neuralrack"
+version = "0.4.1"
+release = 1
+summary = "Guitar rack with two neural amp model (NAM, AIDA-X) slots, EQ and stereo IR cabinet: LV2, CLAP, VST2, VST3 and a standalone program"
+license = "BSD-3-Clause AND MIT AND ISC AND GPL-2.0-or-later AND GPL-3.0-or-later AND 0BSD AND Apache-2.0 AND Zlib AND (MIT OR Unlicense) AND (AFL-2.0 OR LGPL-2.0-or-later)"
+homepage = "https://github.com/brummer10/NeuralRack"
+# vim-xxd: libxputty embeds its images and fonts with `xxd -i`; which: how its Makefile looks for xxd (build step)
+hostdeps = ["pkgconf", "vim-xxd", "which"]
+# eigen-devel, nlohmann-json-devel: the system's copies replace the ones in the tarball (setup); pipewire-devel:
+# jack.pc and the JACK headers for the standalone; alsa-lib-devel: its ALSA fallback
+builddeps = ["alsa-lib-devel", "cairo-devel", "eigen-devel", "freetype-devel", "libsndfile-devel", "libx11-devel", "lv2",
+             "nlohmann-json-devel", "pipewire-devel"]
+# no test suite upstream
+options = ["!check"]
+# the standalone connects its outputs to the default output (NOTES.md, "Default audio")
+patches = ["neuralrack-jack-outputs.patch"]
+
+source = [
+    # the release's source asset: the v0.4.1 tag with its submodules (libxputty, NeuralAudio with
+    # NeuralAmpModelerCore, RTNeural and math_approx, FFTConvolver) in place
+    { url = "https://github.com/brummer10/NeuralRack/releases/download/v0.4.1/NeuralRack-v0.4.1-src.tar.xz", sha256 = "82b88d2aa20155d7522b7eea030b5e888eb1ca5559af47be9a4870fa5d6226f7" },
+]
+
+setup = '''
+# The system's Eigen 5.0.1 and nlohmann/json 3.12.0 instead of the copies in the tarball (NeuralAmpModelerCore's are
+# the same versions; RTNeural's are Eigen 3.4.90 and json 3.11.1): the makefile puts NeuralAmpModelerCore's directories
+# on the include path and RTNeural includes "../modules/json/json.hpp", so each becomes a link to the system's.
+d=NeuralAudio/deps
+for e in $d/NeuralAmpModelerCore/Dependencies/eigen $d/RTNeural/modules/Eigen; do
+    rm -rf "$e"
+    ln -s /usr/include/eigen3 "$e"
+done
+for j in $d/NeuralAmpModelerCore/Dependencies/nlohmann $d/RTNeural/modules/json; do
+    rm -rf "$j"
+    ln -s /usr/include/nlohmann "$j"
+done
+test -f $d/NeuralAmpModelerCore/Dependencies/eigen/Eigen/Dense && test -f $d/RTNeural/modules/Eigen/Eigen/Dense
+test -f $d/NeuralAmpModelerCore/Dependencies/nlohmann/json.hpp && test -f $d/RTNeural/modules/json/json.hpp
+# FFTConvolver's Utilities.h includes <xmmintrin.h> inside `namespace fftconvolver` (on x86 it always does: __SSE__ is
+# defined). clang's xmmintrin.h includes <stdlib.h>, and libc++'s stdlib.h then declares C++ templates inside that
+# namespace and fails ("no template named 'is_integral'"). Included once at file scope first, its include guard makes
+# the inner #include empty (as the impulseloader recipe does).
+sed -i 's|^#include <new>$|&\n// FenrirOS: <xmmintrin.h> at file scope (see the recipe)\n#if defined(__SSE__)\n#include <xmmintrin.h>\n#endif|' FFTConvolver/Utilities.h
+grep -q '^// FenrirOS: <xmmintrin.h> at file scope (see the recipe)$' FFTConvolver/Utilities.h
+# The standalone's JACK probe hides libjack's messages by assigning to `stderr`; musl declares stderr
+# `FILE *const`, so that does not compile. With glibc only: elsewhere the messages are printed.
+sed -i -e 's|^    stderr = fp;$|#if defined(__GLIBC__)\n&\n#endif|' -e 's|^    stderr = old;$|#if defined(__GLIBC__)\n&\n#endif|' NeuralRack/standalone/main.cpp
+test "$(grep -c '^#if defined(__GLIBC__)$' NeuralRack/standalone/main.cpp)" = 2
+# the patch took effect
+grep -q 'JackPortIsPhysical | JackPortIsInput' NeuralRack/standalone/jack.cc
+'''
+build = '''
+# SSE_CFLAGS (given on the command line, so the makefile's `+=` to it is ignored too): libxputty/Build/Makefile.base
+# reads /proc/cpuinfo, the build machine's CPU, and adds -msse3 -mfpmath=sse -mfxsr and -march=x86-64-v3 (or -v2);
+# empty, our CFLAGS decide (plain -march=x86-64). FFTConvolver's SSE code (FFT_FLAG) needs only SSE, in the baseline.
+# STRIP=true: no stripping in the build; the packager does it. AR=llvm-ar: the objects are LTO bitcode (-flto=auto).
+make SSE_CFLAGS= STRIP=true AR=llvm-ar
+'''
+install = '''
+# The makefile chooses /usr/lib/... only when `whoami` says root, else the home directory: the paths are given. It
+# installs the standalone, its desktop file and icon only as root (then runs update-desktop-database): done below.
+make install DESTDIR="$pkgdir" SSE_CFLAGS= STRIP=true INSTALL_DIR=/usr/lib/lv2 CLAP_INSTAL_DIR=/usr/lib/clap \
+    VST2_INSTAL_DIR=/usr/lib/vst VST3_INSTALL_DIR=/usr/lib/vst3
+test -f "$pkgdir/usr/lib/lv2/Neuralrack.lv2/manifest.ttl"
+test -f "$pkgdir/usr/lib/lv2/Neuralrack.lv2/Neuralrack.so"
+test -f "$pkgdir/usr/lib/lv2/Neuralrack.lv2/Neuralrack_ui.so"
+test -f "$pkgdir/usr/lib/clap/NeuralRack.clap"
+test -f "$pkgdir/usr/lib/vst/NeuralRackvst.so"
+test -f "$pkgdir/usr/lib/vst3/NeuralRackVST3.vst3/Contents/x86_64-linux/NeuralRackVST3.so"
+install -Dm755 bin/Neuralrack "$pkgdir/usr/bin/Neuralrack"
+install -Dm644 NeuralRack/standalone/NeuralRack.desktop "$pkgdir/usr/share/applications/NeuralRack.desktop"
+install -Dm644 NeuralRack/standalone/NeuralRack.svg "$pkgdir/usr/share/pixmaps/NeuralRack.svg"
+# Search words for the software centre (dkde matches desktop Keywords, dkde issue #4): upstream's desktop file has
+# none. Added to its Keywords line, or a Keywords line in [Desktop Entry] when it has none.
+f="$pkgdir/usr/share/applications/NeuralRack.desktop"
+if grep -q '^Keywords=' "$f"; then
+    sed -i -e '/^Keywords=/s/[^;]$/&;/' -e '/^Keywords=/s/$/guitar;amp;amplifier;neural;NAM;cabinet;impulse response;/' "$f"
+else
+    sed -i '/^\[Desktop Entry\]$/a Keywords=guitar;amp;amplifier;neural;NAM;cabinet;impulse response;' "$f"
+fi
+grep -q '^Keywords=.*guitar;amp;amplifier;neural;NAM;cabinet;impulse response;' "$f"
+l="$pkgdir/usr/share/licenses/neuralrack"
+install -Dm644 LICENSE "$l/LICENSE"
+install -Dm644 NeuralAudio/LICENSE "$l/NeuralAudio.LICENSE"
+install -Dm644 NeuralAudio/deps/NeuralAmpModelerCore/LICENSE "$l/NeuralAmpModelerCore.LICENSE"
+install -Dm644 NeuralAudio/deps/RTNeural/LICENSE "$l/RTNeural.LICENSE"
+install -Dm644 NeuralAudio/deps/math_approx/LICENSE "$l/math_approx.LICENSE"
+install -Dm644 FFTConvolver/COPYING.txt "$l/FFTConvolver.COPYING"
+install -Dm644 NeuralRack/wrapper/vst3/travesty/LICENSE "$l/travesty.LICENSE"
+install -Dm644 libxputty/LICENSE "$l/libxputty.LICENSE"
+install -Dm644 libxputty/xputty/resources/LICENSE.txt "$l/Roboto.LICENSE"
+install -Dm644 README.md "$pkgdir/usr/share/doc/neuralrack/README.md"
+install -Dm644 "$pkgfiles/org.fenriros.plugins.NeuralRack.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.NeuralRack.metainfo.xml"
+'''

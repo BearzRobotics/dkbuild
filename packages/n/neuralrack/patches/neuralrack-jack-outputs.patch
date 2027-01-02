@@ -1,0 +1,26 @@
+FenrirOS: with no saved connections, the standalone connects its outputs to the first two
+physical playback ports (jack_get_ports), never to "system:playback_N" names; outputs only (cf. NOTES.md).
+
+--- a/NeuralRack/standalone/jack.cc
++++ b/NeuralRack/standalone/jack.cc
+@@ -149,6 +149,20 @@
+         r->enableEngine(1);
+         r->readConfig();
+         connectPorts();
++        // FenrirOS: when no connection was saved, connect the outputs out_0 and out_1 to the first two physical
++        // playback ports, found with jack_get_ports() instead of jackd's "system:playback_N" names: PipeWire's
++        // libjack lists the default sink's ports first (see the recipe's NOTES.md). The input is left for the user
++        // to connect, so a microphone is not played through the amp to the speakers.
++        if (!jack_port_connected(out_port) && !jack_port_connected(out1_port)) {
++            const char **ports = jack_get_ports(client, NULL, JACK_DEFAULT_AUDIO_TYPE, JackPortIsPhysical | JackPortIsInput);
++            if (ports) {
++                if (ports[0]) {
++                    jack_connect(client, jack_port_name(out_port), ports[0]);
++                    jack_connect(client, jack_port_name(out1_port), ports[1] ? ports[1] : ports[0]);
++                }
++                jack_free(ports);
++            }
++        }
+         runProcess = true;
+     }
+ }
