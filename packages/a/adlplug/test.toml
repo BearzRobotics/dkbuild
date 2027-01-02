@@ -1,0 +1,32 @@
+# dktest: what adlplug must do on an installed system (docs/dktest.md). Run with `dktest adlplug`.
+# ADLplug and OPNplug are JACK programs (windows) and LV2/VST2 plugins. ffmpeg's lv2 filter runs each LV2 instrument
+# as a source for half a second (it gives urid:map, options and a bounded block length, which the plugins require);
+# Carla's scanner loads the VST2 plugins without a display.
+
+[[test]]
+name = "the ADLplug LV2 plugin loads and runs"
+run = '''ffmpeg -v error -filter_complex 'lv2=p=https\\://github.com/jpcima/ADLplug:d=0.5' -f null - && echo ran'''
+expect = "ran"
+needs = ["ffmpeg"]
+timeout = 120
+
+[[test]]
+name = "the OPNplug LV2 plugin loads and runs"
+run = '''ffmpeg -v error -filter_complex 'lv2=p=https\\://github.com/jpcima/OPNplug:d=0.5' -f null - && echo ran'''
+expect = "ran"
+needs = ["ffmpeg"]
+timeout = 120
+
+[[test]]
+name = "the ADLplug VST2 plugin loads and runs"
+run = "/usr/lib/carla/carla-discovery-native vst2 /usr/lib/vst/ADLplug.so | grep -e '::name::' -e '::error::'"
+expect = "carla-discovery::name::ADLplug"
+needs = ["carla"]
+timeout = 120
+
+[[test]]
+name = "the OPNplug VST2 plugin loads and runs"
+run = "/usr/lib/carla/carla-discovery-native vst2 /usr/lib/vst/OPNplug.so | grep -e '::name::' -e '::error::'"
+expect = "carla-discovery::name::OPNplug"
+needs = ["carla"]
+timeout = 120

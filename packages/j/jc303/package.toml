@@ -1,0 +1,118 @@
+# cf. NOTES.md
+name = "jc303"
+version = "0.14.1"
+release = 1
+summary = "JC303 bass-line synthesizer modelled on the TB-303 (Open303), with step sequencer (standalone, LV2, VST3, CLAP)"
+license = "GPL-3.0-only AND MIT AND AGPL-3.0-or-later AND AGPL-3.0-only AND BSD-3-Clause AND BSL-1.0 AND ISC AND Apache-2.0 AND Zlib AND Libpng AND IJG"
+homepage = "https://github.com/midilab/jc303"
+hostdeps = ["cmake", "ninja", "pkgconf"]
+builddeps = ["alsa-lib-devel", "fontconfig-devel", "freetype-devel", "libx11-devel", "libxcomposite-devel",
+             "libxcursor-devel", "libxext-devel", "libxinerama-devel", "libxrandr-devel", "libxrender-devel",
+             "linux-headers"]
+# JUCE 8 opens the X11 libraries with dlopen (juce_XSymbols_linux.h), which the library scan cannot see
+rundeps = ["libx11", "libxext", "libxcursor", "libxinerama", "libxrender", "libxrandr"]
+# a JUCE app with its bundled libraries, compiled once per format (standalone, LV2, VST3, CLAP, tests)
+options = ["jobs:8"]
+
+source = [
+    # the tag's archive: upstream's release has only binaries. Its CMake fetches its dependencies with FetchContent
+    # at configure time; each is here at the version CMakeLists.txt and src/dsp/guitarml-byod/CMakeLists.txt pin
+    # (LIB_*_TAG), given to FetchContent as FETCHCONTENT_SOURCE_DIR_* (cf. NOTES.md).
+    { url = "https://github.com/midilab/jc303/archive/refs/tags/v0.14.1.tar.gz", sha256 = "567c5b3e65b7202d0f9a495bcdada32938d434cbda9ea6506b4ef5c8fe575194" },
+    # JUCE 8.0.15 (LIB_JUCE_TAG)
+    { url = "https://github.com/juce-framework/JUCE/archive/refs/tags/8.0.15.tar.gz", sha256 = "0eafd736286c6e7bb6958d79fce18d42cb654b8e231890d327b7cece379bd156" },
+    # clap-juce-extensions at LIB_CLAP_TAG, with its git submodules clap-libs/clap and clap-libs/clap-helpers at the
+    # commits it records (FetchContent clones submodules too)
+    { url = "https://github.com/free-audio/clap-juce-extensions/archive/55525c9858d4b25687be7759a5e0f70eccef218e.tar.gz", sha256 = "783f9c675cb3be9d843db1dc15d52416e042828c21b850760cc456f208d25656" },
+    { url = "https://github.com/free-audio/clap/archive/29ffcc273be7c7c651f6c9953b99e69700e2387a.tar.gz", sha256 = "f8c9aaf318b00e989111630b4cf1118b235bec2059904c3cd1806e71b8e37ff0" },
+    { url = "https://github.com/free-audio/clap-helpers/archive/a61bcdf0ecc2c8db1e80bfe8bf9cb7e8d9fd2bbc.tar.gz", sha256 = "48d24c9ad5e22b36040c500198a979aa25d2d7005d76f98a9edbbee0b86a102d" },
+    # chowdsp_utils at LIB_CHOWDSP_UTILS_TAG
+    { url = "https://github.com/Chowdhury-DSP/chowdsp_utils/archive/ffc70ba399f9afaeefb996eb14e55a1d487270b8.tar.gz", sha256 = "7becbc43cd140a3fd8794e9dd630066fb9446e742fefb1b4b963755527db5177" },
+    # the overdrive's RTNeural at LIB_RTNEURAL_TAG, with its git submodule modules/xsimd at the commit it records
+    { url = "https://github.com/jatinchowdhury18/RTNeural/archive/04cb333bc4b174760958a77c7ce076eae38fe8e4.tar.gz", sha256 = "6edb89306b4ee4613f582519a484972981db0e4d2d17f1f81572410f0dca5cdf" },
+    { url = "https://github.com/xtensor-stack/xsimd/archive/a00c81f7b9e808a42aedcf7da2fbb1f9a636da34.tar.gz", sha256 = "f1c485107ae0b29069a88bf9619d2d93eaed8321ae03a83d7fc437da85d5b9fd" },
+    # math_approx (LIB_CHOWDSP_MATH_APPROX_TAG) and Variant (LIB_VARIANT_TAG)
+    { url = "https://github.com/Chowdhury-DSP/math_approx/archive/0c68d4d17242d707ba07fa7f1901692b7ed72d58.tar.gz", sha256 = "bfa00c6208780c8b2b5ef5abe4791b1ef080202dbceef7c298d64d14a2035824" },
+    { url = "https://github.com/eyalamirmusic/Variant/archive/3fce49cfca50ba3b05026d41ffc4911a8e653378.tar.gz", sha256 = "95749de852b5ecf5fb797a93d61c18fb640d28b62e2b9658b43ed579271d9888" },
+]
+
+setup = '''
+# The dependencies where FetchContent would put them (CMakeLists.txt sets FETCHCONTENT_BASE_DIR to lib/ in the
+# source; the tests read lib/math_approx-src), and named to it below.
+mkdir -p lib
+mv /build/JUCE-8.0.15 lib/JUCE
+mv /build/clap-juce-extensions-55525c9858d4b25687be7759a5e0f70eccef218e lib/juce-clap-extensions-src
+c=lib/juce-clap-extensions-src/clap-libs
+rmdir $c/clap $c/clap-helpers
+mv /build/clap-29ffcc273be7c7c651f6c9953b99e69700e2387a $c/clap
+mv /build/clap-helpers-a61bcdf0ecc2c8db1e80bfe8bf9cb7e8d9fd2bbc $c/clap-helpers
+mv /build/chowdsp_utils-ffc70ba399f9afaeefb996eb14e55a1d487270b8 lib/chowdsp_utils-src
+mv /build/RTNeural-04cb333bc4b174760958a77c7ce076eae38fe8e4 lib/rtneural-src
+rmdir lib/rtneural-src/modules/xsimd
+mv /build/xsimd-a00c81f7b9e808a42aedcf7da2fbb1f9a636da34 lib/rtneural-src/modules/xsimd
+mv /build/math_approx-0c68d4d17242d707ba07fa7f1901692b7ed72d58 lib/math_approx-src
+mv /build/Variant-3fce49cfca50ba3b05026d41ffc4911a8e653378 lib/ea_variant-src
+test -f lib/JUCE/modules/juce_core/juce_core.h
+test -f $c/clap/include/clap/clap.h
+test -f $c/clap-helpers/include/clap/helpers/plugin.hxx
+test -f lib/rtneural-src/modules/xsimd/include/xsimd/xsimd.hpp
+test -f lib/math_approx-src/include/math_approx/math_approx.hpp
+# RTNeural's top CMakeLists.txt includes cmake/CPM.cmake, which downloads CPM itself at configure time; only its test
+# suite (not built) uses CPM (rtneural_setup_testing fetches googletest).
+f=lib/rtneural-src/CMakeLists.txt
+sed -i '/^include(cmake\/CPM.cmake)$/d' "$f"
+test -z "$(grep 'CPM' "$f")"
+# JC303_BUILD_TESTS: upstream's unit tests (sequencer, LFO, Open303 voice, oscillators, presets, tuning), with ctest.
+# GUI stays upstream's default theme (midilabv2). FETCHCONTENT_FULLY_DISCONNECTED: nothing else may be fetched.
+%cmake \
+    -DJC303_BUILD_TESTS=ON \
+    -DFETCHCONTENT_FULLY_DISCONNECTED=ON \
+    -DFETCHCONTENT_SOURCE_DIR_JUCE="$PWD/lib/JUCE" \
+    -DFETCHCONTENT_SOURCE_DIR_JUCE-CLAP-EXTENSIONS="$PWD/lib/juce-clap-extensions-src" \
+    -DFETCHCONTENT_SOURCE_DIR_CHOWDSP_UTILS="$PWD/lib/chowdsp_utils-src" \
+    -DFETCHCONTENT_SOURCE_DIR_RTNEURAL="$PWD/lib/rtneural-src" \
+    -DFETCHCONTENT_SOURCE_DIR_MATH_APPROX="$PWD/lib/math_approx-src" \
+    -DFETCHCONTENT_SOURCE_DIR_EA_VARIANT="$PWD/lib/ea_variant-src"
+'''
+build = '''
+%cmake_build
+'''
+check = '''
+ctest --test-dir build -j$jobs --output-on-failure
+'''
+install = '''
+# no CMake install rule upstream: JUCE's artefacts
+a=build/JC303_artefacts/Release
+test -x "$a/Standalone/JC303"
+test -f "$a/LV2/JC303.lv2/manifest.ttl"
+test -f "$a/VST3/JC303.vst3/Contents/$(uname -m)-linux/JC303.so"
+test -f "$a/CLAP/JC303.clap"
+install -Dm755 "$a/Standalone/JC303" "$pkgdir/usr/bin/JC303"
+mkdir -p "$pkgdir/usr/lib/lv2" "$pkgdir/usr/lib/vst3" "$pkgdir/usr/lib/clap"
+cp -R "$a/LV2/JC303.lv2" "$pkgdir/usr/lib/lv2/"
+cp -R "$a/VST3/JC303.vst3" "$pkgdir/usr/lib/vst3/"
+install -m755 "$a/CLAP/JC303.clap" "$pkgdir/usr/lib/clap/JC303.clap"
+# desktop entry (upstream ships none) and upstream's icon (1024×1024, the one JUCE builds into the program)
+install -Dm644 "$pkgfiles/jc303.desktop" "$pkgdir/usr/share/applications/jc303.desktop"
+install -Dm644 img/ICON_BIG.png "$pkgdir/usr/share/pixmaps/jc303.png"
+# AppStream add-on: offered on the pages of the hosts that load its LV2/VST3/CLAP plugins (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.JC303.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.JC303.metainfo.xml"
+d="$pkgdir/usr/share/doc/jc303"
+install -Dm644 README.md "$d/README.md"
+install -Dm644 docs/tb303-sequencer.md "$d/tb303-sequencer.md"
+l="$pkgdir/usr/share/licenses/jc303"
+install -Dm644 LICENSE "$l/LICENSE"
+install -Dm644 src/dsp/open303/LICENSE "$l/Open303-LICENSE"
+install -Dm644 src/dsp/open303/LICENSE-AGPL-3.0 "$l/Open303-dfl-LICENSE-AGPL-3.0"
+install -Dm644 src/dsp/guitarml-byod/LICENSE "$l/guitarml-byod-LICENSE"
+install -Dm644 lib/JUCE/LICENSE.md "$l/JUCE-LICENSE.md"
+install -Dm644 lib/JUCE/modules/juce_audio_processors_headless/format_types/VST3_SDK/LICENSE.txt "$l/VST3_SDK-LICENSE.txt"
+install -Dm644 lib/juce-clap-extensions-src/LICENSE.md "$l/clap-juce-extensions-LICENSE.md"
+install -Dm644 lib/juce-clap-extensions-src/clap-libs/clap/LICENSE "$l/clap-LICENSE"
+install -Dm644 lib/juce-clap-extensions-src/clap-libs/clap-helpers/LICENSE "$l/clap-helpers-LICENSE"
+install -Dm644 lib/chowdsp_utils-src/LICENSE.md "$l/chowdsp_utils-LICENSE.md"
+install -Dm644 lib/rtneural-src/LICENSE "$l/RTNeural-LICENSE"
+install -Dm644 lib/rtneural-src/modules/xsimd/LICENSE "$l/xsimd-LICENSE"
+install -Dm644 lib/math_approx-src/LICENSE "$l/math_approx-LICENSE"
+install -Dm644 lib/ea_variant-src/LICENSE "$l/Variant-LICENSE"
+'''

@@ -174,7 +174,7 @@ redistribution grant.
 | obxd | 2DaT's original Obxd | https://github.com/2DaT/Obxd | GPL-3.0 | no releases — snapshot only (2014-10) | snapshot-only: needs opt-in; superseded by ob-xf | none |
 | six-sines | small FM/PM synth, CLAP/VST3/standalone | https://github.com/baconpaul/six-sines | MIT | v1.2.1 2026-07-20 | to write | none |
 | monique | Monique monosynth (Surge team), LV2/VST3/CLAP | https://github.com/surge-synthesizer/monique-monosynth | GPL-3.0-or-later OR MIT | only "Nightly" tags | snapshot-only: needs opt-in | none |
-| ripplerx | physically modelled percussion, LV2/VST3/CLAP | https://github.com/tiagolr/ripplerx | GPL-3.0 | v1.5.20 2026-12-01 | to write | none |
+| ripplerx | physically modelled percussion, LV2/VST3/(no CLAP upstream) | https://github.com/tiagolr/ripplerx | GPL-3.0 | v1.5.20 2026-12-01 | to write | none |
 | jc303 | TB-303 emulation (Open303), LV2/VST3/CLAP | https://github.com/midilab/jc303 | GPL-3.0 | v0.14.1 2026-11-24 | to write | none |
 | ultramaster-kr106 | Roland Juno-106 emulation, LV2/VST3/CLAP | https://github.com/kayrockscreenprinting/ultramaster_kr106 | GPL-3.0-only | v2.5.13 2026-05-07 | to write | none |
 | adlplug | ADLplug + OPNplug (OPL3 / OPN2 FM chips), LV2/VST/standalone | https://github.com/jpcima/ADLplug | BSL-1.0 (chip libraries LGPL-3/GPL-3) | v1.0.2 2020-08-05 | to write; unmaintained since 2023 | none |

@@ -1,0 +1,85 @@
+# cf. NOTES.md
+name = "ob-xf"
+version = "1.1.2"
+release = 1
+summary = "OB-Xf virtual analogue polyphonic synthesizer, successor of OB-Xd (standalone, LV2, VST3, CLAP)"
+license = "GPL-3.0-or-later AND AGPL-3.0-only AND MIT AND 0BSD AND Zlib AND ISC AND Apache-2.0 AND Libpng AND IJG AND BSD-3-Clause AND OFL-1.1"
+homepage = "https://github.com/surge-synthesizer/OB-Xf"
+hostdeps = ["cmake", "ninja", "pkgconf"]
+builddeps = ["alsa-lib-devel", "fontconfig-devel", "freetype-devel", "libx11-devel", "libxcomposite-devel",
+             "libxcursor-devel", "libxext-devel", "libxinerama-devel", "libxrandr-devel", "libxrender-devel",
+             "linux-headers"]
+# JUCE 8 opens the X11 libraries with dlopen (juce_XSymbols_linux.h), which the library scan cannot see
+rundeps = ["libx11", "libxext", "libxcursor", "libxinerama", "libxrender", "libxrandr"]
+# a JUCE app with its bundled libraries, compiled once per format (standalone, LV2, VST3, CLAP, tests)
+options = ["jobs:8"]
+
+source = [
+    # the release's own source archive: the git tree with every submodule (JUCE 8.0.18, sst-*, clap-juce-extensions,
+    # fmt, SIMDe, MTS-ESP, Catch2, ...). Its entries have no top directory, so $srcdir is /build.
+    # sha256 as upstream's artifact_sha256sum.txt.
+    { url = "https://github.com/surge-synthesizer/OB-Xf/releases/download/v1.1.2/ob-xf-source-cce070f.tar.gz", sha256 = "1b66e515e158f927663820de0d62a1d81cd5281ec8709030f0eb7594756724fb" },
+]
+
+setup = '''
+# Upstream compiles the plugin with -Werror under clang: warnings that a newer clang adds to -Wall would stop a
+# release build (as surge-xt's recipe turns Surge's -Werror off). Only the clang branch's -Werror goes.
+sed -i '/^elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang")$/,/^else()$/{/^        -Werror$/d}' CMakeLists.txt
+test -z "$(sed -n '/^elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang")$/,/^else()$/p' CMakeLists.txt | grep -e '-Werror')"
+# Catch2 2.13.9 (the test runner's single header) uses std::nothrow without <new>, which libc++ does not bring in
+# through <iosfwd>/<string> as libstdc++ does: include it before Catch2's first standard header.
+f=libs/catch2/include/catch2/catch2.hpp
+sed -i '0,/^#include <iosfwd>$/s//#include <new>\n&/' "$f"
+grep -q '^#include <new>$' "$f"
+# COPY_PLUGIN_AFTER_BUILD=OFF: upstream's default; said so the build never copies into the builder's ~/.vst3 etc.
+# OBXF_BUILD_TESTS: the Catch2 test runner (engine, filters, envelopes, MPE, tuning, OB-Xd import, state), as
+# upstream's CI. The version (About screen) comes from the archive's BUILD_VERSION file (v1.1.2, cce070f).
+%cmake \
+    -DCOPY_PLUGIN_AFTER_BUILD=OFF \
+    -DOBXF_BUILD_TESTS=ON
+'''
+build = '''
+%cmake_build
+'''
+# headless (JUCE_HEADLESS_PLUGIN_CLIENT), as upstream's CI runs it
+check = '''
+build/src/tests/obxf-tests_artefacts/Release/obxf-tests
+'''
+install = '''
+# upstream's CMake install rule: the factory patches and themes, in /usr/share/Surge Synth Team/OB-Xf, where the
+# plugins look for them (sst-plugininfra's paths_linux.cpp: <prefix>/share, then /usr/share)
+%cmake_install
+test -d "$pkgdir/usr/share/Surge Synth Team/OB-Xf/Patches"
+test -d "$pkgdir/usr/share/Surge Synth Team/OB-Xf/Themes"
+# the programs and plugins: JUCE's artefacts (no install rule upstream; its .deb script copies them the same way)
+a=build/OB-Xf_artefacts/Release
+test -x "$a/Standalone/OB-Xf"
+test -f "$a/LV2/OB-Xf.lv2/manifest.ttl"
+test -f "$a/VST3/OB-Xf.vst3/Contents/$(uname -m)-linux/OB-Xf.so"
+test -f "$a/CLAP/OB-Xf.clap"
+install -Dm755 "$a/Standalone/OB-Xf" "$pkgdir/usr/bin/OB-Xf"
+mkdir -p "$pkgdir/usr/lib/lv2" "$pkgdir/usr/lib/vst3" "$pkgdir/usr/lib/clap"
+cp -R "$a/LV2/OB-Xf.lv2" "$pkgdir/usr/lib/lv2/"
+cp -R "$a/VST3/OB-Xf.vst3" "$pkgdir/usr/lib/vst3/"
+install -m755 "$a/CLAP/OB-Xf.clap" "$pkgdir/usr/lib/clap/OB-Xf.clap"
+# desktop entry (upstream ships none) and upstream's icon (the one JUCE builds into the program)
+install -Dm644 "$pkgfiles/ob-xf.desktop" "$pkgdir/usr/share/applications/ob-xf.desktop"
+install -Dm644 assets/binary/icon.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/ob-xf.svg"
+# AppStream add-on: offered on the pages of the hosts that load its LV2/VST3/CLAP plugins (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.OB-Xf.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.OB-Xf.metainfo.xml"
+install -Dm644 README.md "$pkgdir/usr/share/doc/ob-xf/README.md"
+l="$pkgdir/usr/share/licenses/ob-xf"
+install -Dm644 LICENSE "$l/LICENSE"
+install -Dm644 libs/JUCE/LICENSE.md "$l/JUCE-LICENSE.md"
+install -Dm644 libs/JUCE/modules/juce_audio_processors_headless/format_types/VST3_SDK/LICENSE.txt "$l/VST3_SDK-LICENSE.txt"
+install -Dm644 libs/clap-juce-extensions/LICENSE.md "$l/clap-juce-extensions-LICENSE.md"
+install -Dm644 libs/clap-juce-extensions/clap-libs/clap/LICENSE "$l/clap-LICENSE"
+install -Dm644 libs/clap-juce-extensions/clap-libs/clap-helpers/LICENSE "$l/clap-helpers-LICENSE"
+install -Dm644 libs/MTS-ESP/LICENSE "$l/MTS-ESP-LICENSE"
+install -Dm644 libs/fmt/LICENSE "$l/fmt-LICENSE"
+install -Dm644 libs/simde/COPYING "$l/simde-COPYING"
+install -Dm644 libs/sst/sst-basic-blocks/LICENSE.md "$l/sst-basic-blocks-LICENSE.md"
+install -Dm644 libs/sst/sst-cpputils/LICENSE.md "$l/sst-cpputils-LICENSE.md"
+install -Dm644 libs/sst/sst-plugininfra/LICENSE.md "$l/sst-plugininfra-LICENSE.md"
+install -Dm644 libs/sst/sst-plugininfra/LICENSE_MIT.md "$l/sst-plugininfra-LICENSE_MIT.md"
+'''

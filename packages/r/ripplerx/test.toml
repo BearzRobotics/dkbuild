@@ -1,0 +1,19 @@
+# dktest: what ripplerx must do on an installed system (docs/dktest.md). Run with `dktest ripplerx`.
+# RipplerX is a window (standalone) and LV2/VST3 plugins. Its LV2 plugin has a stereo audio input (the "audio in"
+# that excites the resonators): ffmpeg's lv2 filter runs it over a 1 s sine (it gives urid:map, options and a
+# bounded block length, which JUCE's LV2 plugins need). It sounds only while notes are held, so the test checks that
+# it ran, not the output. Carla's scanner loads the VST3 plugin without a display.
+
+[[test]]
+name = "the LV2 plugin loads and runs"
+run = '''ffmpeg -v error -f lavfi -i sine=frequency=220:duration=1 -af 'lv2=p=https\\://github.com/tiagolr/ripplerx' -f null - && echo ran'''
+expect = "ran"
+needs = ["ffmpeg"]
+timeout = 120
+
+[[test]]
+name = "the VST3 plugin loads and runs"
+run = "/usr/lib/carla/carla-discovery-native vst3 /usr/lib/vst3/RipplerX.vst3 | grep -e '::name::' -e '::error::'"
+expect = "carla-discovery::name::RipplerX"
+needs = ["carla"]
+timeout = 120

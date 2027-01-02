@@ -1,0 +1,154 @@
+# cf. NOTES.md
+name = "six-sines"
+version = "1.2.1"
+release = 1
+summary = "Six Sines audio-rate modulation (FM/PM/AM) synthesizer (standalone, VST3, CLAP)"
+license = "MIT AND GPL-3.0-or-later AND AGPL-3.0-only AND BSD-2-Clause AND 0BSD AND Zlib AND ISC AND Apache-2.0 AND Libpng AND IJG AND BSD-3-Clause AND OFL-1.1"
+homepage = "https://github.com/baconpaul/six-sines"
+hostdeps = ["cmake", "ninja", "pkgconf"]
+builddeps = ["alsa-lib-devel", "fontconfig-devel", "freetype-devel", "libpulse-devel", "libx11-devel",
+             "libxcomposite-devel", "libxcursor-devel", "libxext-devel", "libxinerama-devel", "libxrandr-devel",
+             "libxrender-devel", "linux-headers", "pipewire-devel"]
+# JUCE 8 (the editor) opens the X11 libraries with dlopen (juce_XSymbols_linux.h), which the library scan cannot see.
+# The standalone's RtAudio/RtMidi link libasound, libpulse and PipeWire's libjack directly.
+rundeps = ["libx11", "libxext", "libxcursor", "libxinerama", "libxrender", "libxrandr"]
+options = ["jobs:8"]
+
+source = [
+    # the release's own source archive: the git tree with every submodule (JUCE 8.0.10, clap, clap-helpers,
+    # clap-wrapper, sst-*, SIMDe, fmt, libsamplerate, MTS-ESP, Catch2). Its entries have no top directory, so
+    # $srcdir is /build. md5 as upstream's artifact_md5sum.txt.
+    { url = "https://github.com/baconpaul/six-sines/releases/download/v1.2.1/six-sines-source-18ecb36.tar.gz", sha256 = "4c937e94a2c313a9f0e66dd24af0228d6e4a21bbd834afdd049d6f3e052c7531" },
+    # What clap-wrapper's CMake would download with CPM (libs/CMakeLists.txt sets CLAP_WRAPPER_DOWNLOAD_DEPENDENCIES),
+    # at the versions its cmake/base_sdks.cmake names; given to it as *_SDK_ROOT instead (cf. NOTES.md).
+    # The VST3 SDK v3.8.0_build_66 and its submodules base, pluginterfaces and public.sdk at the commits that tag records
+    { url = "https://github.com/steinbergmedia/vst3sdk/archive/refs/tags/v3.8.0_build_66.tar.gz", sha256 = "d93c12077d848977d4d397c8ab6721c4b4966223a7707bfe6519aa419c396af4" },
+    { url = "https://github.com/steinbergmedia/vst3_base/archive/3d2e82f8e6bff59c1d8b7a27491a29c2286b5206.tar.gz", sha256 = "8f1d5f9ac0cd1e916ca3a196f5ee080ec4301b0b10a7ee7e564013f5d58b03cd" },
+    { url = "https://github.com/steinbergmedia/vst3_pluginterfaces/archive/31d6eeba6daaa3e2a8bfbe3e7a90ca0b7fbfbc1c.tar.gz", sha256 = "7c9d19af0e81711edde34c3eb2e5e6d150ae1f449501bb5b352605b9590654d7" },
+    { url = "https://github.com/steinbergmedia/vst3_public_sdk/archive/a3911a4615dabbfdfd9d181ee26b05c70c289a95.tar.gz", sha256 = "4cc8a9a57a970172b1efbef62025ae4f0656e132eed994f0e15ed19dfd9b0bb3" },
+    # RtAudio 6.0.1 and RtMidi 6.0.0 (the standalone's audio and MIDI)
+    { url = "https://github.com/thestk/rtaudio/archive/refs/tags/6.0.1.tar.gz", sha256 = "7206c8b6cee43b474f43d64988fefaadfdcfc4264ed38d8de5f5d0e6ddb0a123" },
+    { url = "https://github.com/thestk/rtmidi/archive/refs/tags/6.0.0.tar.gz", sha256 = "ef7bcda27fee6936b651c29ebe9544c74959d0b1583b716ce80a1c6fea7617f0" },
+]
+
+setup = '''
+# the VST3 SDK's submodules into the SDK tag's empty folders (clap-wrapper compiles base, pluginterfaces and
+# public.sdk; cmake/, vstgui4, doc and tutorials are not used)
+v=/build/vst3sdk-3.8.0_build_66
+rmdir $v/base $v/pluginterfaces $v/public.sdk
+mv /build/vst3_base-3d2e82f8e6bff59c1d8b7a27491a29c2286b5206 $v/base
+mv /build/vst3_pluginterfaces-31d6eeba6daaa3e2a8bfbe3e7a90ca0b7fbfbc1c $v/pluginterfaces
+mv /build/vst3_public_sdk-a3911a4615dabbfdfd9d181ee26b05c70c289a95 $v/public.sdk
+test -f $v/public.sdk/source/main/pluginfactory.cpp
+test -f $v/pluginterfaces/base/funknown.cpp
+test -f $v/base/source/fobject.cpp
+test -f /build/rtaudio-6.0.1/RtAudio.h
+test -f /build/rtmidi-6.0.0/RtMidi.h
+# The VST3 SDK's Linux thread checker (public.sdk/source/common, which clap-wrapper compiles) calls std::terminate
+# without <exception>, which libc++ does not bring in through <cstdio>/<pthread.h>.
+f=$v/public.sdk/source/common/threadchecker_linux.cpp
+sed -i 's/^#include <pthread.h>$/&\n#include <exception>/' "$f"
+grep -q '^#include <exception>$' "$f"
+
+# CPU: upstream compiles everything with -march=nehalem (SSE4.2) on x86; the x86-64 baseline is plain -march=x86-64,
+# so that option goes (the aarch64 branch, -march=armv8-a, is the aarch64 baseline anyway).
+f=cmake/compile-options.cmake
+sed -i '/^        add_compile_options(\$<IF:\$<STREQUAL:\${CMAKE_SYSTEM_PROCESSOR},aarch64>,-march=armv8-a,-march=nehalem>)$/d' "$f"
+test -z "$(grep 'march=nehalem' "$f")"
+# ... which leaves one SSE3 instruction: the sine table's horizontal add (_mm_hadd_ps, twice). SIMDe's
+# simde_mm_hadd_ps is the same operation, native where SSE3 is enabled and SSE2 shuffles otherwise (SIMDe is bundled
+# and already included through sst-basic-blocks' simd/setup.h).
+f=src/dsp/sintable.h
+sed -i 's/SIMD_MM(hadd_ps)(/simde_mm_hadd_ps(/' "$f"
+test "$(grep -c 'simde_mm_hadd_ps(' "$f")" = 2
+test -z "$(grep 'hadd_ps)' "$f")"
+
+# musl and libc++ in JUCE 8.0.10 (the editor's GUI; JUCE 8.0.15 has these fixes itself). JUCE's files have CRLF line
+# ends: the patterns match the \r before the end of the line.
+m=libs/JUCE/modules/juce_core
+# musl has no <execinfo.h> (glibc's backtrace()): include it only where it exists, and let getStackBacktrace() (the
+# crash handler's) return nothing there, as on Android.
+sed -i 's/^ #if ! (JUCE_ANDROID || JUCE_WASM)\r$/ #if ! (JUCE_ANDROID || JUCE_WASM) \&\& __has_include (<execinfo.h>)\r/' $m/juce_core.cpp
+grep -q '^ #if ! (JUCE_ANDROID || JUCE_WASM) && __has_include (<execinfo.h>)' $m/juce_core.cpp
+sed -i 's/^   #if JUCE_ANDROID || JUCE_WASM\r$/   #if JUCE_ANDROID || JUCE_WASM || (JUCE_LINUX \&\& ! __has_include (<execinfo.h>))\r/' $m/system/juce_SystemStats.cpp
+grep -q '^   #if JUCE_ANDROID || JUCE_WASM || (JUCE_LINUX && ! __has_include (<execinfo.h>))' $m/system/juce_SystemStats.cpp
+# struct stat64 is glibc's large-file name (musl's stat is 64-bit and has stat64 only with _LARGEFILE64_SOURCE):
+# plain stat except with glibc, as JUCE 8.0.15 does.
+sed -i 's/^   #if JUCE_LINUX || (JUCE_IOS \&\& (! TARGET_OS_MACCATALYST)/   #if (JUCE_LINUX \&\& defined (__GLIBC__)) || (JUCE_IOS \&\& (! TARGET_OS_MACCATALYST)/' $m/native/juce_SharedCode_posix.h
+grep -q '^   #if (JUCE_LINUX && defined (__GLIBC__)) || (JUCE_IOS' $m/native/juce_SharedCode_posix.h
+# The user's language and region come from glibc-only nl_langinfo keys (_NL_ADDRESS_LANG_AB, _NL_ADDRESS_COUNTRY_AB2):
+# elsewhere take JUCE's own BSD branch (the language from $LANG, no region), as JUCE 8.0.15 does without glibc.
+f=$m/native/juce_SystemStats_linux.cpp
+sed -i '/^String SystemStats::getUserLanguage()\r$/,/^String SystemStats::getDisplayLanguage()/s/^   #if JUCE_BSD\r$/   #if JUCE_BSD || ! defined (__GLIBC__)\r/' "$f"
+test "$(grep -c '^   #if JUCE_BSD || ! defined (__GLIBC__)' "$f")" = 2
+# AudioPluginInstance's template constructor from a short[][2] array calls an AudioProcessor constructor that does
+# not exist; clang 19 and later reject it although nothing uses it (JUCE 8.0.12 removed it): remove it.
+f=libs/JUCE/modules/juce_audio_processors/processors/juce_AudioPluginInstance.h
+sed -i '/^    template <size_t numLayouts>\r$/{N;/\n    AudioPluginInstance (const short channelLayoutList\[numLayouts\]\[2\]) : AudioProcessor (channelLayoutList) {}\r$/d}' "$f"
+test -z "$(grep 'AudioPluginInstance (const short channelLayoutList' "$f")"
+# Catch2 2.13.9 (the test suite's single header) uses std::nothrow without <new>, which libc++ does not bring in
+# through <iosfwd>/<string> as libstdc++ does: include it before Catch2's first standard header.
+f=libs/catch2/include/catch2/catch2.hpp
+sed -i '0,/^#include <iosfwd>$/s//#include <new>\n&/' "$f"
+grep -q '^#include <new>$' "$f"
+
+# COPY_AFTER_BUILD=FALSE: upstream's default TRUE copies the plugins into the builder's ~/.clap and ~/.vst3.
+# *_SDK_ROOT: clap-wrapper uses these instead of downloading (cf. NOTES.md). CLAP itself is the tree's libs/clap-libs.
+# The version (About screen) comes from the archive's BUILD_VERSION file (v1.2.1, commit 18ecb36).
+%cmake \
+    -DCOPY_AFTER_BUILD=FALSE \
+    -DCLAP_WRAPPER_DOWNLOAD_DEPENDENCIES=FALSE \
+    -DVST3_SDK_ROOT=/build/vst3sdk-3.8.0_build_66 \
+    -DRTAUDIO_SDK_ROOT=/build/rtaudio-6.0.1 \
+    -DRTMIDI_SDK_ROOT=/build/rtmidi-6.0.0
+'''
+build = '''
+%cmake_build
+# the test suite is EXCLUDE_FROM_ALL upstream
+cmake --build build --target six-sines-test
+'''
+# Catch2, headless: patch structure, every factory patch, the output stage and MPE smoothing (upstream's CI runs it)
+check = '''
+build/tests/six-sines-test
+'''
+install = '''
+# no CMake install rule upstream: clap-wrapper's outputs, all in one folder
+a=build/six-sines_assets
+n="Six Sines"
+test -x "$a/$n"
+test -f "$a/$n.clap"
+test -f "$a/$n.vst3/Contents/$(uname -m)-linux/$n.so"
+install -Dm755 "$a/$n" "$pkgdir/usr/bin/$n"
+mkdir -p "$pkgdir/usr/lib/clap" "$pkgdir/usr/lib/vst3"
+install -m755 "$a/$n.clap" "$pkgdir/usr/lib/clap/$n.clap"
+cp -R "$a/$n.vst3" "$pkgdir/usr/lib/vst3/"
+# desktop entry (upstream ships none) and upstream's icon (512×512)
+install -Dm644 "$pkgfiles/six-sines.desktop" "$pkgdir/usr/share/applications/six-sines.desktop"
+install -Dm644 resources/icon/SixSinesIcon.png "$pkgdir/usr/share/icons/hicolor/512x512/apps/six-sines.png"
+# AppStream add-on: offered on the pages of the hosts that load its VST3/CLAP plugins (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.SixSines.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.SixSines.metainfo.xml"
+d="$pkgdir/usr/share/doc/six-sines"
+install -Dm644 doc/manual.md "$d/manual.md"
+install -Dm644 doc/changelog.md "$d/changelog.md"
+install -Dm644 doc/ack.md "$d/ack.md"
+l="$pkgdir/usr/share/licenses/six-sines"
+install -Dm644 LICENSE.md "$l/LICENSE.md"
+install -Dm644 resources/LICENSE_GPL3 "$l/LICENSE_GPL3"
+install -Dm644 libs/JUCE/LICENSE.md "$l/JUCE-LICENSE.md"
+install -Dm644 /build/vst3sdk-3.8.0_build_66/LICENSE.txt "$l/VST3_SDK-LICENSE.txt"
+install -Dm644 /build/rtaudio-6.0.1/LICENSE "$l/RtAudio-LICENSE"
+install -Dm644 /build/rtmidi-6.0.0/LICENSE "$l/RtMidi-LICENSE"
+install -Dm644 libs/clap-libs/clap/LICENSE "$l/clap-LICENSE"
+install -Dm644 libs/clap-libs/clap-helpers/LICENSE "$l/clap-helpers-LICENSE"
+install -Dm644 libs/clap-libs/clap-wrapper/LICENSE "$l/clap-wrapper-LICENSE"
+install -Dm644 libs/MTS-ESP/LICENSE "$l/MTS-ESP-LICENSE"
+install -Dm644 libs/fmt/LICENSE "$l/fmt-LICENSE"
+install -Dm644 libs/simde/COPYING "$l/simde-COPYING"
+install -Dm644 libs/libsamplerate/COPYING "$l/libsamplerate-COPYING"
+for s in sst-basic-blocks sst-clap-helpers sst-cpputils sst-filters sst-jucegui sst-voicemanager; do
+    install -Dm644 libs/sst/$s/LICENSE.md "$l/$s-LICENSE.md"
+done
+install -Dm644 libs/sst/sst-plugininfra/LICENSE_MIT.md "$l/sst-plugininfra-LICENSE_MIT.md"
+install -Dm644 resources/fonts/Manrope/OFL.txt "$l/Manrope-OFL.txt"
+install -Dm644 resources/fonts/Anonymous_Pro/OFL.txt "$l/AnonymousPro-OFL.txt"
+'''

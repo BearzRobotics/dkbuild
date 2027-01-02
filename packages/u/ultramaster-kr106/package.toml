@@ -1,0 +1,96 @@
+# cf. NOTES.md
+name = "ultramaster-kr106"
+version = "2.5.13"
+release = 1
+summary = "Ultramaster KR-106, a synthesizer modelled on the Juno-6/60/106 (standalone, LV2, VST3, CLAP)"
+license = "GPL-3.0-only AND AGPL-3.0-only AND MIT AND ISC AND Apache-2.0 AND Zlib AND Libpng AND IJG AND BSD-3-Clause AND OFL-1.1"
+homepage = "https://kayrock.org/kr106"
+hostdeps = ["cmake", "ninja", "pkgconf"]
+builddeps = ["alsa-lib-devel", "fontconfig-devel", "freetype-devel", "libx11-devel", "libxcomposite-devel",
+             "libxcursor-devel", "libxext-devel", "libxinerama-devel", "libxrandr-devel", "libxrender-devel",
+             "linux-headers"]
+# JUCE 8 opens the X11 libraries with dlopen (juce_XSymbols_linux.h), which the library scan cannot see
+rundeps = ["libx11", "libxext", "libxcursor", "libxinerama", "libxrender", "libxrandr"]
+# no test suite upstream
+options = ["!check"]
+
+source = [
+    # the tag's archive: upstream's release has only binaries, and the archive has empty libs/ submodule folders
+    { url = "https://github.com/kayrockscreenprinting/ultramaster_kr106/archive/refs/tags/v2.5.13.tar.gz", sha256 = "a8eceec94aaba97fd90bb28a0c76a7c425fc3ac9d0046a8ad39ce42aaf660908" },
+    # the git submodules, each at the commit the v2.5.13 tag records: libs/JUCE (JUCE 8.0.12) and
+    # libs/clap-juce-extensions, with its own submodules clap-libs/clap and clap-libs/clap-helpers
+    { url = "https://github.com/juce-framework/JUCE/archive/501c07674e1ad693085a7e7c398f205c2677f5da.tar.gz", sha256 = "7aa768568c3949545ffcc31ebd1c2be36f3ea7757662e1d014f7355378f3c6e4" },
+    { url = "https://github.com/free-audio/clap-juce-extensions/archive/e1f67893cc409a40c1154fa2e78c97046da24ce0.tar.gz", sha256 = "d065f4bd28932c30f5db14862ff242c97bdbe4d2798e75a6d4c80dee290f3ec4" },
+    { url = "https://github.com/free-audio/clap/archive/29ffcc273be7c7c651f6c9953b99e69700e2387a.tar.gz", sha256 = "f8c9aaf318b00e989111630b4cf1118b235bec2059904c3cd1806e71b8e37ff0" },
+    { url = "https://github.com/free-audio/clap-helpers/archive/a61bcdf0ecc2c8db1e80bfe8bf9cb7e8d9fd2bbc.tar.gz", sha256 = "48d24c9ad5e22b36040c500198a979aa25d2d7005d76f98a9edbbee0b86a102d" },
+]
+
+setup = '''
+# the submodules into the tag's empty folders
+rmdir libs/JUCE libs/clap-juce-extensions
+mv /build/JUCE-501c07674e1ad693085a7e7c398f205c2677f5da libs/JUCE
+mv /build/clap-juce-extensions-e1f67893cc409a40c1154fa2e78c97046da24ce0 libs/clap-juce-extensions
+c=libs/clap-juce-extensions/clap-libs
+rmdir $c/clap $c/clap-helpers
+mv /build/clap-29ffcc273be7c7c651f6c9953b99e69700e2387a $c/clap
+mv /build/clap-helpers-a61bcdf0ecc2c8db1e80bfe8bf9cb7e8d9fd2bbc $c/clap-helpers
+test -f libs/JUCE/modules/juce_core/juce_core.h
+test -f $c/clap/include/clap/clap.h
+test -f $c/clap-helpers/include/clap/helpers/plugin.hxx
+
+# musl (JUCE 8.0.12 predates JUCE's own musl fixes, which 8.0.15 has). JUCE's files have CRLF line ends: the
+# patterns match the \r before the end of the line.
+m=libs/JUCE/modules/juce_core
+# musl has no <execinfo.h> (glibc's backtrace()): include it only where it exists, and let getStackBacktrace() (the
+# crash handler's) return nothing there, as on Android.
+sed -i 's/^ #if ! (JUCE_ANDROID || JUCE_WASM)\r$/ #if ! (JUCE_ANDROID || JUCE_WASM) \&\& __has_include (<execinfo.h>)\r/' $m/juce_core.cpp
+grep -q '^ #if ! (JUCE_ANDROID || JUCE_WASM) && __has_include (<execinfo.h>)' $m/juce_core.cpp
+sed -i 's/^   #if JUCE_ANDROID || JUCE_WASM\r$/   #if JUCE_ANDROID || JUCE_WASM || (JUCE_LINUX \&\& ! __has_include (<execinfo.h>))\r/' $m/system/juce_SystemStats.cpp
+grep -q '^   #if JUCE_ANDROID || JUCE_WASM || (JUCE_LINUX && ! __has_include (<execinfo.h>))' $m/system/juce_SystemStats.cpp
+# struct stat64 is glibc's large-file name (musl's stat is 64-bit and has stat64 only with _LARGEFILE64_SOURCE):
+# plain stat except with glibc, as JUCE 8.0.15 does.
+sed -i 's/^   #if JUCE_LINUX || (JUCE_IOS \&\& (! TARGET_OS_MACCATALYST)/   #if (JUCE_LINUX \&\& defined (__GLIBC__)) || (JUCE_IOS \&\& (! TARGET_OS_MACCATALYST)/' $m/native/juce_SharedCode_posix.h
+grep -q '^   #if (JUCE_LINUX && defined (__GLIBC__)) || (JUCE_IOS' $m/native/juce_SharedCode_posix.h
+# The user's language and region come from glibc-only nl_langinfo keys (_NL_ADDRESS_LANG_AB, _NL_ADDRESS_COUNTRY_AB2):
+# elsewhere take JUCE's own BSD branch (the language from $LANG, no region), as JUCE 8.0.15 does without glibc.
+f=$m/native/juce_SystemStats_linux.cpp
+sed -i '/^String SystemStats::getUserLanguage()\r$/,/^String SystemStats::getDisplayLanguage()/s/^   #if JUCE_BSD\r$/   #if JUCE_BSD || ! defined (__GLIBC__)\r/' "$f"
+test "$(grep -c '^   #if JUCE_BSD || ! defined (__GLIBC__)' "$f")" = 2
+
+# KR106_COPY_AFTER_BUILD=OFF: upstream's default ON copies each built plugin into the builder's ~/.vst3, ~/.lv2 etc.
+%cmake -DKR106_COPY_AFTER_BUILD=OFF
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+# no CMake install rule upstream: JUCE's artefacts (the product name has a space)
+a=build/KR106_artefacts/Release
+n="Ultramaster KR-106"
+test -x "$a/Standalone/$n"
+test -f "$a/LV2/$n.lv2/manifest.ttl"
+test -f "$a/VST3/$n.vst3/Contents/$(uname -m)-linux/$n.so"
+test -f "$a/CLAP/$n.clap"
+install -Dm755 "$a/Standalone/$n" "$pkgdir/usr/bin/$n"
+mkdir -p "$pkgdir/usr/lib/lv2" "$pkgdir/usr/lib/vst3" "$pkgdir/usr/lib/clap"
+cp -R "$a/LV2/$n.lv2" "$pkgdir/usr/lib/lv2/"
+cp -R "$a/VST3/$n.vst3" "$pkgdir/usr/lib/vst3/"
+install -m755 "$a/CLAP/$n.clap" "$pkgdir/usr/lib/clap/$n.clap"
+# desktop entry (upstream ships none) and upstream's icon (1024×1024, the one JUCE builds into the program)
+install -Dm644 "$pkgfiles/ultramaster-kr106.desktop" "$pkgdir/usr/share/applications/ultramaster-kr106.desktop"
+install -Dm644 resources/img/icon_1024.png "$pkgdir/usr/share/pixmaps/ultramaster-kr106.png"
+# AppStream add-on: offered on the pages of the hosts that load its LV2/VST3/CLAP plugins (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.KR106.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.KR106.metainfo.xml"
+d="$pkgdir/usr/share/doc/ultramaster-kr106"
+install -Dm644 README.md "$d/README.md"
+install -Dm644 AUTHORS "$d/AUTHORS"
+l="$pkgdir/usr/share/licenses/ultramaster-kr106"
+install -Dm644 LICENSE "$l/LICENSE"
+install -Dm644 THIRD_PARTY_LICENSES "$l/THIRD_PARTY_LICENSES"
+install -Dm644 resources/fonts/OFL.txt "$l/Segment14-OFL.txt"
+install -Dm644 libs/JUCE/LICENSE.md "$l/JUCE-LICENSE.md"
+install -Dm644 libs/JUCE/modules/juce_audio_processors_headless/format_types/VST3_SDK/LICENSE.txt "$l/VST3_SDK-LICENSE.txt"
+install -Dm644 libs/clap-juce-extensions/LICENSE.md "$l/clap-juce-extensions-LICENSE.md"
+install -Dm644 libs/clap-juce-extensions/clap-libs/clap/LICENSE "$l/clap-LICENSE"
+install -Dm644 libs/clap-juce-extensions/clap-libs/clap-helpers/LICENSE "$l/clap-helpers-LICENSE"
+'''

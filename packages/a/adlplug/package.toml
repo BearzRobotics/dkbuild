@@ -1,0 +1,122 @@
+# cf. NOTES.md
+name = "adlplug"
+version = "1.0.2"
+release = 1
+summary = "ADLplug and OPNplug: FM synthesizers emulating the OPL3 and OPN2 sound chips (JACK program, LV2, VST2)"
+license = "BSL-1.0 AND GPL-3.0-only AND ISC AND GPL-3.0-or-later AND GPL-2.0-or-later AND LGPL-3.0-or-later AND LGPL-2.1-or-later AND LGPL-2.1-only AND MIT AND BSD-2-Clause AND Apache-2.0 AND LicenseRef-Public-Domain"
+homepage = "https://github.com/jpcima/ADLplug"
+hostdeps = ["cmake", "ninja", "pkgconf"]
+# pipewire-devel: PipeWire's jack.pc and libjack for the JACK programs; liblo-devel: their NSM session support
+builddeps = ["alsa-lib-devel", "freetype-devel", "liblo-devel", "libx11-devel", "libxcursor-devel", "libxext-devel",
+             "libxinerama-devel", "libxrandr-devel", "libxrender-devel", "linux-headers", "pipewire-devel"]
+rundeps = ["libx11", "libxext", "libxcursor", "libxinerama", "libxrender", "libxrandr"]
+# no test suite upstream (libADLMIDI's and libOPNMIDI's unit tests are off in ADLplug's build)
+options = ["!check", "jobs:8"]
+
+source = [
+    # upstream's release archive: the tag's tree with its git submodules (jpcima's JUCE 5.4.1 fork, libADLMIDI,
+    # libOPNMIDI, fmt, simpleini, folly, wopl, wopn, nonlib, vst3sdk)
+    { url = "https://github.com/jpcima/ADLplug/releases/download/v1.0.2/ADLplug-1.0.2.tar.xz", sha256 = "740207a15744a2a6a6abdecfa0309623a10e6d2dadbab8eb2c5813a042edc07a" },
+]
+
+setup = '''
+m=thirdparty/JUCE/modules/juce_core
+# JUCE's files have CRLF line ends: the patterns match the \r before the end of the line (as the helm-synth recipe).
+# musl has no <execinfo.h> (glibc's backtrace()): include it, and build getStackBacktrace() with it, only where the
+# header exists; elsewhere getStackBacktrace() returns nothing, as on Android (later JUCE does the same).
+sed -i 's/^ #if ! JUCE_ANDROID\r$/ #if ! JUCE_ANDROID \&\& __has_include (<execinfo.h>)\r/' $m/juce_core.cpp
+grep -q '^ #if ! JUCE_ANDROID && __has_include (<execinfo.h>)' $m/juce_core.cpp
+f=$m/system/juce_SystemStats.cpp
+sed -i 's/^   #if JUCE_ANDROID || JUCE_MINGW\r$/   #if JUCE_ANDROID || JUCE_MINGW || (JUCE_LINUX \&\& ! __has_include (<execinfo.h>))\r/' "$f"
+grep -q '^   #if JUCE_ANDROID || JUCE_MINGW || (JUCE_LINUX && ! __has_include (<execinfo.h>))' "$f"
+# struct stat64 is glibc's large-file name (musl's stat is 64-bit and has stat64 only with _LARGEFILE64_SOURCE):
+# plain stat except with glibc (as JUCE 8 does; the tal-noisemaker recipe changes the same line).
+f=$m/native/juce_posix_SharedCode.h
+sed -i 's/^   #if JUCE_LINUX || (JUCE_IOS \&\& ! __DARWIN_ONLY_64_BIT_INO_T)/   #if (JUCE_LINUX \&\& defined (__GLIBC__)) || (JUCE_IOS \&\& ! __DARWIN_ONLY_64_BIT_INO_T)/' "$f"
+grep -q '^   #if (JUCE_LINUX && defined (__GLIBC__)) || (JUCE_IOS' "$f"
+# musl's nl_langinfo() has no glibc _NL_IDENTIFICATION_LANGUAGE/_TERRITORY: without glibc the user's language and
+# region come from LC_ALL, LC_MESSAGES or LANG ("de_AT.UTF-8" gives "de" and "AT"), as in the helm-synth recipe.
+f=$m/native/juce_linux_SystemStats.cpp
+sed -i -e 's/^String SystemStats::getUserLanguage()    { return getLocaleValue (_NL_IDENTIFICATION_LANGUAGE); }\r$/#ifdef __GLIBC__\r\n&/' \
+    -e 's/^String SystemStats::getUserRegion()      { return getLocaleValue (_NL_IDENTIFICATION_TERRITORY); }\r$/&\n#else\r\nstatic String getLocaleName() { for (auto* v : { "LC_ALL", "LC_MESSAGES", "LANG" }) if (auto* s = getenv (v)) if (*s) return String::fromUTF8 (s).upToFirstOccurrenceOf (".", false, false).upToFirstOccurrenceOf ("@", false, false); return {}; }\r\nString SystemStats::getUserLanguage()    { return getLocaleName().upToFirstOccurrenceOf ("_", false, false); }\r\nString SystemStats::getUserRegion()      { return getLocaleName().fromFirstOccurrenceOf ("_", false, false); }\r\n#endif\r/' "$f"
+test "$(grep -c '^#ifdef __GLIBC__' "$f")" = 1
+grep -q '^static String getLocaleName()' "$f"
+# juce_AudioProcessorValueTreeState.h uses std::back_inserter, which libc++ gives only through <iterator>: JUCE's
+# standard header includes it (as later JUCE does).
+f=$m/system/juce_StandardHeader.h
+sed -i 's/^#include <algorithm>\r$/&\n#include <iterator>\r/' "$f"
+grep -q '^#include <iterator>' "$f"
+# AudioPluginInstance's template constructor from a short[][2] array calls an AudioProcessor constructor that does
+# not exist; clang 19 and later reject it although nothing uses it (later JUCE removed it): remove it.
+f=thirdparty/JUCE/modules/juce_audio_processors/processors/juce_AudioPluginInstance.h
+sed -i '/^    template <int numLayouts>\r$/{N;/\n    AudioPluginInstance (const short channelLayoutList\[numLayouts\]\[2\]) : AudioProcessor (channelLayoutList) {}\r$/d}' "$f"
+test -z "$(grep 'AudioPluginInstance (const short channelLayoutList' "$f")"
+
+# fmt 5.2 takes std::basic_string_view<Char> as its string views' standard type also before C++17 with libc++
+# (ADLplug is C++11), for every Char, its own fmt::char8_t struct included; libc++ 19 and later have no
+# std::char_traits for such types, so std::basic_string_view<fmt::char8_t> does not compile (the UI's
+# fmt::u8string_view). Only from C++17, as with the other standard libraries: before it, fmt uses its own type.
+f=thirdparty/fmt/include/fmt/core.h
+sed -i 's/^      (__cplusplus > 201402L || defined(_LIBCPP_VERSION))) || \\$/      __cplusplus > 201402L) || \\/' "$f"
+grep -q '^      __cplusplus > 201402L) || \\$' "$f"
+
+# Default audio output (the user, 2027-01-01: programs play to the default output). The JACK program connects its
+# outputs only when started with -a, and then to the first device among all JACK inputs: connect by default (not
+# under a session manager, which restores its own connections: that path calls start(false)), and only to physical
+# playback ports, as the geonkick recipe does. PipeWire's libjack lists the default sink's ports first; under jackd
+# they are system:playback_1/2.
+f=sources/jack_main.cc
+sed -i -e 's/^    bool arg_autoconnect = false;\r$/    bool arg_autoconnect = true;\r/' \
+    -e 's/^            jack_get_ports(client, nullptr, JACK_DEFAULT_AUDIO_TYPE, JackPortIsInput),\r$/            jack_get_ports(client, nullptr, JACK_DEFAULT_AUDIO_TYPE, JackPortIsPhysical|JackPortIsInput),\r/' "$f"
+grep -q '^    bool arg_autoconnect = true;' "$f"
+grep -q 'JACK_DEFAULT_AUDIO_TYPE, JackPortIsPhysical|JackPortIsInput),' "$f"
+grep -q '^    if (!self->start(false))' "$f"
+
+# Two programs from one tree (ADLplug_CHIP): ADLplug (OPL3, libADLMIDI) and OPNplug (OPN2, libOPNMIDI). Upstream's
+# Linux defaults: LV2, VST2 (JUCE's own VST interface, VeSTige; no Steinberg SDK), the JACK program (installed in
+# place of JUCE's standalone). VST3 is Windows/macOS only in this JUCE. The policy minimum lets CMake 4 configure
+# (cmake_minimum_required 3.3, libADLMIDI's and libOPNMIDI's 3.2).
+# USE_NP2_EMULATOR=OFF: libOPNMIDI's Neko Project II chip emulator is cisc's fmgen, whose licence allows
+# distribution only as free-of-charge software and bars commercial use without the author's consent (non-free,
+# GPL-incompatible; cf. NOTES.md). OPNplug keeps its MAME, Nuked, GENS and Genesis Plus GX emulators.
+for chip in OPL3 OPN2; do
+    cmake -B build-$chip -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DADLplug_CHIP=$chip -DUSE_NP2_EMULATOR=OFF
+done
+grep -q '^USE_NP2_EMULATOR:BOOL=OFF$' build-OPN2/CMakeCache.txt
+'''
+build = '''
+cmake --build build-OPL3
+cmake --build build-OPN2
+'''
+install = '''
+DESTDIR="$pkgdir" cmake --install build-OPL3
+DESTDIR="$pkgdir" cmake --install build-OPN2
+for p in ADLplug OPNplug; do
+    test -x "$pkgdir/usr/bin/$p"
+    test -f "$pkgdir/usr/lib/lv2/$p.lv2/$p.so"
+    test -f "$pkgdir/usr/lib/lv2/$p.lv2/manifest.ttl"
+    test -f "$pkgdir/usr/lib/vst/$p.so"
+    # Search words for the software centre (dkde matches desktop Keywords, dkde issue #4): upstream's entries have
+    # none. A Keywords line in [Desktop Entry].
+    f="$pkgdir/usr/share/applications/$p.desktop"
+    sed -i '/^\[Desktop Entry\]$/a Keywords=synthesizer;synth;FM;instrument;chiptune;MIDI;plugin;' "$f"
+    grep -q '^Keywords=synthesizer;synth;FM;instrument;chiptune;MIDI;plugin;' "$f"
+done
+# AppStream add-on: offered on the pages of the hosts that load its LV2/VST2 plugins (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.ADLplug.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.ADLplug.metainfo.xml"
+install -Dm644 README.md "$pkgdir/usr/share/doc/adlplug/README.md"
+l="$pkgdir/usr/share/licenses/adlplug"
+install -Dm644 LICENSE "$l/LICENSE"
+install -Dm644 thirdparty/JUCE/LICENSE.md "$l/JUCE-LICENSE.md"
+install -Dm644 thirdparty/libADLMIDI/LICENSE "$l/libADLMIDI-LICENSE"
+install -Dm644 thirdparty/libADLMIDI/LICENSE.GPL-3.txt "$l/libADLMIDI-LICENSE.GPL-3.txt"
+install -Dm644 thirdparty/libADLMIDI/LICENSE.LGPL-2.1.txt "$l/libADLMIDI-LICENSE.LGPL-2.1.txt"
+install -Dm644 thirdparty/libADLMIDI/src/chips/opal/LICENSE.txt "$l/libADLMIDI-opal-LICENSE.txt"
+for f in thirdparty/libOPNMIDI/LICENSE*; do install -Dm644 "$f" "$l/libOPNMIDI-${f##*/}"; done
+install -Dm644 thirdparty/fmt/LICENSE.rst "$l/fmt-LICENSE.rst"
+install -Dm644 thirdparty/simpleini/LICENCE.txt "$l/simpleini-LICENCE.txt"
+install -Dm644 thirdparty/folly/LICENSE.txt "$l/folly-LICENSE.txt"
+install -Dm644 thirdparty/wopl/LICENSE "$l/wopl-LICENSE"
+install -Dm644 thirdparty/wopn/LICENSE "$l/wopn-LICENSE"
+'''

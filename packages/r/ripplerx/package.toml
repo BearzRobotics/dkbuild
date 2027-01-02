@@ -1,0 +1,62 @@
+# cf. NOTES.md
+name = "ripplerx"
+version = "1.5.20"
+release = 1
+summary = "RipplerX physically modelled percussion synthesizer (standalone, LV2, VST3)"
+license = "GPL-3.0-only AND AGPL-3.0-only AND 0BSD AND MIT AND ISC AND Apache-2.0 AND Zlib AND Libpng AND IJG AND BSD-3-Clause AND Ubuntu-font-1.0"
+homepage = "https://github.com/tiagolr/ripplerx"
+hostdeps = ["cmake", "ninja", "pkgconf"]
+builddeps = ["alsa-lib-devel", "fontconfig-devel", "freetype-devel", "libx11-devel", "libxcomposite-devel",
+             "libxcursor-devel", "libxext-devel", "libxinerama-devel", "libxrandr-devel", "libxrender-devel",
+             "linux-headers"]
+# JUCE 8 opens the X11 libraries with dlopen (juce_XSymbols_linux.h), which the library scan cannot see
+rundeps = ["libx11", "libxext", "libxcursor", "libxinerama", "libxrender", "libxrandr"]
+# no test suite upstream
+options = ["!check"]
+
+source = [
+    # the tag's archive: upstream's release has only binaries, and the archive has empty libs/ submodule folders
+    { url = "https://github.com/tiagolr/ripplerx/archive/refs/tags/v1.5.20.tar.gz", sha256 = "d16327090a50c4506e3e99c9b056edcddc291c823d725b3c250a3fc7979d5fd2" },
+    # the git submodules, each at the commit the v1.5.20 tag records: libs/JUCE (JUCE 8.0.17) and libs/MTS-ESP
+    { url = "https://github.com/juce-framework/JUCE/archive/dabd5ad13cd869cba41046947fffc8e5ce5cd662.tar.gz", sha256 = "302949ee39f8fce798ee2bbd30445f8f31a4ecf4643463c68c54882020e16c13" },
+    { url = "https://github.com/ODDSound/MTS-ESP/archive/2d7c013ebf4a076c35811e62293e8f819d053a91.tar.gz", sha256 = "2f984fd6b4f7dc8f39bf4f087a994bdd73a1e8ad4d9e0de5ec4deaac56fa3282" },
+]
+
+setup = '''
+# the submodules into the tag's empty folders
+rmdir libs/JUCE libs/MTS-ESP
+mv /build/JUCE-dabd5ad13cd869cba41046947fffc8e5ce5cd662 libs/JUCE
+mv /build/MTS-ESP-2d7c013ebf4a076c35811e62293e8f819d053a91 libs/MTS-ESP
+test -f libs/JUCE/modules/juce_core/juce_core.h
+test -f libs/MTS-ESP/Client/libMTSClient.cpp
+# The plugin target asks JUCE to copy the built plugins into the builder's $HOME (~/.vst3, ~/.lv2) after each build
+# (an explicit TRUE, which -DJUCE_COPY_PLUGIN_AFTER_BUILD cannot override); the package installs them itself.
+sed -i 's/^        COPY_PLUGIN_AFTER_BUILD TRUE$/        COPY_PLUGIN_AFTER_BUILD FALSE/' CMakeLists.txt
+grep -q '^        COPY_PLUGIN_AFTER_BUILD FALSE$' CMakeLists.txt
+%cmake
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+# no CMake install rule upstream: JUCE's artefacts
+a=build/RipplerX_artefacts/Release
+test -x "$a/Standalone/RipplerX"
+test -f "$a/LV2/RipplerX.lv2/manifest.ttl"
+test -f "$a/VST3/RipplerX.vst3/Contents/$(uname -m)-linux/RipplerX.so"
+install -Dm755 "$a/Standalone/RipplerX" "$pkgdir/usr/bin/RipplerX"
+mkdir -p "$pkgdir/usr/lib/lv2" "$pkgdir/usr/lib/vst3"
+cp -R "$a/LV2/RipplerX.lv2" "$pkgdir/usr/lib/lv2/"
+cp -R "$a/VST3/RipplerX.vst3" "$pkgdir/usr/lib/vst3/"
+# desktop entry (upstream ships none) and upstream's logo as its icon (200x98, not square: pixmaps, not hicolor)
+install -Dm644 "$pkgfiles/ripplerx.desktop" "$pkgdir/usr/share/applications/ripplerx.desktop"
+install -Dm644 doc/logo.png "$pkgdir/usr/share/pixmaps/ripplerx.png"
+# AppStream add-on: offered on the pages of the hosts that load its LV2/VST3 plugins (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.RipplerX.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.RipplerX.metainfo.xml"
+install -Dm644 README.md "$pkgdir/usr/share/doc/ripplerx/README.md"
+l="$pkgdir/usr/share/licenses/ripplerx"
+install -Dm644 LICENSE "$l/LICENSE"
+install -Dm644 libs/JUCE/LICENSE.md "$l/JUCE-LICENSE.md"
+install -Dm644 libs/JUCE/modules/juce_audio_processors_headless/format_types/VST3_SDK/LICENSE.txt "$l/VST3_SDK-LICENSE.txt"
+install -Dm644 libs/MTS-ESP/LICENSE "$l/MTS-ESP-LICENSE"
+'''

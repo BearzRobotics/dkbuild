@@ -1,0 +1,25 @@
+# dktest: what ultramaster-kr106 must do on an installed system (docs/dktest.md). Run with `dktest ultramaster-kr106`.
+# The synthesizer is a window (standalone) and LV2/VST3/CLAP plugins. ffmpeg's lv2 filter runs the LV2 instrument as
+# a source for half a second (it gives urid:map, options and a bounded block length, which JUCE's LV2 plugins need);
+# Carla's scanner loads the CLAP and VST3 plugins without a display.
+
+[[test]]
+name = "the LV2 plugin loads and runs"
+run = '''ffmpeg -v error -filter_complex 'lv2=p=https\\://kayrock.org/kr106:d=0.5' -f null - && echo ran'''
+expect = "ran"
+needs = ["ffmpeg"]
+timeout = 120
+
+[[test]]
+name = "the CLAP plugin loads and runs"
+run = "/usr/lib/carla/carla-discovery-native clap '/usr/lib/clap/Ultramaster KR-106.clap' | grep -e '::name::' -e '::error::'"
+expect = "carla-discovery::name::Ultramaster KR-106"
+needs = ["carla"]
+timeout = 120
+
+[[test]]
+name = "the VST3 plugin loads and runs"
+run = "/usr/lib/carla/carla-discovery-native vst3 '/usr/lib/vst3/Ultramaster KR-106.vst3' | grep -e '::name::' -e '::error::'"
+expect = "carla-discovery::name::Ultramaster KR-106"
+needs = ["carla"]
+timeout = 120
