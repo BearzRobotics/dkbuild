@@ -10,8 +10,8 @@ length and step are configurable. It writes the exercise as a MIDI file with mid
 - setup.py: uic and rcc are taken from /usr/lib/qt6/libexec (qt6-qtbase) instead of PySide6's bundled Qt, which
   only the PyPI wheels have. The build checks that the generated modules exist, as upstream's build step does not
   fail when the tools are missing.
-- warmuppy_player.py: the soundfont is /usr/share/soundfonts/FluidR3_GM.sf2 (soundfont-fluid, a run dependency)
-  instead of /usr/share/soundfonts/default.sf2, which no package installs.
+- The player's soundfont, /usr/share/soundfonts/default.sf2, is soundfont-fluid's link to FluidR3 GM (r2, a run
+  dependency), so upstream's path is used unchanged (the first draft replaced it, when no package shipped the link).
 - A desktop entry of our own (files/warmuppy.desktop): upstream has none (its README only says to run
   `python -m warmuppy`). The icon is upstream's resources/icon.svg.
 
