@@ -1,7 +1,7 @@
 # cf. NOTES.md
 name = "linux-zfs"
 version = "7.3.11"
-release = 1
+release = 2
 summary = "The Linux kernel, on the newest series OpenZFS supports, and its modules"
 license = "GPL-2.0-only WITH Linux-syscall-note"
 homepage = "https://kernel.org"
@@ -27,6 +27,8 @@ sed -i 's/^CONFIG_LOCALVERSION="\(.*\)"$/CONFIG_LOCALVERSION="\1-zfs"/' .config
 grep -qx 'CONFIG_LOCALVERSION="-FenrirOS-zfs"' .config
 sh scripts/kconfig/merge_config.sh -m .config $pkgfiles/hardware.config $pkgfiles/general.config > /tmp/merge-config.out 2>&1 || { cat /tmp/merge-config.out; exit 1; }
 make LLVM=1 olddefconfig
+# ASPM policy: the kernel's default, which keeps the firmware's settings (NOTES.md, 2027-01-02)
+grep -q '^CONFIG_PCIEASPM_DEFAULT=y$' .config
 # general.config (2026-12-02): every option it enables has to be on after olddefconfig (a dropped one means a dependency is missing)
 miss=''
 for o in $(sed -n 's/^CONFIG_\([A-Za-z0-9_]*\)=[ym]$/\1/p' $pkgfiles/general.config); do

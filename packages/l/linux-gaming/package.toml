@@ -1,16 +1,4 @@
-# The GAMING kernel (2026-12-17, the user): linux's configuration (files/config, hardware.config and general.config are copies of linux's, merged the same way) plus
-# files/gaming.config, merged last. Two purposes: (1) Fortnite's Linux beta (2 December 2026) and other games that use Easy Anti-Cheat Linux v2, which asks the system for
-# a signed kernel and signed modules, Secure Boot, measured boot (TPM 2.0), an active IOMMU, kernel lockdown in integrity mode, kexec disabled and the BPF security module
-# (Epic's requirements as reported by PC Gamer, GamingOnLinux and others; Epic's own page was not read: check it before relying on this); (2) games in general: ntsync
-# for Wine and Proton, BBR with fq, and the controller drivers (Xbox, PlayStation, Nintendo, Steam).
-# What this package does NOT do, and cannot: Secure Boot itself. The firmware must trust the key the kernel image is signed with: sign vmlinuz with your own key (sbsigntools or sbctl,
-# both packaged) and enroll it, and use a loader that is signed too; FenrirOS ships no signed loader yet (docs/os/boot-loader.md). Measured boot is the loader's and the firmware's
-# part. Check the machine with Epic's own tooling for the distribution it supports.
-# The price of lockdown (integrity) and forced module signatures, which is why this is a separate kernel: modules that are not built in this build do not load (the signing key is
-# thrown away after the build): no NVIDIA proprietary driver, no ZFS, no VirtualBox/out-of-tree modules; no hibernation to disk, no /dev/mem or MSR writes, no kexec, no unsigned
-# firmware tricks. AMD and Intel GPUs (Mesa) and everything in linux's configuration work as before.
-# The name ends in -FenrirOS-gaming: it installs next to `linux`. KEEP IN STEP with linux: the same version and source; when linux's configuration files change, copy them here.
-# gaming.config was checked by running `make LLVM=1 olddefconfig` on the 7.3.9 source (with a stand-in pahole so that BTF could be selected): every option survives. The build was not run.
+# cf. NOTES.md
 name = "linux-gaming"
 version = "7.4"
 # 2026-12-25: 7.3.9 -> 7.4 (upstream minor release; the pre-rebuild update batch). Not built.
@@ -45,6 +33,8 @@ setup = '''
 cp $pkgfiles/config .config
 sh scripts/kconfig/merge_config.sh -m .config $pkgfiles/hardware.config $pkgfiles/general.config $pkgfiles/gaming.config > /tmp/merge-config.out 2>&1 || { cat /tmp/merge-config.out; exit 1; }
 make LLVM=1 olddefconfig
+# ASPM policy: the kernel's default, which keeps the firmware's settings (NOTES.md, 2027-01-02)
+grep -q '^CONFIG_PCIEASPM_DEFAULT=y$' .config
 # general.config (2026-12-02): every option it enables has to be on after olddefconfig (a dropped one means a dependency is missing)
 miss=''
 # r2 (2026-12-17): r1 stopped here: general.config turns on LOCK_DOWN_KERNEL_FORCE_NONE and KEXEC_SIG, and gaming.config turns them off on purpose (lockdown in

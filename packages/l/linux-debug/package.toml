@@ -1,12 +1,4 @@
-# The DEBUG kernel (2026-12-17, the user, for the uncle John): the same configuration as `linux` (files/config, hardware.config and general.config are copies of
-# linux's, merged the same way) with debugging turned on (files/debug.config, merged last): DWARF 5 debug information, lockdep and lock statistics, sleeping-in-atomic
-# and list/scatter-gather/notifier checks, VM debugging, SLUB debugging on, page poisoning, kmemleak, KFENCE, UBSAN bounds, object debugging, function-graph and stack tracing,
-# failure injection, KGDB/KDB and PM/ACPI debugging. It is SLOW (lockdep, SLUB_DEBUG_ON and DEBUG_VM cost a good part of the speed) and is for finding bugs, not for daily use.
-# Not in it: KASAN (it doubles the memory use; a build with it would be another package). The name ends in -FenrirOS-debug, so it installs next to `linux`:
-# /boot/vmlinuz-<series>-FenrirOS-debug, /usr/lib/modules/<release>-FenrirOS-debug. ZFS is not built for it. vmlinux with the debug information is in linux-debug-dbg.
-# KEEP IN STEP with linux: the same version and source; when linux's configuration files change, copy them here (cp ../linux/files/*.config ../linux/files/config files/).
-# The option list was checked by running `make LLVM=1 olddefconfig` on the 7.3.9 source (every option in debug.config survives; two that the kernel no longer has were dropped);
-# the BTF options could not be checked there (no pahole on that machine) and are the same as linux's. The build was not run.
+# cf. NOTES.md
 name = "linux-debug"
 version = "7.4"
 # 2026-12-25: 7.3.9 -> 7.4 (upstream minor release; the pre-rebuild update batch). Not built.
@@ -41,6 +33,8 @@ setup = '''
 cp $pkgfiles/config .config
 sh scripts/kconfig/merge_config.sh -m .config $pkgfiles/hardware.config $pkgfiles/general.config $pkgfiles/debug.config > /tmp/merge-config.out 2>&1 || { cat /tmp/merge-config.out; exit 1; }
 make LLVM=1 olddefconfig
+# ASPM policy: the kernel's default, which keeps the firmware's settings (NOTES.md, 2027-01-02)
+grep -q '^CONFIG_PCIEASPM_DEFAULT=y$' .config
 # general.config (2026-12-02): every option it enables has to be on after olddefconfig (a dropped one means a dependency is missing)
 miss=''
 for o in $(sed -n 's/^CONFIG_\([A-Za-z0-9_]*\)=[ym]$/\1/p' $pkgfiles/general.config); do

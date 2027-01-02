@@ -21,3 +21,5 @@ newest of the series).
   builds a kernel compatible with the linux kernel and then make the zfs package depend on it"): new, 7.3.11 (kernel.org's
   stable series; linux went to 7.4, which OpenZFS 2.4.5 does not support). Checksum from kernel.org's sha256sums.asc. The
   ISOs with zfs list linux-zfs in place of linux. Not built.
+
+- 7.3.11 r2: 2027-01-02 (the user: a mail server's NVMe drive only worked with nvme_core.default_ps_max_latency_us=0 pcie_aspm=off pcie_port_pm=off): files/hardware.config no longer sets CONFIG_PCIEASPM_POWER_SUPERSAVE, so the ASPM policy is the kernel's default, which keeps what the firmware set up (as Arch, Debian and Fedora ship). POWER_SUPERSAVE turned on L1 and the L1 substates for every PCIe link, which some NVMe drives and bridges do not survive. The build checks that CONFIG_PCIEASPM_DEFAULT=y. Not built.

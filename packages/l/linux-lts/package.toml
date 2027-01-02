@@ -1,30 +1,4 @@
-# The LONG-TERM kernel: one of kernel.org's "longterm" series (6.18, the newest
-# one when this was written; the next one is moved to when it is out), with its
-# point releases. `linux` is the current stable kernel; the two install side by
-# side (their /boot files, module directories and build trees are named by
-# version). This is the kernel ZFS is built for (zfs-kmod-lts): OpenZFS 2.4
-# supports kernels up to 7.2, so not the current one. Files (the configuration)
-# and install scripts are copies of linux's. The configuration is the
-# live DKRescue ISO's own (boot/config-6.19-dkrescue, built from `defconfig` +
-# kvm_guest.config plus the options of the DKRescue posts), used as is:
-# `make olddefconfig` only fills in anything the config does not mention (for a
-# newer or older kernel than 6.19 that is the options that kernel added; options
-# it lacks are dropped).
-#
-# Modules go to /usr/lib/modules; /lib is a link to /usr/lib on this system.
-# r2: install and upgrade scripts write systemd-boot entries (gen-systemd-boot),
-# when systemd-boot is installed. UDF is built in (=y), like exFAT and NTFS3, so the
-# live ISO's init can find an image on any stick Ventoy or a DVD uses.
-# r10: linux-devel, the build tree out-of-tree modules (ZFS) are built against:
-# /usr/src/linux-<release>, linked from /usr/lib/modules/<release>/build.
-# r4 (2026-11-20): btrfs and XFS built in (=y), as in linux r4: a single-disk btrfs or XFS root boots with no initramfs.
-# The kernel rebuild is left for the next world run. (The ZFS module is built against this kernel; ZFS stays a module.)
-# r2: the kernel's local version is -FenrirOS (was -dkrescue); files/config sets it and the /boot names follow it.
-# r3 (2026-12-02, the user): an upgrade keeps the kernel it replaces (rundeps kernel-keep; scripts/pre-upgrade, post-install and post-upgrade call it; the manifest
-# usr/lib/kernel-keep/linux-lts.manifest tells it which files are the kernel). The newest keeps its file names; docs/os/kernels.md.
-# r4 (2026-12-07, the user): an ext2 driver of 2026-12-06 was never built; the old ext2 driver is dropped again (it was for the user's uncle, who builds their own kernel); the ext4 driver mounts ext2 (CONFIG_EXT4_USE_FOR_EXT2=y), built in as before.
-# Also r4 (2026-12-07, the user): I2C_CHARDEV as a module, as in linux r8.
-# Also r4: the connection helpers that were off (end of hardware.config); firewalld failed without netbios-ns.
+# cf. NOTES.md
 name = "linux-lts"
 # 2026-12-17: 6.18.67 -> 6.18.68 (long-term point release; release back to 1). linux-lts.cves is regenerated from the kernel CVE team's vulns.git (2026-12-17): 1096 CVEs fixed by 6.18.66 to 6.18.68.
 # 6.18.67 (2026-12-10, security): the stable releases 6.18.66 and 6.18.67; they fix 772 CVEs of the kernel CVE team's list
@@ -32,7 +6,7 @@ name = "linux-lts"
 version = "6.18.71"
 # r5 (2026-12-07): CONFIG_LOGO and BLK_DEV_RAM, as linux r10.
 # 2026-12-25: 6.18.68 -> 6.18.71 (upstream patch release; the pre-rebuild update batch). Not built.
-release = 1
+release = 2
 summary = "The Linux kernel (long-term series) and its modules"
 license = "GPL-2.0-only WITH Linux-syscall-note"
 homepage = "https://kernel.org"
@@ -57,6 +31,8 @@ setup = '''
 cp $pkgfiles/config .config
 sh scripts/kconfig/merge_config.sh -m .config $pkgfiles/hardware.config
 make LLVM=1 olddefconfig
+# ASPM policy: the kernel's default, which keeps the firmware's settings (NOTES.md, 2027-01-02)
+grep -q '^CONFIG_PCIEASPM_DEFAULT=y$' .config
 for o in I2C_CHARDEV I2C_DESIGNWARE_PLATFORM PINCTRL_AMD PINCTRL_ALDERLAKE I2C_HID_ACPI HID_MULTITOUCH HID_ASUS MFD_INTEL_LPSS_PCI BT_HCIBTUSB SND_HDA_CODEC_REALTEK ASUS_WMI USB_VIDEO_CLASS MICROCODE DRM_AMDGPU HSA_AMD X86_AMD_PSTATE SENSORS_K10TEMP AMD_PMC DRM_NOUVEAU DRM_I915 DRM_XE HID_LOGITECH HID_PLAYSTATION ZRAM WIREGUARD USB4; do
     grep -Eq "^CONFIG_$o=[ym]$" .config || { echo "kernel config: CONFIG_$o was not enabled (hardware.config)"; exit 1; }
 done
