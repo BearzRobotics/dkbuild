@@ -1,0 +1,43 @@
+# cf. NOTES.md
+name = "clthreads"
+version = "2.4.4"
+release = 1
+summary = "Fons Adriaensen's C++ thread and inter-thread messaging library (zita-* apps, ebumeter, aeolus)"
+license = "GPL-2.0-or-later"
+homepage = "https://kokkinizita.linuxaudio.org/linuxaudio/"
+# no test suite
+options = ["!check"]
+
+source = [
+    { url = "https://kokkinizita.linuxaudio.org/linuxaudio/downloads/clthreads-2.4.4.tar.xz", sha256 = "ce32f8a7945ff327cbf8ba70a4404a8f2306c07becad8b1bde175e37cc53ca12" },
+]
+
+setup = '''
+cd source
+# -march=native would tune the library to the build machine's CPU, which a package for other machines must not do
+sed -i '/^CXXFLAGS += -march=native$/d' Makefile
+test -z "$(grep -e '-march=native' Makefile)"
+# `make install` runs ldconfig, which musl does not have (and which a DESTDIR install must not run anyway)
+sed -i '/^\tldconfig$/d' Makefile
+test -z "$(grep -e '^.ldconfig' Makefile)"
+# the install makes only the .so link; the SONAME link (libclthreads.so.2) programs load by is missing
+sed -i 's|^\tln -sf $(CLTHREADS_MIN) $(DESTDIR)$(LIBDIR)/$(CLTHREADS_SO)$|&\n\tln -sf $(CLTHREADS_MIN) $(DESTDIR)$(LIBDIR)/$(CLTHREADS_MAJ)|' Makefile
+grep -q 'ln -sf $(CLTHREADS_MIN) $(DESTDIR)$(LIBDIR)/$(CLTHREADS_MAJ)' Makefile
+'''
+build = '''
+cd source
+# LIBDIR: the Makefile's default is lib64 on x86_64
+%make PREFIX=/usr LIBDIR=/usr/lib
+# the Makefile makes only the shared library; the static one from the same objects (built with -fPIC, fine in a .a)
+llvm-ar rcs libclthreads.a p_thread.o a_thread.o itc_mesg.o itc_ip1q.o itc_ctrl.o textmsg.o
+'''
+install = '''
+cd source
+%make PREFIX=/usr LIBDIR=/usr/lib DESTDIR="$pkgdir" install
+install -m644 libclthreads.a "$pkgdir/usr/lib/libclthreads.a"
+test -L "$pkgdir/usr/lib/libclthreads.so.2"
+test -f "$pkgdir/usr/include/clthreads.h"
+cd ..
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/$name/COPYING"
+install -Dm644 AUTHORS "$pkgdir/usr/share/doc/$name/AUTHORS"
+'''

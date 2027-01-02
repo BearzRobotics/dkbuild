@@ -1,0 +1,27 @@
+FenrirOS: connect the JACK outputs to the first physical playback ports, found with jack_get_ports(),
+so the program plays to the default output under PipeWire; inputs stay unconnected (cf. NOTES.md).
+
+--- a/source/jclient.cc
++++ b/source/jclient.cc
+@@ -75,6 +75,21 @@
+     _midichan = -1;
+     clr_midimask ();
+ 
++    // FenrirOS: connect the outputs to the first physical playback ports,
++    // found with jack_get_ports() instead of jackd's port names: PipeWire's
++    // JACK lists the default sink's ports first, so this is the desktop's
++    // default output. The inputs are left for the user to connect (a
++    // microphone straight to the speakers would howl). Upstream connects
++    // nothing.
++    const char **pla = jack_get_ports (_jack_client, 0, JACK_DEFAULT_AUDIO_TYPE, JackPortIsPhysical | JackPortIsInput);
++    if (pla && pla [0])
++    {
++        // the mono output to both sides
++        jack_connect (_jack_client, jack_port_name (_aout_port), pla [0]);
++        jack_connect (_jack_client, jack_port_name (_aout_port), pla [1] ? pla [1] : pla [0]);
++    }
++    if (pla) jack_free (pla);
++
+     _active = true;
+ }
+ 

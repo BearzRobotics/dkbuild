@@ -1,0 +1,21 @@
+# dktest: what zita-lv2 must do on an installed system (docs/dktest.md). Run with `dktest zita-lv2`.
+# ffmpeg's lv2 filter is the host (it gives the plugins the urid:map they require and their MIDI atom port): a sine
+# goes through the plugin, and volumedetect shows that sound comes out.
+
+[[test]]
+name = "the zita-at2 autotuner retunes a sine"
+run = '''
+ffmpeg -nostats -f lavfi -i sine=frequency=220:duration=2 -af 'lv2=p=http\\://kokkinizita.linuxaudio.org/linuxaudio/lv2/zita-at2,volumedetect' -f null - 2>&1 |
+    awk '/max_volume/ { print ($5 > -60 ? "sound" : "silence") }'
+'''
+expect = "sound"
+needs = ["ffmpeg", "gawk"]
+
+[[test]]
+name = "the zita-dpl1 limiter processes a sine"
+run = '''
+ffmpeg -nostats -f lavfi -i sine=frequency=220:duration=1 -af 'lv2=p=http\\://kokkinizita.linuxaudio.org/linuxaudio/lv2/zita-dpl1,volumedetect' -f null - 2>&1 |
+    awk '/max_volume/ { print ($5 > -60 ? "sound" : "silence") }'
+'''
+expect = "sound"
+needs = ["ffmpeg", "gawk"]

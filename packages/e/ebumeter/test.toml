@@ -1,0 +1,21 @@
+# dktest: what ebumeter must do on an installed system (docs/dktest.md). Run with `dktest ebumeter`.
+
+[[test]]
+name = "ebur128 measures the loudness of a sine"
+# ffmpeg's sine is 1/8 of full scale (-18 dBFS peak, -21 dBFS RMS); at 1 kHz the K-weighting of R128 is ~0 dB
+# (its -0.691 offset makes it so), so a mono file measures about -21 LUFS
+run = '''
+ffmpeg -v error -f lavfi -i sine=frequency=1000:duration=5 a.wav
+ebur128 --lufs a.wav | awk '/Integrated loudness/ { print ($3 > -22.5 && $3 < -19.5 ? "about -21 LUFS" : $3) }'
+'''
+expect = "about -21 LUFS"
+needs = ["ffmpeg", "gawk"]
+
+[[test]]
+name = "the meter starts and prints its options"
+# ebumeter needs a display and a JACK server (PipeWire); its -h is read before either is opened and shows that the
+# program and its libraries load
+run = '''
+ebumeter -h 2>&1 | sed -n 2p
+'''
+matches = '^ebumeter-[0-9]+\.[0-9]+\.[0-9]+$'

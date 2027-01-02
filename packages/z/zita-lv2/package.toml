@@ -1,0 +1,57 @@
+# cf. NOTES.md
+name = "zita-lv2"
+version = "0_p20261118"
+release = 1
+summary = "Fons Adriaensen's LV2 plugins: zita-at2 autotuner with formant preservation, zita-eq1 equaliser, zita-dpl1 limiter"
+license = "GPL-3.0-or-later"
+homepage = "https://kokkinizita.linuxaudio.org/linuxaudio/"
+hostdeps = ["pkgconf"]
+builddeps = ["cairo-devel", "fftw-devel", "fontconfig-devel", "freetype-devel", "libx11-devel", "lv2-devel"]
+# no test suite
+options = ["!check"]
+
+source = [
+    # a snapshot, not a release: opted in by the maintainer (2027-01-01, all snapshot-only plugins of
+    # docs/audio-plugins.md). Upstream has no versioned tarball: this file is replaced in place (the one pinned here
+    # is dated 2026-11-18), so a later fetch may fail the checksum (cf. NOTES.md).
+    { url = "https://kokkinizita.linuxaudio.org/linuxaudio/downloads/zita-lv2-source.tar.xz", sha256 = "0c9f2966b21c661a525b3cb2a9d1cbc3a22a47bf145bcf808abfe79efa81fb32" },
+]
+
+setup = '''
+# our CXXFLAGS carry the target's -march; the library's own -march=x86-64 would be wrong on any other architecture
+sed -i '/^CXXFLAGS += -march=x86-64 *$/d' zita-lv2x11/source/Makefile
+test -z "$(grep -e '-march' zita-lv2x11/source/Makefile)"
+# zita-eq1's GUI sets its flags with ?=, so with CXXFLAGS in the environment it loses -fPIC and -fvisibility=hidden
+# (the other GUIs and every DSP Makefile use +=): the objects go into a shared library loaded by hosts
+sed -i 's/^CXXFLAGS ?= -fPIC -Wall -O2 -fvisibility=hidden$/CXXFLAGS += -fPIC -Wall -O2 -fvisibility=hidden/' zita-eq1-lv2/gui/Makefile
+grep -q '^CXXFLAGS += -fPIC -Wall -O2 -fvisibility=hidden$' zita-eq1-lv2/gui/Makefile
+# zita-eq1's GUI calls exit(), getenv() and atof() without <stdlib.h>, which libc++ and musl do not include through
+# <stdio.h> or <string.h> (zita-at2's and zita-dpl1's GUIs include it)
+sed -i 's/^#include <stdio.h>$/&\n#include <stdlib.h>/' zita-eq1-lv2/gui/styles.cc zita-eq1-lv2/gui/zita_eq1gui.cc
+grep -q '^#include <stdlib.h>$' zita-eq1-lv2/gui/styles.cc
+grep -q '^#include <stdlib.h>$' zita-eq1-lv2/gui/zita_eq1gui.cc
+'''
+build = '''
+# the GUIs' static helper library, installed by its Makefile into the tree's inc/ and lib/, where the GUIs look
+%make -C zita-lv2x11/source
+%make -C zita-lv2x11/source install
+test -f lib/zita-lv2x11.a
+# each plugin's DSP and GUI directly (the top Makefiles run `cd dsp; make` and install into $HOME/.lv2)
+for p in at2 eq1 dpl1; do
+    %make -C "zita-$p-lv2/dsp"
+    %make -C "zita-$p-lv2/gui"
+done
+'''
+install = '''
+# the bundles as the top Makefiles' install lays them out, in the system LV2 directory
+for p in at2 eq1 dpl1; do
+    b="$pkgdir/usr/lib/lv2/zita-$p.lv2"
+    install -Dm755 -t "$b" "zita-$p-lv2/dsp/lv2dsp.so" "zita-$p-lv2/gui/lv2gui.so"
+    install -Dm644 -t "$b" "zita-$p-lv2/zita-$p.ttl" "zita-$p-lv2/manifest.ttl"
+    install -Dm644 -t "$b/share" "zita-$p-lv2"/share/*.png
+    install -Dm644 "zita-$p-lv2/README" "$pkgdir/usr/share/doc/$name/README.zita-$p"
+done
+install -Dm644 README "$pkgdir/usr/share/doc/$name/README"
+install -Dm644 "$pkgfiles/org.fenriros.lv2.zita.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.lv2.zita.metainfo.xml"
+install -Dm644 zita-lv2x11/COPYING "$pkgdir/usr/share/licenses/$name/COPYING"
+'''

@@ -1,0 +1,46 @@
+# cf. NOTES.md
+name = "clxclient"
+version = "3.9.2"
+release = 1
+summary = "Fons Adriaensen's C++ X11 widget library (zita-* apps, ebumeter, aeolus)"
+license = "LGPL-2.1-or-later"
+homepage = "https://kokkinizita.linuxaudio.org/linuxaudio/"
+hostdeps = ["pkgconf"]
+builddeps = ["clthreads-devel", "freetype-devel", "libx11-devel", "libxft-devel"]
+# no test suite
+options = ["!check"]
+
+source = [
+    { url = "https://kokkinizita.linuxaudio.org/linuxaudio/downloads/clxclient-3.9.2.tar.bz2", sha256 = "8501e964f0e0746abc5083a0b75fe3b937281cc4a9f7d1450ff98e86bc337881" },
+]
+
+setup = '''
+cd source
+# -march=native would tune the library to the build machine's CPU, which a package for other machines must not do
+sed -i '/^CXXFLAGS += -march=native$/d' Makefile
+test -z "$(grep -e '-march=native' Makefile)"
+# `make install` runs ldconfig, which musl does not have (and which a DESTDIR install must not run anyway)
+sed -i '/^\tldconfig$/d' Makefile
+test -z "$(grep -e '^.ldconfig' Makefile)"
+# the install makes only the .so link; the SONAME link (libclxclient.so.3) programs load by is missing
+sed -i 's|^\tln -sf $(CLXCLIENT_MIN) $(DESTDIR)$(LIBDIR)/$(CLXCLIENT_SO)$|&\n\tln -sf $(CLXCLIENT_MIN) $(DESTDIR)$(LIBDIR)/$(CLXCLIENT_MAJ)|' Makefile
+grep -q 'ln -sf $(CLXCLIENT_MIN) $(DESTDIR)$(LIBDIR)/$(CLXCLIENT_MAJ)' Makefile
+'''
+build = '''
+cd source
+# LIBDIR: the Makefile's default is lib64 on x86_64
+%make PREFIX=/usr LIBDIR=/usr/lib
+# the Makefile makes only the shared library; the static one from the same objects (built with -fPIC, fine in a .a)
+llvm-ar rcs libclxclient.a xdisplay.o xresman.o xhandler.o xwindow.o xdraw.o button.o textip.o enumip.o menuwin.o \
+    scale.o slider.o scroll.o mclist.o meter.o
+'''
+install = '''
+cd source
+%make PREFIX=/usr LIBDIR=/usr/lib DESTDIR="$pkgdir" install
+install -m644 libclxclient.a "$pkgdir/usr/lib/libclxclient.a"
+test -L "$pkgdir/usr/lib/libclxclient.so.3"
+test -f "$pkgdir/usr/include/clxclient.h"
+cd ..
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/$name/COPYING"
+install -Dm644 AUTHORS "$pkgdir/usr/share/doc/$name/AUTHORS"
+'''

@@ -1,0 +1,27 @@
+FenrirOS: connect the JACK outputs to the first physical playback ports, found with jack_get_ports(),
+so the program plays to the default output under PipeWire; inputs stay unconnected (cf. NOTES.md).
+
+--- a/source/jclient.cc
++++ b/source/jclient.cc
+@@ -81,6 +81,21 @@
+     }
+ 
+     _reverb.init (_fsamp, _ambis);
++    // FenrirOS: connect the outputs to the first physical playback ports,
++    // found with jack_get_ports() instead of jackd's port names: PipeWire's
++    // JACK lists the default sink's ports first, so this is the desktop's
++    // default output. The inputs are left for the user to connect (a
++    // microphone straight to the speakers would howl). Upstream connects
++    // nothing.
++    const char **pla = jack_get_ports (_jack_client, 0, JACK_DEFAULT_AUDIO_TYPE, JackPortIsPhysical | JackPortIsInput);
++    // in ambisonic mode (-B) the four B-format outputs need a decoder, not speakers
++    if (! _ambis && pla && pla [0])
++    {
++        jack_connect (_jack_client, jack_port_name (_outports [0]), pla [0]);
++        jack_connect (_jack_client, jack_port_name (_outports [1]), pla [1] ? pla [1] : pla [0]);
++    }
++    if (pla) jack_free (pla);
++
+     _active = true;
+ }
+ 

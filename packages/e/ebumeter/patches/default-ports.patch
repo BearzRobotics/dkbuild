@@ -1,0 +1,24 @@
+FenrirOS: connect the JACK inputs to the first physical capture ports, found with jack_get_ports(),
+so the meter measures the default input under PipeWire (cf. NOTES.md).
+
+--- a/source/jclient.cc
++++ b/source/jclient.cc
+@@ -68,6 +68,18 @@
+ 
+     _ebu_r128.init (2, _fsamp);
+     _peakproc.init (2, _fsamp);
++    // FenrirOS: connect to the first physical capture ports,
++    // found with jack_get_ports() instead of jackd's port names: PipeWire's
++    // JACK lists the default source's ports first, so this is the
++    // desktop's default input. Upstream connects nothing.
++    const char **cap = jack_get_ports (_jack_client, 0, JACK_DEFAULT_AUDIO_TYPE, JackPortIsPhysical | JackPortIsOutput);
++    if (cap && cap [0])
++    {
++        jack_connect (_jack_client, cap [0], jack_port_name (_inpports [0]));
++        if (cap [1]) jack_connect (_jack_client, cap [1], jack_port_name (_inpports [1]));
++    }
++    if (cap) jack_free (cap);
++
+     _state = 1;
+ }
+ 

@@ -1,0 +1,38 @@
+# cf. NOTES.md
+name = "zita-dpl1"
+version = "0.3.3"
+release = 1
+summary = "Look-ahead digital peak limiter: JACK program, 1 to 16 channels"
+license = "GPL-3.0-or-later"
+homepage = "https://kokkinizita.linuxaudio.org/linuxaudio/zita-dpl1-doc/quickguide.html"
+hostdeps = ["pkgconf"]
+# pipewire-devel: PipeWire's jack.pc and libjack
+builddeps = ["cairo-devel", "clthreads-devel", "clxclient-devel", "freetype-devel", "libpng-devel",
+    "libx11-devel", "libxft-devel", "pipewire-devel"]
+patches = ["default-ports.patch"]
+# no test suite
+options = ["!check"]
+
+source = [
+    { url = "https://kokkinizita.linuxaudio.org/linuxaudio/downloads/zita-dpl1-0.3.3.tar.bz2", sha256 = "17a0420aa377fe1965dc7dfd958da979ed1dd275d4a5613bd15110e7f307b674" },
+]
+
+setup = '''
+# the patch (cf. NOTES.md): the outputs are connected to the default output, the inputs to nothing (no microphone
+# straight to the speakers)
+grep -q 'JackPortIsPhysical | JackPortIsInput' source/jclient.cc
+test -z "$(grep -e 'JackPortIsPhysical | JackPortIsOutput' source/jclient.cc)"
+# -march=native would tune the program to the build machine's CPU, which a package for other machines must not do
+sed -i '/^CXXFLAGS += -march=native$/d' source/Makefile
+test -z "$(grep -e '-march=native' source/Makefile)"
+'''
+build = '''
+%make -C source PREFIX=/usr
+'''
+install = '''
+%make -C source PREFIX=/usr DESTDIR="$pkgdir" install
+test -f "$pkgdir/usr/share/zita-dpl1/parsect.png"
+install -Dm644 "$pkgfiles/zita-dpl1.desktop" "$pkgdir/usr/share/applications/zita-dpl1.desktop"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/$name/COPYING"
+install -Dm644 -t "$pkgdir/usr/share/doc/$name" AUTHORS doc/*
+'''

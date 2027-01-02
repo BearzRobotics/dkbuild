@@ -1,0 +1,37 @@
+# cf. NOTES.md
+name = "ebumeter"
+version = "0.5.1"
+release = 1
+summary = "EBU R128 loudness meter (JACK program) and ebur128, which measures the loudness of sound files"
+license = "GPL-2.0-or-later"
+homepage = "https://kokkinizita.linuxaudio.org/linuxaudio/ebumeter-doc/quickguide.html"
+hostdeps = ["pkgconf"]
+# pipewire-devel: PipeWire's jack.pc and libjack
+builddeps = ["clthreads-devel", "clxclient-devel", "freetype-devel", "libpng-devel", "libsndfile-devel",
+    "libx11-devel", "libxft-devel", "pipewire-devel", "zita-resampler-devel"]
+patches = ["default-ports.patch"]
+# no test suite
+options = ["!check"]
+
+source = [
+    { url = "https://kokkinizita.linuxaudio.org/linuxaudio/downloads/ebumeter-0.5.1.tar.xz", sha256 = "53666935fbf2f97d51740f50e20bc563303196073a9188c9a50ff4b045f40382" },
+]
+
+setup = '''
+# the patch (cf. NOTES.md): the JACK inputs are connected to the default input
+grep -q 'JackPortIsPhysical | JackPortIsOutput' source/jclient.cc
+# -march=native would tune the programs to the build machine's CPU, which a package for other machines must not do
+sed -i '/^CXXFLAGS += -march=native$/d' source/Makefile
+test -z "$(grep -e '-march=native' source/Makefile)"
+'''
+build = '''
+%make -C source PREFIX=/usr
+'''
+install = '''
+%make -C source PREFIX=/usr DESTDIR="$pkgdir" install
+test -x "$pkgdir/usr/bin/ebur128"
+test -f "$pkgdir/usr/share/ebumeter/hmeterbg.png"
+install -Dm644 "$pkgfiles/ebumeter.desktop" "$pkgdir/usr/share/applications/ebumeter.desktop"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/$name/COPYING"
+install -Dm644 -t "$pkgdir/usr/share/doc/$name" AUTHORS README doc/*
+'''
