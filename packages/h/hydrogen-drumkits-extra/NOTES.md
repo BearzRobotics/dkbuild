@@ -75,3 +75,4 @@ directory.
 ## History (newest first)
 
 - 2018.08.18 r1 (2027-01-01, the user: every plugin for the audio apps): written. Not built.
+- 2027-01-02, the maintainer: the kits with versionless CC terms or samples of unclear origin (the five drummer-name kits, DeathMetal, Denon CRB-90, Audiophob) stay out.
