@@ -1,0 +1,132 @@
+# cf. NOTES.md
+name = "vaporizer2"
+version = "3.5.0"
+release = 1
+summary = "Vaporizer2 wavetable synthesizer and sampler (standalone, LV2, VST3, CLAP) with its presets and wavetables"
+license = "GPL-3.0-only AND GPL-2.0-or-later AND MIT AND ISC AND Zlib AND Libpng AND Apache-2.0"
+homepage = "https://github.com/VASTDynamics/Vaporizer2"
+hostdeps = ["cmake", "ninja", "perl", "pkgconf"]
+builddeps = ["alsa-lib-devel", "fftw-devel", "fontconfig-devel", "freetype-devel", "libglvnd-devel", "libx11-devel",
+             "libxcomposite-devel", "libxcursor-devel", "libxext-devel", "libxinerama-devel", "libxrandr-devel",
+             "libxrender-devel", "linux-headers", "pipewire-devel"]
+# pipewire-libs: PipeWire's libjack.so.0, which JUCE opens with dlopen for its JACK device type (the default device
+# type is ALSA's "default", i.e. PipeWire; cf. NOTES.md)
+# JUCE 7 opens libX11, libXext, libXcursor, libXinerama, libXrender and libXrandr with dlopen (juce_XSymbols_linux.h),
+# which the library scan does not see
+rundeps = ["pipewire-libs", "libx11", "libxext", "libxcursor", "libxinerama", "libxrender", "libxrandr"]
+# no test suite upstream; a JUCE plugin compiled once per format
+options = ["!check", "jobs:8"]
+
+source = [
+    # the tag's archive; its git submodules (empty directories in it) follow, at the commits v3.5.0 records
+    { url = "https://github.com/VASTDynamics/Vaporizer2/archive/refs/tags/v3.5.0.tar.gz", sha256 = "f335c386b1657e1728d27d3c73618f8fa33e3b4ae6c0aefd440a2bd86490a729" },
+    # JUCE: the commit of its tag 7.0.9
+    { url = "https://github.com/juce-framework/JUCE/archive/d054f0d14dcac387aebda44ce5d792b5e7a625b3.tar.gz", sha256 = "c1a16c614787a8666896392bdff9e24571b6b0893be8db6a963ed629c8e5b058" },
+    { url = "https://github.com/free-audio/clap-juce-extensions/archive/54d83e121545490fdbb2d3dec3ba0c1da6005dde.tar.gz", sha256 = "2df037cefb9717024724aa80795f61d362e52910405c752ca7801027f53c8484" },
+    # clap-juce-extensions' own submodules clap-libs/clap and clap-libs/clap-helpers, at the commits that commit pins
+    { url = "https://github.com/free-audio/clap/archive/41964fa3f44fdbf6feb20df528a9cdf2cc3b05ba.tar.gz", sha256 = "34bab5c07fddbc2ccc5e5d5177b67abd835a9b9af845f50f154a59622f227891" },
+    { url = "https://github.com/free-audio/clap-helpers/archive/41e1086488f5cd27da871d07edb8eccea99e556d.tar.gz", sha256 = "49b3d5a3813c73ba023e7d3e0702dd70b51706a0e556d9f0639cc18b6f388cfa" },
+    { url = "https://github.com/Themaister/muFFT/archive/47bb08652eab399c2c7d460abe5184857110f130.tar.gz", sha256 = "3b9be07874fea5eeebdea864d76e80d0114a5433e02589e7581f8f078a217b22" },
+    { url = "https://github.com/zardini123/AnaMark-Tuning-Library/archive/9d6160141f53235807ac65381ab3839a35ab4856.tar.gz", sha256 = "c0320c93e8e70bfbf917c47a9f9c93fe33f61dbabbda889ce14509699c37f2cd" },
+]
+
+environment = '''
+# libc++ does not give <type_traits> through the headers JUCE 7.0.9 includes (std::alignment_of_v in
+# juce_AudioSampleBuffer.h): include it in every C++ file.
+export CXXFLAGS="$CXXFLAGS -include type_traits"
+'''
+setup = '''
+# the submodules (empty directories in the tag archive) from their own archives
+for d in JUCE clap-juce-extensions VASTvaporizer/Source/muFFT VASTvaporizer/Source/AnaMark-Tuning-Library; do
+    rm -rf "$d"
+done
+cp -a ../JUCE-d054f0d14dcac387aebda44ce5d792b5e7a625b3 JUCE
+cp -a ../clap-juce-extensions-54d83e121545490fdbb2d3dec3ba0c1da6005dde clap-juce-extensions
+rm -rf clap-juce-extensions/clap-libs/clap clap-juce-extensions/clap-libs/clap-helpers
+cp -a ../clap-41964fa3f44fdbf6feb20df528a9cdf2cc3b05ba clap-juce-extensions/clap-libs/clap
+cp -a ../clap-helpers-41e1086488f5cd27da871d07edb8eccea99e556d clap-juce-extensions/clap-libs/clap-helpers
+cp -a ../muFFT-47bb08652eab399c2c7d460abe5184857110f130 VASTvaporizer/Source/muFFT
+cp -a ../AnaMark-Tuning-Library-9d6160141f53235807ac65381ab3839a35ab4856 VASTvaporizer/Source/AnaMark-Tuning-Library
+test -f JUCE/CMakeLists.txt && test -f clap-juce-extensions/clap-libs/clap/include/clap/clap.h
+test -f clap-juce-extensions/clap-libs/clap-helpers/CMakeLists.txt
+test -f VASTvaporizer/Source/muFFT/fft.c && test -f VASTvaporizer/Source/AnaMark-Tuning-Library/TUN_Scale.cpp
+
+m=JUCE/modules/juce_core
+# JUCE's files have CRLF line ends: the patterns match the \r before the end of the line.
+# musl has no <execinfo.h> (backtrace()): include it only where it exists, and say so instead of printing frames
+# (as JUCE 8 and the vitalium recipe do).
+sed -i 's/^ #if ! (JUCE_ANDROID || JUCE_WASM)\r$/ #if ! (JUCE_ANDROID || JUCE_WASM) \&\& __has_include (<execinfo.h>)\r/' $m/juce_core.cpp
+grep -q '^ #if ! (JUCE_ANDROID || JUCE_WASM) && __has_include (<execinfo.h>)' $m/juce_core.cpp
+perl -0pi -e 's/   #else(\r?\n)    void\* stack\[128\];/   #elif ! __has_include (<execinfo.h>)$1    result << "(no stack trace on this system)" << newLine;$1   #else$1    void* stack[128];/' $m/system/juce_SystemStats.cpp
+grep -q 'no stack trace on this system' $m/system/juce_SystemStats.cpp
+# struct stat64 is glibc's large-file name (musl's stat is 64-bit and has stat64 only with _LARGEFILE64_SOURCE): plain
+# stat except with glibc (as JUCE 8 does).
+sed -i 's/^   #if JUCE_LINUX || (JUCE_IOS \&\& (! TARGET_OS_MACCATALYST) \&\& (! __DARWIN_ONLY_64_BIT_INO_T))/   #if (JUCE_LINUX \&\& defined (__GLIBC__)) || (JUCE_IOS \&\& (! TARGET_OS_MACCATALYST) \&\& (! __DARWIN_ONLY_64_BIT_INO_T))/' $m/native/juce_SharedCode_posix.h
+grep -q '^   #if (JUCE_LINUX && defined (__GLIBC__)) || (JUCE_IOS' $m/native/juce_SharedCode_posix.h
+# The user's language and region come from glibc-only nl_langinfo keys (_NL_ADDRESS_LANG_AB, _NL_ADDRESS_COUNTRY_AB2):
+# elsewhere take JUCE's own BSD branch (the language from $LANG, no region), as JUCE 8 does on non-glibc systems.
+f=$m/native/juce_SystemStats_linux.cpp
+sed -i '/^String SystemStats::getUserLanguage()\r$/,/^String SystemStats::getDisplayLanguage()/s/^   #if JUCE_BSD\r$/   #if JUCE_BSD || ! defined (__GLIBC__)\r/' "$f"
+test "$(grep -c '^   #if JUCE_BSD || ! defined (__GLIBC__)' "$f")" = 2
+# AudioPluginInstance's template constructor from a short[][2] array calls an AudioProcessor constructor that does
+# not exist; clang 19 and later reject it although nothing uses it (later JUCE removed it): remove it.
+f=JUCE/modules/juce_audio_processors/processors/juce_AudioPluginInstance.h
+sed -i '/^    template <size_t numLayouts>\r$/{N;/\n    AudioPluginInstance (const short channelLayoutList\[numLayouts\]\[2\]) : AudioProcessor (channelLayoutList) {}\r$/d}' "$f"
+test -z "$(grep 'AudioPluginInstance (const short channelLayoutList' "$f")"
+grep -q 'AudioPluginInstance (const BusesProperties& ioLayouts)' "$f"
+
+# -latomic: this system has no libatomic (clang's compiler-rt and x86_64 need none; as the audacity recipe)
+sed -i '/^  target_link_libraries(${PROJECT_NAME} PRIVATE atomic)$/d' CMakeLists.txt
+test -z "$(grep 'PRIVATE atomic)' CMakeLists.txt)"
+
+# Fonts compiled into the plugin (juce_add_binary_data): SF UI Display is Apple's (its licence allows use only
+# for Apple platforms), Trade Gothic LT is Adobe's/Linotype's commercial font, and Alte Haas Grotesk says "All
+# rights reserved" with no licence to redistribute (upstream's README only hopes they are freeware). Open Sans,
+# which upstream also ships (Apache-2.0), takes their place: same file names, so the code and BinaryData names
+# stay as they are; the UI's text looks different (cf. NOTES.md).
+cd VASTvaporizer/Resources/Fonts
+for f in SFUIDisplay-Regular.ttf "Trade Gothic LT.ttf" AlteHaasGroteskRegular.ttf; do
+    cp OpenSans-Regular.ttf "$f"
+    cmp -s OpenSans-Regular.ttf "$f"
+done
+for f in SFUIDisplay-Bold.ttf "Trade Gothic LT Bold.ttf" AlteHaasGroteskBold.ttf; do
+    cp OpenSans-Bold.ttf "$f"
+    cmp -s OpenSans-Bold.ttf "$f"
+done
+cd ../../..
+
+# BUILD_AVX=OFF: on Linux the option adds no compiler flag; it only defines SSE_AVX=AVX, which the code never reads
+# except to label the version string. OFF labels it SSE2, which is what the package is (plain -march=x86-64; the
+# code's one AVX2 block is commented out upstream, cf. NOTES.md).
+# No VST2/AAX/ASIO: they need SDKs that are not free (upstream: "non FOSS build"); upstream's list is VST3, AU
+# (macOS only), Standalone and LV2, plus CLAP through clap-juce-extensions.
+%cmake -DBUILD_AVX=OFF
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+%cmake_install
+test -x "$pkgdir/usr/bin/VASTvaporizer2"
+test -f "$pkgdir/usr/lib/lv2/VASTvaporizer2.lv2/manifest.ttl"
+test -d "$pkgdir/usr/lib/vst3/VASTvaporizer2.vst3"
+test -f "$pkgdir/usr/lib/clap/VASTvaporizer2.clap"
+# upstream's install rule: the factory presets, wavetables and noises the plugin reads from /usr/share/Vaporizer2
+test -d "$pkgdir/usr/share/Vaporizer2/Presets" && test -d "$pkgdir/usr/share/Vaporizer2/Tables"
+test -d "$pkgdir/usr/share/Vaporizer2/Noises"
+# desktop entry and icon for the standalone program (upstream ships none for Linux)
+install -Dm644 "$pkgfiles/vaporizer2.desktop" "$pkgdir/usr/share/applications/vaporizer2.desktop"
+install -Dm644 VASTvaporizer/Resources/logokreisvdalpha.png "$pkgdir/usr/share/pixmaps/vaporizer2.png"
+# AppStream add-on: offered on the pages of the hosts that load its LV2/VST3/CLAP plugins (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.Vaporizer2.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.Vaporizer2.metainfo.xml"
+install -Dm644 README.md "$pkgdir/usr/share/doc/vaporizer2/README.md"
+l="$pkgdir/usr/share/licenses/vaporizer2"
+install -Dm644 LICENSE "$l/LICENSE"
+install -Dm644 JUCE/LICENSE.md "$l/JUCE-LICENSE.md"
+install -Dm644 JUCE/modules/juce_audio_processors/format_types/VST3_SDK/LICENSE.txt "$l/VST3_SDK-LICENSE.txt"
+install -Dm644 clap-juce-extensions/LICENSE.md "$l/clap-juce-extensions-LICENSE.md"
+install -Dm644 clap-juce-extensions/clap-libs/clap/LICENSE "$l/clap-LICENSE"
+install -Dm644 clap-juce-extensions/clap-libs/clap-helpers/LICENSE "$l/clap-helpers-LICENSE"
+install -Dm644 VASTvaporizer/Source/muFFT/COPYING "$l/muFFT-COPYING"
+install -Dm644 VASTvaporizer/Source/AnaMark-Tuning-Library/LICENSE.md "$l/AnaMark-Tuning-Library-LICENSE.md"
+'''
