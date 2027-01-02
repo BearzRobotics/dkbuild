@@ -1,0 +1,35 @@
+# cf. NOTES.md
+name = "python-rtmixer"
+version = "0.1.7"
+release = 1
+summary = "Reliable low-latency audio playback and recording with Python"
+license = "MIT"
+homepage = "https://python-rtmixer.readthedocs.io/"
+hostdeps = ["python", "python-setuptools", "python-wheel", "python-cffi", "python-pycparser", "python-pa-ringbuffer"]
+builddeps = ["python-devel"]
+rundeps = ["python", "python-cffi", "python-pa-ringbuffer", "python-sounddevice"]
+# the sdist has no tests
+options = ["!check"]
+
+source = [
+    { url = "https://files.pythonhosted.org/packages/e6/e3/69c3b6620ba84cd0faa420c28d6b9ad01d2b59e19dbe91c20ff9301fae5f/rtmixer-0.1.7.tar.gz", sha256 = "4427855f76b86d39f1238dfd5b1955378ace464e405c47da1089bcae65884e1c" },
+    # PortAudio's ring buffer and portaudio.h, which the extension compiles in (upstream's portaudio/ git submodule,
+    # left out of the sdist). The same tarball as packages/p/portaudio; the four files are identical to the
+    # submodule's commit 147dd72.
+    { url = "https://github.com/PortAudio/portaudio/archive/refs/tags/v19.7.0.tar.gz", sha256 = "5af29ba58bbdbb7bbcefaaecc77ec8fc413f0db6f4c4e286c40c3e1b83174fa0" },
+]
+
+setup = '''
+# rtmixer_build.py reads portaudio/include and compiles portaudio/src/common/pa_ringbuffer.c:
+# put the files of the submodule where it looks (MANIFEST.in lists them; the sdist lacks them).
+for f in LICENSE.txt include/portaudio.h src/common/pa_ringbuffer.c src/common/pa_ringbuffer.h src/common/pa_memorybarrier.h; do
+    install -Dm644 "../portaudio-19.7.0/$f" "portaudio/$f"
+done
+test -f portaudio/src/common/pa_ringbuffer.c
+'''
+install = '''
+python3 -m pip install --no-deps --no-build-isolation --no-index --no-compile \
+    --root "$pkgdir" --prefix /usr .
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/python-rtmixer/LICENSE"
+install -Dm644 portaudio/LICENSE.txt "$pkgdir/usr/share/licenses/python-rtmixer/LICENSE.portaudio"
+'''

@@ -1,0 +1,40 @@
+# cf. NOTES.md
+name = "nootka"
+version = "2.0.2"
+release = 1
+summary = "Learn classical score notation and pitch: plays, and listens to your instrument or voice through the microphone"
+license = "GPL-3.0-or-later"
+homepage = "https://nootka.sourceforge.io"
+hostdeps = ["cmake", "ninja", "pkgconf", "qt5-qttools"]
+builddeps = ["qt5-qtbase-devel", "qt5-qtdeclarative-devel", "qt5-qtquickcontrols2-devel", "qt5-qttools-devel", "fftw-devel", "libvorbis-devel", "libogg-devel", "soundtouch-devel", "alsa-lib-devel", "libpulse-devel", "pipewire-devel", "zlib-ng-compat-devel"]
+# QML modules imported at run time: QtQuick.Controls 2.12, QtQuick.Dialogs 1.2 (qtquickcontrols), QtGraphicalEffects;
+# libpulse for /usr/bin/pactl, whose presence makes Nootka use the PulseAudio API (the system default device)
+rundeps = ["qt5-qtquickcontrols2", "qt5-qtquickcontrols", "qt5-qtgraphicaleffects", "libpulse"]
+# no test suite: tests/nootoxml and tests/bp are commented out in CMakeLists.txt and are manual tools
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/SeeLook/nootka/archive/refs/tags/v2.0.2.tar.gz", sha256 = "9425ed151e40c7fa210ec219d646ddd1d7a17382df0ddfdc40bc05c2df3df62b" },
+]
+
+setup = '''
+# No online update check: packages are updated by apk, and the checker asks the Nootka website on its own.
+%cmake -DENABLE_UPDATER=OFF
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+%cmake_install
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/nootka/LICENSE"
+install -Dm644 src/libs/sound/rt/RtMidi-license "$pkgdir/usr/share/licenses/nootka/RtMidi-license"
+# Search words for the software centre (dkde matches desktop Keywords, dkde issue #4): upstream's do not say this
+# is a voice or singing tool. Added to its Keywords line, or a Keywords line in [Desktop Entry] when it has none.
+f="$pkgdir/usr/share/applications/nootka.desktop"
+if grep -q '^Keywords=' "$f"; then
+    sed -i -e '/^Keywords=/s/[^;]$/&;/' -e '/^Keywords=/s/$/notation;ear training;singing;voice;pitch;/' "$f"
+else
+    sed -i '/^\[Desktop Entry\]$/a Keywords=notation;ear training;singing;voice;pitch;' "$f"
+fi
+grep -q '^Keywords=.*notation;ear training;singing;voice;pitch;' "$f"
+'''

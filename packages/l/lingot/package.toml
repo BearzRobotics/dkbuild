@@ -1,0 +1,46 @@
+# cf. NOTES.md
+name = "lingot"
+version = "1.1.1"
+release = 1
+summary = "Musical instrument tuner: shows the pitch of the sound it hears, live"
+license = "GPL-2.0-or-later"
+homepage = "https://www.nongnu.org/lingot/"
+hostdeps = ["pkgconf", "gettext", "intltool", "perl", "glib"]
+builddeps = ["gtk+3-devel", "glib-devel", "json-c-devel", "fftw-devel", "alsa-lib-devel", "libpulse-devel",
+             "pipewire-devel", "cunit-devel"]
+rundeps = ["gtk+3"]
+
+source = [
+    # the release tarball (made with `make dist`: it has configure), not GitHub's tag archive
+    { url = "https://github.com/ibancg/lingot/releases/download/v1.1.1/lingot-1.1.1.tar.gz", sha256 = "c4f97e496a3666c70786d136e6f2ccc5e8a3813eb08cda35cacd7eb0d16f4d56" },
+]
+
+# every audio system lingot knows: ALSA, JACK (PipeWire's libjack and jack.pc), PulseAudio (libpulse-simple) and OSS
+setup = '''
+%configure \
+    --with-alsa \
+    --with-jack \
+    --with-pulseaudio \
+    --with-oss \
+    --with-fftw \
+    --with-cunit
+'''
+build = '''
+%make
+'''
+check = '''
+%make check
+'''
+install = '''
+%make_install
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/lingot/COPYING"
+# Search words for the software centre (dkde matches desktop Keywords, dkde issue #4): upstream's do not say this
+# is a voice or singing tool. Added to its Keywords line, or a Keywords line in [Desktop Entry] when it has none.
+f="$pkgdir/usr/share/applications/org.nongnu.lingot.desktop"
+if grep -q '^Keywords=' "$f"; then
+    sed -i -e '/^Keywords=/s/[^;]$/&;/' -e '/^Keywords=/s/$/tuner;pitch;voice;singing;/' "$f"
+else
+    sed -i '/^\[Desktop Entry\]$/a Keywords=tuner;pitch;voice;singing;' "$f"
+fi
+grep -q '^Keywords=.*tuner;pitch;voice;singing;' "$f"
+'''

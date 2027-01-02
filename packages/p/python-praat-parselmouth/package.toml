@@ -1,0 +1,28 @@
+# cf. NOTES.md
+name = "python-praat-parselmouth"
+version = "0.4.7"
+release = 1
+summary = "Praat in Python: Parselmouth, Python bindings to the Praat phonetics software"
+license = "GPL-3.0-or-later"
+homepage = "https://github.com/YannickJadoul/Parselmouth"
+hostdeps = ["python", "python-setuptools", "python-wheel", "python-scikit-build", "python-scikit-build-core", "cmake", "ninja"]
+builddeps = ["python-devel"]
+rundeps = ["python", "python-numpy"]
+# the suite needs pytest<8, pytest-lazy-fixture (which does not work with pytest 8) and tgt, none of them packaged
+options = ["!check"]
+
+source = [
+    { url = "https://files.pythonhosted.org/packages/4f/28/2c1204fe3e7aeb6942051ff6776e31da52c7ab5b7df2ca438f371bd60d8a/praat_parselmouth-0.4.7.tar.gz", sha256 = "6dd81d246ce1eef5fd93d8cbdaf1bef61ca40ef1d2fc12aa23996a28071181e6" },
+]
+
+install = '''
+# setup.py is `from skbuild import setup` (scikit-build, now a wrapper over scikit-build-core's setuptools plugin):
+# it configures and builds CMakeLists.txt with the system cmake and ninja, offline (everything is in the sdist)
+python3 -m pip install --no-deps --no-build-isolation --no-index --no-compile \
+    --root "$pkgdir" --prefix /usr .
+# the extension is the whole package: fail here rather than ship metadata without the module
+test -n "$(find "$pkgdir/usr/lib" -name 'parselmouth*.so')"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/python-praat-parselmouth/LICENSE"
+install -Dm644 extern/fmt/LICENSE.rst "$pkgdir/usr/share/licenses/python-praat-parselmouth/fmt-LICENSE.rst"
+install -Dm644 pybind11/LICENSE "$pkgdir/usr/share/licenses/python-praat-parselmouth/pybind11-LICENSE"
+'''

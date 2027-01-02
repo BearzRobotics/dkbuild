@@ -1,0 +1,44 @@
+# cf. NOTES.md
+name = "dream-voicetraining"
+version = "1.2.1"
+release = 1
+summary = "Voice analysis for training your voice: pitch, formants, resonance and voice quality, tracked over time"
+license = "GPL-3.0-or-later"
+homepage = "https://github.com/yakuda-stack/Dream-VoiceTraining"
+hostdeps = ["python"]
+checkdeps = ["python-pytest", "pyside6", "python-pyqtgraph", "python-numpy", "python-colorama", "python-praat-parselmouth"]
+rundeps = ["python", "python-numpy", "python-pyqtgraph", "python-colorama", "pyside6", "python-sounddevice", "python-praat-parselmouth", "portaudio", "python-setproctitle"]
+options = ["!strip"]
+
+source = [
+    { url = "https://github.com/yakuda-stack/Dream-VoiceTraining/archive/refs/tags/v1.2.1.tar.gz", sha256 = "96e645a152a9d7e6d050e8136e6ac5b6dea2267af588779fed42c1f13ca429e6" },
+]
+
+check = '''
+# conftest.py replaces sounddevice by a stand-in when PortAudio has no device, and sets QT_QPA_PLATFORM=offscreen
+# for the widget tests; settings go to a scratch XDG home
+HOME="$(mktemp -d)" XDG_CONFIG_HOME= XDG_DATA_HOME= python3 -m pytest tests/ -q -p no:cacheprovider
+'''
+install = '''
+# no build step and no setup.py: upstream's packaging/PKGBUILD installs the files under /usr/lib/dream-voicetraining
+# with a launcher; this does the same (core/paths.py looks for the intro screenshots in /usr/lib/dream-voicetraining)
+d="$pkgdir/usr/lib/dream-voicetraining"
+install -Dm644 main.py -t "$d"
+for dir in core voice ui; do
+    install -Dm644 "$dir"/*.py -t "$d/$dir"
+done
+install -Dm644 locales/*.json -t "$d/locales"
+install -Dm644 assets/intro/* -t "$d/assets/intro"
+install -Dm755 packaging/dream-voicetraining.sh "$pkgdir/usr/bin/dream-voicetraining"
+install -Dm644 packaging/dream-voicetraining.desktop "$pkgdir/usr/share/applications/dream-voicetraining.desktop"
+install -Dm644 packaging/dream-voicetraining.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/dream-voicetraining.svg"
+for size in 16 24 32 48 64 128 256 512; do
+    install -Dm644 "packaging/icons/$size.png" "$pkgdir/usr/share/icons/hicolor/${size}x${size}/apps/dream-voicetraining.png"
+done
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/dream-voicetraining/LICENSE"
+install -Dm644 THIRD_PARTY_NOTICES.md "$pkgdir/usr/share/licenses/dream-voicetraining/THIRD_PARTY_NOTICES.md"
+for f in CHANGELOG.md HIGHLIGHTS.md README.md README.de.md; do
+    install -Dm644 "$f" "$pkgdir/usr/share/doc/dream-voicetraining/$f"
+done
+install -Dm644 docs/metrics.md docs/metrics.de.md -t "$pkgdir/usr/share/doc/dream-voicetraining/docs"
+'''

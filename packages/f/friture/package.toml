@@ -1,0 +1,41 @@
+# cf. NOTES.md
+name = "friture"
+version = "0.54"
+release = 1
+summary = "Real-time audio analyzer: spectrum, spectrogram, pitch tracker, levels"
+license = "GPL-3.0-only"
+homepage = "https://friture.org"
+hostdeps = ["python", "python-setuptools", "python-cython", "python-numpy"]
+builddeps = ["python-devel", "python-numpy"]
+rundeps = ["python", "python-numpy", "python-pyqt5", "python-platformdirs", "python-sounddevice", "python-rtmixer", "qt5-qtdeclarative", "qt5-qtquickcontrols", "qt5-qtquickcontrols2"]
+# the tests (friture/test) are not in the setuptools packages and need a display for PyQt5
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/tlecomte/friture/archive/refs/tags/v0.54.tar.gz", sha256 = "414a39c594c9428998b6de0c7e452648a2b5a4d5dc182a96b27b8be3cca2ccea" },
+]
+
+install = '''
+# The desktop file is written for the AppImage: Exec=usr/bin/friture is relative to its root.
+# Installed, the program is /usr/bin/friture, found on PATH.
+sed -i 's|^Exec=usr/bin/friture$|Exec=friture|' appimage/friture.desktop
+grep -q '^Exec=friture$' appimage/friture.desktop
+python3 -m pip install --no-deps --no-build-isolation --no-index --no-compile \
+    --root "$pkgdir" --prefix /usr .
+test -f "$pkgdir/usr/share/applications/friture.desktop"
+for s in 16 32 128 256 512; do
+    install -Dm644 "resources/images/friture.iconset/icon_${s}x${s}.png" \
+        "$pkgdir/usr/share/icons/hicolor/${s}x${s}/apps/friture.png"
+done
+install -Dm644 COPYING.txt "$pkgdir/usr/share/licenses/friture/COPYING.txt"
+install -Dm644 README.rst "$pkgdir/usr/share/doc/friture/README.rst"
+# Search words for the software centre (dkde matches desktop Keywords, dkde issue #4): upstream's do not say this
+# is a voice or singing tool. Added to its Keywords line, or a Keywords line in [Desktop Entry] when it has none.
+f="$pkgdir/usr/share/applications/friture.desktop"
+if grep -q '^Keywords=' "$f"; then
+    sed -i -e '/^Keywords=/s/[^;]$/&;/' -e '/^Keywords=/s/$/pitch;voice;singing;tuner;/' "$f"
+else
+    sed -i '/^\[Desktop Entry\]$/a Keywords=pitch;voice;singing;tuner;' "$f"
+fi
+grep -q '^Keywords=.*pitch;voice;singing;tuner;' "$f"
+'''

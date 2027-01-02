@@ -1,0 +1,35 @@
+# cf. NOTES.md
+name = "vamp-plugin-aubio"
+version = "0.5.1"
+release = 1
+summary = "aubio Vamp plugins: pitch, notes, onsets, tempo, silence, MFCC"
+license = "GPL-3.0-or-later"
+homepage = "https://aubio.org/vamp-aubio-plugins/"
+builddeps = ["aubio-devel", "vamp-plugin-sdk-devel", "vamp-plugin-sdk-static"]
+# no test suite
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/aubio/vamp-aubio-plugins/archive/refs/tags/0.5.1.tar.gz", sha256 = "6cbaad0b065c371ccebbba6f58ebb6fefe498c37a4ed9c8e129636634778926c" },
+]
+
+build = '''
+# Makefile.linux expects copies of aubio and the Vamp SDK that build_linux.sh downloads into
+# contrib/; point it at the system's instead (variables given to make override the file's):
+# the shared libaubio, the SDK headers in /usr/include and libvamp-sdk.a (Vamp plugins link the
+# SDK statically). CFLAGS replaces the file's, which adds -O3 and x86 SSE flags; -fPIC stays.
+%make -f Makefile.linux \
+    CFLAGS="$CFLAGS -Wall -fPIC" \
+    AUBIO_LDFLAGS="-laubio" \
+    VAMPSDK_DIR=/usr/include \
+    PLUGIN_LIBS=/usr/lib/libvamp-sdk.a
+test -f vamp-aubio.so
+'''
+install = '''
+install -Dm755 vamp-aubio.so "$pkgdir/usr/lib/vamp/vamp-aubio.so"
+install -Dm644 vamp-aubio.cat "$pkgdir/usr/lib/vamp/vamp-aubio.cat"
+install -Dm644 vamp-aubio.n3 "$pkgdir/usr/lib/vamp/vamp-aubio.n3"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/vamp-plugin-aubio/COPYING"
+install -Dm644 README.md "$pkgdir/usr/share/doc/vamp-plugin-aubio/README.md"
+install -Dm644 "$pkgfiles/org.fenriros.vamp.aubio.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.vamp.aubio.metainfo.xml"
+'''

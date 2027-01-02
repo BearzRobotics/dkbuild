@@ -1,0 +1,38 @@
+# cf. NOTES.md
+name = "capnproto"
+version = "1.6.1"
+release = 1
+summary = "Cap'n Proto serialization and RPC system (C++ library, capnp compiler)"
+license = "MIT"
+homepage = "https://capnproto.org"
+hostdeps = ["pkgconf"]
+builddeps = ["libucontext-devel", "linux-headers", "openssl-devel", "zlib-ng-compat-devel"]
+
+source = [
+    { url = "https://capnproto.org/capnproto-c++-1.6.1.tar.gz", sha256 = "7df1c88ff3923b90355186751f6cbe0a4720965229c86602ab2dc24dd0e7ac50" },
+]
+
+setup = '''
+# libc++ 23 no longer includes these transitively (the same fix as Chimera's llvm23-transitive.patch):
+# dynamic.h uses size_t-related std names from <cstddef>, timer.c++ uses std::min/max from <algorithm>.
+sed -i 's|^#include "schema.h"$|#include <cstddef>\n#include "schema.h"|' src/capnp/dynamic.h
+grep -q '^#include <cstddef>$' src/capnp/dynamic.h
+sed -i 's|^#include <set>$|#include <set>\n#include <algorithm>|' src/kj/timer.c++
+grep -q '^#include <algorithm>$' src/kj/timer.c++
+# zlib (libkj-gzip), OpenSSL (libkj-tls) and fibers (libkj-async, through libucontext on musl) are
+# asked for explicitly, so a missing one fails configure instead of leaving the library out.
+%configure \
+    --with-zlib \
+    --with-openssl \
+    --with-fibers
+'''
+build = '''
+%make
+'''
+check = '''
+%make check
+'''
+install = '''
+%make_install
+install -Dm644 LICENSE.txt "$pkgdir/usr/share/licenses/capnproto/LICENSE.txt"
+'''

@@ -1,0 +1,39 @@
+# cf. NOTES.md
+name = "minuet"
+version = "26.12.0"
+release = 1
+summary = "Music education: ear training for intervals, chords, scales and rhythm, and singing with pitch feedback"
+license = "GPL-2.0-or-later"
+homepage = "https://apps.kde.org/minuet/"
+hostdeps = ["cmake", "ninja", "pkgconf", "extra-cmake-modules", "gettext"]
+builddeps = ["qt6-qtbase-devel", "qt6-qtdeclarative-devel", "qt6-qtmultimedia-devel", "qt6-qtsvg-devel", "fluidsynth-devel", "aubio-devel", "kcoreaddons-devel", "kcrash-devel", "kdoctools-devel", "ki18n-devel", "kirigami-devel", "kirigami-addons-devel", "qqc2-desktop-style-devel"]
+# QML modules loaded at run time (ecm_find_qmlmodule: org.kde.kirigami, org.kde.coreaddons,
+# org.kde.kirigamiaddons.formcard/onboarding, org.kde.desktop)
+rundeps = ["kirigami", "kirigami-addons", "kcoreaddons", "qqc2-desktop-style"]
+# no test suite upstream (BUILD_TESTING only looks for Qt6Test)
+options = ["!check"]
+
+source = [
+    { url = "https://download.kde.org/stable/release-service/26.12.0/src/minuet-26.12.0.tar.xz", sha256 = "28e8ddfdaba086e96f51b697ccabbc2b8123afe66c2fc9f795534cc14089df2e" },
+]
+
+setup = '''
+%cmake
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+%cmake_install
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/minuet/COPYING"
+install -Dm644 COPYING.DOC "$pkgdir/usr/share/licenses/minuet/COPYING.DOC"
+# Search words for the software centre (dkde matches desktop Keywords, dkde issue #4): upstream's do not say this
+# is a voice or singing tool. Added to its Keywords line, or a Keywords line in [Desktop Entry] when it has none.
+f="$pkgdir/usr/share/applications/org.kde.minuet.desktop"
+if grep -q '^Keywords=' "$f"; then
+    sed -i -e '/^Keywords=/s/[^;]$/&;/' -e '/^Keywords=/s/$/ear training;intervals;singing;voice;/' "$f"
+else
+    sed -i '/^\[Desktop Entry\]$/a Keywords=ear training;intervals;singing;voice;' "$f"
+fi
+grep -q '^Keywords=.*ear training;intervals;singing;voice;' "$f"
+'''

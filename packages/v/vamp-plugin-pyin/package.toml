@@ -1,0 +1,35 @@
+# cf. NOTES.md
+name = "vamp-plugin-pyin"
+version = "1.2"
+release = 1
+summary = "pYIN Vamp plugin: pitch and note tracking of monophonic audio such as singing"
+license = "GPL-2.0-or-later"
+homepage = "https://code.soundsoftware.ac.uk/projects/pyin"
+builddeps = ["vamp-plugin-sdk-devel", "vamp-plugin-sdk-static", "boost-devel"]
+
+source = [
+    { url = "https://github.com/c4dm/pyin/archive/refs/tags/v1.2.tar.gz", sha256 = "0bdc9eb82e247377fab6810d6151d100de73c8a83b201bab0bd7dc3d285fda6c" },
+]
+
+build = '''
+# Only the plugin: the default target also runs the tests and test/regression, which needs
+# sonic-annotator. The Vamp SDK is linked statically (-Bstatic -lvamp-sdk finds the system's
+# libvamp-sdk.a), as upstream does for plugins.
+%make -f Makefile.linux64 plugin
+'''
+check = '''
+# the Boost unit tests (mean filter, FFT, YIN, note HMM); not the regression script (sonic-annotator)
+%make -f Makefile.linux64 test/test-meanfilter test/test-fft test/test-yin test/test-mononote
+for t in test/test-meanfilter test/test-fft test/test-yin test/test-mononote; do
+    "./$t"
+done
+'''
+install = '''
+install -Dm755 pyin.so "$pkgdir/usr/lib/vamp/pyin.so"
+install -Dm644 pyin.cat "$pkgdir/usr/lib/vamp/pyin.cat"
+install -Dm644 pyin.n3 "$pkgdir/usr/lib/vamp/pyin.n3"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/vamp-plugin-pyin/COPYING"
+install -Dm644 README "$pkgdir/usr/share/doc/vamp-plugin-pyin/README"
+install -Dm644 CHANGELOG "$pkgdir/usr/share/doc/vamp-plugin-pyin/CHANGELOG"
+install -Dm644 "$pkgfiles/org.fenriros.vamp.pyin.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.vamp.pyin.metainfo.xml"
+'''

@@ -1,0 +1,29 @@
+# cf. NOTES.md
+name = "python-sounddevice"
+version = "0.5.6"
+release = 1
+summary = "Play and record sound with Python (PortAudio bindings)"
+license = "MIT"
+homepage = "https://python-sounddevice.readthedocs.io/"
+hostdeps = ["python", "python-setuptools", "python-cffi", "python-pycparser"]
+builddeps = ["python-devel"]
+rundeps = ["python", "python-cffi", "python-numpy", "portaudio"]
+# the sdist has no tests
+options = ["!check"]
+
+source = [
+    { url = "https://files.pythonhosted.org/packages/ec/db/0c890e2d9aab9ba284021efc02e1d3aebfecab1b611762d7434602209bcf/sounddevice-0.5.6.tar.gz", sha256 = "8ec9fbfde2e32f020b167e348f3ab3bac6625a5f15af524d790108ac7147a410" },
+]
+
+install = '''
+# The module finds PortAudio with ctypes.util.find_library("portaudio"). On musl that has no
+# ldconfig cache to ask and falls back on running a compiler or ld, which an installed system
+# may not have, and then gives up ("PortAudio library not found"). Load the system library by
+# its soname instead (portaudio 19.7's libportaudio.so.2); the other names in the loop
+# (Windows, conda) still go through find_library.
+sed -i "s|^        _libname = _find_library(_libname)\$|        _libname = 'libportaudio.so.2' if _libname == 'portaudio' else _find_library(_libname)|" src/sounddevice.py
+grep -q "_libname = 'libportaudio.so.2' if _libname == 'portaudio'" src/sounddevice.py
+python3 -m pip install --no-deps --no-build-isolation --no-index --no-compile \
+    --root "$pkgdir" --prefix /usr .
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/python-sounddevice/LICENSE"
+'''

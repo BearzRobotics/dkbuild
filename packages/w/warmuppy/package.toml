@@ -1,0 +1,46 @@
+# cf. NOTES.md
+name = "warmuppy"
+version = "0.4"
+release = 1
+summary = "Vocal warm-up helper: plays scales and exercises step by step up and down your range"
+license = "EUPL-1.2"
+homepage = "https://github.com/xstasi/warmuppy"
+hostdeps = ["python", "python-setuptools", "python-wheel", "pyside6", "qt6-qtbase"]
+rundeps = ["python", "pyside6", "python-mido", "python-pygame", "fluidsynth", "soundfont-fluid"]
+# upstream's tests (test/) need pytest-forked and pytest-qt (not in the tree) and a display (they open the windows)
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/xstasi/warmuppy/archive/refs/tags/v0.4.tar.gz", sha256 = "6038ef7ff5ec87755640659e867b9692f45d58ac3ce4a768118b98ed2450d4eb" },
+]
+
+setup = '''
+# setup.py compiles the .ui and .qrc files with uic and rcc from PySide6's own Qt/libexec, which exists only in the
+# PyPI wheels; FenrirOS's pyside6 is built on the system Qt (NO_QT_TOOLS), whose uic and rcc are in /usr/lib/qt6/libexec
+sed -i "s|exe = os.path.join(pyside_dir, 'Qt', 'libexec', qt_tool)|exe = os.path.join('/usr/lib/qt6/libexec', qt_tool)|" setup.py
+grep -q "exe = os.path.join('/usr/lib/qt6/libexec', qt_tool)" setup.py
+
+# the player renders the exercise with fluidsynth using /usr/share/soundfonts/default.sf2, a name no FenrirOS package
+# installs (soundfont-fluid leaves the default to the user): use the FluidR3 General MIDI soundfont, a run dependency
+sed -i 's|/usr/share/soundfonts/default\.sf2|/usr/share/soundfonts/FluidR3_GM.sf2|g' src/warmuppy/warmuppy_player.py
+test -z "$(grep -n 'default\.sf2' src/warmuppy/warmuppy_player.py)"
+grep -q "/usr/share/soundfonts/FluidR3_GM.sf2" src/warmuppy/warmuppy_player.py
+'''
+build = '''
+# the custom build step ignores uic/rcc failures (it only prints them): make sure the generated modules exist
+python3 setup.py build
+for f in aboutwindow exerciseeditwindow howtowindow settingswindow warmuppywindow; do
+    test -s "src/warmuppy/ui/dialogs/$f.py"
+done
+test -s src/warmuppy/resources/resources.py
+'''
+install = '''
+python3 -m pip install --no-deps --no-build-isolation --no-index --no-compile \
+    --root "$pkgdir" --prefix /usr .
+test -x "$pkgdir/usr/bin/warmuppy"
+# upstream ships no desktop entry (cf. NOTES.md); its icon is resources/icon.svg
+install -Dm644 "$pkgfiles/warmuppy.desktop" "$pkgdir/usr/share/applications/warmuppy.desktop"
+install -Dm644 resources/icon.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/warmuppy.svg"
+install -Dm644 README.md "$pkgdir/usr/share/doc/warmuppy/README.md"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/warmuppy/COPYING"
+'''

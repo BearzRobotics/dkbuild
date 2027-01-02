@@ -1,0 +1,51 @@
+# cf. NOTES.md
+name = "tony"
+version = "2.1.1"
+release = 1
+summary = "Pitch and note transcription of singing and other melodies"
+license = "GPL-2.0-or-later AND MIT"
+homepage = "https://www.sonicvisualiser.org/tony/"
+hostdeps = ["pkgconf"]
+builddeps = ["qt5-qtbase-devel", "qt5-qtsvg-devel", "bzip2-devel", "fftw-devel", "libsndfile-devel", "libsamplerate-devel", "rubberband-devel", "serd-devel", "sord-devel", "lrdf-devel", "liboggz-devel", "libfishsound-devel", "libmad-devel", "libid3tag-devel", "opusfile-devel", "liblo-devel", "portaudio-devel", "pipewire-devel", "libpulse-devel", "alsa-lib-devel", "libx11-devel"]
+
+# The release asset, not GitHub's tag archive: it has the sub-libraries (svcore, svgui, svapp,
+# the bq* libraries, dataquay, checker, piper-vamp-cpp, vamp-plugin-sdk) and the pyin and chp
+# plugins that the git tag fetches with repoint.
+source = [
+    { url = "https://github.com/sonic-visualiser/tony/releases/download/v2.1.1/tony-2.1.1.tar.gz", sha256 = "d79d85be738b00aef7859473f2c0385632d6cb30cd3752e07e952220695de20d" },
+]
+
+setup = '''
+# configure checks the libraries, writes config.pri and runs qmake -r on tony.pro; it looks for
+# qmake-qt5 first, named here so a Qt 6 qmake on PATH is never taken.
+QMAKE=qmake-qt5 %configure
+test -f Makefile
+'''
+build = '''
+# The four svcore test programs run as each one's post-link step (QMAKE_POST_LINK), so the
+# tests run here; they use QtCore only.
+QT_QPA_PLATFORM=offscreen %make
+'''
+install = '''
+make INSTALL_ROOT="$pkgdir" install
+test -x "$pkgdir/usr/bin/tony"
+test -f "$pkgdir/usr/lib/tony/pyin.so"
+for s in 16 22 24 32 48 64 128; do
+    install -Dm644 "icons/tony-${s}x${s}.png" "$pkgdir/usr/share/icons/hicolor/${s}x${s}/apps/tony-icon.png"
+done
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/tony/COPYING"
+install -Dm644 README.md "$pkgdir/usr/share/doc/tony/README.md"
+install -Dm644 CHANGELOG "$pkgdir/usr/share/doc/tony/CHANGELOG"
+# default audio driver: PulseAudio (the system's default devices); cf. files/audio-default.conf.
+# QSettings' system-wide file: /etc/xdg/<organization>/<application>.conf (main.cpp's names).
+install -Dm644 "$pkgfiles/audio-default.conf" "$pkgdir/etc/xdg/sonic-visualiser/Tony.conf"
+# Search words for the software centre (dkde matches desktop Keywords, dkde issue #4): upstream's do not say this
+# is a voice or singing tool. Added to its Keywords line, or a Keywords line in [Desktop Entry] when it has none.
+f="$pkgdir/usr/share/applications/tony.desktop"
+if grep -q '^Keywords=' "$f"; then
+    sed -i -e '/^Keywords=/s/[^;]$/&;/' -e '/^Keywords=/s/$/voice;pitch;sing;/' "$f"
+else
+    sed -i '/^\[Desktop Entry\]$/a Keywords=voice;pitch;sing;' "$f"
+fi
+grep -q '^Keywords=.*voice;pitch;sing;' "$f"
+'''

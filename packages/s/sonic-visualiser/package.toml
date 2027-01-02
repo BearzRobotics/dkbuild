@@ -1,0 +1,46 @@
+# cf. NOTES.md
+name = "sonic-visualiser"
+version = "5.2.3"
+release = 1
+summary = "View and analyse the contents of audio files: spectrograms, pitch and note tracks, annotations"
+license = "GPL-2.0-or-later"
+homepage = "https://www.sonicvisualiser.org"
+hostdeps = ["meson", "pkgconf", "capnproto"]
+builddeps = ["qt6-qtbase-devel", "qt6-qtsvg-devel", "vamp-plugin-sdk-devel", "capnproto-devel", "bzip2-devel", "fftw-devel", "libsndfile-devel", "libsamplerate-devel", "rubberband-devel", "serd-devel", "sord-devel", "lrdf-devel", "liboggz-devel", "libfishsound-devel", "libmad-devel", "libid3tag-devel", "opusfile-devel", "libopusenc-devel", "liblo-devel", "pipewire-devel", "libpulse-devel", "alsa-lib-devel", "portaudio-devel"]
+rundeps = ["qt6-qtsvg"]
+
+# The release asset, not GitHub's tag archive: the tag has only the main directory, and its
+# repoint script clones svcore, svgui, svapp, bqvec, bqfft, bqresample, bqaudioio, bqaudiostream,
+# bqthingfactory, dataquay, piper, piper-vamp-cpp and checker at build time. The asset has them.
+source = [
+    { url = "https://github.com/sonic-visualiser/sonic-visualiser/releases/download/sv_v5.2.3/sonic-visualiser-5.2.3.tar.gz", sha256 = "9bf2f5a1d96eac601d56b2023c42028123035e763b5081c380790212e3600467" },
+]
+
+setup = '''
+%meson
+'''
+build = '''
+%meson_build
+'''
+check = '''
+# svcore's QtTest suites (base, system, data model, audio file readers); no display in the sandbox
+QT_QPA_PLATFORM=offscreen meson test -C build --print-errorlogs
+'''
+install = '''
+%meson_install
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/sonic-visualiser/COPYING"
+install -Dm644 README.md "$pkgdir/usr/share/doc/sonic-visualiser/README.md"
+install -Dm644 README_OSC.md "$pkgdir/usr/share/doc/sonic-visualiser/README_OSC.md"
+# default audio driver: PulseAudio (the system's default devices); cf. files/audio-default.conf.
+# QSettings' system-wide file: /etc/xdg/<organization>/<application>.conf (main.cpp's names).
+install -Dm644 "$pkgfiles/audio-default.conf" "$pkgdir/etc/xdg/sonic-visualiser/Sonic Visualiser.conf"
+# Search words for the software centre (dkde matches desktop Keywords, dkde issue #4): upstream's do not say this
+# is a voice or singing tool. Added to its Keywords line, or a Keywords line in [Desktop Entry] when it has none.
+f="$pkgdir/usr/share/applications/sonic-visualiser.desktop"
+if grep -q '^Keywords=' "$f"; then
+    sed -i -e '/^Keywords=/s/[^;]$/&;/' -e '/^Keywords=/s/$/pitch;voice;singing;melody;/' "$f"
+else
+    sed -i '/^\[Desktop Entry\]$/a Keywords=pitch;voice;singing;melody;' "$f"
+fi
+grep -q '^Keywords=.*pitch;voice;singing;melody;' "$f"
+'''

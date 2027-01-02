@@ -1,0 +1,58 @@
+# cf. NOTES.md
+name = "praat"
+version = "7.0.04"
+release = 1
+summary = "Speech and voice analysis: pitch, formants, intensity, voice quality, spectrograms"
+license = "GPL-3.0-or-later"
+homepage = "https://www.praat.org"
+hostdeps = ["pkgconf"]
+builddeps = ["gtk+3-devel", "alsa-lib-devel", "libpulse-devel", "pipewire-devel"]
+
+source = [
+    { url = "https://github.com/praat/praat.github.io/archive/refs/tags/v7.0.04.tar.gz", sha256 = "06491730b4ea633bcb788706185f7c91c067d4181f978976c692055fabaf345b" },
+]
+
+# Recording: the SoundRecorder lists PortAudio's input devices and starts on the first one, which is usually a
+# raw ALSA card (hw:0), not the device the desktop's sound settings picked. Start instead on PortAudio's default
+# input, the ALSA "default" device (PipeWire's default source); only the first time, so a device the user then
+# picks is kept, as upstream keeps it. Playback already goes to PulseAudio (PipeWire), i.e. the default output.
+setup = '''
+sed -i '/^\t\t\t\t\tmy deviceIndices \[my numberOfInputDevices\] = idevice;$/a\
+\t\t\t\t\tstatic bool defaultInputChosen = false;   // FenrirOS: start on the system default input\
+\t\t\t\t\tif (! defaultInputChosen \&\& idevice == Pa_GetDefaultInputDevice ()) { theControlPanel. inputSource = (int) my numberOfInputDevices; defaultInputChosen = true; }' foned/SoundRecorder.cpp
+grep -q 'if (! defaultInputChosen && idevice == Pa_GetDefaultInputDevice ())' foned/SoundRecorder.cpp
+'''
+# Upstream's Makefile (HOW_TO_BUILD_ONE.md, section 3). PRAAT_COMPILER=clang: clang with libc++ (-stdlib=libc++,
+# -lc++) instead of gcc/g++. No PRAAT_ARCH: no -march, the compiler's default. The default PRAAT_AUDIO gives ALSA,
+# JACK (PipeWire's libjack; pipewire-devel has jack.pc) and PulseAudio together. Our CFLAGS/CXXFLAGS/LDFLAGS are
+# kept: the Makefile adds to them (+=) and appends LDFLAGS to the link.
+build = '''
+%make PRAAT_COMPILER=clang
+test -x praat
+'''
+# upstream's CI runs these two suites (.github/workflows/build-and-test.yml) with the "barren" edition; the GTK
+# edition runs them the same way: --run is batch mode, and Gui.cpp's gtk_init_check does not fail without a display.
+# Praat writes its settings under $HOME/.config/praat.
+check = '''
+export HOME="$PWD/check-home"
+mkdir -p "$HOME"
+./praat --FULL-TRUST --run test/runAllTests_batch.praat
+./praat --FULL-TRUST --run dwtest/runAllTests_batch.praat
+'''
+# `make install` installs the program, org.praat.Praat.desktop (from main/praat.desktop), the AppStream metainfo,
+# the icons (hicolor, as org.praat.Praat) and the bash completion
+install = '''
+%make PRAAT_COMPILER=clang PREFIX=/usr DESTDIR="$pkgdir" install
+test -x "$pkgdir/usr/bin/praat"
+test -f "$pkgdir/usr/share/applications/org.praat.Praat.desktop"
+install -Dm644 main/gpl-3.0.txt "$pkgdir/usr/share/licenses/praat/gpl-3.0.txt"
+# Search words for the software centre (dkde matches desktop Keywords, dkde issue #4): upstream's do not say this
+# is a voice or singing tool. Added to its Keywords line, or a Keywords line in [Desktop Entry] when it has none.
+f="$pkgdir/usr/share/applications/org.praat.Praat.desktop"
+if grep -q '^Keywords=' "$f"; then
+    sed -i -e '/^Keywords=/s/[^;]$/&;/' -e '/^Keywords=/s/$/voice;pitch;formant;singing;/' "$f"
+else
+    sed -i '/^\[Desktop Entry\]$/a Keywords=voice;pitch;formant;singing;' "$f"
+fi
+grep -q '^Keywords=.*voice;pitch;formant;singing;' "$f"
+'''
