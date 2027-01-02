@@ -1,0 +1,35 @@
+# cf. NOTES.md
+name = "ultrastar-songs-restricted"
+version = "3"
+release = 1
+summary = "Karaoke songs for Performous and UltraStar Deluxe: Dead Smiling Pirates, Steven Dunston, Pornophonique (CC non-commercial)"
+license = "CC-BY-NC-ND-2.5 AND CC-BY-NC-SA-2.5 AND LicenseRef-CC-BY-NC-ND-2.0-DE"
+homepage = "https://performous.org/songs"
+options = ["!check", "!strip"]
+
+source = [
+    { url = "https://downloads.sourceforge.net/project/performous/ultrastar-songs-restricted/3/ultrastar-songs-restricted-3.zip", sha256 = "e05d81333f85e2c6c271a67f90beac453d64eac78cd95eec7214721182257a82" },
+]
+
+install = '''
+# the zip's top directory is songs/, the pack is songs/restricted; the files are installed unchanged (two songs are NoDerivatives)
+test -d restricted || cd songs
+grep -q 'creativecommons.org/licenses/by-nc-nd/2.5' "restricted/Dead Smiling Pirates - I 18 [DEMO]/LICENSE"
+grep -q 'creativecommons.org/licenses/by-nc-sa/2.5' "restricted/Steven Dunston - Northern Star [DEMO]/LICENSE"
+grep -q 'creativecommons.org/licenses/by-nc-nd/2.0/de' "restricted/Pornophonique - Space Invaders/LICENSE"
+dest="$pkgdir/usr/share/ultrastardx/songs/restricted"
+mkdir -p "$pkgdir/usr/share/ultrastardx/songs"
+cp -R restricted "$dest"
+find "$dest" -type d -exec chmod 755 {} +
+find "$dest" -type f -exec chmod 644 {} +
+test "$(find "$dest" -name '*.txt' ! -name LICENSE | wc -l)" -eq 3
+# performous looks in /usr/share/games/ultrastar/songs (and follows links), UltraStar Deluxe in /usr/share/ultrastardx/songs
+mkdir -p "$pkgdir/usr/share/games/ultrastar/songs"
+ln -s ../../../ultrastardx/songs/restricted "$pkgdir/usr/share/games/ultrastar/songs/restricted"
+for d in restricted/*/; do
+    n=$(basename "$d")
+    install -Dm644 "$d/LICENSE" "$pkgdir/usr/share/licenses/$name/$n.txt"
+done
+install -Dm644 "$pkgfiles/org.fenriros.songs.UltraStarRestricted.metainfo.xml" \
+    "$pkgdir/usr/share/metainfo/org.fenriros.songs.UltraStarRestricted.metainfo.xml"
+'''

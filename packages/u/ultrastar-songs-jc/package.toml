@@ -1,0 +1,36 @@
+# cf. NOTES.md
+name = "ultrastar-songs-jc"
+version = "1"
+release = 1
+summary = "Karaoke songs for Performous and UltraStar Deluxe: 24 Jonathan Coulton songs (CC non-commercial)"
+license = "CC-BY-NC-3.0 AND CC-BY-NC-2.0 AND CC-BY-NC-SA-2.0 AND CC-BY-NC-SA-3.0 AND CC-BY-NC-ND-2.0 AND CC-BY-NC-ND-3.0 AND CC-BY-SA-2.0 AND CC-BY-2.0"
+homepage = "https://performous.org/songs"
+options = ["!check", "!strip"]
+
+source = [
+    { url = "https://downloads.sourceforge.net/project/performous/ultrastar-songs-jc/1/ultrastar-songs-jc-1.zip", sha256 = "b3a6f980926c4f1ce40bc763a406040855600ad005f4daa54e0ac324ce99a9ba" },
+]
+
+install = '''
+# the zip's top directory is songs/, the pack is "songs/Jonathan Coulton"; installed unchanged (some files are NoDerivatives)
+test -d "Jonathan Coulton" || cd songs
+dest="$pkgdir/usr/share/ultrastardx/songs/Jonathan Coulton"
+mkdir -p "$pkgdir/usr/share/ultrastardx/songs"
+cp -R "Jonathan Coulton" "$dest"
+find "$dest" -type d -exec chmod 755 {} +
+find "$dest" -type f -exec chmod 644 {} +
+# every song folder carries its License.txt (music, cover and background, each with its licence)
+n=0
+for d in "Jonathan Coulton"/*/; do
+    s=$(basename "$d")
+    grep -q 'creativecommons.org/licenses/' "$d/License.txt"
+    install -Dm644 "$d/License.txt" "$pkgdir/usr/share/licenses/$name/$s.txt"
+    n=$((n + 1))
+done
+test "$n" -eq 24
+# performous looks in /usr/share/games/ultrastar/songs (and follows links), UltraStar Deluxe in /usr/share/ultrastardx/songs
+mkdir -p "$pkgdir/usr/share/games/ultrastar/songs"
+ln -s "../../../ultrastardx/songs/Jonathan Coulton" "$pkgdir/usr/share/games/ultrastar/songs/Jonathan Coulton"
+install -Dm644 "$pkgfiles/org.fenriros.songs.UltraStarJonathanCoulton.metainfo.xml" \
+    "$pkgdir/usr/share/metainfo/org.fenriros.songs.UltraStarJonathanCoulton.metainfo.xml"
+'''

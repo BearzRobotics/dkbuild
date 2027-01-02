@@ -1,0 +1,76 @@
+# cf. NOTES.md
+name = "performous"
+version = "1.4.0"
+release = 1
+summary = "Karaoke, band and dancing game that scores your singing pitch"
+license = "GPL-2.0-or-later AND Apache-2.0 AND CC-BY-SA-3.0 AND CC-BY-4.0 AND OFL-1.1 AND BSL-1.0 AND GPL-3.0-or-later WITH Font-exception-2.0"
+homepage = "https://performous.org"
+hostdeps = ["cmake", "ninja", "pkgconf", "gettext", "help2man", "gzip"]
+builddeps = [
+    "boost-devel", "icu-devel", "libepoxy-devel", "mesa-devel", "glib-devel", "sdl2-compat-devel",
+    "pango-devel", "cairo-devel", "librsvg-devel", "libxml++-devel", "libxml2-devel",
+    "ffmpeg-devel", "zlib-ng-compat-devel", "libjpeg-turbo-devel", "libpng-devel", "libwebp-devel",
+    "portaudio-devel", "fontconfig-devel", "freetype-devel", "glm-devel", "nlohmann-json-devel",
+    "aubio-devel", "fftw-devel", "openblas-devel", "fmt-devel", "spdlog-devel", "portmidi-devel", "opencv-devel",
+    "cpp-httplib-devel", "openssl-devel", "brotli-devel", "zstd-devel", "qrcodegen-devel", "gtest-devel",
+]
+
+source = [
+    { url = "https://github.com/performous/performous/archive/refs/tags/1.4.0.tar.gz", sha256 = "628cd510df303deb2b2cfc33f5a5ea3b97308e79b9641d1e07eab06bfee505e6" },
+    # A git commit, not a release: opted in by the maintainer (2027-01-01; cf. NOTES.md).
+    # compact_enc_det (Google's CED, Apache-2.0): the commit of performous's fork that 1.4.0's cmake/Modules/FindCed.cmake
+    # pins and would git clone (no release exists, no package has it); compiled into the game (cf. NOTES.md)
+    { url = "https://github.com/performous/compact_enc_det/archive/28f46c18c60b851773b0ff61f3ce416fb09adcf3.tar.gz", sha256 = "3a1dc470d476d45ed14737798bfa5f85432ac62c60191ba58230cbf0848544a4" },
+]
+
+setup = '''
+ced="$(cd ../compact_enc_det-28f46c18c60b851773b0ff61f3ce416fb09adcf3 && pwd)"
+test -f "$ced/compact_enc_det/compact_enc_det.h"
+# SELF_BUILT_*=NEVER: every dependency from the system (AUTO would git clone what it does not find).
+# CED has no package: ALWAYS with FETCHCONTENT_SOURCE_DIR_CED builds the pinned copy above without a download;
+# FETCHCONTENT_FULLY_DISCONNECTED makes any other download attempt an error instead of a network access.
+# PERFORMOUS_VERSION: the version is otherwise taken from `git describe` (no .git in a tarball).
+# PERFORMOUS_WERROR=OFF: upstream's default turns every warning into an error, which a newer clang, fmt or
+# ffmpeg than upstream's CI turns into a failed build for no fault in the program.
+# Webserver (cpp-httplib), QR codes (qrcodegen), webcam (OpenCV) and MIDI drums (PortMidi): ON, so that a missing
+# library stops the configure instead of leaving the feature out.
+%cmake \
+    -DPERFORMOUS_VERSION="$version" \
+    -DPERFORMOUS_WERROR=OFF \
+    -DFETCHCONTENT_FULLY_DISCONNECTED=ON \
+    -DSELF_BUILT_AUBIO=NEVER \
+    -DSELF_BUILT_JSON=NEVER \
+    -DSELF_BUILT_SPDLOG=NEVER \
+    -DSELF_BUILT_HTTPLIB=NEVER \
+    -DSELF_BUILT_CED=ALWAYS \
+    -DFETCHCONTENT_SOURCE_DIR_CED="$ced" \
+    -DENABLE_WEBSERVER=ON \
+    -DENABLE_QRCODE=ON \
+    -DENABLE_WEBCAM=ON \
+    -DENABLE_MIDI=ON \
+    -DBUILD_TESTS=ON
+'''
+build = '''
+%cmake_build
+'''
+check = '''
+ctest --test-dir build --output-on-failure
+'''
+install = '''
+%cmake_install
+test -x "$pkgdir/usr/bin/performous"
+test -f "$pkgdir/usr/share/applications/performous.desktop"
+test -f "$pkgdir/usr/share/games/performous/config/schema.xml"
+# the test host is built in the tree only; it must not be installed
+test -z "$(find "$pkgdir" -name 'performous_test*')"
+# the system configuration: the system's default audio input and output first (cf. files/config.xml, NOTES.md)
+install -Dm644 "$pkgfiles/config.xml" "$pkgdir/etc/xdg/performous/config.xml"
+grep -q '<stringvalue>dev="default" mics="blue"</stringvalue>' "$pkgdir/etc/xdg/performous/config.xml"
+# the schema still has the audio/devices entry the system file overrides
+grep -q 'entry name="audio/devices" type="string_list"' "$pkgdir/usr/share/games/performous/config/schema.xml"
+install -Dm644 LICENSE.md "$pkgdir/usr/share/licenses/performous/LICENSE.md"
+for f in docs/license/*; do
+    install -Dm644 "$f" "$pkgdir/usr/share/licenses/performous/$(basename "$f")"
+done
+install -Dm644 ../compact_enc_det-28f46c18c60b851773b0ff61f3ce416fb09adcf3/LICENSE "$pkgdir/usr/share/licenses/performous/compact_enc_det-LICENSE"
+'''

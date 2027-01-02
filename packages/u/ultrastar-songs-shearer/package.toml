@@ -1,0 +1,35 @@
+# cf. NOTES.md
+name = "ultrastar-songs-shearer"
+version = "1"
+release = 1
+summary = "Karaoke songs for Performous and UltraStar Deluxe: Shearer, five rock songs (CC-BY-NC-SA)"
+license = "CC-BY-NC-SA-2.0 AND CC-BY-NC-SA-3.0"
+homepage = "https://performous.org/songs"
+options = ["!check", "!strip"]
+
+source = [
+    { url = "https://downloads.sourceforge.net/project/performous/ultrastar-songs-shearer/1/ultrastar-songs-shearer-1.zip", sha256 = "967c3dfae2da2915a66fd9dfee14da7191e13bb95e8b0820049d109c21f25628" },
+]
+
+install = '''
+# the zip's top directory is songs/, the pack is songs/Shearer
+test -d Shearer || cd songs
+dest="$pkgdir/usr/share/ultrastardx/songs/Shearer"
+mkdir -p "$pkgdir/usr/share/ultrastardx/songs"
+cp -R Shearer "$dest"
+find "$dest" -type d -exec chmod 755 {} +
+find "$dest" -type f -exec chmod 644 {} +
+n=0
+for d in Shearer/*/; do
+    s=$(basename "$d")
+    grep -q 'Attribution-Noncommercial-Share Alike' "$d/license.txt"
+    install -Dm644 "$d/license.txt" "$pkgdir/usr/share/licenses/$name/$s.txt"
+    n=$((n + 1))
+done
+test "$n" -eq 9
+# performous looks in /usr/share/games/ultrastar/songs (and follows links), UltraStar Deluxe in /usr/share/ultrastardx/songs
+mkdir -p "$pkgdir/usr/share/games/ultrastar/songs"
+ln -s ../../../ultrastardx/songs/Shearer "$pkgdir/usr/share/games/ultrastar/songs/Shearer"
+install -Dm644 "$pkgfiles/org.fenriros.songs.UltraStarShearer.metainfo.xml" \
+    "$pkgdir/usr/share/metainfo/org.fenriros.songs.UltraStarShearer.metainfo.xml"
+'''
