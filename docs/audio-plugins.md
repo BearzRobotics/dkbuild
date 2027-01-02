@@ -353,7 +353,7 @@ redistribution grant.
 | chow-centaur | ChowCentaur Klon pedal (RNN + WDF), LV2/VST3 | https://github.com/jatinchowdhury18/KlonCentaur | BSD-3-Clause | v1.4.0 2021-05-26 | left out (2027-01-02, the maintainer): its toms917 (ACM TOMS Algorithm 917) code states no licence; ACM's pre-2013 terms may bar commercial use | none |
 | wolf-shaper | waveshaper with a graph editor, LV2/VST3/DSSI/JACK | https://github.com/wolf-plugins/wolf-shaper | GPL-3.0-or-later | v1.0.2 2023-05-14 | to write | none |
 | bangr | sjaehn dynamic distortion, LV2 | https://github.com/sjaehn/BAngr | GPL-3.0 | 1.6.4 2026-03-07 | to write | none |
-| fire | multiband distortion | https://github.com/jerryuhoo/Fire | AGPL-3.0 | v2.1.1 2026-12-11 | to write: its artwork is CC BY-NC-SA 4.0; ships as upstream does, like Cardinal (2027-01-02, the maintainer) | none |
+| fire | multiband distortion, LV2/VST3/CLAP | https://github.com/jerryuhoo/Fire | AGPL-3.0 (artwork CC BY-NC-SA 4.0) | v2.1.1 2026-12-11 | written (2027-01-02); its artwork is CC BY-NC-SA 4.0, ships as upstream does, like Cardinal (2027-01-02, the maintainer) | none |
 | mod-distortion | MOD DS1, BigMuff, Fuzz Face, Guvnor, Rat, LV2 | https://github.com/mod-audio/mod-distortion | GPL-3.0 | no releases — snapshot only (2019-10) | snapshot-only: needs opt-in | none |
 
 ### Utility, metering, spatial

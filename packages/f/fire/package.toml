@@ -1,0 +1,127 @@
+# cf. NOTES.md
+name = "fire"
+version = "2.1.1"
+release = 1
+summary = "Fire: multiband distortion with drive, dynamics, delay, reverb and granular effects (LV2, VST3, CLAP)"
+# the artwork compiled into the plugins is CC BY-NC-SA 4.0 (ART_LICENSE.md), shipped as upstream does (cf. NOTES.md)
+license = "AGPL-3.0-only AND CC-BY-NC-SA-4.0 AND MIT AND BSD-3-Clause AND Apache-2.0 AND ISC AND Zlib AND libpng-2.0 AND IJG"
+homepage = "https://github.com/jerryuhoo/Fire"
+hostdeps = ["cmake", "ninja", "pkgconf", "patch"]
+builddeps = ["alsa-lib-devel", "fontconfig-devel", "freetype-devel", "libx11-devel", "libxcomposite-devel",
+             "libxcursor-devel", "libxext-devel", "libxi-devel", "libxinerama-devel", "libxrandr-devel",
+             "libxrender-devel", "linux-headers"]
+# libx11 ... libxi: JUCE opens them with dlopen (juce_XSymbols_linux.h; JUCE 9 added libXi.so.6 for XInput2)
+rundeps = ["libx11", "libxext", "libxcursor", "libxinerama", "libxrender", "libxrandr", "libxi"]
+options = ["jobs:8"]
+
+source = [
+    # tag v2.1.1 (2026-12-11), the latest release; its GitHub assets are binaries and manuals. The tag's git
+    # submodules (empty directories in the archive) follow, at the commits the tag records.
+    { url = "https://github.com/jerryuhoo/Fire/archive/refs/tags/v2.1.1.tar.gz", sha256 = "3dd1022bb76a11df82c96e44894e53d847fd3321d22867bbe6036be320cdea28" },
+    # JUCE: the commit the tag records, be29c814, is JUCE's tag 9.0.3
+    { url = "https://github.com/juce-framework/JUCE/archive/refs/tags/9.0.3.tar.gz", sha256 = "a81e5508b8a0efa483917794ebeaff56aed3075730c405a947734413f40c1aba" },
+    # cmake: the author's fork of Pamplejuce's cmake-includes
+    { url = "https://github.com/jerryuhoo/cmake-includes/archive/2ab99c7e1eab8d6c0889c862aba234fbadfeb4f8.tar.gz", sha256 = "303c7fb15d3552b3c9f6ecbdb1098eb853fea1f0fd4ae9d0010a5273aaa4c08e" },
+    # modules/clap-juce-extensions, and its own submodules clap-libs/clap and clap-libs/clap-helpers
+    { url = "https://github.com/free-audio/clap-juce-extensions/archive/ea834dfd366ab2103b98e92eaacb581c69fc2e0b.tar.gz", sha256 = "3afd81e992da31dce6f1401d10316dabe8cc8e3281b344c8c42fa3669523e5b6" },
+    { url = "https://github.com/free-audio/clap/archive/df8f16c69ba1c1a15fb105f0c5a2e5b9ac6be742.tar.gz", sha256 = "8d683a56092447b3be59e794e693dee61e2965fb4fbbeb2f97888389a6454818" },
+    { url = "https://github.com/free-audio/clap-helpers/archive/7b53a685e11465154b4ccba3065224dbcbf8a893.tar.gz", sha256 = "eaf5869b2b40dcfc71a1e3f73167a2255c2fc2d53f553f813b6c051e54df1374" },
+    # what the configure would download: CPM.cmake 0.40.2 (cmake/CPM.cmake, the checksum it expects) and Catch2
+    # 3.8.1 (cmake/Tests.cmake)
+    { url = "https://github.com/cpm-cmake/CPM.cmake/releases/download/v0.40.2/CPM.cmake", sha256 = "c8cdc32c03816538ce22781ed72964dc864b2a34a310d3b7104812a5ca2d835d", name = "CPM_0.40.2.cmake" },
+    { url = "https://github.com/catchorg/Catch2/archive/refs/tags/v3.8.1.tar.gz", sha256 = "18b3f70ac80fccc340d8c6ff0f339b2ae64944782f8d2fca2bd705cf47cadb79" },
+]
+
+setup = '''
+# the git submodules (empty directories in the tag archive) from their own archives, at the commits the tag records
+rm -rf JUCE cmake modules/clap-juce-extensions
+cp -a ../JUCE-9.0.3 JUCE
+cp -a ../cmake-includes-2ab99c7e1eab8d6c0889c862aba234fbadfeb4f8 cmake
+cp -a ../clap-juce-extensions-ea834dfd366ab2103b98e92eaacb581c69fc2e0b modules/clap-juce-extensions
+c=modules/clap-juce-extensions/clap-libs
+rm -rf "$c/clap" "$c/clap-helpers"
+cp -a ../clap-df8f16c69ba1c1a15fb105f0c5a2e5b9ac6be742 "$c/clap"
+cp -a ../clap-helpers-7b53a685e11465154b4ccba3065224dbcbf8a893 "$c/clap-helpers"
+test -f JUCE/CMakeLists.txt && test -f cmake/CPM.cmake && test -f cmake/Tests.cmake
+test -f "$c/clap/include/clap/clap.h" && test -f "$c/clap-helpers/CMakeLists.txt"
+
+# Fire's own JUCE patch (cmake-overrides/juce-9.0.3-callback-safety.patch: lifetime guards in Button, Component and
+# Slider callbacks). Upstream's CMake applies it at configure time with `git apply` inside the JUCE submodule, after
+# asking git that JUCE is at the pinned commit; the archive is no git checkout, so that step would stop the configure.
+# The same patch is applied here with patch(1) and the include that runs git is removed. The reverse dry run proves
+# the patch is in. (JuceWebpClang.cmake stays: it returns at once on anything but Windows.)
+p=cmake-overrides/juce-9.0.3-callback-safety.patch
+patch -p1 -d JUCE < "$p"
+patch -p1 -R --dry-run -s -d JUCE < "$p" > /dev/null
+sed -i '/^include("${CMAKE_CURRENT_SOURCE_DIR}\/cmake-overrides\/JuceCallbackSafety.cmake")$/d' CMakeLists.txt
+test -z "$(grep 'JuceCallbackSafety' CMakeLists.txt)"
+
+# LV2 as well: upstream's CMake builds AU and VST3 (+ CLAP), its Projucer project (Fire.jucer) AU, LV2 and VST3 with
+# the LV2 URI https://www.bluewingsmusic.com/fire. The CMake build gets LV2 with that same URI, so sessions made with
+# either build find the plugin. JUCE leaves AU out on Linux.
+sed -i -e 's/^set(FORMATS AU VST3)$/set(FORMATS AU VST3 LV2)/' \
+    -e 's|^    PLUGIN_CODE Fire$|&\n    LV2URI "https://www.bluewingsmusic.com/fire"|' CMakeLists.txt
+grep -q '^set(FORMATS AU VST3 LV2)$' CMakeLists.txt
+grep -q '^    LV2URI "https://www.bluewingsmusic.com/fire"$' CMakeLists.txt
+grep -q 'lv2Uri="https://www.bluewingsmusic.com/fire"' Fire.jucer
+
+# Offline configure. cmake/CPM.cmake downloads CPM 0.40.2 into build/cmake/ with an expected sha256; file(DOWNLOAD)
+# does not download when the file is there with that checksum, so the pinned copy is put there. Catch2 3.8.1 (what
+# cmake/Tests.cmake asks CPM for) comes from its source archive through CPM_Catch2_SOURCE; FETCHCONTENT_FULLY_DISCONNECTED
+# makes any other download an error instead of a network access. FIRE_INSTALL_PLUGINS=OFF: upstream's default for a
+# Release build copies the plugins into $HOME's plugin folders after the build (upstream's CI turns it off too).
+install -Dm644 /build/sources/CPM_0.40.2.cmake build/cmake/CPM_0.40.2.cmake
+%cmake -DFIRE_INSTALL_PLUGINS=OFF \
+    -DCPM_Catch2_SOURCE="$(cd ../Catch2-3.8.1 && pwd)" \
+    -DFETCHCONTENT_FULLY_DISCONNECTED=ON
+'''
+build = '''
+# the three plugins and upstream's CLAP smoke test; upstream's Catch2 suite (Tests, Benchmarks) is not built
+# (cf. NOTES.md: its editor tests need an X display and a window manager)
+cmake --build build --target Fire_VST3 Fire_LV2 Fire_CLAP FireClapSmoke
+'''
+check = '''
+# upstream's "CLAP load, audio and state roundtrip" test: loads the built Fire.clap through the CLAP API, runs audio
+# through it and restores its state into a fresh instance (no GUI on Linux)
+build/validation/FireClapSmoke build/Fire_artefacts/Release/CLAP/Fire.clap 2.1.1
+'''
+install = '''
+# JUCE's and clap-juce-extensions' plugin targets have no install rules: the artefacts are copied. The bundles keep
+# upstream's product name.
+a=build/Fire_artefacts/Release
+test -f $a/LV2/Fire.lv2/manifest.ttl && test -d $a/VST3/Fire.vst3 && test -f $a/CLAP/Fire.clap
+mkdir -p "$pkgdir/usr/lib/lv2" "$pkgdir/usr/lib/vst3"
+cp -R $a/LV2/Fire.lv2 "$pkgdir/usr/lib/lv2/"
+cp -R $a/VST3/Fire.vst3 "$pkgdir/usr/lib/vst3/"
+install -Dm755 $a/CLAP/Fire.clap "$pkgdir/usr/lib/clap/Fire.clap"
+# AppStream add-on: offered on the pages of the hosts that load LV2, VST3 or CLAP effects (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.Fire.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.Fire.metainfo.xml"
+d="$pkgdir/usr/share/doc/$name"
+install -Dm644 README.md "$d/README.md"
+# the user manuals in Markdown with their screenshots (README's links point into docs/manual); the release's PDFs are
+# made from these. authoring/ is upstream's PDF tooling.
+mkdir -p "$d/docs"
+cp -R docs/manual "$d/docs/"
+rm -rf "$d/docs/manual/authoring"
+test -f "$d/docs/manual/Fire-2.1-User-Manual.md"
+l="$pkgdir/usr/share/licenses/$name"
+install -Dm644 LICENSE.md "$l/LICENSE.md"
+# the artwork's licence (CC BY-NC-SA 4.0), shipped with it as upstream does
+install -Dm644 ART_LICENSE.md "$l/ART_LICENSE.md"
+install -Dm644 Source/DSP/Clouds/LICENCE "$l/Clouds-LICENCE"
+install -Dm644 modules/melatonin_inspector/LICENSE "$l/melatonin_inspector-LICENSE"
+j=JUCE/modules
+install -Dm644 JUCE/LICENSE.md "$l/JUCE-LICENSE.md"
+install -Dm644 $j/juce_audio_processors_headless/format_types/VST3_SDK/LICENSE.txt "$l/VST3_SDK-LICENSE.txt"
+install -Dm644 $j/juce_audio_processors_headless/format_types/LV2_SDK/lv2/COPYING "$l/LV2-COPYING"
+install -Dm644 $j/juce_graphics/image_formats/libwebp/COPYING "$l/libwebp-COPYING"
+install -Dm644 $j/juce_graphics/image_formats/pnglib/LICENSE "$l/libpng-LICENSE"
+install -Dm644 $j/juce_graphics/fonts/harfbuzz/COPYING "$l/harfbuzz-COPYING"
+install -Dm644 $j/juce_graphics/unicode/sheenbidi/LICENSE "$l/SheenBidi-LICENSE"
+install -Dm644 $j/juce_graphics/drawables/lunasvg/LICENSE "$l/lunasvg-LICENSE"
+install -Dm644 $j/juce_core/zip/zlib/LICENSE "$l/zlib-LICENSE"
+c=modules/clap-juce-extensions
+install -Dm644 "$c/LICENSE.md" "$l/clap-juce-extensions-LICENSE.md"
+install -Dm644 "$c/clap-libs/clap/LICENSE" "$l/clap-LICENSE"
+install -Dm644 "$c/clap-libs/clap-helpers/LICENSE" "$l/clap-helpers-LICENSE"
+'''
