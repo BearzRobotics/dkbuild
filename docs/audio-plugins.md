@@ -189,7 +189,7 @@ redistribution grant.
 | gearmulator | Osirus/OsTIrus/Vavra/Xenia (Virus, microQ, XT, Nord emulators), LV2/VST3/CLAP | https://github.com/dsp56300/gearmulator | GPL-3.0 | 2.2.32 2026-12-24 | decision: useless without firmware ROMs the user must supply | none |
 | firefly-synth | Firefly Synth, CLAP/VST3 | https://github.com/sjoerdvankreel/firefly-synth | GPL-3.0 | v1.9.9 2024-11-12 | to write; archived | none |
 | octasine | 4-operator FM synth (Rust), CLAP/VST2 | https://github.com/greatest-ape/OctaSine | AGPL-3.0 | v0.9.1 2024-07-03 | to write (vendored crates) | none |
-| onetrick-plugins | Punk Labs OneTrick BBoi/CHONK/Cryptid/Keys/Simian/Urchin (Rust, nih-plug), CLAP/VST3 | https://punklabs.com/ | GPL-3.0-or-later | v1.0.0 source zips (2024-11) | to write (vendored crates, pinned toolchain file) | none |
+| onetrick-plugins | Punk Labs OneTrick BBoi/CHONK/Cryptid/Keys/Simian/Urchin (Rust, nih-plug), CLAP/VST3 | https://punklabs.com/ | GPL-3.0-or-later | v1.0.0 source zips (2024-11) | written (SIMIAN 1.1.0 left out: SIMIAN2 replaces it) | none |
 | bharvestr | sjaehn granular synth, LV2 | https://github.com/sjaehn/BHarvestr | GPL-3.0 | no releases — snapshot only (2021-05) | snapshot-only: needs opt-in | none |
 | triceratops | polyphonic subtractive synth, LV2 | https://github.com/thunderox/triceratops | GPL-3.0 | no releases — snapshot only (2026-10) | snapshot-only: needs opt-in | none |
 | sorcer | OpenAV wavetable synth, LV2 | https://github.com/openAVproductions/openAV-Sorcer | GPL-3.0 | release-1.1.3 2016-12-24 | to write; unmaintained | ntk |
@@ -266,7 +266,7 @@ redistribution grant.
 | mod-hvcc-plugins | MOD's Pure Data effects, LV2 | https://github.com/mod-audio/hvcc-plugins | ISC | no releases — snapshot only (2026-12) | snapshot-only: needs opt-in | hvcc (if not pre-generated) |
 | remaincalm-dpfports | remaincalm effects on DPF, LV2 | https://github.com/remaincalm/dpfports | LGPL-3.0 | no releases — snapshot only (2021-02) | snapshot-only: needs opt-in | none |
 | plujain-plugins | Houston4444 MOD-oriented effects, LV2 | https://github.com/Houston4444/plujain-plugins | GPL-2.0 | no releases — snapshot only (2018-07) | snapshot-only: needs opt-in | none |
-| nih-plug-plugins | robbert-vdh: Spectral Compressor, Diopser, Crisp, Puberty Simulator, Safety Limiter, Buffr Glitch, Soft Vacuum, Loudness War Winner; VST3/CLAP (Rust) | https://github.com/robbert-vdh/nih-plug | GPL-3.0-or-later (framework ISC) | spectral-compressor-0.4.3 2023-03-31, buffr-glitch-0.2.0 2023-01-17; the rest untagged | to write (the two tagged); the rest snapshot-only: needs opt-in | none |
+| nih-plug-plugins | robbert-vdh: Spectral Compressor, Diopser, Crisp, Puberty Simulator, Safety Limiter, Buffr Glitch, Soft Vacuum, Loudness War Winner; VST3/CLAP (Rust) | https://github.com/robbert-vdh/nih-plug | GPL-3.0-or-later (framework ISC) | spectral-compressor-0.4.3 2023-03-31, buffr-glitch-0.2.0 2023-01-17; the rest untagged | written (the two tagged; the rest as snapshots of master de42101, opted in) | none |
 | dsp | bmc0 dsp: CLI effects processor with a LADSPA frontend | https://github.com/bmc0/dsp | ISC | v2.0 2025-04-15 | to write | none |
 
 ### Dynamics (compressors, limiters, gates, loudness)

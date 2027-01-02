@@ -11,7 +11,8 @@ standalone.
 The nih-plug repository at the tag `spectral-compressor-0.4.3` (2023-03-31, plugins/spectral_compressor/CHANGELOG.md).
 The framework and all its plugins share one workspace and one Cargo.lock. Only two nih-plug plugins have release tags:
 this one and buffr-glitch 0.2.0. The others (Diopser, Crisp, Crossover, Loudness War Winner, Puberty Simulator, Safety
-Limiter, Soft Vacuum) have none and are not packaged (releases only).
+Limiter, Soft Vacuum) have none: they are packaged as
+snapshots of one master commit (opted in), diopser, crisp, crossover and the rest.
 
 ## Build
 

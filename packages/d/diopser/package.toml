@@ -1,0 +1,73 @@
+# cf. NOTES.md
+name = "diopser"
+version = "0_git20260903"
+release = 1
+summary = "Diopser: phase rotation around a frequency, for transients and laser sounds (VST3, CLAP)"
+license = "GPL-3.0-or-later AND ISC AND MIT AND (MIT OR Apache-2.0) AND Apache-2.0 AND BSD-3-Clause AND Zlib AND OFL-1.1"
+homepage = "https://github.com/robbert-vdh/nih-plug/tree/master/plugins/diopser"
+hostdeps = ["rust", "pkgconf"]
+# the editor (VIZIA on baseview): X11 window and OpenGL context (x11: xlib, xlib_xcb; x11rb: libxcb; GLX)
+builddeps = ["libglvnd-devel", "libx11-devel", "libxcb-devel"]
+# the editor draws with OpenGL (femtovg through GLX): a GL driver
+rundeps = ["mesa"]
+# files/Cargo.lock: the snapshot's lock pruned to the trimmed workspace, with the one baseview of the patch
+# (cf. NOTES.md); cargolock=. puts it in place of upstream's before vendoring
+# workspace-members.patch: the workspace keeps only the framework, nih_plug_vizia and this plugin, and every baseview
+# of the RustAudio git source is [patch]ed to vendor/baseview: nih_plug and nih_plug_vizia pin two baseview commits of
+# the same version, which `cargo vendor` refuses (cf. NOTES.md)
+patches = ["workspace-members.patch"]
+options = ["cargodeps", "cargolock=.",
+    "cargopath=vendor/baseview=abd386629a0d527c9e4cf64f824311af310cba85ad269c7c6b045d2612cf73b2"]
+
+source = [
+    # the nih-plug repository at master commit de42101 (2026-09-03, the newest), a git snapshot, not a release: opted
+    # in by the maintainer (2027-01-01, all snapshot-only plugins of docs/audio-plugins.md). The plugin has no release
+    # tag. The framework and all its plugins share one workspace; the seven untagged plugins share this one source.
+    { url = "https://github.com/robbert-vdh/nih-plug/archive/de421011f41a6d10fc8c7a6084e4f4dee0143683.tar.gz", sha256 = "3468fa13584a93535baad50efe993706d93dafb83cbf392421ddf3e231e37392" },
+    # baseview 579130e (2024-05-22), the revision nih_plug pins, laid in vendor/baseview for every baseview user
+    # (workspace-members.patch); baseview has no releases
+    { url = "https://github.com/RustAudio/baseview/archive/579130ecb4f9f315ae52190af42f0ea46aeaa4a2.tar.gz", sha256 = "abd386629a0d527c9e4cf64f824311af310cba85ad269c7c6b045d2612cf73b2", unpack = false, name = "baseview.tar.gz" },
+]
+
+environment = '''
+export CARGO_HOME=/tmp/cargo-home CARGO_NET_OFFLINE=true
+# the plugin needs std::simd (its default "simd" feature, nightly-only feature(portable_simd); without it
+# src/lib.rs stops with compile_error!): the stable compiler accepts it with RUSTC_BOOTSTRAP (cf. NOTES.md)
+export RUSTC_BOOTSTRAP=1
+'''
+setup = '''
+# (unlike the tagged plugins' recipes, no .cargo/config to remove: master names it .cargo/config.toml, and the
+# fetch's .cargo/config.toml keeps its xtask alias beside the vendored sources)
+grep -q '^directory = "vendor"$' .cargo/config.toml
+# the patch: only the framework and this plugin are workspace members
+test -z "$(grep -e '"nih_plug_egui"' -e '"plugins/spectral_compressor"' Cargo.toml)"
+grep -q '^baseview = { path = "vendor/baseview" }$' Cargo.toml
+'''
+# Upstream's build (the plugin's README): nih-plug's bundler, the workspace's xtask. It runs `cargo build` with the
+# arguments after the package (so --frozen/--offline reach it) and puts the VST3 bundle and the CLAP file into
+# target/bundled, named after bundler.toml.
+build = '''
+cargo run --release --frozen --offline -j $jobs -p xtask -- bundle diopser --release --frozen --offline -j $jobs
+'''
+# the plugin has no tests of its own; the framework's unit tests (parameters, smoothing, buffers, MIDI, VST3 helpers)
+check = '''
+cargo test --release --frozen --offline -j $jobs -p nih_plug --lib
+'''
+install = '''
+n="Diopser"
+test -f "target/bundled/$n.vst3/Contents/x86_64-linux/$n.so"
+test -f "target/bundled/$n.clap"
+mkdir -p "$pkgdir/usr/lib/vst3"
+cp -R "target/bundled/$n.vst3" "$pkgdir/usr/lib/vst3/"
+install -Dm755 "target/bundled/$n.clap" "$pkgdir/usr/lib/clap/$n.clap"
+# AppStream add-on: offered on the pages of the hosts that load its VST3/CLAP plugin (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.Diopser.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.Diopser.metainfo.xml"
+d="$pkgdir/usr/share/doc/diopser"
+install -Dm644 plugins/diopser/README.md "$d/README.md"
+install -Dm644 plugins/diopser/CHANGELOG.md "$d/CHANGELOG.md"
+l="$pkgdir/usr/share/licenses/diopser"
+install -Dm644 plugins/diopser/COPYING "$l/COPYING"
+install -Dm644 LICENSE "$l/nih-plug-LICENSE"
+# the Noto Sans fonts the editor embeds (nih_plug_assets, vendored)
+install -Dm644 vendor/nih_plug_assets/assets/noto-sans/LICENSE "$l/NotoSans-LICENSE"
+'''

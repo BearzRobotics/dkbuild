@@ -10,7 +10,8 @@ generic parameter view). Built here: the VST3 plugin (`/usr/lib/vst3/Buffr Glitc
 The nih-plug repository at the tag `buffr-glitch-0.2.0` (2023-01-17, plugins/buffr_glitch/CHANGELOG.md). The framework
 and all its plugins share one workspace and one Cargo.lock. Only two nih-plug plugins have release tags: this one and
 spectral-compressor 0.4.3. The others (Diopser, Crisp, Crossover, Loudness War Winner, Puberty Simulator, Safety
-Limiter, Soft Vacuum) have none and are not packaged (releases only).
+Limiter, Soft Vacuum) have none: they are packaged as
+snapshots of one master commit (opted in), diopser, crisp, crossover and the rest.
 
 ## Build
 

@@ -1,0 +1,61 @@
+# cf. NOTES.md
+name = "crossover"
+version = "0_git20260903"
+release = 1
+summary = "Crossover: splits a signal into two to five bands on auxiliary outputs (VST3, CLAP)"
+license = "GPL-3.0-or-later AND ISC AND MIT AND (MIT OR Apache-2.0) AND Apache-2.0 AND BSD-3-Clause AND Zlib"
+homepage = "https://github.com/robbert-vdh/nih-plug/tree/master/plugins/crossover"
+hostdeps = ["rust", "pkgconf"]
+# no editor (the host draws the parameters) and no native libraries
+# files/Cargo.lock: the snapshot's lock pruned to the trimmed workspace (cf. NOTES.md); cargolock=. puts it in
+# place of upstream's before vendoring
+# workspace-members.patch: the workspace keeps only the framework and this plugin; the other members pin four
+# different baseview commits of the same version, which `cargo vendor` refuses (cf. NOTES.md)
+patches = ["workspace-members.patch"]
+options = ["cargodeps", "cargolock=."]
+
+source = [
+    # the nih-plug repository at master commit de42101 (2026-09-03, the newest), a git snapshot, not a release: opted
+    # in by the maintainer (2027-01-01, all snapshot-only plugins of docs/audio-plugins.md). The plugin has no release
+    # tag. The framework and all its plugins share one workspace; the seven untagged plugins share this one source.
+    { url = "https://github.com/robbert-vdh/nih-plug/archive/de421011f41a6d10fc8c7a6084e4f4dee0143683.tar.gz", sha256 = "3468fa13584a93535baad50efe993706d93dafb83cbf392421ddf3e231e37392" },
+]
+
+environment = '''
+export CARGO_HOME=/tmp/cargo-home CARGO_NET_OFFLINE=true
+# the plugin needs std::simd (its default "simd" feature, nightly-only feature(portable_simd); without it
+# src/lib.rs stops with compile_error!): the stable compiler accepts it with RUSTC_BOOTSTRAP (cf. NOTES.md)
+export RUSTC_BOOTSTRAP=1
+'''
+setup = '''
+# (unlike the tagged plugins' recipes, no .cargo/config to remove: master names it .cargo/config.toml, and the
+# fetch's .cargo/config.toml keeps its xtask alias beside the vendored sources)
+grep -q '^directory = "vendor"$' .cargo/config.toml
+# the patch: only the framework and this plugin are workspace members
+test -z "$(grep -e '"nih_plug_egui"' -e '"plugins/spectral_compressor"' Cargo.toml)"
+'''
+# Upstream's build (the plugin's README): nih-plug's bundler, the workspace's xtask. It runs `cargo build` with the
+# arguments after the package (so --frozen/--offline reach it) and puts the VST3 bundle and the CLAP file into
+# target/bundled, named after bundler.toml.
+build = '''
+cargo run --release --frozen --offline -j $jobs -p xtask -- bundle crossover --release --frozen --offline -j $jobs
+'''
+# the plugin has no tests of its own; the framework's unit tests (parameters, smoothing, buffers, MIDI, VST3 helpers)
+check = '''
+cargo test --release --frozen --offline -j $jobs -p nih_plug --lib
+'''
+install = '''
+n="Crossover"
+test -f "target/bundled/$n.vst3/Contents/x86_64-linux/$n.so"
+test -f "target/bundled/$n.clap"
+mkdir -p "$pkgdir/usr/lib/vst3"
+cp -R "target/bundled/$n.vst3" "$pkgdir/usr/lib/vst3/"
+install -Dm755 "target/bundled/$n.clap" "$pkgdir/usr/lib/clap/$n.clap"
+# AppStream add-on: offered on the pages of the hosts that load its VST3/CLAP plugin (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.Crossover.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.Crossover.metainfo.xml"
+d="$pkgdir/usr/share/doc/crossover"
+install -Dm644 plugins/crossover/README.md "$d/README.md"
+l="$pkgdir/usr/share/licenses/crossover"
+install -Dm644 plugins/crossover/COPYING "$l/COPYING"
+install -Dm644 LICENSE "$l/nih-plug-LICENSE"
+'''
