@@ -1,0 +1,149 @@
+FenrirOS: SooperLooper's OSC servers (the engine in control_osc.cpp, the GUI's
+reply server in gui/loop_control.cpp, slconsole) act only on messages from
+this machine, unless SOOPERLOOPER_OSC_ALLOW_REMOTE=1 (cf. NOTES.md, Network).
+
+--- a/src/control_osc.cpp
++++ b/src/control_osc.cpp
+@@ -36,6 +36,7 @@
+ #include "version.h"
+ 
+ #include <lo/lo.h>
++#include "fenriros_local_osc.h" /* FenrirOS: OSC from this machine only */
+ #include <sigc++/sigc++.h>
+ using namespace sigc;
+ 
+--- a/src/fenriros_local_osc.h
++++ b/src/fenriros_local_osc.h
+@@ -0,0 +1,112 @@
++/* FenrirOS: OSC from this machine only.
++ *
++ * liblo's UDP server listens on every interface, and SooperLooper's OSC has
++ * no authentication: a message from the network could load sessions, save
++ * loops to any path the user can write, or quit the engine. Every method is
++ * registered through a wrapper that drops a message unless it comes from an
++ * address of this machine (loopback, or an address a socket can be bound to
++ * here; Linux drops packets from outside that claim a local source address).
++ * SOOPERLOOPER_OSC_ALLOW_REMOTE=1 in the environment lets network messages
++ * in again, as upstream does (a GUI on another machine, slgui -H).
++ *
++ * Each method is wrapped (not one catch-all handler first), because liblo
++ * keeps dispatching a message whose path holds a pattern even when a
++ * handler returns 0.
++ */
++#ifndef FENRIROS_LOCAL_OSC_H
++#define FENRIROS_LOCAL_OSC_H
++
++#include <lo/lo.h>
++#include <arpa/inet.h>
++#include <netinet/in.h>
++#include <stdlib.h>
++#include <string.h>
++#include <sys/socket.h>
++#include <unistd.h>
++
++typedef struct {
++    lo_method_handler handler;
++    void *user_data;
++} fenriros_osc_method;
++
++static int __attribute__((unused))
++fenriros_osc_source_is_local ( lo_message msg )
++{
++    const char *env = getenv( "SOOPERLOOPER_OSC_ALLOW_REMOTE" );
++    if ( env && !strcmp( env, "1" ) )
++        return 1;
++
++    lo_address src = lo_message_get_source( msg );
++    const char *host = src ? lo_address_get_hostname( src ) : NULL;
++    if ( !host )
++        return 0;
++
++    struct sockaddr_in a4;
++    struct sockaddr_in6 a6;
++    memset( &a4, 0, sizeof a4 );
++    memset( &a6, 0, sizeof a6 );
++    a4.sin_family = AF_INET;
++    a6.sin6_family = AF_INET6;
++
++    int fd = -1;
++    int local = 0;
++    /* an IPv4 address on liblo's dual-stack socket reads ::ffff:a.b.c.d */
++    const char *v4 = strncmp( host, "::ffff:", 7 ) ? host : host + 7;
++    if ( inet_pton( AF_INET, v4, &a4.sin_addr ) == 1 ) {
++        if ( ( ntohl( a4.sin_addr.s_addr ) >> 24 ) == 127 )
++            return 1;
++        fd = socket( AF_INET, SOCK_DGRAM, 0 );
++        local = fd >= 0 && bind( fd, (struct sockaddr *) &a4, sizeof a4 ) == 0;
++    } else if ( inet_pton( AF_INET6, host, &a6.sin6_addr ) == 1 ) {
++        if ( IN6_IS_ADDR_LOOPBACK( &a6.sin6_addr ) )
++            return 1;
++        fd = socket( AF_INET6, SOCK_DGRAM, 0 );
++        local = fd >= 0 && bind( fd, (struct sockaddr *) &a6, sizeof a6 ) == 0;
++    }
++    if ( fd >= 0 )
++        close( fd );
++    return local;
++}
++
++static int __attribute__((unused))
++fenriros_osc_local_only ( const char *path, const char *types, lo_arg **argv,
++                          int argc, lo_message msg, void *user_data )
++{
++    fenriros_osc_method *m = (fenriros_osc_method *) user_data;
++    if ( !fenriros_osc_source_is_local( msg ) )
++        return 0;
++    return m->handler( path, types, argv, argc, msg, m->user_data );
++}
++
++static fenriros_osc_method * __attribute__((unused))
++fenriros_osc_wrap ( lo_method_handler handler, void *user_data )
++{
++    fenriros_osc_method *m = (fenriros_osc_method *) malloc( sizeof *m );
++    if ( !m )
++        abort();
++    m->handler = handler;
++    m->user_data = user_data;
++    return m;
++}
++
++static lo_method __attribute__((unused))
++fenriros_lo_server_add_method ( lo_server s, const char *path, const char *typespec,
++                                lo_method_handler h, void *user_data )
++{
++    return lo_server_add_method( s, path, typespec, fenriros_osc_local_only,
++                                 fenriros_osc_wrap( h, user_data ) );
++}
++
++static lo_method __attribute__((unused))
++fenriros_lo_server_thread_add_method ( lo_server_thread st, const char *path,
++                                       const char *typespec, lo_method_handler h,
++                                       void *user_data )
++{
++    return lo_server_thread_add_method( st, path, typespec, fenriros_osc_local_only,
++                                        fenriros_osc_wrap( h, user_data ) );
++}
++
++#define lo_server_add_method fenriros_lo_server_add_method
++#define lo_server_thread_add_method fenriros_lo_server_thread_add_method
++
++#endif
+--- a/src/gui/loop_control.cpp
++++ b/src/gui/loop_control.cpp
+@@ -21,6 +21,7 @@
+ #include <iostream>
+ #include <cerrno>
+ #include "loop_control.hpp"
++#include "../fenriros_local_osc.h" /* FenrirOS: OSC from this machine only */
+ 
+ #include <wx/filename.h>
+ 
+--- a/src/slconsole.cpp
++++ b/src/slconsole.cpp
+@@ -30,6 +30,7 @@
+ #include <string>
+ 
+ #include <lo/lo.h>
++#include "fenriros_local_osc.h" /* FenrirOS: OSC from this machine only */
+ 
+ using namespace std;
+ 

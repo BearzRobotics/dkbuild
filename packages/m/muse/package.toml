@@ -1,0 +1,80 @@
+# cf. NOTES.md
+name = "muse"
+version = "5.0.0"
+release = 1
+summary = "MIDI/audio sequencer and recorder (DAW) for JACK, ALSA and RtAudio, hosting LV2, DSSI, LADSPA and VST2 plugins"
+license = "GPL-2.0-or-later AND GPL-3.0-or-later AND (Zlib OR BSL-1.0) AND LicenseRef-Public-Domain"
+homepage = "https://muse-sequencer.github.io/"
+# extra-cmake-modules: CheckAtomic; qt6-qttools: lrelease for the translations, uic
+hostdeps = ["cmake", "extra-cmake-modules", "ninja", "pkgconf", "qt6-qttools"]
+# pipewire-devel: PipeWire's jack.pc and libjack; gtk+2-devel and gtkmm2.4-devel: LV2 plugin UIs made with GTK2;
+# python-devel: the Python control bridge (cf. NOTES.md, Network)
+builddeps = ["alsa-lib-devel", "dssi-devel", "fluidsynth-devel", "gtk+2-devel", "gtkmm2.4-devel",
+    "ladspa-sdk-devel", "libinstpatch-devel", "liblo-devel", "libsamplerate-devel", "libsndfile-devel", "lilv-devel",
+    "lrdf-devel", "lv2-devel", "pipewire-devel", "python-devel", "qt6-qtbase-devel", "qt6-qtsvg-devel",
+    "qt6-qttools-devel", "rtaudio-devel", "rubberband-devel", "serd-devel", "sord-devel"]
+# no test suite upstream
+options = ["!check"]
+# local-osc.patch: the DSSI OSC server acts only on messages from this machine; jack-physical-ports.patch: the
+# templates' "system:playback_N" routes find the physical playback ports under PipeWire (cf. NOTES.md)
+patches = ["local-osc.patch", "jack-physical-ports.patch"]
+
+source = [
+    { url = "https://github.com/muse-sequencer/muse/releases/download/5.0.0/muse-5.0.tar.gz", sha256 = "42ffe40c48a42e6dae8ae99784a96f3815d498514f8cfc98a1ae7d1eeec5fa8d" },
+]
+
+setup = '''
+grep -q '^#include "fenriros_local_osc.h"' muse/osc.cpp
+grep -q 'sscanf(name, "system:playback_%d", &n)' muse/driver/jack.cpp
+# Upstream's defaults, named so they are visible: ALSA MIDI, RtAudio, OSC and DSSI, LADSPA with lrdf, LV2 with
+# GTK2 plugin UIs, native VST2 (the VeSTige header), FluidSynth, RubberBand, MIDNAM, libinstpatch and the Python
+# bridge. Left off, with reasons (cf. NOTES.md): LASH (not packaged, unmaintained; MusE has no NSM), Wayland (upstream:
+# "NOT RECOMMENDED"; MusE runs through XWayland as upstream intends, its plugin UIs need X11).
+%cmake \
+    -DENABLE_ALSA=ON \
+    -DENABLE_RTAUDIO=ON \
+    -DENABLE_OSC=ON \
+    -DENABLE_DSSI=ON \
+    -DENABLE_LRDF=ON \
+    -DENABLE_LV2=ON \
+    -DENABLE_LV2_GTK2=ON \
+    -DENABLE_VST_NATIVE=ON \
+    -DENABLE_VST_VESTIGE=ON \
+    -DENABLE_FLUID=ON \
+    -DENABLE_RUBBERBAND=ON \
+    -DENABLE_MIDNAM=ON \
+    -DENABLE_INSTPATCH=ON \
+    -DENABLE_PYTHON=ON \
+    -DENABLE_LASH=OFF \
+    -DENABLE_WAYLAND=OFF
+# CMake turns a part off with only a message when its library is missing: every one must be on.
+for d in ALSA_SUPPORT HAVE_RTAUDIO OSC_SUPPORT DSSI_SUPPORT HAVE_LRDF LV2_SUPPORT HAVE_GTK2 VST_NATIVE_SUPPORT \
+    VST_VESTIGE_SUPPORT RUBBERBAND_SUPPORT MIDNAM_SUPPORT HAVE_INSTPATCH PYTHON_SUPPORT; do
+    grep -q "^#define $d\$" build/config.h
+done
+# FluidSynth has no config.h define: its synth module is built only when fluidsynth was found
+grep -q 'fluid_synth' build/build.ninja
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+%cmake_install
+test -x "$pkgdir/usr/bin/muse5"
+test -x "$pkgdir/usr/bin/grepmidi5"
+test -d "$pkgdir/usr/lib/muse-5.0/synthi"
+ls "$pkgdir/usr/lib/muse-5.0/synthi/" | grep -q fluid_synth
+test -f "$pkgdir/usr/share/metainfo/io.github.muse_sequencer.Muse.appdata.xml"
+f="$pkgdir/usr/share/applications/io.github.muse_sequencer.Muse.desktop"
+# Upstream's MimeType ends with application/xml: MusE would be offered (and could become the default) for every XML
+# file. Its own songs are application/x-muse (muse.xml) and MIDI files audio/midi; application/xml is removed.
+grep -q '^MimeType=audio/midi;application/x-muse;application/xml;$' "$f"
+sed -i 's|^MimeType=audio/midi;application/x-muse;application/xml;$|MimeType=audio/midi;application/x-muse;|' "$f"
+grep -q '^MimeType=audio/midi;application/x-muse;$' "$f"
+# Search words for the software centre (dkde matches desktop Keywords, dkde issue #4): upstream's
+# (audio;sound;jackd;DAW;multitrack;...) do not say it records, sequences and mixes music.
+sed -i -e '/^Keywords=/s/[^;]$/&;/' -e '/^Keywords=/s/$/sequencer;recording;music;studio;mixer;synthesizer;/' "$f"
+grep -q '^Keywords=.*;sequencer;recording;music;studio;mixer;synthesizer;$' "$f"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/muse/COPYING"
+install -Dm644 libdivide_LICENSE "$pkgdir/usr/share/licenses/muse/libdivide_LICENSE"
+'''

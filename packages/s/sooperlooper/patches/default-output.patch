@@ -1,0 +1,61 @@
+FenrirOS: after JACK is activated, the engine connects common_out_1/2 to the
+first two physical playback ports (the default output under PipeWire), unless
+they are connected already or it runs in an NSM session. Inputs are never
+connected (cf. NOTES.md, Default audio).
+
+--- a/src/jack_audio_driver.cpp
++++ b/src/jack_audio_driver.cpp
+@@ -23,6 +23,7 @@
+ #include <jack/jack.h>
+ 
+ #include "jack_audio_driver.hpp"
++#include <cstdlib> /* FenrirOS: getenv() */
+ #include "engine.hpp"
+ 
+ using namespace SooperLooper;
+@@ -71,6 +72,37 @@
+ 	return true;
+ }
+ 
++/* FenrirOS: the common outputs go to the first two physical playback ports
++ * (under PipeWire, the desktop's default output), found by their flags,
++ * never by system:* names. A port already connected is left alone, and
++ * nothing is connected in an NSM session (NSM_URL set), which restores its
++ * own connections. The inputs are never connected: the looper would pass a
++ * microphone straight to the speakers. */
++static void
++fenriros_connect_default_playback (jack_client_t * jack)
++{
++	if (getenv ("NSM_URL")) {
++		return;
++	}
++	const char ** play = jack_get_ports (jack, NULL, JACK_DEFAULT_AUDIO_TYPE,
++					     JackPortIsPhysical | JackPortIsInput);
++	if (!play) {
++		return;
++	}
++	const std::string client = jack_get_client_name (jack);
++	for (int i = 0; i < 2; ++i) {
++		const std::string name = client + ":common_out_" + std::to_string (i + 1);
++		jack_port_t * port = jack_port_by_name (jack, name.c_str());
++		if (!port || jack_port_connected (port)) {
++			continue;
++		}
++		/* a mono device: both outputs to its one port */
++		const char * dest = (i == 1 && play[1]) ? play[1] : play[0];
++		jack_connect (jack, jack_port_name (port), dest);
++	}
++	jack_free (play);
++}
++
+ bool
+ JackAudioDriver::activate()
+ {
+@@ -79,6 +111,7 @@
+ 			cerr << "cannot activate JACK" << endl;
+ 			return false;
+ 		}
++		fenriros_connect_default_playback (_jack); /* FenrirOS: default output */
+ 		return true;
+ 	}
+ 

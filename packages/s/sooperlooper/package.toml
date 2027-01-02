@@ -1,0 +1,76 @@
+# cf. NOTES.md
+name = "sooperlooper"
+version = "1.7.9"
+release = 1
+summary = "Live looping sampler (engine, wxWidgets GUI slgui and slconsole), controlled by OSC and MIDI"
+license = "GPL-2.0-or-later"
+homepage = "https://sonosaurus.com/sooperlooper/"
+# which: autogen.sh checks its tools with it; gettext and gettext-devel (autopoint): it asks for both
+hostdeps = ["autoconf", "automake", "gettext", "gettext-devel", "libtool", "pkgconf", "which"]
+# pipewire-devel: PipeWire's jack.pc and libjack; wxwidgets-devel: wx-config and the headers (GTK 3)
+# musl-fts-devel: libs/pbd/ftw.cc includes fts.h, which musl has not (the object is unused, so nothing links libfts)
+builddeps = ["alsa-lib-devel", "fftw-devel", "liblo-devel", "libsamplerate-devel", "libsigc++2-devel",
+    "libsndfile-devel", "libxml2-devel", "musl-fts-devel", "ncurses-devel", "pipewire-devel", "rubberband-devel",
+    "wxwidgets-devel"]
+# no test suite upstream
+options = ["!check"]
+patches = ["local-osc.patch", "default-output.patch"]
+
+source = [
+    { url = "https://github.com/essej/sooperlooper/archive/refs/tags/v1.7.9.tar.gz", sha256 = "7d8f57a325bf2d1ead680c83f1d23e35a4ec748e81e7f962d02a7fa35f7da9f6" },
+]
+
+setup = '''
+# the patches (cf. NOTES.md): every OSC server goes through the local-only wrapper; the engine connects its
+# common outputs (never its inputs) to the physical playback ports
+grep -q 'SOOPERLOOPER_OSC_ALLOW_REMOTE' src/fenriros_local_osc.h
+grep -q '#include "fenriros_local_osc.h"' src/control_osc.cpp
+grep -q '#include "fenriros_local_osc.h"' src/slconsole.cpp
+grep -q '#include "../fenriros_local_osc.h"' src/gui/loop_control.cpp
+test -z "$(grep -rl -e 'lo_server_add_method' -e 'lo_server_thread_add_method' --include='*.cpp' --include='*.cc' src libs | grep -v -e src/control_osc.cpp -e src/slconsole.cpp -e src/gui/loop_control.cpp)"
+grep -q 'fenriros_connect_default_playback (_jack);' src/jack_audio_driver.cpp
+grep -q 'JackPortIsPhysical | JackPortIsInput' src/jack_audio_driver.cpp
+test -z "$(grep -n -e 'JackPortIsPhysical | JackPortIsOutput' -e '"system:' src/jack_audio_driver.cpp)"
+# liblo (0.36) declares lo_message as a pointer to an opaque struct; the OSC handlers took `void *data` in its place,
+# which C++ does not convert to lo_method_handler: they take `lo_message data`, as the type says
+sed -i 's/void \*data, void \*user_data/lo_message data, void *user_data/' src/control_osc.hpp src/control_osc.cpp \
+    src/gui/loop_control.hpp src/gui/loop_control.cpp src/slconsole.cpp
+test -z "$(grep -rn 'void \*data, void \*user_data' src)"
+grep -q 'lo_message data, void \*user_data' src/control_osc.hpp
+# libc++ does not bring these in through other headers as libstdc++ does: xml++.cc calls free() (<cstdlib>), the
+# GUI's loop_control.cpp starts its OSC thread with pthread_create() (<pthread.h>)
+sed -i 's|^#include <pbd/xml++.h>$|&\n#include <cstdlib> /* FenrirOS: free(), with libc++ */|' libs/pbd/xml++.cc
+grep -q '^#include <cstdlib> /\* FenrirOS' libs/pbd/xml++.cc
+sed -i 's|^#include <cerrno>$|&\n#include <pthread.h> /* FenrirOS: pthread_create(), with libc++ */|' src/gui/loop_control.cpp
+grep -q '^#include <pthread.h> /\* FenrirOS' src/gui/loop_control.cpp
+# The tag archive has no configure: upstream's autogen.sh makes it (with the AM_OPT_FLAGS and build-environment
+# macros it writes to aclocal/), for the libraries under libs/ too. It sets CC=gcc only when CC is empty.
+sh ./autogen.sh
+test -x configure
+test -x libs/pbd/configure
+%configure --with-gui
+grep -q '^#define WITH_ALSA 1' config.h
+grep -q '^SL_DIRS = . gui' src/Makefile
+'''
+build = '''
+%make
+'''
+install = '''
+%make_install
+for p in sooperlooper slgui slconsole slregister; do
+    test -x "$pkgdir/usr/bin/$p"
+done
+test -f "$pkgdir/usr/share/sooperlooper/presets/midiwizard.slb"
+# Inert (servers ship inert): the engine runs only when the user starts it (slgui starts it for them); no service.
+test ! -e "$pkgdir/usr/lib/dinit.d"
+# Upstream installs no desktop entry: ours starts slgui (which starts the engine), with search words for the software
+# centre (dkde matches desktop Keywords, dkde issue #4). Icon: the theme's loop symbol (upstream has only a
+# favicon and a macOS .icns).
+install -Dm644 "$pkgfiles/sooperlooper.desktop" "$pkgdir/usr/share/applications/sooperlooper.desktop"
+install -d "$pkgdir/usr/share/doc/sooperlooper"
+cp -R doc/html "$pkgdir/usr/share/doc/sooperlooper/html"
+test -f "$pkgdir/usr/share/doc/sooperlooper/html/index.html"
+install -Dm644 README.md "$pkgdir/usr/share/doc/sooperlooper/README.md"
+install -Dm644 OSC "$pkgdir/usr/share/doc/sooperlooper/OSC"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/sooperlooper/COPYING"
+'''

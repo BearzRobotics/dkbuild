@@ -1,0 +1,73 @@
+# cf. NOTES.md
+name = "jacktrip"
+version = "3.0.1"
+release = 1
+summary = "Low-latency uncompressed audio over the network, for rehearsing and playing together remotely (JACK, RtAudio, Qt)"
+license = "MIT AND GPL-3.0-or-later AND LGPL-2.1-or-later AND GPL-2.0-or-later AND BSL-1.0"
+homepage = "https://jacktrip.github.io/jacktrip/"
+# python, python-pyyaml, python-jinja2: linux/add_changelog_to_metainfo.py writes the AppStream releases from
+# releases/; help2man: the man page, from `jacktrip --help` (no display needed)
+hostdeps = ["help2man", "meson", "ninja", "pkgconf", "python", "python-jinja2", "python-pyyaml", "qt6-qttools"]
+# pipewire-devel: PipeWire's jack.pc and libjack
+builddeps = ["libsamplerate-devel", "pipewire-devel", "qt6-qtbase-devel", "rtaudio-devel"]
+# tests/ are manual programs meson does not build
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/jacktrip/jacktrip/archive/refs/tags/v3.0.1.tar.gz", sha256 = "fab31a8d96c89702252f3436bdc4d8d27a23226b0af2a20e133f55f52ded904d" },
+]
+
+setup = '''
+# The classic interface, the command line, JACK and RtAudio backends, OSC (the hub server's, bound to localhost by
+# upstream), feedback detection. Left out, with reasons (cf. NOTES.md): Virtual Studio (-Dnovs: a client for
+# JackTrip Labs' hosted service, behind an account on their servers), the updater (upstream turns it off on Linux),
+# WebRTC and WebTransport for browser clients of a hub server (upstream's default is off; libdatachannel and msquic
+# are not packaged). buildinfo names the version, as git describe would in a checkout.
+%meson \
+    -Dqtversion=6 \
+    -Dnogui=false \
+    -Dnoclassic=false \
+    -Dnovs=true \
+    -Dnoupdater=true \
+    -Dnooscpp=false \
+    -Dnofeedback=false \
+    -Djack=enabled \
+    -Drtaudio=enabled \
+    -Dlibsamplerate=enabled \
+    -Dweakjack=false \
+    -Dlibdatachannel=disabled \
+    -Dmsquic=disabled \
+    -Dbuildinfo=v3.0.1
+'''
+build = '''
+%meson_build
+'''
+install = '''
+%meson_install
+test -x "$pkgdir/usr/bin/jacktrip"
+test -f "$pkgdir/usr/share/metainfo/org.jacktrip.JackTrip.metainfo.xml"
+test -f "$pkgdir/usr/share/icons/hicolor/scalable/apps/org.jacktrip.JackTrip.svg"
+ls "$pkgdir/usr/share/man/man1/" | grep -q '^jacktrip\.1'
+# Inert (servers ship inert): a hub or peer server listens only while the user runs one (jacktrip -S or -s, or the
+# window's Start); no service is installed.
+test ! -e "$pkgdir/usr/lib/dinit.d"
+f="$pkgdir/usr/share/applications/org.jacktrip.JackTrip.desktop"
+# The jacktrip:// links are Virtual Studio's (left out): without it such a link would start the command line with an
+# argument it does not know. The handler is removed.
+grep -q '^MimeType=application/jacktrip;x-scheme-handler/jacktrip;$' "$f"
+sed -i '/^MimeType=/d' "$f"
+test -z "$(grep '^MimeType=' "$f")"
+# Upstream's entry has no Categories (the software centre would file it nowhere) and no search words (dkde matches
+# desktop Keywords, dkde issue #4): both added to [Desktop Entry].
+test -z "$(grep -e '^Categories=' -e '^Keywords=' "$f")"
+sed -i '/^\[Desktop Entry\]$/a Keywords=rehearsal;band;remote;online;jam;network;internet;low latency;music;jack;' "$f"
+sed -i '/^\[Desktop Entry\]$/a Categories=AudioVideo;Audio;Network;' "$f"
+grep -q '^Categories=AudioVideo;Audio;Network;$' "$f"
+grep -q '^Keywords=rehearsal;band;remote;online;jam;network;internet;low latency;music;jack;$' "$f"
+install -Dm644 LICENSE.md "$pkgdir/usr/share/licenses/jacktrip/LICENSE.md"
+for l in LICENSES/*.txt; do
+    install -Dm644 "$l" "$pkgdir/usr/share/licenses/jacktrip/$(basename "$l")"
+done
+install -Dm644 externals/oscpp/LICENSE "$pkgdir/usr/share/licenses/jacktrip/oscpp-LICENSE"
+install -Dm644 externals/Simple-FFT/LICENSE.md "$pkgdir/usr/share/licenses/jacktrip/Simple-FFT-LICENSE.md"
+'''

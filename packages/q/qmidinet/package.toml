@@ -1,0 +1,54 @@
+# cf. NOTES.md
+name = "qmidinet"
+version = "1.0.2"
+release = 1
+summary = "MIDI network gateway: ALSA and JACK MIDI over UDP/IP multicast on the local network (Qt)"
+license = "GPL-2.0-or-later"
+homepage = "https://qmidinet.sourceforge.io"
+hostdeps = ["cmake", "ninja", "pkgconf", "qt6-qttools"]
+# pipewire-devel: PipeWire's jack.pc and libjack
+builddeps = ["alsa-lib-devel", "pipewire-devel", "qt6-qtbase-devel", "qt6-qtsvg-devel"]
+rundeps = ["qt6-qtsvg"]
+# no test suite upstream
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/rncbc/qmidinet/archive/refs/tags/v1.0.2.tar.gz", sha256 = "10168e084e7eb2ed69238b2ed467770a57dff90e6b73ee3de3a8ff2c395c39e0" },
+]
+
+setup = '''
+# Upstream's defaults, named so they are visible: Qt6, ALSA MIDI, JACK MIDI, IPv6, single instance.
+%cmake \
+    -DCONFIG_QT6=ON \
+    -DCONFIG_ALSA_MIDI=ON \
+    -DCONFIG_JACK_MIDI=ON \
+    -DCONFIG_IPV6=ON \
+    -DCONFIG_XUNIQUE=ON
+# CMake turns ALSA or JACK off with only a warning when the library is missing: both must be on.
+for d in CONFIG_ALSA_MIDI CONFIG_JACK_MIDI CONFIG_IPV6 CONFIG_XUNIQUE; do
+    grep -q "^#define $d 1" build/src/config.h
+done
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+%cmake_install
+test -x "$pkgdir/usr/bin/qmidinet"
+test -f "$pkgdir/usr/share/metainfo/org.rncbc.qmidinet.metainfo.xml"
+# Inert (servers ship inert): qmidinet joins the multicast group only while the user runs it; no service or
+# autostart entry is installed (cf. NOTES.md, Network).
+test ! -e "$pkgdir/usr/lib/dinit.d"
+test ! -e "$pkgdir/etc/xdg/autostart"
+# Search words for the software centre (dkde matches desktop Keywords, dkde issue #4): upstream's
+# (MIDI;ALSA;JACK;Multicast;Network;UDP;IP;Qt;) do not say it links music programs on several computers. Added to its
+# Keywords line, or a Keywords line in [Desktop Entry] when it has none.
+f="$pkgdir/usr/share/applications/org.rncbc.qmidinet.desktop"
+if grep -q '^Keywords=' "$f"; then
+    sed -i -e '/^Keywords=/s/[^;]$/&;/' -e '/^Keywords=/s/$/lan;wifi;ethernet;remote;keyboard;share;computers;/' "$f"
+else
+    sed -i '/^\[Desktop Entry\]$/a Keywords=lan;wifi;ethernet;remote;keyboard;share;computers;' "$f"
+fi
+grep -q '^Keywords=.*lan;wifi;ethernet;remote;keyboard;share;computers;' "$f"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/qmidinet/LICENSE"
+'''

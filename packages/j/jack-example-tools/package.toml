@@ -1,0 +1,53 @@
+# cf. NOTES.md
+name = "jack-example-tools"
+version = "4"
+release = 1
+summary = "JACK command-line tools (jack_lsp, jack_connect, jack_transport, alsa_in/out, jack_rec, ...) and example clients"
+license = "GPL-2.0-or-later"
+homepage = "https://github.com/jackaudio/jack-example-tools"
+hostdeps = ["meson", "ninja", "pkgconf"]
+# pipewire-devel: PipeWire's jack.pc, libjack, libjackserver and libjacknet (the JACK implementation on FenrirOS);
+# opus-devel: jack_netsource's Opus codec (opus is built with custom modes)
+builddeps = ["alsa-lib-devel", "libsamplerate-devel", "libsndfile-devel", "opus-devel", "pipewire-devel",
+    "readline-devel"]
+# no test suite upstream
+options = ["!check"]
+patches = ["no-capture-autoconnect.patch"]
+
+source = [
+    { url = "https://github.com/jackaudio/jack-example-tools/archive/refs/tags/4.tar.gz", sha256 = "2b1e0dc3cb3b5bfb0423f0aeb21eb611437cf71ee0ace2ca199f05f02705f174" },
+]
+
+setup = '''
+# the patch (cf. NOTES.md, Default audio): the clients that pass input to output no longer connect the capture ports
+for f in example-clients/thru_client.c example-clients/transport_client.c example-clients/latent_client.c \
+    example-clients/inprocess.c tools/tw.c; do
+    grep -q 'FenrirOS: the capture ports are not connected' "$f"
+    test -z "$(grep 'JackPortIsPhysical|JackPortIsOutput' "$f")"
+done
+# zalsa disabled: zita-a2j/zita-j2a are JACK internal clients (jack_load), which PipeWire's libjack does not
+# implement (jack_internal_client_load prints "not implemented"), so they could never run here (cf. NOTES.md).
+%meson \
+    -Dalsa_in_out=enabled \
+    -Djack_net=enabled \
+    -Djack_netsource=enabled \
+    -Djack_rec=enabled \
+    -Dopus_support=enabled \
+    -Dreadline_support=enabled \
+    -Dzalsa=disabled
+'''
+build = '''
+%meson_build
+'''
+install = '''
+%meson_install
+for p in jack_lsp jack_connect jack_disconnect jack_transport jack_rec alsa_in alsa_out jack_netsource \
+    jack_net_master jack_net_slave jack_iodelay jack_midi_dump jack_thru_client; do
+    test -x "$pkgdir/usr/bin/$p"
+done
+test -f "$pkgdir/usr/share/man/man1/jack_lsp.1"
+# Inert (servers ship inert): jack_net_slave and jack_netsource talk to the network only when the user runs them;
+# nothing is started.
+test ! -e "$pkgdir/usr/lib/dinit.d"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/jack-example-tools/LICENSE"
+'''

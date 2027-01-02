@@ -1,0 +1,92 @@
+# cf. NOTES.md
+name = "seq66"
+version = "0.99.28"
+release = 1
+summary = "Live MIDI looper and sequencer with a pattern grid, song editor and NSM support (Seq24 successor, Qt)"
+license = "GPL-2.0-or-later AND GFDL-1.3-or-later"
+homepage = "https://github.com/ahlstromcj/seq66"
+# qt6-qttools: meson's Qt 6 module asks for every Qt tool (lrelease too) before it uses moc, uic and rcc
+hostdeps = ["meson", "ninja", "pkgconf", "qt6-qttools"]
+# pipewire-devel: PipeWire's jack.pc and libjack
+builddeps = ["alsa-lib-devel", "liblo-devel", "pipewire-devel", "qt6-qtbase-devel"]
+# no test suite in the meson build (-Dtests is a TODO upstream)
+options = ["!check"]
+patches = ["local-osc.patch"]
+
+source = [
+    { url = "https://github.com/ahlstromcj/seq66/archive/refs/tags/0.99.28.tar.gz", sha256 = "64de2fb642f770e1727c3f1c4e156838866092d11d94d8dd8495f3965b50d09a" },
+]
+
+setup = '''
+# the patch (cf. NOTES.md, Network): the NSM client's OSC methods act only on messages from this machine
+grep -q 'NSM_OSC_ALLOW_REMOTE' libsessions/src/nsm/fenriros_local_osc.h
+grep -q '#include "fenriros_local_osc.h"' libsessions/src/nsm/nsmbase.cpp
+test -z "$(grep -rl -e 'lo_server_add_method' -e 'lo_server_thread_add_method' --include='*.cpp' --include='*.hpp' . | grep -v libsessions/src/nsm/nsmbase.cpp)"
+# meson.build fetches the lib66 project as a git subproject at its moving "head" (no release, no licence stated),
+# and links it to every target, but no Seq66 source includes a lib66 header: an empty dependency instead, so the
+# offline build needs no download (cf. NOTES.md)
+test -z "$(grep -rlE '#include *["<](lib66/|c_macros\.h|cpp_types\.hpp|exceptions\.hpp|lib66\.hpp|lib_build_macros\.h|platform_[a-z]+\.h|lib66-config\.h)[">]' \
+    --include='*.cpp' --include='*.hpp' --include='*.h' --include='*.c' .)"
+sed -i "/^liblib66_dep = subproject('liblib66').get_variable('liblib66_dep')\$/,/^   )\$/c\\
+liblib66_library_dep = declare_dependency()   # FenrirOS: lib66 is not used (cf. NOTES.md)" meson.build
+grep -q '^liblib66_library_dep = declare_dependency()' meson.build
+test -z "$(grep -n "^liblib66_dep\|^[^#']*subproject('liblib66')" meson.build)"
+# libc++ does not include these headers through others, as libstdc++ does: each file gets the one it uses
+# (EXIT_SUCCESS, malloc, secure_getenv: <cstdlib>; std::fill: <algorithm>; std::nothrow: <new>)
+sed -i 's|^#include "cfg/cmdlineopts.hpp" .*|#include <cstdlib> /* FenrirOS: EXIT_SUCCESS, with libc++ */\n&|' Seq66cli/seq66rtcli.cpp
+grep -q '^#include <cstdlib> /\* FenrirOS' Seq66cli/seq66rtcli.cpp
+sed -i 's|^#include <cmath>  .*std::trunc.*|&\n#include <algorithm> /* FenrirOS: std::fill(), with libc++ */|' libseq66/src/play/sequence.cpp
+grep -q '^#include <algorithm> /\* FenrirOS' libseq66/src/play/sequence.cpp
+sed -i 's|^#include <cstring>  .*std::strcpy(), std::strcat().*|&\n#include <cstdlib> /* FenrirOS: malloc(), with libc++ */|' seq_rtmidi/src/midi_jack_info.cpp
+grep -q '^#include <cstdlib> /\* FenrirOS' seq_rtmidi/src/midi_jack_info.cpp
+sed -i 's|^#include <cstring>  .*std::memcpy().*|&\n#include <new> /* FenrirOS: std::nothrow, with libc++ */|' seq_rtmidi/src/rtmidi_types.cpp
+grep -q '^#include <new> /\* FenrirOS' seq_rtmidi/src/rtmidi_types.cpp
+sed -i 's|^#include <cstring>  .*std::strlen().*|&\n#include <cstdlib> /* FenrirOS: secure_getenv(), with libc++ */|' libsessions/src/nsm/nsmbase.cpp
+grep -q '^#include <cstdlib> /\* FenrirOS' libsessions/src/nsm/nsmbase.cpp
+# musl has no PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP (a glibc extension): the same static initializer spelled for
+# musl, whose mutex keeps its type in the first int (_m_type), set to PTHREAD_MUTEX_RECURSIVE as
+# pthread_mutex_init() with a recursive attribute sets it
+sed -i 's|^#define MUTEX_INITIALIZER   PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP$|#if ! defined PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP /* FenrirOS: musl */\n#define PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP { { { PTHREAD_MUTEX_RECURSIVE } } }\n#endif\n&|' libseq66/src/util/recmutex.cpp
+grep -q '^#define PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP { { { PTHREAD_MUTEX_RECURSIVE } } }$' libseq66/src/util/recmutex.cpp
+# Upstream's defaults, named so they are visible: ALSA and JACK MIDI (RtMidi engine), JACK transport, NSM (liblo),
+# the Qt GUI (qseq66) and the headless seq66cli. JACK session stays off (deprecated by JACK; PipeWire has none).
+%meson \
+    -Dalsa=true \
+    -Djack=true \
+    -Djacktransport=true \
+    -Djacksession=false \
+    -Dnsm=true \
+    -Drtmidi=true \
+    -Dportmidi=false \
+    -Dcli=true \
+    -Dgui=true \
+    -Ddocs=false
+'''
+build = '''
+%meson_build
+'''
+install = '''
+%meson_install
+test -x "$pkgdir/usr/bin/qseq66"
+test -x "$pkgdir/usr/bin/seq66cli"
+test -f "$pkgdir/usr/share/seq66-0.99/linux/qseq66.rc"
+test -f "$pkgdir/usr/share/doc/seq66-0.99/seq66-user-manual.pdf"
+# Upstream's meson install puts the icons under /usr/share/seq66-0.99/icons, where the desktop's icon theme does
+# not look, and leaves out the AppStream file and the man pages: installed where they belong.
+cp -R data/share/icons "$pkgdir/usr/share/icons"
+test -f "$pkgdir/usr/share/icons/hicolor/48x48/apps/qseq66.png"
+install -Dm644 data/share/metainfo/seq66.appdata.xml "$pkgdir/usr/share/metainfo/seq66.appdata.xml"
+for m in seq66 seq66cli sequencer66; do
+    install -Dm644 "man/$m.1" "$pkgdir/usr/share/man/man1/$m.1"
+done
+# Search words for the software centre (dkde matches desktop Keywords, dkde issue #4): upstream has none; a
+# Keywords line is added to [Desktop Entry].
+f="$pkgdir/usr/share/applications/seq66.desktop"
+test -z "$(grep '^Keywords=' "$f")"
+sed -i '/^\[Desktop Entry\]$/a Keywords=midi;sequencer;looper;live;pattern;loop;grid;drum machine;launchpad;composition;music;' "$f"
+grep -q '^Keywords=midi;sequencer;looper;live;pattern;loop;grid;drum machine;launchpad;composition;music;$' "$f"
+install -Dm644 licenses/LICENSE.GPL "$pkgdir/usr/share/licenses/seq66/LICENSE.GPL"
+install -Dm644 licenses/LICENSE.LGPL "$pkgdir/usr/share/licenses/seq66/LICENSE.LGPL"
+install -Dm644 licenses/LICENSE.FDL "$pkgdir/usr/share/licenses/seq66/LICENSE.FDL"
+install -Dm644 data/license.text "$pkgdir/usr/share/licenses/seq66/license.text"
+'''

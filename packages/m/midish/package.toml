@@ -1,0 +1,41 @@
+# cf. NOTES.md
+name = "midish"
+version = "1.5.0"
+release = 1
+summary = "Command-line MIDI sequencer and filter (record, edit, route and play MIDI through ALSA)"
+license = "ISC"
+homepage = "https://midish.org"
+builddeps = ["alsa-lib-devel"]
+# smfplay and smfrec: sh scripts that drive midish
+
+source = [
+    { url = "https://midish.org/midish-1.5.0.tar.gz", sha256 = "5fbf496b39b63a2ba88d315734eff5c6d77acce5ab064fe190de3d18474b85eb" },
+]
+
+setup = '''
+# its own configure (not autoconf): the ALSA sequencer backend, the Linux default
+./configure --prefix=/usr --mandir=/usr/share/man --enable-alsa
+grep -q -- '-DUSE_ALSA' Makefile
+'''
+build = '''
+%make
+test -x midish
+'''
+check = '''
+# regress/: each command file is run by midish -b and its saved song compared with the expected one; no MIDI
+# device is opened
+make check
+'''
+install = '''
+%make_install
+for p in midish smfplay smfrec; do
+    test -x "$pkgdir/usr/bin/$p"
+done
+test -f "$pkgdir/usr/share/man/man1/midish.1"
+test -f "$pkgdir/usr/share/doc/midish/manual.html"
+test -f "$pkgdir/usr/share/examples/midish/midishrc"
+# no licence file in the tarball: the ISC notice heads every source file
+install -d "$pkgdir/usr/share/licenses/midish"
+sed -n '2,15p' main.c > "$pkgdir/usr/share/licenses/midish/LICENSE"
+grep -q 'Permission to use, copy, modify, and distribute this software' "$pkgdir/usr/share/licenses/midish/LICENSE"
+'''

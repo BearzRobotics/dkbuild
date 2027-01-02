@@ -1,0 +1,122 @@
+FenrirOS: the example clients that pass their input to their output (jack_thru_client,
+jack_transport_client, jack_latent_client, jack_tw and the jack_inprocess internal client)
+no longer connect the physical capture ports at start: they connected the microphone
+straight to the speakers, which feeds back. Their outputs still go to the first physical
+playback ports (cf. NOTES.md, Default audio).
+
+--- a/example-clients/inprocess.c
++++ b/example-clients/inprocess.c
+@@ -79,18 +79,8 @@
+ 	/* join the process() cycle */
+ 	jack_activate (client);
+ 	
+-	ports = jack_get_ports (client, NULL, NULL,
+-				JackPortIsPhysical|JackPortIsOutput);
+-	if (ports == NULL) {
+-		fprintf(stderr, "no physical capture ports\n");
+-		return 1;		/* terminate client */
+-	}
+-
+-	if (jack_connect (client, ports[0], jack_port_name (pp->input_port))) {
+-		fprintf (stderr, "cannot connect input ports\n");
+-	}
+-	
+-	jack_free (ports);
++	/* FenrirOS: the capture ports are not connected: this client passes its input to the
++	 * speakers, so a microphone would feed back. Connect an input yourself. */
+ 	
+ 	ports = jack_get_ports (client, NULL, NULL,
+ 				JackPortIsPhysical|JackPortIsInput);
+--- a/example-clients/latent_client.c
++++ b/example-clients/latent_client.c
+@@ -171,19 +171,8 @@
+ 	 * it.
+ 	 */
+ 
+-	ports = jack_get_ports (client, NULL, NULL,
+-				JackPortIsPhysical|JackPortIsOutput);
+-	if (ports == NULL) {
+-		fprintf(stderr, "no physical capture ports\n");
+-		exit (1);
+-	}
+-
+-	if (jack_connect (client, ports[0], jack_port_name (input_port))) {
+-		fprintf (stderr, "cannot connect input ports\n");
+-		exit (1);
+-	}
+-
+-	free (ports);
++	/* FenrirOS: the capture ports are not connected: this client passes its input to the
++	 * speakers, so a microphone would feed back. Connect an input yourself. */
+ 
+ 	ports = jack_get_ports (client, NULL, NULL,
+ 				JackPortIsPhysical|JackPortIsInput);
+--- a/example-clients/thru_client.c
++++ b/example-clients/thru_client.c
+@@ -163,18 +163,8 @@
+      * it.
+      */
+ 
+-    ports = jack_get_ports ( client, NULL, NULL, JackPortIsPhysical|JackPortIsOutput );
+-    if ( ports == NULL )
+-    {
+-        fprintf ( stderr, "no physical capture ports\n" );
+-        exit ( 1 );
+-    }
+-
+-    for ( i = 0; i < 2; i++ )
+-        if ( jack_connect ( client, ports[i], jack_port_name ( input_ports[i] ) ) )
+-            fprintf ( stderr, "cannot connect input ports\n" );
+-
+-    free ( ports );
++    /* FenrirOS: the capture ports are not connected: this client passes its input to the
++     * speakers, so a microphone would feed back. Connect an input yourself. */
+ 
+     ports = jack_get_ports ( client, NULL, NULL, JackPortIsPhysical|JackPortIsInput );
+     if ( ports == NULL )
+--- a/example-clients/transport_client.c
++++ b/example-clients/transport_client.c
+@@ -163,18 +163,8 @@
+ 	 * it.
+ 	 */
+ 
+-	ports = jack_get_ports (client, NULL, NULL,
+-				JackPortIsPhysical|JackPortIsOutput);
+-	if (ports == NULL) {
+-		fprintf(stderr, "no physical capture ports\n");
+-		exit (1);
+-	}
+-
+-	if (jack_connect (client, ports[0], jack_port_name (input_port))) {
+-		fprintf (stderr, "cannot connect input ports\n");
+-	}
+-
+-	free (ports);
++	/* FenrirOS: the capture ports are not connected: this client passes its input to the
++	 * speakers, so a microphone would feed back. Connect an input yourself. */
+ 	
+ 	ports = jack_get_ports (client, NULL, NULL,
+ 				JackPortIsPhysical|JackPortIsInput);
+--- a/tools/tw.c
++++ b/tools/tw.c
+@@ -224,18 +224,8 @@
+ 	 * it.
+ 	 */
+ 
+-	ports = jack_get_ports (client, NULL, NULL,
+-				JackPortIsPhysical|JackPortIsOutput);
+-	if (ports == NULL) {
+-		fprintf(stderr, "no physical capture ports\n");
+-		exit (1);
+-	}
+-
+-	if (jack_connect (client, ports[0], jack_port_name (input_port))) {
+-		fprintf (stderr, "cannot connect input ports\n");
+-	}
+-
+-	jack_free (ports);
++	/* FenrirOS: the capture ports are not connected: this client passes its input to the
++	 * speakers, so a microphone would feed back. Connect an input yourself. */
+ 
+ 	ports = jack_get_ports (client, NULL, NULL,
+ 				JackPortIsPhysical|JackPortIsInput);
