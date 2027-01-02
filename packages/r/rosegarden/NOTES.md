@@ -24,16 +24,16 @@ default upstream and not packaged here.
   with no connection; after loading, AlsaDriver::connectSomething() connects it to the first writable sequencer port
   that is not a "through" port, write-only software clients first (AlsaPortCmp). PipeWire's own sequencer ports
   ("PipeWire-System", "PipeWire-RT-Event") lack the SUBS_WRITE capability, so Rosegarden does not list them.
-- **No sound from MIDI tracks out of the box**: Rosegarden has no synth of its own for its 16 default MIDI tracks. It
-  needs a General MIDI synth on the ALSA sequencer (FluidSynth, a hardware synth), or the user puts DSSI/LV2 synths on
-  "Synth plugin" tracks (dssi's less_trivial_synth and karplong are examples; real ones are LV2 instruments). Once a
-  FluidSynth with a sequencer port runs, Rosegarden connects to it by itself at the next start or new file, e.g.
-  `fluidsynth -i -s -a pipewire -m alsa_seq /usr/share/soundfonts/FluidR3_GM.sf2` (soundfont-fluid; GeneralUser-GS.sf2
-  from soundfont-generaluser-gs and MuseScore_General.sf3 from soundfont-musescore-general work the same way; FluidSynth
-  reads .sf3 through libsndfile). fluidsynth is built with `DEFAULT_SOUNDFONT=/usr/share/soundfonts/default.sf2`, a
-  file no package installs (soundfont-fluid/NOTES.md: the default is the user's choice), so the soundfont has to be
-  named. Whether to ship a user service for this, or a GUI such as Qsynth, is the maintainer's decision. Not tested on
-  a running system.
+- **MIDI tracks play through Qsynth** (rundep since r1): Rosegarden has no synth of its own for its 16 default MIDI
+  tracks; it needs a General MIDI synth on the ALSA sequencer. Qsynth (FluidSynth) is installed with it and, as
+  packaged, plays to PipeWire with FluidR3 GM (`/usr/share/soundfonts/default.sf2`, soundfont-fluid) and no
+  configuration (qsynth/NOTES.md). **Start Qsynth first**, then Rosegarden: at load (connectSomething, above) the
+  General MIDI Device connects to FluidSynth's sequencer port, the first write-only software port. Started the other
+  way round it should connect too: FluidSynth's MIDI auto-connect (Qsynth's default) subscribes to Rosegarden's
+  readable MIDI_GENERIC output ports when they, or FluidSynth, appear, and Rosegarden takes over a connection it finds
+  (AlsaDriver::checkForNewClients); it does not look for a new synth by itself. No autostart: Qsynth is started by
+  the user (it has a tray icon). Other ways still work: DSSI/LV2 synths on "Synth plugin" tracks, a hardware synth,
+  or `fluidsynth -i -s -a pipewire -m alsa_seq` (loads default.sf2). Not tested on a running system.
 
 ## Desktop entry (com.rosegardenmusic.rosegarden.desktop)
 
@@ -54,4 +54,6 @@ default upstream and not packaged here.
 
 ## History (newest first)
 
+- 26.12 r1 (2027-01-01, the user: MIDI programs make sound out of the box): qsynth added to rundeps (never
+  built, so no release bump). Not built.
 - 26.12 r1 (2027-01-01, the user: music apps): written, with dssi. Not built.

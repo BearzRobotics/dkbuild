@@ -1,0 +1,52 @@
+# cf. NOTES.md
+name = "qsynth"
+version = "1.0.6"
+release = 1
+summary = "FluidSynth GUI: a General MIDI soundfont synthesizer for the ALSA sequencer, with audio through PipeWire"
+license = "GPL-2.0-or-later"
+homepage = "https://qsynth.sourceforge.io"
+hostdeps = ["cmake", "ninja", "pkgconf", "qt6-qttools"]
+builddeps = ["fluidsynth-devel", "pipewire-devel", "qt6-qtbase-devel", "qt6-qtsvg-devel", "qt6-qttools-devel"]
+# soundfont-fluid: /usr/share/soundfonts/default.sf2, the soundfont files/Qsynth.conf loads (cf. NOTES.md)
+rundeps = ["soundfont-fluid"]
+# no test suite upstream
+options = ["!check"]
+
+source = [
+    { url = "https://downloads.sourceforge.net/project/qsynth/qsynth/1.0.6/qsynth-1.0.6.tar.gz", sha256 = "7bba1591aec2aeb57171aa37697d33f038de7ee22b3f8cf50aaada772ca89ac1" },
+]
+
+setup = '''
+# Qt6, the system-tray icon, single-instance support, FluidSynth's server and PipeWire (pw_init, which FluidSynth's
+# "pipewire" audio driver needs): all on by default, said here so the options are visible.
+%cmake \
+    -DCONFIG_QT6=ON \
+    -DCONFIG_SYSTEM_TRAY=ON \
+    -DCONFIG_XUNIQUE=ON \
+    -DCONFIG_FLUID_SERVER=ON \
+    -DCONFIG_PIPEWIRE=ON
+# CMake drops PipeWire without a word when libpipewire-0.3 is not found; files/Qsynth.conf picks the "pipewire" driver.
+grep -q '^#define CONFIG_PIPEWIRE 1' build/src/config.h
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+%cmake_install
+# System-wide defaults (QSettings reads /etc/xdg/rncbc.org/Qsynth.conf under the user's file): PipeWire audio and
+# /usr/share/soundfonts/default.sf2, so Qsynth sounds on first start (cf. NOTES.md).
+install -Dm644 "$pkgfiles/Qsynth.conf" "$pkgdir/etc/xdg/rncbc.org/Qsynth.conf"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/qsynth/LICENSE"
+install -Dm644 README "$pkgdir/usr/share/doc/qsynth/README"
+install -Dm644 ChangeLog "$pkgdir/usr/share/doc/qsynth/ChangeLog"
+# Search words for the software centre (dkde matches desktop Keywords, dkde issue #4): upstream's
+# (Audio;MIDI;ALSA;JACK;FluidSynth;SoundFont;Synthesizer;Sampler;SF2;Qt;) do not say it is a MIDI instrument that plays
+# music. Added to its Keywords line, or a Keywords line in [Desktop Entry] when it has none.
+f="$pkgdir/usr/share/applications/org.rncbc.qsynth.desktop"
+if grep -q '^Keywords=' "$f"; then
+    sed -i -e '/^Keywords=/s/[^;]$/&;/' -e '/^Keywords=/s/$/synth;music;piano;instruments;General MIDI;/' "$f"
+else
+    sed -i '/^\[Desktop Entry\]$/a Keywords=synth;music;piano;instruments;General MIDI;' "$f"
+fi
+grep -q '^Keywords=.*synth;music;piano;instruments;General MIDI;' "$f"
+'''
