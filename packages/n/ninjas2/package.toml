@@ -1,0 +1,51 @@
+# cf. NOTES.md
+name = "ninjas2"
+version = "0.2.0"
+release = 1
+summary = "Sample slicer: chops a sample into slices played from MIDI notes, as LV2 and VST2 plugins and a JACK program"
+license = "GPL-3.0-or-later AND CC0-1.0 AND OFL-1.1 AND ISC AND GPL-2.0-or-later AND Zlib AND Bitstream-Vera"
+homepage = "https://github.com/clearly-broken-software/ninjas2"
+hostdeps = ["bash", "pkgconf"]
+builddeps = ["aubio-devel", "libglvnd-devel", "libsamplerate-devel", "libsndfile-devel", "libx11-devel", "pipewire-devel"]
+# no test suite upstream
+options = ["!check"]
+
+source = [
+    # the release's source archive, which carries the dpf submodule (a 2019 DPF); the tag archive has it empty
+    { url = "https://github.com/clearly-broken-software/ninjas2/releases/download/v0.2.0/ninjas2-v0.2.0-source.zip", sha256 = "0fea7041e759212fd8f36fc5b64a98c1968080a2e6733ef1ddce391bd2970045" },
+]
+
+setup = '''
+test -f dpf/Makefile.plugins.mk && test -f dpf/dgl/src/pugl/pugl_x11.c
+# The standalone program (/usr/bin/ninjas2) connects nothing, so it is silent until connected in a patchbay.
+# files/dpf-jack-autoconnect.patch (NOTES.md) connects DPF's JACK ports to the first physical ports when
+# FENRIROS_JACK_AUTOCONNECT is defined (build step): here the outputs (ninjas2 has no audio inputs).
+patch -d dpf -p1 < "$pkgfiles/dpf-jack-autoconnect.patch"
+grep -q '^#ifdef FENRIROS_JACK_AUTOCONNECT$' dpf/distrho/src/DistrhoPluginJack.cpp
+'''
+build = '''
+# FENRIROS_JACK_AUTOCONNECT=2: the outputs to the default output device (PipeWire's libjack lists the default sink's
+# ports first).
+export CXXFLAGS="$CXXFLAGS -DFENRIROS_JACK_AUTOCONNECT=2"
+# USE_SYSTEM_AUBIO=true: the system's aubio (aubio-devel) instead of the aubio 0.4.6 copy in aubio/, built as a static
+# library otherwise. This DPF's make variables (dpf/Makefile.base.mk): NOOPT=true replaces -O3 -mtune=generic -msse
+# -msse2 with "-O2 -ffast-math" and no CPU flags, so our CFLAGS decide; SKIP_STRIPPING=true leaves stripping to the
+# packager. This 2019 DPF has no CLANG switch.
+%make USE_SYSTEM_AUBIO=true NOOPT=true SKIP_STRIPPING=true
+'''
+install = '''
+# the Makefile has no install target: the files of bin/ by hand
+install -Dm755 bin/ninjas2 "$pkgdir/usr/bin/ninjas2"
+install -Dm755 bin/ninjas2-vst.so "$pkgdir/usr/lib/vst/ninjas2-vst.so"
+install -Dm755 bin/ninjas2.lv2/ninjas2.so "$pkgdir/usr/lib/lv2/ninjas2.lv2/ninjas2.so"
+install -m644 bin/ninjas2.lv2/*.ttl "$pkgdir/usr/lib/lv2/ninjas2.lv2/"
+test -f "$pkgdir/usr/lib/lv2/ninjas2.lv2/manifest.ttl"
+L="$pkgdir/usr/share/licenses/ninjas2"
+install -Dm644 LICENSE "$L/LICENSE"
+install -Dm644 dpf/LICENSE "$L/DPF.LICENSE"
+install -Dm644 dpf/dgl/src/nanovg/LICENSE.txt "$L/nanovg.LICENSE"
+install -Dm644 dpf/dgl/src/resources/LICENSE-DejaVuSans.ttf.txt "$L/DejaVuSans.LICENSE"
+install -Dm644 README.md "$pkgdir/usr/share/doc/ninjas2/README.md"
+install -Dm644 AUTHORS "$pkgdir/usr/share/doc/ninjas2/AUTHORS"
+install -Dm644 "$pkgfiles/org.fenriros.plugins.Ninjas2.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.Ninjas2.metainfo.xml"
+'''

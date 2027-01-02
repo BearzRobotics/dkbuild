@@ -1,0 +1,59 @@
+# cf. NOTES.md
+name = "wolf-shaper"
+version = "1.0.2"
+release = 1
+summary = "Waveshaper with a graph editor, as LV2, VST2, VST3, CLAP and DSSI plugins and a JACK program"
+license = "GPL-3.0-or-later AND MIT AND OFL-1.1 AND ISC AND BSD-3-Clause AND Zlib AND Bitstream-Vera"
+homepage = "https://github.com/wolf-plugins/wolf-shaper"
+hostdeps = ["bash", "pkgconf"]
+builddeps = ["alsa-lib-devel", "libglvnd-devel", "liblo-devel", "libpulse-devel", "libx11-devel", "libxcursor-devel", "libxext-devel", "libxrandr-devel", "pipewire-devel", "sdl2-compat-devel"]
+# no test suite upstream
+options = ["!check"]
+
+source = [
+    # the release's source tarball, which carries the dpf submodule (with pugl); the tag archive has it empty
+    { url = "https://github.com/wolf-plugins/wolf-shaper/releases/download/v1.0.2/wolf-shaper-v1.0.2-source.tar.gz", sha256 = "b18e579410771bb0cb42b50cc609c51c2e1655c48ec4acbee386a090fb418c5c" },
+]
+
+setup = '''
+test -f dpf/Makefile.plugins.mk && test -f dpf/dgl/src/pugl-upstream/src/x11.c
+# The standalone program (/usr/bin/wolf-shaper) connects nothing, so it is silent until connected in a patchbay.
+# files/dpf-jack-autoconnect.patch (NOTES.md) connects DPF's JACK ports to the first physical ports when
+# FENRIROS_JACK_AUTOCONNECT is defined (build step): here the outputs only.
+patch -d dpf -p1 < "$pkgfiles/dpf-jack-autoconnect.patch"
+grep -q '^       #ifdef FENRIROS_JACK_AUTOCONNECT$' dpf/distrho/src/DistrhoPluginJACK.cpp
+'''
+build = '''
+# FENRIROS_JACK_AUTOCONNECT=2: the outputs to the default output device (PipeWire's libjack lists the default sink's
+# ports first). Not the inputs: an effect fed from the microphone and played to the speakers howls.
+export CXXFLAGS="$CXXFLAGS -DFENRIROS_JACK_AUTOCONNECT=2"
+# DPF's make variables (dpf/Makefile.base.mk): NOOPT=true replaces its -O3 -mtune=generic -msse -msse2 -mfpmath=sse
+# with "-O2 -ffast-math" and no CPU flags, so our CFLAGS decide; CLANG=true skips its compiler detection;
+# SKIP_STRIPPING=true leaves stripping to the packager. This DPF (2023) has no Audio Unit target.
+%make PREFIX=/usr NOOPT=true CLANG=true SKIP_STRIPPING=true
+'''
+install = '''
+make install DESTDIR="$pkgdir" PREFIX=/usr NOOPT=true CLANG=true SKIP_STRIPPING=true
+test -f "$pkgdir/usr/lib/lv2/wolf-shaper.lv2/manifest.ttl"
+test -f "$pkgdir/usr/lib/lv2/wolf-shaper.lv2/wolf-shaper_ui.so"
+test -d "$pkgdir/usr/lib/vst3/wolf-shaper.vst3"
+test -f "$pkgdir/usr/lib/clap/wolf-shaper.clap"
+test -f "$pkgdir/usr/lib/vst/wolf-shaper-vst.so"
+test -f "$pkgdir/usr/lib/dssi/wolf-shaper-dssi.so"
+test -x "$pkgdir/usr/bin/wolf-shaper"
+L="$pkgdir/usr/share/licenses/wolf-shaper"
+install -Dm644 LICENSE "$L/LICENSE"
+install -Dm644 "resources/fonts/Chivo/SIL Open Font License.txt" "$L/Chivo.OFL.txt"
+# DSPFilters has no licence file: its README and its source headers state the MIT licence
+install -Dm644 libs/DSPFilters/README.md "$L/DSPFilters.README.md"
+install -Dm644 dpf/LICENSE "$L/DPF.LICENSE"
+install -Dm644 dpf/LICENSING.md "$L/DPF.LICENSING.md"
+install -Dm644 dpf/dgl/src/pugl-upstream/COPYING "$L/pugl.COPYING"
+install -Dm644 dpf/distrho/src/xaymar-vst2/LICENSE "$L/vst2sdk.LICENSE"
+install -Dm644 dpf/dgl/src/nanovg/LICENSE.txt "$L/nanovg.LICENSE"
+install -Dm644 dpf/dgl/src/resources/LICENSE-DejaVuSans.ttf.txt "$L/DejaVuSans.LICENSE"
+install -Dm644 dpf/distrho/src/jackbridge/rtaudio/LICENSE "$L/rtaudio.LICENSE"
+install -Dm644 dpf/distrho/src/jackbridge/rtmidi/LICENSE "$L/rtmidi.LICENSE"
+install -Dm644 README.md "$pkgdir/usr/share/doc/wolf-shaper/README.md"
+install -Dm644 "$pkgfiles/org.fenriros.plugins.WolfShaper.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.WolfShaper.metainfo.xml"
+'''

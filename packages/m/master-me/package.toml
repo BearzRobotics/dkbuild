@@ -1,0 +1,63 @@
+# cf. NOTES.md
+name = "master-me"
+version = "1.3.1"
+release = 1
+summary = "Automatic mastering for live streams and podcasts, as LV2, VST2, VST3, CLAP and LADSPA plugins and a JACK program"
+license = "GPL-3.0-or-later AND ISC AND MIT AND BSD-3-Clause AND Zlib AND Bitstream-Vera"
+homepage = "https://github.com/trummerschlunk/master_me"
+hostdeps = ["bash", "pkgconf", "python"]
+builddeps = ["dbus-devel", "libglvnd-devel", "libx11-devel", "libxcursor-devel", "libxext-devel", "libxrandr-devel", "pipewire-devel"]
+# no test suite upstream (bench/ is a Faust benchmark that needs faust)
+options = ["!check"]
+
+source = [
+    # upstream's source tarball (`make tarball`): the dpf and dpf-widgets submodules and the Faust-generated code
+    # (pregen/) inside; the tag archive has the submodules empty
+    { url = "https://github.com/trummerschlunk/master_me/releases/download/1.3.1/master_me-1.3.1-src.tar.xz", sha256 = "c9fec1249ec67e7cad8a87f786b9ceb05ec82c52c13014a11fc728cdb9705fdd" },
+]
+
+setup = '''
+test -f dpf/Makefile.plugins.mk && test -f dpf/dgl/src/pugl-upstream/src/x11.c
+test -f pregen/Plugin.cpp && test -f pregen/DistrhoPluginInfo.h
+# The standalone program (/usr/bin/master_me) connects nothing, so it is silent until connected in a patchbay.
+# files/dpf-jack-autoconnect.patch (NOTES.md) connects DPF's JACK ports to the first physical ports when
+# FENRIROS_JACK_AUTOCONNECT is defined (build step): here the outputs only.
+patch -d dpf -p1 < "$pkgfiles/dpf-jack-autoconnect.patch"
+grep -q '^       #ifdef FENRIROS_JACK_AUTOCONNECT$' dpf/distrho/src/DistrhoPluginJACK.cpp
+'''
+build = '''
+# FENRIROS_JACK_AUTOCONNECT=2: the outputs to the default output device (PipeWire's libjack lists the default sink's
+# ports first). Not the inputs: a microphone processed and played to the speakers howls.
+export CXXFLAGS="$CXXFLAGS -DFENRIROS_JACK_AUTOCONNECT=2"
+# DPF's make variables (dpf/Makefile.base.mk): NOOPT=true replaces its -O3 -mtune=generic -msse -msse2 -mfpmath=sse
+# with "-O2 -ffast-math" and no CPU flags, so our CFLAGS decide; CLANG=true skips its compiler detection;
+# SKIP_STRIPPING=true leaves stripping to the packager. The `au` target in plugin/Makefile is empty off macOS.
+%make PREFIX=/usr NOOPT=true CLANG=true SKIP_STRIPPING=true
+'''
+install = '''
+make install DESTDIR="$pkgdir" PREFIX=/usr NOOPT=true CLANG=true SKIP_STRIPPING=true
+test -f "$pkgdir/usr/lib/lv2/master_me.lv2/manifest.ttl"
+test -f "$pkgdir/usr/lib/lv2/master_me.lv2/master_me_ui.so"
+test -f "$pkgdir/usr/lib/lv2/master_me-easy-presets.lv2/presets.ttl"
+test -f "$pkgdir/usr/lib/vst3/master_me.vst3/Contents/x86_64-linux/master_me.so"
+test -f "$pkgdir/usr/lib/clap/master_me.clap"
+test -f "$pkgdir/usr/lib/vst/master_me-vst.so"
+test -f "$pkgdir/usr/lib/ladspa/master_me-ladspa.so"
+test -x "$pkgdir/usr/bin/master_me"
+L="$pkgdir/usr/share/licenses/master-me"
+install -Dm644 LICENSE "$L/LICENSE"
+install -Dm644 dpf-widgets/LICENSE "$L/dpf-widgets.LICENSE"
+install -Dm644 dpf-widgets/opengl/DearImGui/LICENSE.txt "$L/DearImGui.LICENSE"
+install -Dm644 dpf-widgets/opengl/DearImGuiKnobs/LICENSE "$L/DearImGuiKnobs.LICENSE"
+install -Dm644 dpf-widgets/opengl/DearImGuiToggle/LICENSE "$L/DearImGuiToggle.LICENSE"
+install -Dm644 plugin/widgets/implot/LICENSE "$L/implot.LICENSE"
+install -Dm644 dpf/LICENSE "$L/DPF.LICENSE"
+install -Dm644 dpf/LICENSING.md "$L/DPF.LICENSING.md"
+install -Dm644 dpf/dgl/src/pugl-upstream/COPYING "$L/pugl.COPYING"
+install -Dm644 dpf/distrho/src/xaymar-vst2/LICENSE "$L/vst2sdk.LICENSE"
+install -Dm644 dpf/dgl/src/nanovg/LICENSE.txt "$L/nanovg.LICENSE"
+install -Dm644 dpf/dgl/src/resources/LICENSE-DejaVuSans.ttf.txt "$L/DejaVuSans.LICENSE"
+install -Dm644 README.md "$pkgdir/usr/share/doc/master-me/README.md"
+install -Dm644 "docs/master_me documentation.html" "$pkgdir/usr/share/doc/master-me/master_me documentation.html"
+install -Dm644 "$pkgfiles/org.fenriros.plugins.MasterMe.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.MasterMe.metainfo.xml"
+'''

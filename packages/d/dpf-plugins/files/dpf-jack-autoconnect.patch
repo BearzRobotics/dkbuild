@@ -1,0 +1,47 @@
+--- a/distrho/src/DistrhoPluginJACK.cpp
++++ b/distrho/src/DistrhoPluginJACK.cpp
+@@ -232,6 +232,44 @@
+ 
+         jackbridge_activate(fClient);
+ 
++       #ifdef FENRIROS_JACK_AUTOCONNECT
++        // FenrirOS: connect to the default audio device (see the recipe's NOTES.md). Bit 1: the audio inputs from
++        // the first physical capture ports; bit 2: the audio outputs to the first physical playback ports (a mono
++        // output to the first two). PipeWire's libjack lists the default source's and sink's ports first.
++       #if DISTRHO_PLUGIN_NUM_INPUTS > 0
++        if (FENRIROS_JACK_AUTOCONNECT & 1)
++        {
++            if (const char** const ports = jackbridge_get_ports(fClient, nullptr, JACK_DEFAULT_AUDIO_TYPE,
++                                                                JackPortIsPhysical | JackPortIsOutput))
++            {
++                for (uint32_t i=0, p=0; i < DISTRHO_PLUGIN_NUM_INPUTS && ports[p] != nullptr; ++i)
++                {
++                    jackbridge_connect(fClient, ports[p], jackbridge_port_name(fPortAudioIns[i]));
++                    if (ports[p+1] != nullptr)
++                        ++p;
++                }
++                jackbridge_free(ports);
++            }
++        }
++       #endif
++       #if DISTRHO_PLUGIN_NUM_OUTPUTS > 0
++        if (FENRIROS_JACK_AUTOCONNECT & 2)
++        {
++            if (const char** const ports = jackbridge_get_ports(fClient, nullptr, JACK_DEFAULT_AUDIO_TYPE,
++                                                                JackPortIsPhysical | JackPortIsInput))
++            {
++                const uint32_t count = DISTRHO_PLUGIN_NUM_OUTPUTS > 1 ? DISTRHO_PLUGIN_NUM_OUTPUTS : 2;
++                for (uint32_t p=0; p < count && ports[p] != nullptr; ++p)
++                {
++                    const uint32_t i = p < DISTRHO_PLUGIN_NUM_OUTPUTS ? p : DISTRHO_PLUGIN_NUM_OUTPUTS - 1;
++                    jackbridge_connect(fClient, jackbridge_port_name(fPortAudioOuts[i]), ports[p]);
++                }
++                jackbridge_free(ports);
++            }
++        }
++       #endif
++       #endif
++
+         std::fflush(stdout);
+ 
+ #if DISTRHO_PLUGIN_HAS_UI

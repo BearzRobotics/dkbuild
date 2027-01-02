@@ -1,0 +1,80 @@
+# cf. NOTES.md
+name = "dpf-plugins"
+version = "1.7"
+release = 1
+summary = "DISTRHO's DPF plugins (LV2, VST2, VST3, CLAP, LADSPA, DSSI): EQ, reverbs, bitcrusher, pitch shifter, synths, visualizers"
+license = "ISC AND MIT AND LGPL-3.0-only AND GPL-2.0-or-later AND GPL-3.0-or-later AND LGPL-2.1-or-later AND BSD-3-Clause AND Zlib AND Bitstream-Vera"
+homepage = "https://github.com/DISTRHO/DPF-Plugins"
+hostdeps = ["bash", "pkgconf"]
+builddeps = ["alsa-lib-devel", "cairo-devel", "libglvnd-devel", "liblo-devel", "libpulse-devel", "libx11-devel", "libxcursor-devel", "libxext-devel", "libxrandr-devel", "musl-fts-devel", "pipewire-devel", "sdl2-compat-devel"]
+# no test suite upstream
+options = ["!check"]
+
+source = [
+    # the v1.7 tag: DPF-Plugins has no submodules, DPF (with pugl) and ProM's projectM are in the tree; the release's
+    # assets are binaries only
+    { url = "https://github.com/DISTRHO/DPF-Plugins/archive/refs/tags/v1.7.tar.gz", sha256 = "13c474cf52406b38a8998150b4ab6c10aef99a7fbab4b0dd48b4ba88c2fba7d9" },
+]
+
+environment = '''
+# ProM's projectM copy (FileScanner.cpp) uses fts(3), which musl has not (the Makefile sets HAVE_FTS_H=1 on every
+# non-Windows system): musl-fts's libfts, as packages/c/carla does
+export LDFLAGS="$LDFLAGS -lfts"
+'''
+setup = '''
+# The standalone JACK programs (/usr/bin/3BandEQ, Kars, ...) connect nothing, so they are silent until connected in a
+# patchbay. files/dpf-jack-autoconnect.patch (NOTES.md) connects DPF's JACK ports to the first physical ports when
+# FENRIROS_JACK_AUTOCONNECT is defined (build step): here the outputs only.
+patch -d dpf -p1 < "$pkgfiles/dpf-jack-autoconnect.patch"
+grep -q '^       #ifdef FENRIROS_JACK_AUTOCONNECT$' dpf/distrho/src/DistrhoPluginJACK.cpp
+'''
+build = '''
+# FENRIROS_JACK_AUTOCONNECT=2: the JACK programs' outputs to the default output device (PipeWire's libjack lists the
+# default sink's ports first). Not their inputs: an effect fed from the microphone and played to the speakers howls.
+export CXXFLAGS="$CXXFLAGS -DFENRIROS_JACK_AUTOCONNECT=2"
+# DPF's make variables (dpf/Makefile.base.mk): NOOPT=true replaces its -O3 -mtune=generic -msse -msse2 -mfpmath=sse
+# with "-O2 -ffast-math" and no CPU flags, so our CFLAGS decide; CLANG=true skips its compiler detection;
+# SKIP_STRIPPING=true leaves stripping to the packager. This DPF has no Audio Unit target.
+%make PREFIX=/usr NOOPT=true CLANG=true SKIP_STRIPPING=true
+'''
+install = '''
+make install DESTDIR="$pkgdir" PREFIX=/usr NOOPT=true CLANG=true SKIP_STRIPPING=true
+for p in 3BandEQ 3BandSplitter AmplitudeImposer CycleShifter Kars MVerb Nekobi PingPongPan SoulForce MaBitcrush \
+         MaFreeverb MaGigaverb MaPitchshift glBars; do
+    test -f "$pkgdir/usr/lib/lv2/$p.lv2/manifest.ttl"
+    test -d "$pkgdir/usr/lib/vst3/$p.vst3"
+    test -e "$pkgdir/usr/lib/clap/$p.clap"
+    test -x "$pkgdir/usr/bin/$p"
+done
+test -f "$pkgdir/usr/lib/lv2/ProM.lv2/manifest.ttl"
+test -f "$pkgdir/usr/lib/ladspa/3BandEQ-ladspa.so"
+test -f "$pkgdir/usr/lib/dssi/3BandEQ-dssi.so"
+# ProM's projectM presets and fonts (about 30 MB) are copied into each of its four bundles (cp -rL of the symlinks
+# the Makefile makes): the VST2, VST3 and CLAP bundles get relative links to the LV2 bundle's copy instead
+for r in clap/ProM.clap/resources vst/ProM.vst/resources vst3/ProM.vst3/Contents/Resources; do
+    up=$(echo "$r" | sed 's|[^/]*|..|g')
+    for d in fonts presets; do
+        test -d "$pkgdir/usr/lib/$r/$d"
+        rm -rf "$pkgdir/usr/lib/$r/$d"
+        ln -s "$up/lv2/ProM.lv2/resources/$d" "$pkgdir/usr/lib/$r/$d"
+        test -d "$pkgdir/usr/lib/$r/$d/"
+    done
+done
+L="$pkgdir/usr/share/licenses/dpf-plugins"
+install -Dm644 LICENSE "$L/LICENSE"
+for p in 3BandEQ 3BandSplitter AmplitudeImposer CycleShifter Kars MVerb Nekobi PingPongPan ProM SoulForce bitcrush \
+         freeverb gigaverb glBars pitchshift; do
+    install -Dm644 "plugins/$p/LICENSE" "$L/$p.LICENSE"
+done
+install -Dm644 plugins/ProM/projectM/LICENSE.txt "$L/projectM.LICENSE"
+install -Dm644 dpf/LICENSE "$L/DPF.LICENSE"
+install -Dm644 dpf/LICENSING.md "$L/DPF.LICENSING.md"
+install -Dm644 dpf/dgl/src/pugl-upstream/COPYING "$L/pugl.COPYING"
+install -Dm644 dpf/distrho/src/xaymar-vst2/LICENSE "$L/vst2sdk.LICENSE"
+install -Dm644 dpf/dgl/src/nanovg/LICENSE.txt "$L/nanovg.LICENSE"
+install -Dm644 dpf/dgl/src/resources/LICENSE-DejaVuSans.ttf.txt "$L/DejaVuSans.LICENSE"
+install -Dm644 dpf/distrho/src/jackbridge/rtaudio/LICENSE "$L/rtaudio.LICENSE"
+install -Dm644 dpf/distrho/src/jackbridge/rtmidi/LICENSE "$L/rtmidi.LICENSE"
+install -Dm644 README.md "$pkgdir/usr/share/doc/dpf-plugins/README.md"
+install -Dm644 "$pkgfiles/org.fenriros.plugins.DPFPlugins.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.DPFPlugins.metainfo.xml"
+'''

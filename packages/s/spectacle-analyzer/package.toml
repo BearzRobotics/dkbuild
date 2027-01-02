@@ -1,0 +1,65 @@
+# cf. NOTES.md
+name = "spectacle-analyzer"
+version = "2.0"
+release = 1
+summary = "Spectacle, a real-time spectrum analyser, as LV2 and VST2 plugins and a JACK program"
+license = "ISC AND BSD-2-Clause AND BSD-3-Clause AND MIT AND WTFPL AND OFL-1.1 AND GPL-2.0-or-later AND Zlib AND Bitstream-Vera"
+homepage = "https://github.com/jpcima/spectacle"
+hostdeps = ["bash", "gawk", "gzip", "pkgconf"]
+builddeps = ["fftw-devel", "libglvnd-devel", "libx11-devel", "pipewire-devel"]
+# no test suite upstream
+options = ["!check"]
+
+source = [
+    # the release's source tarball, which carries the dpf submodule (a 2020 DPF); the tag archive has it empty
+    { url = "https://github.com/jpcima/spectacle/releases/download/v2.0/spectacle-analyzer-v2.0.tar.gz", sha256 = "fe374bda0a28ceed90c9a1a9907f3ba41285cf3f1b0c650108acab4f244f6cc4" },
+]
+
+setup = '''
+test -f dpf/Makefile.plugins.mk && test -f dpf/dgl/src/pugl/pugl_x11.c
+# libc++ does not bring in <cstdlib> and <algorithm> through other headers as libstdc++ does: format_string.cpp
+# calls free() (with only <new>, <memory>, <cstdio>), the bundled spline.cpp std::lower_bound (with <cstdio>, <cassert>)
+sed -i 's/^#include <new>$/&\n#include <cstdlib>/' sources/util/format_string.cpp
+grep -q '^#include <cstdlib>$' sources/util/format_string.cpp
+sed -i 's/^#include <cassert>$/&\n#include <algorithm>/' thirdparty/spline/spline/spline.cpp
+grep -q '^#include <algorithm>$' thirdparty/spline/spline/spline.cpp
+# The standalone analyser (/usr/bin/spectacle-analyzer) connects nothing, so it shows nothing until connected in a
+# patchbay. files/dpf-jack-autoconnect.patch (NOTES.md) connects DPF's JACK ports to the first physical ports when
+# FENRIROS_JACK_AUTOCONNECT is defined (build step): here the inputs only.
+patch -d dpf -p1 < "$pkgfiles/dpf-jack-autoconnect.patch"
+grep -q '^#ifdef FENRIROS_JACK_AUTOCONNECT$' dpf/distrho/src/DistrhoPluginJack.cpp
+'''
+build = '''
+# FENRIROS_JACK_AUTOCONNECT=1: the inputs from the system's default input (PipeWire's libjack lists the default
+# source's ports first), so the program shows the microphone's spectrum. Not its outputs, the input passed through:
+# a microphone played to the speakers howls.
+export CXXFLAGS="$CXXFLAGS -DFENRIROS_JACK_AUTOCONNECT=1"
+# This DPF's make variables (dpf/Makefile.base.mk): NOOPT=true replaces -O3 -mtune=generic -msse -msse2 with
+# "-O2 -ffast-math" and no CPU flags, so our CFLAGS decide; SKIP_STRIPPING=true leaves stripping to the packager.
+# This 2020 DPF has no CLANG switch.
+%make PREFIX=/usr NOOPT=true SKIP_STRIPPING=true
+'''
+install = '''
+make install DESTDIR="$pkgdir" PREFIX=/usr NOOPT=true SKIP_STRIPPING=true
+test -f "$pkgdir/usr/lib/lv2/spectacle-analyzer.lv2/manifest.ttl"
+test -f "$pkgdir/usr/lib/lv2/spectacle-analyzer.lv2/spectacle-analyzer.so"
+test -f "$pkgdir/usr/lib/vst/spectacle-analyzer-vst.so"
+test -x "$pkgdir/usr/bin/spectacle-analyzer"
+L="$pkgdir/usr/share/licenses/spectacle-analyzer"
+install -Dm644 LICENSE "$L/LICENSE"
+install -Dm644 thirdparty/blink/COPYING "$L/blink.COPYING"
+install -Dm644 thirdparty/hiir-1.33/license.txt "$L/hiir.license.txt"
+install -Dm644 thirdparty/rt_semaphore/LICENSE.md "$L/rt_semaphore.LICENSE.md"
+install -Dm644 thirdparty/simpleini/LICENSE.txt "$L/simpleini.LICENSE"
+install -Dm644 thirdparty/spin_mutex/LICENSE.MIT "$L/spin_mutex.LICENSE.MIT"
+install -Dm644 thirdparty/spin_mutex/LICENSE.BSD-2-Clause "$L/spin_mutex.LICENSE.BSD-2-Clause"
+install -Dm644 thirdparty/spline/LICENSE "$L/spline.LICENSE"
+install -Dm644 thirdparty/stb/LICENSE "$L/stb.LICENSE"
+install -Dm644 resources/fonts/liberation/LICENSE "$L/LiberationSans.LICENSE"
+install -Dm644 resources/fonts/fontawesome/LICENSE.txt "$L/FontAwesome.LICENSE"
+install -Dm644 dpf/LICENSE "$L/DPF.LICENSE"
+install -Dm644 dpf/dgl/src/nanovg/LICENSE.txt "$L/nanovg.LICENSE"
+install -Dm644 dpf/dgl/src/resources/LICENSE-DejaVuSans.ttf.txt "$L/DejaVuSans.LICENSE"
+install -Dm644 README.md "$pkgdir/usr/share/doc/spectacle-analyzer/README.md"
+install -Dm644 "$pkgfiles/org.fenriros.plugins.Spectacle.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.Spectacle.metainfo.xml"
+'''

@@ -1,0 +1,13 @@
+# dktest: what spectacle-analyzer must do on an installed system (docs/dktest.md). Run with `dktest spectacle-analyzer`.
+# ffmpeg's lv2 filter is the host (DPF plugins need urid:map and a bounded block length, which lv2apply does not give):
+# a 1 s 220 Hz sine goes through the analyser, which passes its input through, and volumedetect shows that sound comes
+# out. The spectrum itself is computed and drawn only while the UI is open.
+
+[[test]]
+name = "the Spectacle plugin runs and passes a sine through"
+run = '''
+ffmpeg -nostats -f lavfi -i sine=frequency=220:duration=1 -af 'lv2=p=https\\://jpcima.sdf1.org/plugins/spectacle,volumedetect' -f null - 2>&1 |
+    awk '/max_volume/ { print ($5 > -60 ? "sound" : "silence") }'
+'''
+expect = "sound"
+needs = ["ffmpeg", "gawk"]

@@ -1,0 +1,24 @@
+# dktest: what dpf-plugins must do on an installed system (docs/dktest.md). Run with `dktest dpf-plugins`.
+# ffmpeg's lv2 filter is the host (DPF plugins need urid:map, options and a bounded block length, which lv2apply does
+# not give): a 1 s 220 Hz sine goes through the plugin, and volumedetect shows that sound comes out.
+
+[[test]]
+name = "the MVerb reverb processes a sine"
+run = '''
+ffmpeg -nostats -f lavfi -i sine=frequency=220:duration=1 -af 'lv2=p=http\\://distrho.sf.net/plugins/MVerb,volumedetect' -f null - 2>&1 |
+    awk '/max_volume/ { print ($5 > -60 ? "sound" : "silence") }'
+'''
+expect = "sound"
+needs = ["ffmpeg", "gawk"]
+
+[[test]]
+name = "the LV2 bundles list the synths and the visualizers"
+run = '''
+lv2ls > all
+for p in Kars Nekobi glBars ProM 3BandEQ MaPitchshift; do
+    grep -q "/$p\$" all || echo "missing $p"
+done
+echo done
+'''
+expect = "done"
+needs = ["lilv"]

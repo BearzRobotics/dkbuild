@@ -1,0 +1,62 @@
+# cf. NOTES.md
+name = "wolf-spectrum"
+version = "1.0.0"
+release = 1
+summary = "Real-time spectrogram, as LV2 and VST2 plugins and a JACK program"
+license = "GPL-3.0-or-later AND BSD-3-Clause AND Artistic-2.0 AND OFL-1.1 AND ISC AND GPL-2.0-or-later AND Zlib AND Bitstream-Vera"
+homepage = "https://github.com/wolf-plugins/wolf-spectrum"
+hostdeps = ["bash", "pkgconf"]
+builddeps = ["libglvnd-devel", "libx11-devel", "pipewire-devel"]
+# no test suite upstream
+options = ["!check"]
+
+source = [
+    # the release's source tarball, which carries the dpf submodule; the tag archive has it empty
+    { url = "https://github.com/wolf-plugins/wolf-spectrum/releases/download/v1.0.0/wolf-spectrum-v1.0.0-source.tar.gz", sha256 = "de7237d57b7c17d17643a6382c657c92529655dda12560355eb9174ccb4f9575" },
+]
+
+setup = '''
+test -f dpf/dgl/Makefile && test -f dpf/dgl/src/pugl/pugl_x11.c
+# This 2019 DPF is compiled with -fpermissive (dpf/dgl/Makefile), which makes GCC accept two invalid C++ conversions
+# as warnings; clang ignores -fpermissive and stops on both:
+# - pugl_x11.c (compiled as C++, included by Window.cpp) initialises the PuglEvent union, whose first member is the
+#   enum PuglEventType, with the int 0; PUGL_NOTHING is that enum's 0, as later pugl writes it.
+sed -i 's/^\tPuglEvent \(expose_event\|config_event\) = { 0 };$/\tPuglEvent \1 = { PUGL_NOTHING };/' dpf/dgl/src/pugl/pugl_x11.c
+test "$(grep -c '^	PuglEvent [a-z_]* = { PUGL_NOTHING };$' dpf/dgl/src/pugl/pugl_x11.c)" = 2
+# - NanoVG.cpp passes the built-in font as `const uchar*` to nvgCreateFontMem, which takes `unsigned char*` (the
+#   same cast without const as DPF's own later version).
+sed -i 's/(const uchar\*)dejavusans_ttf/(uchar*)dejavusans_ttf/' dpf/dgl/src/NanoVG.cpp
+grep -q 'NANOVG_DEJAVU_SANS_TTF, (uchar\*)dejavusans_ttf,' dpf/dgl/src/NanoVG.cpp
+# The standalone spectrogram (/usr/bin/wolf-spectrum) connects nothing, so it shows nothing until connected in a
+# patchbay. files/dpf-jack-autoconnect.patch (NOTES.md) connects DPF's JACK ports to the first physical ports when
+# FENRIROS_JACK_AUTOCONNECT is defined (build step): here the inputs only.
+patch -d dpf -p1 < "$pkgfiles/dpf-jack-autoconnect.patch"
+grep -q '^#ifdef FENRIROS_JACK_AUTOCONNECT$' dpf/distrho/src/DistrhoPluginJack.cpp
+'''
+build = '''
+# FENRIROS_JACK_AUTOCONNECT=1: the inputs from the system's default input (PipeWire's libjack lists the default
+# source's ports first), so the program shows the microphone's spectrum. Not its outputs, the input passed through:
+# a microphone played to the speakers howls.
+export CXXFLAGS="$CXXFLAGS -DFENRIROS_JACK_AUTOCONNECT=1"
+# This DPF's make variables (Makefile.mk, dpf/dgl/Makefile.mk): NOOPT=true replaces -O2 -mtune=generic -msse -msse2
+# -mfpmath=sse with no CPU flags, so our CFLAGS decide; SKIP_STRIPPING=true leaves stripping to the packager.
+%make PREFIX=/usr NOOPT=true SKIP_STRIPPING=true
+'''
+install = '''
+make install DESTDIR="$pkgdir" PREFIX=/usr NOOPT=true SKIP_STRIPPING=true
+test -f "$pkgdir/usr/lib/lv2/wolf-spectrum.lv2/manifest.ttl"
+test -f "$pkgdir/usr/lib/lv2/wolf-spectrum.lv2/wolf-spectrum.so"
+test -f "$pkgdir/usr/lib/vst/wolf-spectrum-vst.so"
+test -x "$pkgdir/usr/bin/wolf-spectrum"
+L="$pkgdir/usr/share/licenses/wolf-spectrum"
+install -Dm644 LICENSE "$L/LICENSE"
+install -Dm644 plugins/wolf-spectrum/Libs/kissfft/COPYING "$L/kissfft.COPYING"
+install -Dm644 plugins/wolf-spectrum/Libs/varchunk/COPYING "$L/varchunk.COPYING"
+install -Dm644 plugins/wolf-spectrum/Libs/inih/LICENSE.txt "$L/inih.LICENSE"
+install -Dm644 "plugins/wolf-spectrum/Resources/Chivo/SIL Open Font License.txt" "$L/Chivo.OFL.txt"
+install -Dm644 dpf/LICENSE "$L/DPF.LICENSE"
+install -Dm644 dpf/dgl/src/nanovg/LICENSE.txt "$L/nanovg.LICENSE"
+install -Dm644 dpf/dgl/src/resources/LICENSE-DejaVuSans.ttf.txt "$L/DejaVuSans.LICENSE"
+install -Dm644 README.md "$pkgdir/usr/share/doc/wolf-spectrum/README.md"
+install -Dm644 "$pkgfiles/org.fenriros.plugins.WolfSpectrum.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.WolfSpectrum.metainfo.xml"
+'''

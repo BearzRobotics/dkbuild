@@ -1,0 +1,13 @@
+# dktest: what wolf-spectrum must do on an installed system (docs/dktest.md). Run with `dktest wolf-spectrum`.
+# ffmpeg's lv2 filter is the host (DPF plugins need urid:map and a bounded block length, which lv2apply does not give):
+# a 1 s 220 Hz sine goes through the analyser, which passes its input through, and volumedetect shows that sound comes
+# out. The spectrogram itself is drawn only in the UI.
+
+[[test]]
+name = "the Wolf Spectrum plugin runs and passes a sine through"
+run = '''
+ffmpeg -nostats -f lavfi -i sine=frequency=220:duration=1 -af 'lv2=p=https\\://github.com/pdesaulniers/wolf-spectrum,volumedetect' -f null - 2>&1 |
+    awk '/max_volume/ { print ($5 > -60 ? "sound" : "silence") }'
+'''
+expect = "sound"
+needs = ["ffmpeg", "gawk"]
