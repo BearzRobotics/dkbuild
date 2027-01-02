@@ -1,0 +1,30 @@
+# cf. NOTES.md
+name = "libvterm"
+version = "0.3.3"
+release = 1
+summary = "Abstract VT220/xterm/ECMA-48 terminal emulator library"
+license = "MIT"
+homepage = "https://www.leonerd.org.uk/code/libvterm/"
+# libtool: the Makefile builds and installs through it; perl: the test harness (t/run-test.pl)
+hostdeps = ["libtool", "perl"]
+
+source = [
+    { url = "https://launchpad.net/libvterm/trunk/v0.3/+download/libvterm-0.3.3.tar.gz", sha256 = "09156f43dd2128bd347cbeebe50d9a571d32c64e0cf18d211197946aff7226e0" },
+]
+
+build = '''
+# The Makefile appends its own flags to our CFLAGS and adds no CPU flags. The generated tables
+# (src/fullwidth.inc, src/encoding/*.inc) are in the tarball, so perl is not needed to build.
+%make PREFIX=/usr
+'''
+check = '''
+%make PREFIX=/usr test
+'''
+install = '''
+# DESTDIR must be absolute for libtool's install mode ($pkgdir is)
+make PREFIX=/usr DESTDIR="$pkgdir" install
+rm -f "$pkgdir"/usr/lib/*.la
+test -f "$pkgdir/usr/lib/libvterm.so.0" && test -f "$pkgdir/usr/lib/libvterm.a"
+test -f "$pkgdir/usr/include/vterm.h" && test -f "$pkgdir/usr/lib/pkgconfig/vterm.pc"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$name/LICENSE"
+'''

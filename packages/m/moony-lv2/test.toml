@@ -1,0 +1,14 @@
+# dktest: what moony-lv2 must do on an installed system (docs/dktest.md). Run with `dktest moony-lv2`.
+# The plugins take control values and events, not audio, so ffmpeg's lv2 filter cannot run them: lv2lint (upstream's own
+# checker) loads them from /usr/lib/lv2, instantiates them (which starts the Lua machine and loads the default script) and
+# runs them, checks ports, metadata and UIs, and fails on any error. lv2 gives the specification bundles.
+
+[[test]]
+name = "the Lua plugins load and run"
+run = '''
+for p in c1xc1 c2a1xc2a1 a1xa1 a4xa4; do
+    lv2lint "http://open-music-kontrollers.ch/lv2/moony#$p" > /dev/null 2>&1 && echo "$p ok"
+done
+'''
+expect = "c1xc1 ok\nc2a1xc2a1 ok\na1xa1 ok\na4xa4 ok"
+needs = ["lv2lint", "lv2"]

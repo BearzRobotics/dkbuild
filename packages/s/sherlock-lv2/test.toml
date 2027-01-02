@@ -1,0 +1,14 @@
+# dktest: what sherlock-lv2 must do on an installed system (docs/dktest.md). Run with `dktest sherlock-lv2`.
+# The plugins take events, not audio, so ffmpeg's lv2 filter cannot run them: lv2lint (upstream's own checker) loads each
+# one from /usr/lib/lv2, instantiates and runs it, checks its ports and metadata and the UI's, and fails on any error.
+# lv2 gives the specification bundles it checks against.
+
+[[test]]
+name = "the three inspectors load and run"
+run = '''
+for p in atom_inspector midi_inspector osc_inspector; do
+    lv2lint "http://open-music-kontrollers.ch/lv2/sherlock#$p" > /dev/null 2>&1 && echo "$p ok"
+done
+'''
+expect = "atom_inspector ok\nmidi_inspector ok\nosc_inspector ok"
+needs = ["lv2lint", "lv2"]

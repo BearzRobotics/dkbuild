@@ -1,0 +1,40 @@
+# cf. NOTES.md
+name = "sherlock-lv2"
+version = "0.28.0"
+release = 1
+summary = "Sherlock: LV2 inspectors that show the atom, MIDI and OSC events a plugin host sends"
+license = "Artistic-2.0 AND ISC AND (MIT OR Unlicense) AND OFL-1.1"
+homepage = "https://git.open-music-kontrollers.ch/~hp/sherlock.lv2"
+# flex: the UI's encoder.l; lv2 (lv2_validate), sord (sord_validate) and lv2lint: upstream's tests
+hostdeps = ["pkgconf", "meson", "flex", "lv2", "sord", "lv2lint"]
+builddeps = ["glew-devel", "glu-devel", "libglvnd-devel", "libx11-devel", "libxext-devel", "lv2-devel", "sratom-devel"]
+
+source = [
+    { url = "https://git.open-music-kontrollers.ch/~hp/sherlock.lv2/archive/0.28.0.tar.gz", sha256 = "1a7b653db2623db78075e03fda1d4306d6dc59de818699257bad02e5b8574891" },
+]
+
+setup = '''
+# props.lv2/props.h calls basename() without <libgen.h>; musl declares it only there ("call to undeclared function
+# 'basename'", then an int-to-pointer error under clang 16+).
+sed -i 's|^#include <stdio.h>$|#include <stdio.h>\n#include <libgen.h>|' props.lv2/props.h
+grep -q '^#include <libgen.h>$' props.lv2/props.h
+%meson
+'''
+build = '''
+%meson_build
+'''
+check = '''
+# lv2_validate and lv2lint look up the LV2 specification bundles (ui:X11UI and the like) on LV2_PATH
+LV2_PATH=/usr/lib/lv2 meson test -C build --print-errorlogs
+'''
+install = '''
+%meson_install
+b="$pkgdir/usr/lib/lv2/sherlock.lv2"
+test -f "$b/manifest.ttl" && test -f "$b/sherlock.so" && test -f "$b/sherlock_nk.so" && test -f "$b/Cousine-Regular.ttf"
+grep -q 'sherlock_nk.so' "$b/manifest.ttl"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/$name/COPYING"
+install -Dm644 subprojects/nk_pugl/pugl/COPYING "$pkgdir/usr/share/licenses/$name/pugl.COPYING"
+install -Dm644 "$pkgfiles/Cousine-OFL.txt" "$pkgdir/usr/share/licenses/$name/Cousine-OFL.txt"
+install -Dm644 README.md "$pkgdir/usr/share/doc/$name/README.md"
+install -Dm644 "$pkgfiles/org.fenriros.lv2.Sherlock.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.lv2.Sherlock.metainfo.xml"
+'''

@@ -1,0 +1,50 @@
+# cf. NOTES.md
+name = "patchmatrix"
+version = "0.26.0"
+release = 1
+summary = "PatchMatrix: JACK patchbay in flow-matrix style, with embedded mixer and monitor clients"
+license = "Artistic-2.0 AND ISC AND (MIT OR Unlicense) AND OFL-1.1"
+homepage = "https://git.open-music-kontrollers.ch/~hp/patchmatrix"
+hostdeps = ["pkgconf", "meson"]
+# pipewire-devel: PipeWire's jack.pc and JACK headers (metadata.h too); libjack.so.0 at run time is PipeWire's
+builddeps = ["glew-devel", "glu-devel", "libglvnd-devel", "libx11-devel", "libxext-devel", "lv2-devel", "pipewire-devel"]
+rundeps = ["hicolor-icon-theme"]
+# no test suite upstream
+options = ["!check"]
+
+source = [
+    { url = "https://git.open-music-kontrollers.ch/~hp/patchmatrix/archive/0.26.0.tar.gz", sha256 = "53ce80de257012cd754f3691fe0e593ccae0dc3b40dd6c67950819f0668220cd" },
+]
+
+setup = '''
+# patchmatrix_db.c keeps vfork()'s result in a pthread_t; glibc's pthread_t is an integer, musl's a pointer, so clang
+# 16+ stops ("incompatible integer to pointer conversion"). It is a process id: pid_t (both spawn functions).
+sed -i 's|^\tpthread_t pid = vfork();$|\tpid_t pid = vfork();|' patchmatrix_db.c
+test "$(grep -c 'pid_t pid = vfork();' patchmatrix_db.c)" -eq 2
+test -z "$(grep 'pthread_t pid' patchmatrix_db.c)"
+%meson
+'''
+build = '''
+%meson_build
+'''
+install = '''
+%meson_install
+for p in patchmatrix patchmatrix_mixer patchmatrix_monitor; do
+    test -x "$pkgdir/usr/bin/$p"
+done
+test -f "$pkgdir/usr/share/patchmatrix/Cousine-Regular.ttf"
+test -f "$pkgdir/usr/share/icons/hicolor/256x256/apps/patchmatrix.png"
+# Search words for the software centre (dkde matches desktop Keywords, dkde issue #4): upstream's entry has none, and
+# its name and comment say only "JACK". Added to its Keywords line, or a Keywords line in [Desktop Entry] when it has none.
+f="$pkgdir/usr/share/applications/patchmatrix.desktop"
+if grep -q '^Keywords=' "$f"; then
+    sed -i -e '/^Keywords=/s/[^;]$/&;/' -e '/^Keywords=/s/$/patchbay;connections;routing;audio;midi;jack;pipewire;matrix;mixer;/' "$f"
+else
+    sed -i '/^\[Desktop Entry\]$/a Keywords=patchbay;connections;routing;audio;midi;jack;pipewire;matrix;mixer;' "$f"
+fi
+grep -q '^Keywords=.*patchbay;connections;routing;audio;midi;jack;pipewire;matrix;mixer;' "$f"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/$name/COPYING"
+install -Dm644 subprojects/nk_pugl/pugl/COPYING "$pkgdir/usr/share/licenses/$name/pugl.COPYING"
+install -Dm644 "$pkgfiles/Cousine-OFL.txt" "$pkgdir/usr/share/licenses/$name/Cousine-OFL.txt"
+install -Dm644 README.md "$pkgdir/usr/share/doc/$name/README.md"
+'''

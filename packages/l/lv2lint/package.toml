@@ -1,0 +1,37 @@
+# cf. NOTES.md
+name = "lv2lint"
+version = "0.16.2"
+release = 1
+summary = "Check whether an LV2 plugin and its UIs match their metadata and follow best practice"
+license = "Artistic-2.0 AND MIT"
+homepage = "https://git.open-music-kontrollers.ch/~hp/lv2lint"
+hostdeps = ["pkgconf", "meson"]
+# curl: online tests (-o), elfutils: symbol and link checks, libx11: UI instantiation checks
+builddeps = ["curl-devel", "elfutils-devel", "libx11-devel", "lilv-devel", "lv2-devel"]
+
+source = [
+    { url = "https://git.open-music-kontrollers.ch/~hp/lv2lint/archive/0.16.2.tar.gz", sha256 = "7859561ebc38229148b6d6a171b0d26c135f4eec7f32e2e92d19d6a7f4560624" },
+]
+
+setup = '''
+# All three optional test groups, off by default upstream. The online tests need -o at run time as well (double
+# opt-in), so lv2lint never uses the network unless asked.
+%meson -Delf-tests=enabled -Dx11-tests=enabled -Donline-tests=enabled
+'''
+build = '''
+%meson_build
+'''
+check = '''
+# mapper.lv2's URID map tests (1 to 32 threads); the REUSE test runs only when `reuse` is installed
+meson test -C build --print-errorlogs
+'''
+install = '''
+%meson_install
+test -x "$pkgdir/usr/bin/lv2lint" && test -f "$pkgdir/usr/share/man/man1/lv2lint.1"
+# the man page documents -o only when the online tests are built in (@ONLINE_TESTS@ is "" then)
+grep -q 'Run online test items' "$pkgdir/usr/share/man/man1/lv2lint.1"
+test -z "$(grep '^\./' "$pkgdir/usr/share/man/man1/lv2lint.1")"
+install -Dm644 LICENSES/Artistic-2.0.txt "$pkgdir/usr/share/licenses/$name/Artistic-2.0.txt"
+install -Dm644 LICENSES/MIT.txt "$pkgdir/usr/share/licenses/$name/MIT.txt"
+install -Dm644 README.md "$pkgdir/usr/share/doc/$name/README.md"
+'''

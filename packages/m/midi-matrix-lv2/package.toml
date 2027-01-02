@@ -1,0 +1,35 @@
+# cf. NOTES.md
+name = "midi-matrix-lv2"
+version = "0.30.0"
+release = 1
+summary = "MIDI Matrix: LV2 MIDI channel filter and router drawn as a 16x16 matrix"
+license = "Artistic-2.0 AND ISC AND (MIT OR Unlicense) AND OFL-1.1"
+homepage = "https://git.open-music-kontrollers.ch/~hp/midi_matrix.lv2"
+# lv2 (lv2_validate), sord (sord_validate) and lv2lint: upstream's tests
+hostdeps = ["pkgconf", "meson", "lv2", "sord", "lv2lint"]
+builddeps = ["glew-devel", "glu-devel", "libglvnd-devel", "libx11-devel", "libxext-devel", "lv2-devel"]
+
+source = [
+    { url = "https://git.open-music-kontrollers.ch/~hp/midi_matrix.lv2/archive/0.30.0.tar.gz", sha256 = "793c6e725a1b26098e0bd29d99263c31e4f06e73213b7beb19ec4028165abbde" },
+]
+
+setup = '''
+%meson
+'''
+build = '''
+%meson_build
+'''
+check = '''
+# lv2_validate and lv2lint look up the LV2 specification bundles (ui:X11UI and the like) on LV2_PATH
+LV2_PATH=/usr/lib/lv2 meson test -C build --print-errorlogs
+'''
+install = '''
+%meson_install
+b="$pkgdir/usr/lib/lv2/midi_matrix.lv2"
+test -f "$b/manifest.ttl" && test -f "$b/midi_matrix.so" && test -f "$b/midi_matrix_ui.so" && test -f "$b/Cousine-Regular.ttf"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/$name/COPYING"
+install -Dm644 subprojects/nk_pugl/pugl/COPYING "$pkgdir/usr/share/licenses/$name/pugl.COPYING"
+install -Dm644 "$pkgfiles/Cousine-OFL.txt" "$pkgdir/usr/share/licenses/$name/Cousine-OFL.txt"
+install -Dm644 README.md "$pkgdir/usr/share/doc/$name/README.md"
+install -Dm644 "$pkgfiles/org.fenriros.lv2.MidiMatrix.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.lv2.MidiMatrix.metainfo.xml"
+'''

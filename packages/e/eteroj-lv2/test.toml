@@ -1,0 +1,15 @@
+# dktest: what eteroj-lv2 must do on an installed system (docs/dktest.md). Run with `dktest eteroj-lv2`.
+# The plugins carry OSC and MIDI, not audio, so ffmpeg's lv2 filter cannot run them: lv2lint (upstream's own checker)
+# loads each from /usr/lib/lv2, instantiates and runs it, checks its ports and metadata, and fails on any error. lv2 gives
+# the specification bundles it checks against. Not eteroj#io: it opens a socket to its default URL
+# (osc.udp://localhost:9090) when it starts, and a test has no network.
+
+[[test]]
+name = "the OSC converters load and run"
+run = '''
+for p in cloak ninja pack query; do
+    lv2lint "http://open-music-kontrollers.ch/lv2/eteroj#$p" > /dev/null 2>&1 && echo "$p ok"
+done
+'''
+expect = "cloak ok\nninja ok\npack ok\nquery ok"
+needs = ["lv2lint", "lv2"]

@@ -1,0 +1,45 @@
+# cf. NOTES.md
+name = "eteroj-lv2"
+version = "0.10.0"
+release = 1
+summary = "Eteroj: Open Sound Control inside LV2 plugin graphs (UDP/TCP/serial I/O, OSC to and from MIDI and atoms)"
+license = "Artistic-2.0 AND MIT AND LicenseRef-Public-Domain"
+homepage = "https://git.open-music-kontrollers.ch/~hp/eteroj.lv2"
+# lv2 (lv2_validate), sord (sord_validate) and lv2lint: upstream's tests
+hostdeps = ["pkgconf", "meson", "lv2", "sord", "lv2lint"]
+builddeps = ["lv2-devel"]
+
+source = [
+    { url = "https://git.open-music-kontrollers.ch/~hp/eteroj.lv2/archive/0.10.0.tar.gz", sha256 = "7aa0d7a4d827185fe4e26279d0c41f91de36eeae0e55eb7705584d960d60ab0c" },
+]
+
+setup = '''
+# props.lv2/props.h calls basename() without <libgen.h>; musl declares it only there ("call to undeclared function
+# 'basename'", then an int-to-pointer error under clang 16+).
+sed -i 's|^#include <stdio.h>$|#include <stdio.h>\n#include <libgen.h>|' props.lv2/props.h
+grep -q '^#include <libgen.h>$' props.lv2/props.h
+# eteroj_io.c takes the GNU strerror_r's char * result; musl has only the POSIX one, which returns an int (clang 16+:
+# "incompatible integer to pointer conversion"). Its result also outlived the local buffer. musl's strerror() returns
+# a static string and is thread-safe, so it is used instead.
+sed -i 's|err = strerror_r(ev & LV2_OSC_ERR, buf, sizeof(buf));|err = strerror(ev \& LV2_OSC_ERR);|' eteroj_io.c
+grep -q 'err = strerror(ev & LV2_OSC_ERR);' eteroj_io.c
+test -z "$(grep 'strerror_r' eteroj_io.c)"
+%meson
+'''
+build = '''
+%meson_build
+'''
+check = '''
+# lv2_validate and lv2lint look up the LV2 specification bundles on LV2_PATH
+LV2_PATH=/usr/lib/lv2 meson test -C build --print-errorlogs
+'''
+install = '''
+%meson_install
+b="$pkgdir/usr/lib/lv2/eteroj.lv2"
+test -f "$b/manifest.ttl" && test -f "$b/eteroj.so" && test -f "$b/eteroj.ttl"
+test "$(grep -c 'a lv2:Plugin' "$b/manifest.ttl")" -eq 5
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/$name/COPYING"
+install -Dm644 jsmn/LICENSE "$pkgdir/usr/share/licenses/$name/jsmn.LICENSE"
+install -Dm644 README.md "$pkgdir/usr/share/doc/$name/README.md"
+install -Dm644 "$pkgfiles/org.fenriros.lv2.Eteroj.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.lv2.Eteroj.metainfo.xml"
+'''
