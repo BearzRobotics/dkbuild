@@ -1,0 +1,80 @@
+# cf. NOTES.md
+name = "cloudreverb"
+version = "0.5"
+release = 1
+summary = "CloudReverb: algorithmic reverb, a JUCE port of Cloud Seed (LV2, VST3, standalone)"
+license = "GPL-3.0-only AND MIT AND BSD-3-Clause AND (BSD-2-Clause OR BSL-1.0) AND OFL-1.1 AND AGPL-3.0-only AND Apache-2.0 AND ISC AND Zlib AND Libpng AND IJG"
+homepage = "https://github.com/xunil-cloud/CloudReverb"
+# perl: one multi-line edit in JUCE (juce_SystemStats.cpp)
+hostdeps = ["cmake", "ninja", "perl", "pkgconf"]
+builddeps = ["alsa-lib-devel", "fontconfig-devel", "freetype-devel", "libx11-devel", "libxcomposite-devel",
+             "libxcursor-devel", "libxext-devel", "libxinerama-devel", "libxrandr-devel", "libxrender-devel",
+             "linux-headers"]
+# libx11 ... libxrandr: JUCE opens them with dlopen (juce_XSymbols_linux.h / juce_linux_X11_Symbols.h)
+rundeps = ["libx11", "libxext", "libxcursor", "libxinerama", "libxrender", "libxrandr"]
+# no test suite upstream (its CI runs pluginval, which is not packaged); a JUCE plugin compiled once per format
+options = ["!check"]
+
+source = [
+    # tag v0.5 (2026-04-14), the latest release; its GitHub assets are binaries. The tag's JUCE submodule (an empty
+    # directory in the archive) follows.
+    { url = "https://github.com/xunil-cloud/CloudReverb/archive/refs/tags/v0.5.tar.gz", sha256 = "9a3fa6dd1a29e1f01ade0b33567426418fb04e8c327f99d7859b8172218c50d9" },
+    # JUCE: the commit the tag records, d6181bde, is JUCE's tag 8.0.8
+    { url = "https://github.com/juce-framework/JUCE/archive/refs/tags/8.0.8.tar.gz", sha256 = "08abd711eb0345972974d589648f5c8829cb478bc513ddb34836664b0b36d152" },
+]
+
+setup = '''
+# the JUCE submodule (an empty directory in the tag archive) from its own archive
+rm -rf JUCE
+cp -a ../JUCE-8.0.8 JUCE
+test -f JUCE/CMakeLists.txt
+
+# JUCE 8.0.8 on musl and clang: the same four changes as the ysfx recipe (JUCE 8.0.6; JUCE 9 carries them). JUCE's
+# files have CRLF line ends: the patterns match the \r before the end of the line.
+m=JUCE/modules/juce_core
+# musl has no <execinfo.h> (backtrace()): include it only where it exists, and say so instead of printing frames.
+sed -i 's/^ #if ! (JUCE_ANDROID || JUCE_WASM)\r$/ #if ! (JUCE_ANDROID || JUCE_WASM) \&\& __has_include (<execinfo.h>)\r/' $m/juce_core.cpp
+grep -q '^ #if ! (JUCE_ANDROID || JUCE_WASM) && __has_include (<execinfo.h>)' $m/juce_core.cpp
+perl -0pi -e 's/   #else(\r?\n)    void\* stack\[128\];(\r?\n)    auto frames = backtrace/   #elif ! __has_include (<execinfo.h>)$1    result << "(no stack trace on this system)" << newLine;$1   #else$1    void* stack[128];$2    auto frames = backtrace/' $m/system/juce_SystemStats.cpp
+grep -q 'no stack trace on this system' $m/system/juce_SystemStats.cpp
+# struct stat64 is glibc's large-file name (musl's stat is 64-bit and has stat64 only with _LARGEFILE64_SOURCE): plain
+# stat except with glibc.
+sed -i 's/^   #if JUCE_LINUX || (JUCE_IOS \&\& (! TARGET_OS_MACCATALYST) \&\& (! __DARWIN_ONLY_64_BIT_INO_T))/   #if (JUCE_LINUX \&\& defined (__GLIBC__)) || (JUCE_IOS \&\& (! TARGET_OS_MACCATALYST) \&\& (! __DARWIN_ONLY_64_BIT_INO_T))/' $m/native/juce_SharedCode_posix.h
+grep -q '^   #if (JUCE_LINUX && defined (__GLIBC__)) || (JUCE_IOS' $m/native/juce_SharedCode_posix.h
+# The user's language and region come from glibc-only nl_langinfo keys (_NL_ADDRESS_LANG_AB, _NL_ADDRESS_COUNTRY_AB2):
+# elsewhere take JUCE's own BSD branch (the language from $LANG, no region).
+f=$m/native/juce_SystemStats_linux.cpp
+sed -i '/^String SystemStats::getUserLanguage()\r$/,/^String SystemStats::getDisplayLanguage()/s/^   #if JUCE_BSD\r$/   #if JUCE_BSD || ! defined (__GLIBC__)\r/' "$f"
+test "$(grep -c '^   #if JUCE_BSD || ! defined (__GLIBC__)' "$f")" = 2
+# AudioPluginInstance's template constructor from a short[][2] array calls an AudioProcessor constructor that does
+# not exist; clang 19 and later reject it although nothing uses it (later JUCE removed it): remove it.
+f=JUCE/modules/juce_audio_processors/processors/juce_AudioPluginInstance.h
+sed -i '/^    template <size_t numLayouts>\r$/{N;/\n    AudioPluginInstance (const short channelLayoutList\[numLayouts\]\[2\]) : AudioProcessor (channelLayoutList) {}\r$/d}' "$f"
+test -z "$(grep 'AudioPluginInstance (const short channelLayoutList' "$f")"
+grep -q 'AudioPluginInstance (const BusesProperties& ioLayouts)' "$f"
+
+# Formats: upstream's list (AU VST3 LV2 Standalone); JUCE leaves AU out on Linux.
+%cmake
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+# JUCE's plugin targets have no install rules: the artefacts are copied.
+a=build/CloudReverb_artefacts/Release
+test -f $a/LV2/CloudReverb.lv2/manifest.ttl && test -d $a/VST3/CloudReverb.vst3 && test -x $a/Standalone/CloudReverb
+mkdir -p "$pkgdir/usr/lib/lv2" "$pkgdir/usr/lib/vst3"
+cp -R $a/LV2/CloudReverb.lv2 "$pkgdir/usr/lib/lv2/"
+cp -R $a/VST3/CloudReverb.vst3 "$pkgdir/usr/lib/vst3/"
+# the standalone program, under the package's name (cf. NOTES.md), with a desktop entry (upstream ships none)
+install -Dm755 $a/Standalone/CloudReverb "$pkgdir/usr/bin/cloudreverb"
+install -Dm644 "$pkgfiles/cloudreverb.desktop" "$pkgdir/usr/share/applications/cloudreverb.desktop"
+# AppStream add-on: offered on the pages of the hosts that load LV2 or VST3 effects (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.CloudReverb.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.CloudReverb.metainfo.xml"
+install -Dm644 README.md "$pkgdir/usr/share/doc/$name/README.md"
+l="$pkgdir/usr/share/licenses/$name"
+install -Dm644 LICENSE "$l/LICENSE"
+install -Dm644 concurrentqueue/LICENSE.md "$l/concurrentqueue-LICENSE.md"
+install -Dm644 JUCE/LICENSE.md "$l/JUCE-LICENSE.md"
+install -Dm644 JUCE/modules/juce_audio_processors/format_types/VST3_SDK/LICENSE.txt "$l/VST3_SDK-LICENSE.txt"
+'''

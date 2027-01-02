@@ -1,0 +1,62 @@
+# cf. NOTES.md
+name = "aether"
+version = "1.2.1"
+release = 1
+summary = "Aether: algorithmic reverb LV2 plugin after Cloud Seed, with an OpenGL interface"
+license = "MIT AND ISC AND Zlib AND Apache-2.0 AND CC0-1.0"
+homepage = "https://github.com/Dougal-s/Aether"
+hostdeps = ["cmake", "ninja", "pkgconf"]
+# glu-devel: pugl's gl.h includes <GL/glu.h>; gtest-devel: upstream's unit tests, against the system GoogleTest
+builddeps = ["glu-devel", "gtest-devel", "libglvnd-devel", "libx11-devel", "lv2-devel"]
+
+source = [
+    # tag v1.2.1 (2021-08-14), the latest release (the repository is quiet since 2023). Its git submodules (empty
+    # directories in the archive) follow, at the commits the tag records; googletest and benchmark are not used
+    # (the system GoogleTest; benchmarks off).
+    { url = "https://github.com/Dougal-s/Aether/archive/refs/tags/v1.2.1.tar.gz", sha256 = "9c377f9c1feb7fbee055ef2d0d733b6d37b11fe5d92064043afecf282b440a01" },
+    # extern/nanovg
+    { url = "https://github.com/memononen/nanovg/archive/077b65e0cf3e22ee4f588783e319b19b0a608065.tar.gz", sha256 = "dc629e44703a84eba987eacfd45635bbeb48ec011a4b0e58c31fd7dc3c3485b7" },
+    # extern/pugl
+    { url = "https://github.com/lv2/pugl/archive/9fd2cd2c086665e470e31af8d1169a1a8e51c934.tar.gz", sha256 = "d4ab51cc73c1ddf323ef74104023ea0a264336275f905355056f037b81208302" },
+]
+
+setup = '''
+# the submodules (empty directories in the tag archive) from their own archives
+rm -rf extern/nanovg extern/pugl
+cp -a ../nanovg-077b65e0cf3e22ee4f588783e319b19b0a608065 extern/nanovg
+cp -a ../pugl-9fd2cd2c086665e470e31af8d1169a1a8e51c934 extern/pugl
+test -f extern/nanovg/src/nanovg.c && test -f extern/pugl/src/x11_gl.c
+
+# The unit tests build GoogleTest from the extern/googletest submodule (a 2021 commit). Use the system GoogleTest
+# instead: without that subdirectory the tests' `gtest gtest_main` are plain library names, linked as -lgtest
+# -lgtest_main from gtest-devel.
+sed -i '/add_subdirectory("${CMAKE_SOURCE_DIR}\/extern\/googletest")/d' CMakeLists.txt
+test -z "$(grep 'extern/googletest' CMakeLists.txt)"
+
+%cmake -DBUILD_TESTS=ON -DBUILD_BENCHMARKS=OFF
+'''
+build = '''
+%cmake_build
+'''
+check = '''
+ctest --test-dir build -j$jobs --output-on-failure
+'''
+install = '''
+# no install rule upstream: the bundle the build assembles in build/aether.lv2 (DSP, UI, the two .ttl files, fonts)
+b=build/aether.lv2
+test -f $b/aether_dsp.so && test -f $b/aether_ui.so && test -f $b/manifest.ttl && test -f $b/fonts/Roboto-Regular.ttf
+mkdir -p "$pkgdir/usr/lib/lv2"
+cp -R $b "$pkgdir/usr/lib/lv2/aether.lv2"
+# AppStream add-on: offered on the pages of the hosts that load LV2 effects (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.Aether.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.Aether.metainfo.xml"
+d="$pkgdir/usr/share/doc/$name"
+install -Dm644 README.md "$d/README.md"
+install -Dm644 CHANGELOG.md "$d/CHANGELOG.md"
+install -Dm644 usermanual/USERMANUAL.md "$d/usermanual/USERMANUAL.md"
+install -m644 usermanual/*.png "$d/usermanual/"
+l="$pkgdir/usr/share/licenses/$name"
+install -Dm644 LICENSE.md "$l/LICENSE.md"
+install -Dm644 resources/fonts/LICENSE.txt "$l/Roboto-LICENSE.txt"
+install -Dm644 extern/pugl/COPYING "$l/pugl-COPYING"
+install -Dm644 extern/nanovg/LICENSE.txt "$l/nanovg-LICENSE.txt"
+'''

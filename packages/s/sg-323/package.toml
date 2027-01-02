@@ -1,0 +1,75 @@
+# cf. NOTES.md
+name = "sg-323"
+version = "1.3.0"
+release = 1
+summary = "SG-323: emulation of the Ursa Major Stargate 323 and 626 digital reverbs (LV2, VST3, CLAP, standalone)"
+license = "GPL-3.0-only AND AGPL-3.0-only AND MIT AND Apache-2.0 AND ISC AND Zlib AND Libpng AND IJG"
+homepage = "https://github.com/greyboxaudio/SG-323"
+hostdeps = ["cmake", "ninja", "pkgconf"]
+builddeps = ["alsa-lib-devel", "fontconfig-devel", "freetype-devel", "libx11-devel", "libxcomposite-devel",
+             "libxcursor-devel", "libxext-devel", "libxi-devel", "libxinerama-devel", "libxrandr-devel",
+             "libxrender-devel", "linux-headers"]
+# libx11 ... libxi: JUCE opens them with dlopen (juce_XSymbols_linux.h; JUCE 9 added libXi.so.6 for XInput2)
+rundeps = ["libx11", "libxext", "libxcursor", "libxinerama", "libxrender", "libxrandr", "libxi"]
+# no test suite upstream; a JUCE plugin compiled once per format
+options = ["!check"]
+
+source = [
+    # tag 1.3.0 (2026-12-08), the latest release; its only GitHub asset is the user manual. The tag's git submodules
+    # (empty directories in the archive) follow, at the commits the tag records.
+    { url = "https://github.com/greyboxaudio/SG-323/archive/refs/tags/1.3.0.tar.gz", sha256 = "659035640e9d9bbb05ef837b2ad6faf096d692cc20febeca68f12af3ad7917d8" },
+    # the user manual (the release's asset, a 1-page PDF; copied to /build/sources)
+    { url = "https://github.com/greyboxaudio/SG-323/releases/download/1.3.0/SG-323_User_Manual.pdf", sha256 = "ae6c96c939094e76474e79dd52e9e04fd92d5ed0c679b1454d7e6cced8ba4658", unpack = false },
+    # libs/JUCE: the commit the tag records, ae9ad0d7, is JUCE's tag 9.0.7
+    { url = "https://github.com/juce-framework/JUCE/archive/refs/tags/9.0.7.tar.gz", sha256 = "3c05d36036cd218d4102183e202175a73560b97b083ae3b31a39e02ea012d4d9" },
+    # libs/clap-juce-extensions, and its own submodules clap-libs/clap and clap-libs/clap-helpers
+    { url = "https://github.com/free-audio/clap-juce-extensions/archive/1a1f724153f7fe9960804b045d8d708f3eb29ac3.tar.gz", sha256 = "6a3c515103f4f09355fbccd26d72c16b5c6149897c5348c5fd867a99d419a7aa" },
+    { url = "https://github.com/free-audio/clap/archive/195b42a004144fab0b3cf95e9c067187d15365b7.tar.gz", sha256 = "30f68830ee462dbe86acf0cdb57743cfb9539c6f1fa0d3e2275aa1b06b179cca" },
+    { url = "https://github.com/free-audio/clap-helpers/archive/a380c978f429103e08afc1d17e9efbf3e3c96ee2.tar.gz", sha256 = "e902dd65e6b3996c656ece9dfb09e57d7cc28b118ba482cbdf61a1dbdf27abbf" },
+]
+
+setup = '''
+# the submodules (empty directories in the tag archive) from their own archives
+rm -rf libs/JUCE libs/clap-juce-extensions
+cp -a ../JUCE-9.0.7 libs/JUCE
+cp -a ../clap-juce-extensions-1a1f724153f7fe9960804b045d8d708f3eb29ac3 libs/clap-juce-extensions
+c=libs/clap-juce-extensions/clap-libs
+rm -rf "$c/clap" "$c/clap-helpers"
+cp -a ../clap-195b42a004144fab0b3cf95e9c067187d15365b7 "$c/clap"
+cp -a ../clap-helpers-a380c978f429103e08afc1d17e9efbf3e3c96ee2 "$c/clap-helpers"
+test -f libs/JUCE/CMakeLists.txt && test -f "$c/clap/include/clap/clap.h" && test -f "$c/clap-helpers/CMakeLists.txt"
+
+# Formats: upstream's list (VST3 AAX AU LV2 Standalone; JUCE builds only VST3, LV2 and Standalone on Linux), and CLAP
+# through clap-juce-extensions. The full version (IS_DEMO and DEVBUILD are commented out upstream).
+%cmake
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+# JUCE's and clap-juce-extensions' plugin targets have no install rules: the artefacts are copied. The bundles keep
+# upstream's product name.
+a=build/SG323_artefacts/Release
+test -f $a/LV2/SG-323.lv2/manifest.ttl && test -d $a/VST3/SG-323.vst3 && test -f $a/CLAP/SG-323.clap && test -x $a/Standalone/SG-323
+mkdir -p "$pkgdir/usr/lib/lv2" "$pkgdir/usr/lib/vst3"
+cp -R $a/LV2/SG-323.lv2 "$pkgdir/usr/lib/lv2/"
+cp -R $a/VST3/SG-323.vst3 "$pkgdir/usr/lib/vst3/"
+install -Dm755 $a/CLAP/SG-323.clap "$pkgdir/usr/lib/clap/SG-323.clap"
+# the standalone program, under the package's name (cf. NOTES.md), with a desktop entry (upstream ships none)
+install -Dm755 $a/Standalone/SG-323 "$pkgdir/usr/bin/sg-323"
+install -Dm644 "$pkgfiles/sg-323.desktop" "$pkgdir/usr/share/applications/sg-323.desktop"
+# AppStream add-on: offered on the pages of the hosts that load LV2, VST3 or CLAP effects (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.SG323.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.SG323.metainfo.xml"
+d="$pkgdir/usr/share/doc/$name"
+install -Dm644 README.md "$d/README.md"
+install -Dm644 changelog.txt "$d/changelog.txt"
+install -Dm644 /build/sources/SG-323_User_Manual.pdf "$d/SG-323_User_Manual.pdf"
+l="$pkgdir/usr/share/licenses/$name"
+install -Dm644 LICENSE "$l/LICENSE"
+install -Dm644 libs/JUCE/LICENSE.md "$l/JUCE-LICENSE.md"
+install -Dm644 libs/JUCE/modules/juce_audio_processors_headless/format_types/VST3_SDK/LICENSE.txt "$l/VST3_SDK-LICENSE.txt"
+c=libs/clap-juce-extensions
+install -Dm644 "$c/LICENSE.md" "$l/clap-juce-extensions-LICENSE.md"
+install -Dm644 "$c/clap-libs/clap/LICENSE" "$l/clap-LICENSE"
+install -Dm644 "$c/clap-libs/clap-helpers/LICENSE" "$l/clap-helpers-LICENSE"
+'''

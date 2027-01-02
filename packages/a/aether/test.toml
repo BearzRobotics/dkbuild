@@ -1,0 +1,19 @@
+# dktest: what aether must do on an installed system (docs/dktest.md). Run with `dktest aether`.
+# ffmpeg's lv2 filter is the host (it gives the URID map and the atom ports the plugin asks for): a 1 s 220 Hz stereo
+# sine goes through the reverb, and volumedetect shows that sound comes out. Carla's plugin scanner loads it too.
+
+[[test]]
+name = "the reverb processes a sine"
+run = '''
+ffmpeg -nostats -f lavfi -i sine=frequency=220:duration=1 -ac 2 -af 'lv2=p=http\\://github.com/Dougal-s/Aether,volumedetect' -f null - 2>&1 |
+    awk '/max_volume/ { print ($5 > -60 ? "sound" : "silence") }'
+'''
+expect = "sound"
+needs = ["ffmpeg", "gawk"]
+
+[[test]]
+name = "the LV2 plugin loads and runs in Carla's scanner"
+run = "/usr/lib/carla/carla-discovery-native lv2 /usr/lib/lv2/aether.lv2 | grep -e '::name::' -e '::error::'"
+expect = "carla-discovery::name::Aether"
+needs = ["carla"]
+timeout = 120

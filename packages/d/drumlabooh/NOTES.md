@@ -41,3 +41,4 @@ JUCE's bundled LV2 headers ISC and VST3 SDK MIT.
 ## History (newest first)
 
 - 15.0.0 r1 (2027-01-01, the user: every plugin for the audio apps): written. Not built.
+- 2027-01-02: builddeps gain libxi-devel and rundeps libxi: JUCE 9 includes X11/extensions/XInput2.h and dlopens libXi.so.6 (found writing sg-323 and the ZL plugins). Not built.

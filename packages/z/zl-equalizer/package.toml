@@ -1,0 +1,101 @@
+# cf. NOTES.md
+name = "zl-equalizer"
+version = "1.4.2"
+release = 1
+summary = "ZL Equalizer 2: 24-band dynamic equalizer with side-chain, EQ match and spectrum (LV2, VST3, standalone)"
+license = "AGPL-3.0-only AND LGPL-2.1-or-later AND MIT AND Apache-2.0 AND (Apache-2.0 OR BSD-3-Clause) AND OFL-1.1 AND ISC AND Zlib AND Libpng AND IJG"
+homepage = "https://github.com/ZL-Audio/ZLEqualizer"
+# perl: the multi-line edit in zldsp_fft
+hostdeps = ["cmake", "ninja", "perl", "pkgconf"]
+builddeps = ["alsa-lib-devel", "fontconfig-devel", "freetype-devel", "libx11-devel", "libxcomposite-devel",
+             "libxcursor-devel", "libxext-devel", "libxi-devel", "libxinerama-devel", "libxrandr-devel",
+             "libxrender-devel", "linux-headers"]
+# libx11 ... libxi: JUCE opens them with dlopen (juce_XSymbols_linux.h; JUCE 9 added libXi.so.6 for XInput2)
+rundeps = ["libx11", "libxext", "libxcursor", "libxinerama", "libxrender", "libxrandr", "libxi"]
+# no test suite in the build (upstream's CI runs pluginval, which is not packaged)
+options = ["!check"]
+
+source = [
+    # tag 1.4.2 (2026-11-09), the latest release; its GitHub assets are binaries. The tag's git submodules (empty
+    # directories in the archive) follow, at the commits the tag records (cf. NOTES.md).
+    { url = "https://github.com/ZL-Audio/ZLEqualizer/archive/refs/tags/1.4.2.tar.gz", sha256 = "a6b2117b161bdbaa8da152a260b15a65cf57a87098f0ec52d727704a7ab0571e" },
+    # JUCE: ZL-Audio's fork, JUCE 9.0.5 and five ZL commits
+    { url = "https://github.com/ZL-Audio/JUCE/archive/68492e3382af69761ade554dcd9de73861f914b6.tar.gz", sha256 = "27e6bb0e190ef480eb4e7d1dca4ec195e7b7a2bbf2dac19c7c0176ae7fcbcbaa" },
+    # highway: ZL-Audio's fork at Google Highway's tag 1.4.0 itself (no ZL commits)
+    { url = "https://github.com/ZL-Audio/highway/archive/2607d3b5b0113992fe84d3848859eae13b3b52c1.tar.gz", sha256 = "741d705781e0b3e406beda8f1f994fbae01321237ce8023a1ad90fbaf7940c25" },
+    # nlopt: ZL-Audio's fork at a 2024-11-12 commit of NLopt's master (no ZL commits)
+    { url = "https://github.com/ZL-Audio/nlopt/archive/ab0fd1ca07d11d6c2f52c4af0423ec02505352ea.tar.gz", sha256 = "1d1afac63eb1f2a13ecafdae52d8df6ffd4efedaffd4fea4ee48c6554583de9d" },
+    # zldsp_fft: ZL's FFT library on Highway
+    { url = "https://github.com/ZL-Audio/zldsp_fft/archive/73e96f1c05b8d8846b8a514bdb6e0931e55f3693.tar.gz", sha256 = "0690dc7c22315820452d00a5b7c12712255a42e3789118669631ae92bd11fc88" },
+]
+
+setup = '''
+# the submodules (empty directories in the tag archive) from their own archives
+rm -rf JUCE highway nlopt zldsp_fft
+cp -a ../JUCE-68492e3382af69761ade554dcd9de73861f914b6 JUCE
+cp -a ../highway-2607d3b5b0113992fe84d3848859eae13b3b52c1 highway
+cp -a ../nlopt-ab0fd1ca07d11d6c2f52c4af0423ec02505352ea nlopt
+cp -a ../zldsp_fft-73e96f1c05b8d8846b8a514bdb6e0931e55f3693 zldsp_fft
+test -f JUCE/CMakeLists.txt && test -f highway/CMakeLists.txt && test -f nlopt/CMakeLists.txt && test -f zldsp_fft/src/zldsp_fft_rfft.hpp
+
+# The version comes from `git describe` (cmake-includes/GitVersion.cmake); the tag archive has no .git, so the plugin
+# would say 0.0.0 (VST3 and LV2 version, the about box). Set the fallback to the release and its commit, and keep
+# CMake from finding git at all (-DCMAKE_DISABLE_FIND_PACKAGE_Git below), so a repository around the build tree
+# cannot change it.
+f=cmake-includes/GitVersion.cmake
+sed -i -e 's/^set(CURRENT_VERSION "0.0.0")$/set(CURRENT_VERSION "1.4.2")/' -e 's/^set(CURRENT_HASH "0000000")$/set(CURRENT_HASH "ba87672")/' $f
+grep -q '^set(CURRENT_VERSION "1.4.2")$' $f && grep -q '^set(CURRENT_HASH "ba87672")$' $f
+
+# musl has no _SC_LEVEL1_DCACHE_SIZE or _SC_LEVEL2_CACHE_SIZE (glibc-only sysconf names): zldsp_fft's cache-size
+# queries use them whenever __linux__ is defined. Guard them as the same file already guards
+# _SC_LEVEL1_DCACHE_LINESIZE; without them the functions keep their defaults (32 KiB L1, 256 KiB L2), which only
+# tune the FFT's block sizes.
+f=zldsp_fft/src/common/zldsp_fft_common_system.hpp
+perl -0pi -e 's/#elif defined\(__linux__\)\n(\s*(?:const )?long size = sysconf\((_SC_LEVEL\d_D?CACHE_SIZE)\))/#elif defined(__linux__) && defined($2)\n$1/g' $f
+grep -q '^#elif defined(__linux__) && defined(_SC_LEVEL1_DCACHE_SIZE)$' $f
+grep -q '^#elif defined(__linux__) && defined(_SC_LEVEL2_CACHE_SIZE)$' $f
+
+# ZL_JUCE_COPY_PLUGIN off: upstream's default copies the plugins into the build user's ~/.vst3 and ~/.lv2.
+# ZL_JUCE_FORMATS: upstream's Linux list. ZL_HWY_STATIC_TARGET=SSE2: Highway compiled for one static target, which
+# upstream's CMake turns into -march=x86-64, the baseline (its other x86 choices are x86-64-v2 and -v3).
+# NLopt's bindings (Python, Octave, Guile, SWIG) are not wanted inside a plugin: off, so the result does not depend
+# on what the build root happens to have.
+%cmake \
+    -DCMAKE_DISABLE_FIND_PACKAGE_Git=ON \
+    -DZL_JUCE_COPY_PLUGIN=FALSE \
+    -DZL_JUCE_FORMATS="VST3;LV2;Standalone" \
+    -DZL_HWY_STATIC_TARGET=SSE2 \
+    -DNLOPT_PYTHON=OFF \
+    -DNLOPT_OCTAVE=OFF \
+    -DNLOPT_GUILE=OFF \
+    -DNLOPT_SWIG=OFF
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+# JUCE's plugin targets have no install rules: the artefacts are copied. The bundles keep upstream's product name,
+# with spaces, as the hosts show it.
+a=build/ZLEqualizer_artefacts/Release
+p="ZL Equalizer 2"
+test -f "$a/LV2/$p.lv2/manifest.ttl" && test -d "$a/VST3/$p.vst3" && test -x "$a/Standalone/$p"
+mkdir -p "$pkgdir/usr/lib/lv2" "$pkgdir/usr/lib/vst3"
+cp -R "$a/LV2/$p.lv2" "$pkgdir/usr/lib/lv2/"
+cp -R "$a/VST3/$p.vst3" "$pkgdir/usr/lib/vst3/"
+# the standalone program, under the package's name (cf. NOTES.md), with a desktop entry and icon (upstream ships
+# none for Linux)
+install -Dm755 "$a/Standalone/$p" "$pkgdir/usr/bin/zl-equalizer"
+install -Dm644 "$pkgfiles/zl-equalizer.desktop" "$pkgdir/usr/share/applications/zl-equalizer.desktop"
+install -Dm644 docs/logo.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/zl-equalizer.svg"
+# AppStream add-on: offered on the pages of the hosts that load LV2 or VST3 effects (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.ZLEqualizer.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.ZLEqualizer.metainfo.xml"
+install -Dm644 README.md "$pkgdir/usr/share/doc/$name/README.md"
+install -Dm644 CHANGELOG.md "$pkgdir/usr/share/doc/$name/CHANGELOG.md"
+l="$pkgdir/usr/share/licenses/$name"
+install -Dm644 LICENSE.md "$l/LICENSE.md"
+for f in licenses/*; do install -Dm644 "$f" "$l/$(basename "$f")"; done
+install -Dm644 nlopt/COPYING "$l/nlopt-COPYING"
+install -Dm644 nlopt/src/algs/luksan/COPYRIGHT "$l/nlopt-luksan-COPYRIGHT"
+install -Dm644 zldsp_fft/LICENSE.md "$l/zldsp_fft-LICENSE.md"
+install -Dm644 JUCE/modules/juce_audio_processors_headless/format_types/VST3_SDK/LICENSE.txt "$l/VST3_SDK-LICENSE.txt"
+'''

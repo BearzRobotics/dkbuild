@@ -1,0 +1,97 @@
+# cf. NOTES.md
+name = "roomreverb"
+version = "1.4.1"
+release = 1
+summary = "ElephantDSP Room Reverb: algorithmic room reverb with many presets (Freeverb3; LV2, VST3, CLAP)"
+license = "GPL-3.0-or-later AND GPL-2.0-or-later AND Apache-2.0 AND AGPL-3.0-only AND GPL-3.0-only AND MIT AND ISC AND Zlib AND Libpng AND IJG"
+homepage = "https://www.elephantdsp.com/products/room-reverb/"
+# perl: one multi-line edit in JUCE (juce_SystemStats.cpp)
+hostdeps = ["cmake", "ninja", "perl", "pkgconf"]
+builddeps = ["alsa-lib-devel", "fontconfig-devel", "freetype-devel", "libx11-devel", "libxcomposite-devel",
+             "libxcursor-devel", "libxext-devel", "libxinerama-devel", "libxrandr-devel", "libxrender-devel",
+             "linux-headers"]
+# libx11 ... libxrandr: JUCE opens them with dlopen (juce_XSymbols_linux.h / juce_linux_X11_Symbols.h)
+rundeps = ["libx11", "libxext", "libxcursor", "libxinerama", "libxrender", "libxrandr"]
+# no test suite upstream; a JUCE plugin compiled once per format
+options = ["!check"]
+
+source = [
+    # tag v1.4.1 (2025-09-15), the latest release; its GitHub assets are binaries. The tag's git submodules (empty
+    # directories in the archive) follow, at the commits the tag records.
+    { url = "https://github.com/cvde/RoomReverb/archive/refs/tags/v1.4.1.tar.gz", sha256 = "24836f8d136c22c35adadec0a6b9c20e1dbb2836b65bea6f536c507d7dd663f1" },
+    # Libs/JUCE: 60a19f52, a commit on JUCE's master 4 commits after the 8.0.10 tag (CI changes only, cf. NOTES.md)
+    { url = "https://github.com/juce-framework/JUCE/archive/60a19f52647449e2e0083b8bfcb21ba87f13724c.tar.gz", sha256 = "27f1e593ce96a07f5dbe310873c26a5a9cb87dcd83d9a28972f4309e19590d1c" },
+    # Libs/clap-juce-extensions, and its own submodules clap-libs/clap and clap-libs/clap-helpers
+    { url = "https://github.com/free-audio/clap-juce-extensions/archive/ea834dfd366ab2103b98e92eaacb581c69fc2e0b.tar.gz", sha256 = "3afd81e992da31dce6f1401d10316dabe8cc8e3281b344c8c42fa3669523e5b6" },
+    { url = "https://github.com/free-audio/clap/archive/df8f16c69ba1c1a15fb105f0c5a2e5b9ac6be742.tar.gz", sha256 = "8d683a56092447b3be59e794e693dee61e2965fb4fbbeb2f97888389a6454818" },
+    { url = "https://github.com/free-audio/clap-helpers/archive/7b53a685e11465154b4ccba3065224dbcbf8a893.tar.gz", sha256 = "eaf5869b2b40dcfc71a1e3f73167a2255c2fc2d53f553f813b6c051e54df1374" },
+]
+
+setup = '''
+# the submodules (empty directories in the tag archive) from their own archives
+rm -rf Libs/JUCE Libs/clap-juce-extensions
+cp -a ../JUCE-60a19f52647449e2e0083b8bfcb21ba87f13724c Libs/JUCE
+cp -a ../clap-juce-extensions-ea834dfd366ab2103b98e92eaacb581c69fc2e0b Libs/clap-juce-extensions
+c=Libs/clap-juce-extensions/clap-libs
+rm -rf "$c/clap" "$c/clap-helpers"
+cp -a ../clap-df8f16c69ba1c1a15fb105f0c5a2e5b9ac6be742 "$c/clap"
+cp -a ../clap-helpers-7b53a685e11465154b4ccba3065224dbcbf8a893 "$c/clap-helpers"
+test -f Libs/JUCE/CMakeLists.txt && test -f "$c/clap/include/clap/clap.h" && test -f "$c/clap-helpers/CMakeLists.txt"
+
+# COPY_PLUGIN_AFTER_BUILD TRUE would copy every built plugin into the build user's ~/.vst3, ~/.lv2 and ~/.clap: off.
+sed -i 's/^    COPY_PLUGIN_AFTER_BUILD TRUE$/    COPY_PLUGIN_AFTER_BUILD FALSE/' CMakeLists.txt
+grep -q '^    COPY_PLUGIN_AFTER_BUILD FALSE$' CMakeLists.txt
+
+# JUCE 8.0.10 on musl and clang: the same four changes as the ysfx recipe (JUCE 8.0.6; JUCE 9 carries them). JUCE's
+# files have CRLF line ends: the patterns match the \r before the end of the line.
+m=Libs/JUCE/modules/juce_core
+# musl has no <execinfo.h> (backtrace()): include it only where it exists, and say so instead of printing frames.
+sed -i 's/^ #if ! (JUCE_ANDROID || JUCE_WASM)\r$/ #if ! (JUCE_ANDROID || JUCE_WASM) \&\& __has_include (<execinfo.h>)\r/' $m/juce_core.cpp
+grep -q '^ #if ! (JUCE_ANDROID || JUCE_WASM) && __has_include (<execinfo.h>)' $m/juce_core.cpp
+perl -0pi -e 's/   #else(\r?\n)    void\* stack\[128\];(\r?\n)    auto frames = backtrace/   #elif ! __has_include (<execinfo.h>)$1    result << "(no stack trace on this system)" << newLine;$1   #else$1    void* stack[128];$2    auto frames = backtrace/' $m/system/juce_SystemStats.cpp
+grep -q 'no stack trace on this system' $m/system/juce_SystemStats.cpp
+# struct stat64 is glibc's large-file name (musl's stat is 64-bit and has stat64 only with _LARGEFILE64_SOURCE): plain
+# stat except with glibc.
+sed -i 's/^   #if JUCE_LINUX || (JUCE_IOS \&\& (! TARGET_OS_MACCATALYST) \&\& (! __DARWIN_ONLY_64_BIT_INO_T))/   #if (JUCE_LINUX \&\& defined (__GLIBC__)) || (JUCE_IOS \&\& (! TARGET_OS_MACCATALYST) \&\& (! __DARWIN_ONLY_64_BIT_INO_T))/' $m/native/juce_SharedCode_posix.h
+grep -q '^   #if (JUCE_LINUX && defined (__GLIBC__)) || (JUCE_IOS' $m/native/juce_SharedCode_posix.h
+# The user's language and region come from glibc-only nl_langinfo keys (_NL_ADDRESS_LANG_AB, _NL_ADDRESS_COUNTRY_AB2):
+# elsewhere take JUCE's own BSD branch (the language from $LANG, no region).
+f=$m/native/juce_SystemStats_linux.cpp
+sed -i '/^String SystemStats::getUserLanguage()\r$/,/^String SystemStats::getDisplayLanguage()/s/^   #if JUCE_BSD\r$/   #if JUCE_BSD || ! defined (__GLIBC__)\r/' "$f"
+test "$(grep -c '^   #if JUCE_BSD || ! defined (__GLIBC__)' "$f")" = 2
+# AudioPluginInstance's template constructor from a short[][2] array calls an AudioProcessor constructor that does
+# not exist; clang 19 and later reject it although nothing uses it (later JUCE removed it): remove it.
+f=Libs/JUCE/modules/juce_audio_processors/processors/juce_AudioPluginInstance.h
+sed -i '/^    template <size_t numLayouts>\r$/{N;/\n    AudioPluginInstance (const short channelLayoutList\[numLayouts\]\[2\]) : AudioProcessor (channelLayoutList) {}\r$/d}' "$f"
+test -z "$(grep 'AudioPluginInstance (const short channelLayoutList' "$f")"
+grep -q 'AudioPluginInstance (const BusesProperties& ioLayouts)' "$f"
+
+# Formats: upstream's list for Linux, VST3 and LV2 (AU is macOS only), and CLAP through clap-juce-extensions.
+# Upstream builds no standalone on Linux.
+%cmake
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+# JUCE's and clap-juce-extensions' plugin targets have no install rules: the artefacts are copied.
+a=build/RoomReverb_artefacts/Release
+test -f $a/LV2/RoomReverb.lv2/manifest.ttl && test -d $a/VST3/RoomReverb.vst3 && test -f $a/CLAP/RoomReverb.clap
+mkdir -p "$pkgdir/usr/lib/lv2" "$pkgdir/usr/lib/vst3"
+cp -R $a/LV2/RoomReverb.lv2 "$pkgdir/usr/lib/lv2/"
+cp -R $a/VST3/RoomReverb.vst3 "$pkgdir/usr/lib/vst3/"
+install -Dm755 $a/CLAP/RoomReverb.clap "$pkgdir/usr/lib/clap/RoomReverb.clap"
+# AppStream add-on: offered on the pages of the hosts that load LV2, VST3 or CLAP effects (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.RoomReverb.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.RoomReverb.metainfo.xml"
+install -Dm644 README.md "$pkgdir/usr/share/doc/$name/README.md"
+l="$pkgdir/usr/share/licenses/$name"
+install -Dm644 LICENSE "$l/LICENSE"
+install -Dm644 Libs/Freeverb3/COPYING "$l/Freeverb3-COPYING"
+install -Dm644 Libs/Freeverb3/AUTHORS "$l/Freeverb3-AUTHORS"
+install -Dm644 Libs/JUCE/LICENSE.md "$l/JUCE-LICENSE.md"
+install -Dm644 Libs/JUCE/modules/juce_audio_processors/format_types/VST3_SDK/LICENSE.txt "$l/VST3_SDK-LICENSE.txt"
+c=Libs/clap-juce-extensions
+install -Dm644 "$c/LICENSE.md" "$l/clap-juce-extensions-LICENSE.md"
+install -Dm644 "$c/clap-libs/clap/LICENSE" "$l/clap-LICENSE"
+install -Dm644 "$c/clap-libs/clap-helpers/LICENSE" "$l/clap-helpers-LICENSE"
+'''

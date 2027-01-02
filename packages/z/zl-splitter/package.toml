@@ -1,0 +1,85 @@
+# cf. NOTES.md
+name = "zl-splitter"
+version = "0.4.0"
+release = 1
+summary = "ZL Splitter: splits audio into left/right, mid/side, low/high, transient/steady or peak/steady (LV2, VST3)"
+license = "AGPL-3.0-only AND MIT AND Apache-2.0 AND (Apache-2.0 OR BSD-3-Clause) AND OFL-1.1 AND ISC AND Zlib AND Libpng AND IJG"
+homepage = "https://github.com/ZL-Audio/ZLSplitter"
+# perl: the multi-line edit in zldsp_fft
+hostdeps = ["cmake", "ninja", "perl", "pkgconf"]
+builddeps = ["alsa-lib-devel", "fontconfig-devel", "freetype-devel", "libx11-devel", "libxcomposite-devel",
+             "libxcursor-devel", "libxext-devel", "libxi-devel", "libxinerama-devel", "libxrandr-devel",
+             "libxrender-devel", "linux-headers"]
+# libx11 ... libxi: JUCE opens them with dlopen (juce_XSymbols_linux.h; JUCE 9 added libXi.so.6 for XInput2)
+rundeps = ["libx11", "libxext", "libxcursor", "libxinerama", "libxrender", "libxrandr", "libxi"]
+# no test suite in the build (upstream's CI runs pluginval, which is not packaged)
+options = ["!check"]
+
+source = [
+    # tag 0.4.0 (2026-11-07), the latest release; its GitHub assets are binaries. The tag's git submodules (empty
+    # directories in the archive) follow, at the commits the tag records (cf. NOTES.md).
+    { url = "https://github.com/ZL-Audio/ZLSplitter/archive/refs/tags/0.4.0.tar.gz", sha256 = "7c291f0efbedecb50deefefd125e17a235f18ab3a5bb23cb7c8f31853d950849" },
+    # JUCE: ZL-Audio's fork, JUCE 9.0.5 and five ZL commits (the same commit as zl-equalizer)
+    { url = "https://github.com/ZL-Audio/JUCE/archive/68492e3382af69761ade554dcd9de73861f914b6.tar.gz", sha256 = "27e6bb0e190ef480eb4e7d1dca4ec195e7b7a2bbf2dac19c7c0176ae7fcbcbaa" },
+    # highway: ZL-Audio's fork at Google Highway's tag 1.4.0 itself (no ZL commits)
+    { url = "https://github.com/ZL-Audio/highway/archive/2607d3b5b0113992fe84d3848859eae13b3b52c1.tar.gz", sha256 = "741d705781e0b3e406beda8f1f994fbae01321237ce8023a1ad90fbaf7940c25" },
+    # zldsp_fft: ZL's FFT library on Highway
+    { url = "https://github.com/ZL-Audio/zldsp_fft/archive/73e96f1c05b8d8846b8a514bdb6e0931e55f3693.tar.gz", sha256 = "0690dc7c22315820452d00a5b7c12712255a42e3789118669631ae92bd11fc88" },
+]
+
+setup = '''
+# the submodules (empty directories in the tag archive) from their own archives
+rm -rf JUCE highway zldsp_fft
+cp -a ../JUCE-68492e3382af69761ade554dcd9de73861f914b6 JUCE
+cp -a ../highway-2607d3b5b0113992fe84d3848859eae13b3b52c1 highway
+cp -a ../zldsp_fft-73e96f1c05b8d8846b8a514bdb6e0931e55f3693 zldsp_fft
+test -f JUCE/CMakeLists.txt && test -f highway/CMakeLists.txt && test -f zldsp_fft/src/zldsp_fft_rfft.hpp
+
+# The version comes from `git describe` (cmake-includes/GitVersion.cmake); the tag archive has no .git, so the plugin
+# would say 0.0.0 (VST3 and LV2 version, the about box). Set the fallback to the release and its commit, and keep
+# CMake from finding git at all (-DCMAKE_DISABLE_FIND_PACKAGE_Git below), so a repository around the build tree
+# cannot change it.
+f=cmake-includes/GitVersion.cmake
+sed -i -e 's/^set(CURRENT_VERSION "0.0.0")$/set(CURRENT_VERSION "0.4.0")/' -e 's/^set(CURRENT_HASH "0000000")$/set(CURRENT_HASH "1e14d2f")/' $f
+grep -q '^set(CURRENT_VERSION "0.4.0")$' $f && grep -q '^set(CURRENT_HASH "1e14d2f")$' $f
+
+# musl has no _SC_LEVEL1_DCACHE_SIZE or _SC_LEVEL2_CACHE_SIZE (glibc-only sysconf names): zldsp_fft's cache-size
+# queries use them whenever __linux__ is defined. Guard them as the same file already guards
+# _SC_LEVEL1_DCACHE_LINESIZE; without them the functions keep their defaults (32 KiB L1, 256 KiB L2), which only
+# tune the FFT's block sizes.
+f=zldsp_fft/src/common/zldsp_fft_common_system.hpp
+perl -0pi -e 's/#elif defined\(__linux__\)\n(\s*(?:const )?long size = sysconf\((_SC_LEVEL\d_D?CACHE_SIZE)\))/#elif defined(__linux__) && defined($2)\n$1/g' $f
+grep -q '^#elif defined(__linux__) && defined(_SC_LEVEL1_DCACHE_SIZE)$' $f
+grep -q '^#elif defined(__linux__) && defined(_SC_LEVEL2_CACHE_SIZE)$' $f
+
+# ZL_JUCE_COPY_PLUGIN off: upstream's default copies the plugins into the build user's ~/.vst3 and ~/.lv2.
+# ZL_JUCE_FORMATS: VST3 and LV2. Upstream's list also has Standalone; not built (cf. NOTES.md: a splitter's second
+# output pair has nowhere to go outside a host). ZL_HWY_STATIC_TARGET=SSE2: Highway compiled for one static target,
+# which upstream's CMake turns into -march=x86-64, the baseline.
+%cmake \
+    -DCMAKE_DISABLE_FIND_PACKAGE_Git=ON \
+    -DZL_JUCE_COPY_PLUGIN=FALSE \
+    -DZL_JUCE_FORMATS="VST3;LV2" \
+    -DZL_HWY_STATIC_TARGET=SSE2
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+# JUCE's plugin targets have no install rules: the artefacts are copied. The bundles keep upstream's product name,
+# with a space, as the hosts show it.
+a=build/ZLSplitter_artefacts/Release
+p="ZL Splitter"
+test -f "$a/LV2/$p.lv2/manifest.ttl" && test -d "$a/VST3/$p.vst3"
+mkdir -p "$pkgdir/usr/lib/lv2" "$pkgdir/usr/lib/vst3"
+cp -R "$a/LV2/$p.lv2" "$pkgdir/usr/lib/lv2/"
+cp -R "$a/VST3/$p.vst3" "$pkgdir/usr/lib/vst3/"
+# AppStream add-on: offered on the pages of the hosts that load LV2 or VST3 effects (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.ZLSplitter.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.ZLSplitter.metainfo.xml"
+install -Dm644 README.md "$pkgdir/usr/share/doc/$name/README.md"
+install -Dm644 CHANGELOG.md "$pkgdir/usr/share/doc/$name/CHANGELOG.md"
+l="$pkgdir/usr/share/licenses/$name"
+install -Dm644 LICENSE.md "$l/LICENSE.md"
+for f in licenses/*; do install -Dm644 "$f" "$l/$(basename "$f")"; done
+install -Dm644 JUCE/modules/juce_audio_processors_headless/format_types/VST3_SDK/LICENSE.txt "$l/VST3_SDK-LICENSE.txt"
+'''

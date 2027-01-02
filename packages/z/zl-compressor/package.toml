@@ -1,0 +1,93 @@
+# cf. NOTES.md
+name = "zl-compressor"
+version = "0.6.1"
+release = 1
+summary = "ZL Compressor: compressor with adjustable knee and curve, side-chain and oversampling (LV2, VST3, standalone)"
+license = "AGPL-3.0-only AND MIT AND Apache-2.0 AND (Apache-2.0 OR BSD-3-Clause) AND OFL-1.1 AND ISC AND Zlib AND Libpng AND IJG"
+homepage = "https://github.com/ZL-Audio/ZLCompressor"
+# perl: the multi-line edit in zldsp_fft; python (python3): upstream's packaging/patch_lv2.py adds the LV2 plugin classes
+# (dynamics, compressor, expander) to the generated .ttl after the build
+hostdeps = ["cmake", "ninja", "perl", "pkgconf", "python"]
+builddeps = ["alsa-lib-devel", "fontconfig-devel", "freetype-devel", "libx11-devel", "libxcomposite-devel",
+             "libxcursor-devel", "libxext-devel", "libxi-devel", "libxinerama-devel", "libxrandr-devel",
+             "libxrender-devel", "linux-headers"]
+# libx11 ... libxi: JUCE opens them with dlopen (juce_XSymbols_linux.h; JUCE 9 added libXi.so.6 for XInput2)
+rundeps = ["libx11", "libxext", "libxcursor", "libxinerama", "libxrender", "libxrandr", "libxi"]
+# no test suite in the build (upstream's CI runs pluginval, which is not packaged)
+options = ["!check"]
+
+source = [
+    # tag 0.6.1 (2026-09-28), the latest release; its GitHub assets are binaries. The tag's git submodules (empty
+    # directories in the archive) follow, at the commits the tag records (cf. NOTES.md).
+    { url = "https://github.com/ZL-Audio/ZLCompressor/archive/refs/tags/0.6.1.tar.gz", sha256 = "d44ff35e5d41f3589ebb07d4c3c0a29284407cfc505d7081beb10b7838242c6f" },
+    # JUCE: ZL-Audio's fork, JUCE 9.0.2 and four ZL commits
+    { url = "https://github.com/ZL-Audio/JUCE/archive/e66b82515320d92a2224651f8ecc1c888a8ec3d8.tar.gz", sha256 = "493b4d8d30d64b53c6f2845b17dd21cf6cc19b40ca33e9d5d2e0e788bd8034a5" },
+    # highway: ZL-Audio's fork at Google Highway's tag 1.4.0 itself (no ZL commits)
+    { url = "https://github.com/ZL-Audio/highway/archive/2607d3b5b0113992fe84d3848859eae13b3b52c1.tar.gz", sha256 = "741d705781e0b3e406beda8f1f994fbae01321237ce8023a1ad90fbaf7940c25" },
+    # zldsp_fft: ZL's FFT library on Highway
+    { url = "https://github.com/ZL-Audio/zldsp_fft/archive/b741fb7ac6ecdb9ea935730aa34fa89602f3e52f.tar.gz", sha256 = "3a002ff9cba82ff8206be1df1a10e690f595e15cfeb0fc6bff930b3d6e71b9b4" },
+]
+
+setup = '''
+# the submodules (empty directories in the tag archive) from their own archives
+rm -rf JUCE highway zldsp_fft
+cp -a ../JUCE-e66b82515320d92a2224651f8ecc1c888a8ec3d8 JUCE
+cp -a ../highway-2607d3b5b0113992fe84d3848859eae13b3b52c1 highway
+cp -a ../zldsp_fft-b741fb7ac6ecdb9ea935730aa34fa89602f3e52f zldsp_fft
+test -f JUCE/CMakeLists.txt && test -f highway/CMakeLists.txt && test -f zldsp_fft/src/zldsp_fft_rfft.hpp
+
+# The version comes from `git describe` (cmake-includes/GitVersion.cmake); the tag archive has no .git, so the plugin
+# would say 0.0.0 (VST3 and LV2 version, the about box). Set the fallback to the release and its commit, and keep
+# CMake from finding git at all (-DCMAKE_DISABLE_FIND_PACKAGE_Git below), so a repository around the build tree
+# cannot change it.
+f=cmake-includes/GitVersion.cmake
+sed -i -e 's/^    set(FOOBAR_VERSION 0.0.0)$/    set(FOOBAR_VERSION 0.6.1)/' -e 's/^  set(FOOBAR_HASH "0000000")$/  set(FOOBAR_HASH "6d8c79c")/' $f
+grep -q '^    set(FOOBAR_VERSION 0.6.1)$' $f && grep -q '^  set(FOOBAR_HASH "6d8c79c")$' $f
+
+# musl has no _SC_LEVEL1_DCACHE_SIZE or _SC_LEVEL2_CACHE_SIZE (glibc-only sysconf names): zldsp_fft's cache-size
+# queries use them whenever __linux__ is defined. Guard them as the same file already guards
+# _SC_LEVEL1_DCACHE_LINESIZE; without them the functions keep their defaults (32 KiB L1, 256 KiB L2), which only
+# tune the FFT's block sizes.
+f=zldsp_fft/src/common/zldsp_fft_common_system.hpp
+perl -0pi -e 's/#elif defined\(__linux__\)\n(\s*(?:const )?long size = sysconf\((_SC_LEVEL\d_D?CACHE_SIZE)\))/#elif defined(__linux__) && defined($2)\n$1/g' $f
+grep -q '^#elif defined(__linux__) && defined(_SC_LEVEL1_DCACHE_SIZE)$' $f
+grep -q '^#elif defined(__linux__) && defined(_SC_LEVEL2_CACHE_SIZE)$' $f
+
+# ZL_JUCE_COPY_PLUGIN off: upstream's default copies the plugins into the build user's ~/.vst3 and ~/.lv2.
+# ZL_JUCE_FORMATS: upstream's Linux list. ZL_HWY_STATIC_TARGET=SSE2: Highway compiled for one static target, which
+# upstream's CMake turns into -march=x86-64, the baseline (its other x86 choices are x86-64-v2 and -v3).
+%cmake \
+    -DCMAKE_DISABLE_FIND_PACKAGE_Git=ON \
+    -DZL_JUCE_COPY_PLUGIN=FALSE \
+    -DZL_JUCE_FORMATS="VST3;LV2;Standalone" \
+    -DZL_HWY_STATIC_TARGET=SSE2
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+# JUCE's plugin targets have no install rules: the artefacts are copied. The bundles keep upstream's product name,
+# with a space, as the hosts show it.
+a=build/ZLCompressor_artefacts/Release
+p="ZL Compressor"
+test -f "$a/LV2/$p.lv2/manifest.ttl" && test -d "$a/VST3/$p.vst3" && test -x "$a/Standalone/$p"
+# patch_lv2.py ran: the plugin is declared a compressor for LV2 hosts' plugin lists
+grep -q 'lv2:CompressorPlugin' "$a/LV2/$p.lv2/dsp.ttl"
+mkdir -p "$pkgdir/usr/lib/lv2" "$pkgdir/usr/lib/vst3"
+cp -R "$a/LV2/$p.lv2" "$pkgdir/usr/lib/lv2/"
+cp -R "$a/VST3/$p.vst3" "$pkgdir/usr/lib/vst3/"
+# the standalone program, under the package's name (cf. NOTES.md), with a desktop entry and icon (upstream ships
+# none for Linux)
+install -Dm755 "$a/Standalone/$p" "$pkgdir/usr/bin/zl-compressor"
+install -Dm644 "$pkgfiles/zl-compressor.desktop" "$pkgdir/usr/share/applications/zl-compressor.desktop"
+install -Dm644 docs/logo.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/zl-compressor.svg"
+# AppStream add-on: offered on the pages of the hosts that load LV2 or VST3 effects (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.ZLCompressor.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.ZLCompressor.metainfo.xml"
+install -Dm644 README.md "$pkgdir/usr/share/doc/$name/README.md"
+install -Dm644 CHANGELOG.md "$pkgdir/usr/share/doc/$name/CHANGELOG.md"
+l="$pkgdir/usr/share/licenses/$name"
+install -Dm644 LICENSE.md "$l/LICENSE.md"
+for f in licenses/*; do install -Dm644 "$f" "$l/$(basename "$f")"; done
+install -Dm644 zldsp_fft/LICENSE.md "$l/zldsp_fft-LICENSE.md"
+install -Dm644 JUCE/modules/juce_audio_processors_headless/format_types/VST3_SDK/LICENSE.txt "$l/VST3_SDK-LICENSE.txt"
+'''
