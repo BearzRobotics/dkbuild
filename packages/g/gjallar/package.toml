@@ -1,0 +1,208 @@
+# cf. NOTES.md
+name = "gjallar"
+version = "1.0.0"
+release = 1
+summary = "Digital audio workstation (Zrythm 1.0.0, renamed): recording, MIDI sequencing, mixing, automation"
+license = "LicenseRef-ZrythmLicense AND GPL-2.0-or-later AND GPL-3.0-or-later AND GPL-3.0-only AND LGPL-2.1-or-later AND LGPL-3.0-or-later AND MIT AND BSD-3-Clause AND ISC AND Apache-2.0 AND LicenseRef-KissfftLicense AND OFL-1.1 AND CC0-1.0 AND CC-BY-2.0 AND CC-BY-3.0 AND CC-BY-4.0 AND CC-BY-SA-3.0 AND CC-BY-SA-4.0 AND FSFAP"
+homepage = "https://www.zrythm.org"
+hostdeps = ["bash", "cmake", "flex", "gettext", "glib-devel", "guile", "help2man", "libxml2", "meson", "ninja", "pkgconf",
+            "python"]
+# carla: Carla's host library (carla-host-plugin.pc) and carla-discovery-native; Zrythm 1.0.0 needs Carla >= 2.6.0
+# (packages/c/carla is a snapshot of its main branch for this; cf. NOTES.md).
+builddeps = ["alsa-lib-devel", "boost-devel", "carla-devel", "chromaprint-devel", "curl-devel", "dbus-devel",
+             "fftw-devel", "fontconfig-devel", "glib-devel", "graphene-devel", "gtk4-devel", "gtksourceview5-devel",
+             "libadwaita-devel", "libbacktrace-devel", "libcyaml-devel", "libepoxy-devel", "libpanel-devel",
+             "libpulse-devel", "libsndfile-devel", "libx11-devel", "lilv-devel", "lv2", "pango-devel", "pcre2-devel",
+             "pipewire-devel", "rtaudio-devel", "rtmidi-devel", "rubberband-devel", "sdl2-compat-devel", "serd-devel",
+             "sord-devel", "soxr-devel", "sratom-devel", "vamp-plugin-sdk-devel", "xxhash-devel", "yyjson-devel",
+             "zix-devel", "zstd-devel"]
+# carla: plugins are scanned and hosted through it (the program runs /usr/lib/zrythm/carla/carla-discovery-native).
+# pipewire-libs: PipeWire's libjack.so.0, the JACK that the default backend talks to (cf. NOTES.md).
+rundeps = ["carla", "pipewire", "pipewire-libs"]
+# the unit tests (meson option `tests`, off by default) start an audio engine and a GTK display; neither exists in the
+# sandbox
+options = ["!check"]
+
+source = [
+    { url = "https://www.zrythm.org/releases/zrythm-1.0.0.tar.xz", sha256 = "d143a0a17066b50db8a6db875d2699c9e5b70f1bbe18db00fee034840144fede" },
+]
+
+setup = '''
+# musl has no <execinfo.h> (glibc's backtrace()). Zrythm gets its backtraces from libbacktrace first (HAVE_LIBBACKTRACE,
+# packaged) and falls back to backtrace() only when that fails: include and use execinfo only where it exists, so the
+# fallback adds nothing on musl.
+sed -i '/^#  include <dbghelp.h>$/{n;s/^#else$/#elif __has_include(<execinfo.h>)/;}' src/utils/backtrace.c
+sed -i 's|^#else /\* else if not _WOE32 \*/$|#elif __has_include(<execinfo.h>) /* glibc; musl has none */|' src/utils/backtrace.c
+test "$(grep -c '^#elif __has_include(<execinfo.h>)' src/utils/backtrace.c)" = 2
+# The launcher (gjallar_launch, the desktop file's Exec) and the gdb/valgrind helpers find libjack's directory with
+# `ldconfig -p`, a glibc option: musl's ldconfig rejects it, `dirname ""` gives ".", and the scripts then put "." (the
+# current directory) in LD_LIBRARY_PATH. PipeWire's libjack.so.0 is in /usr/lib (pipewire's -Dlibjack-path=/usr/lib):
+# name it.
+sed -i 's|^\( *\)jack_path=\$(dirname \$(ldconfig -p .*$|\1jack_path=@LIBDIR@|' \
+    data/zrythm_launch.in data/zrythm_gdb.in data/zrythm_valgrind.in
+test "$(cat data/zrythm_launch.in data/zrythm_gdb.in data/zrythm_valgrind.in | grep -c '^ *jack_path=@LIBDIR@$')" = 3
+test -z "$(grep 'ldconfig' data/zrythm_launch.in data/zrythm_gdb.in data/zrythm_valgrind.in)"
+# --- The rename (the maintainer, 2027-01-01; cf. NOTES.md). Zrythm's trademark terms let an altered copy keep the
+# name and logo only in cases FenrirOS does not meet, so this is built as Gjallar with upstream's own
+# -Dprogram_name/-Dcustom_logo_and_splash options. What those options leave out is changed here.
+# Internal directory names stay "zrythm": src/zrythm.c looks for its data in share/zrythm, share/fonts/zrythm and
+# lib/zrythm whatever the program name, and data/icon-themes/meson.build links icons under share/zrythm too, while
+# meson.build would install the data to share/<program name>. They are paths, not branding.
+sed -i -e "s|^fontsdir = datadir / 'fonts' / prog_name_lowercase$|fontsdir = datadir / 'fonts' / 'zrythm'|" \
+    -e "s|^zrythmdatadir = datadir / prog_name_lowercase$|zrythmdatadir = datadir / 'zrythm'|" meson.build
+grep -q "^fontsdir = datadir / 'fonts' / 'zrythm'$" meson.build
+grep -q "^zrythmdatadir = datadir / 'zrythm'$" meson.build
+# The log domain stays "zrythm" as well: src/utils/log.c compares the domain with "zrythm" to decide which criticals
+# get a backtrace, and the gdb/valgrind helpers set G_MESSAGES_DEBUG=zrythm.
+sed -i "s|^  '-DG_LOG_DOMAIN=\"' + prog_name_lowercase + '\"',$|  '-DG_LOG_DOMAIN=\"zrythm\"',|" meson.build
+grep -q "^  '-DG_LOG_DOMAIN=\"zrythm\"',$" meson.build
+# Copyright line (about window, terminal, man page): upstream makes it "The <program name> contributors", which
+# would name the wrong authors; the copyright holders are Zrythm's author and contributors.
+sed -i "s|^copyright_name = 'The ' + prog_name + ' contributors'$|copyright_name = 'Alexandros Theodotou and contributors'|" meson.build
+grep -q "^copyright_name = 'Alexandros Theodotou and contributors'$" meson.build
+# Desktop file: the launcher is installed as <program name>_launch, and GTK's window class is the binary's name.
+sed -i -e 's|^Exec=@BIN_DIR@/zrythm_launch$|Exec=@BIN_DIR@/@PROGRAM_NAME_LOWERCASE@_launch|' \
+    -e 's|^StartupWMClass=zrythm$|StartupWMClass=@PROGRAM_NAME_LOWERCASE@|' data/zrythm.desktop.in
+grep -q '^Exec=@BIN_DIR@/@PROGRAM_NAME_LOWERCASE@_launch$' data/zrythm.desktop.in
+grep -q '^StartupWMClass=@PROGRAM_NAME_LOWERCASE@$' data/zrythm.desktop.in
+# AppStream metainfo (also the about window's source): name, developer, description, search keyword and binary
+# are fixed strings there. The app id org.zrythm.Zrythm stays (GSettings schemas, D-Bus, resources use it).
+sed -i -e 's|^                 (name "Zrythm")$|                 (name "Gjallar")|' \
+    -e 's|^                   "The Zrythm project")$|                   "Alexandros Theodotou and contributors")|' \
+    -e 's|^                   (p "Zrythm is a digital audio$|                   (p "Gjallar is a digital audio|' \
+    -e 's|^                   (keyword "Zrythm")$|                   (keyword "Gjallar")|' \
+    -e '/^                 (project_group "Zrythm")$/d' \
+    -e 's|^                   (binary "zrythm_launch"))$|                   (binary "gjallar_launch"))|' \
+    scripts/gen-appdata-xml.scm
+test "$(grep -c '"Gjallar\|(p "Gjallar is\|"Alexandros Theodotou and contributors")\|"gjallar_launch"' scripts/gen-appdata-xml.scm)" = 5
+test -z "$(grep '"Zrythm\|The Zrythm project\|zrythm_launch' scripts/gen-appdata-xml.scm)"
+# Man page and shell completions: named after the command (the completion generator takes the command name from the
+# man page's file name), with the program name in its header.
+sed -i -e "s|^  output: 'zrythm.1',$|  output: prog_name_lowercase + '.1',|" \
+    -e "s|^    'Zrythm',$|    prog_name,|" \
+    -e "s|^    '--version-string=Zrythm ' + meson.project_version (),$|    '--version-string=' + prog_name + ' ' + meson.project_version (),|" \
+    -e "s|^    output: 'zrythm.fish',$|    output: prog_name_lowercase + '.fish',|" \
+    -e "s|^    output: 'zrythm',$|    output: prog_name_lowercase,|" doc/man/meson.build
+test "$(grep -c 'prog_name' doc/man/meson.build)" = 5
+test -z "$(grep "'zrythm\.1'\|'zrythm\.fish'\|'zrythm',\|'Zrythm" doc/man/meson.build)"
+sed -i 's|^cp "\$run_sh_dir"/completions/\$completions_type/\*zrythm\* \\$|cp "$run_sh_dir"/completions/$completions_type/*"$(basename "$manpage" .1)"* \\|' \
+    scripts/gen_completions.sh
+grep -q '/\*"\$(basename "\$manpage" \.1)"\* \\$' scripts/gen_completions.sh
+sed -i -e 's|^Zrythm is a digital audio workstation designed to be$|Gjallar is a digital audio workstation designed to be|' \
+    -e 's|^Log files for each Zrythm run$|Log files for each Gjallar run|' doc/man/zrythm.h2m.in
+test "$(grep -c 'Gjallar' doc/man/zrythm.h2m.in)" = 2
+# The program's name in the English user interface: window titles, welcome pages, menus, dialogs. Not changed:
+# identifiers, URLs, log messages, "Zrythm relies on donations ..." (true of Zrythm, whose page it links) and the
+# trademark lines (compiled out by the rename options). Translations of these strings no longer match and show in
+# English.
+sed -i -e 's|_ ("Zrythm")|_ ("Gjallar")|' \
+    -e 's|_ ("If this is your first time using Zrythm,|_ ("If this is your first time using Gjallar,|' \
+    -e 's|in the <a href=\\"%s\\">Zrythm user path</a>|in the <a href=\\"%s\\">Gjallar user path</a>|' \
+    src/gui/widgets/greeter.c src/gui/widgets/dialogs/welcome_message_dialog.c
+sed -i 's|_ ("Welcome to the Zrythm DAW")|_ ("Welcome to the Gjallar DAW")|' src/gui/widgets/dialogs/welcome_message_dialog.c
+sed -i 's|_ ("This will reset Zrythm to factory settings|_ ("This will reset Gjallar to factory settings|' \
+    src/settings/settings.c src/gui/widgets/preferences.c
+sed -i -e 's|_ ("New Zrythm Version")|_ ("New Gjallar Version")|' \
+    -e 's|_ ("A new version of Zrythm has been released: "|_ ("A new version of Gjallar has been released: "|' \
+    -e 's|_ ("This version of Zrythm does not support|_ ("This version of Gjallar does not support|' src/zrythm_app.c
+sed -i -e 's|>Welcome to the Zrythm digital audio workstation\.|>Welcome to the Gjallar digital audio workstation.|' \
+    -e 's|<property name="title">Zrythm</property>|<property name="title">Gjallar</property>|' \
+    -e 's|>_About Zrythm<|>_About Gjallar<|' resources/ui/greeter.ui resources/ui/main_window.ui
+test "$(cat src/gui/widgets/greeter.c src/gui/widgets/dialogs/welcome_message_dialog.c src/settings/settings.c \
+    src/gui/widgets/preferences.c src/zrythm_app.c resources/ui/greeter.ui resources/ui/main_window.ui \
+    | grep -c 'Gjallar')" = 15
+# (the .blp files are not read by the build: resources/meson.build uses the .ui files beside them)
+# Names other programs show (PulseAudio/PipeWire clients, ALSA MIDI ports through RtMidi, Carla's host name, detached
+# panel windows): the program name, as the JACK client already is.
+sed -i 's|^#  define ZRYTHM_PULSE_CLIENT "Zrythm"$|#  define ZRYTHM_PULSE_CLIENT PROGRAM_NAME|' src/dsp/engine_pulse.c
+grep -q '^#  define ZRYTHM_PULSE_CLIENT PROGRAM_NAME$' src/dsp/engine_pulse.c
+sed -i 's|^    \.name = "Zrythm",$|    .name = PROGRAM_NAME,|' src/dsp/engine_rtaudio.c src/dsp/rtaudio_device.c
+test "$(cat src/dsp/engine_rtaudio.c src/dsp/rtaudio_device.c | grep -c '^    \.name = PROGRAM_NAME,$')" = 2
+sed -i 's|^              "Zrythm",$|              PROGRAM_NAME,|' src/dsp/port.c
+sed -i 's|rtmidi_in_create (api, "Zrythm", |rtmidi_in_create (api, PROGRAM_NAME, |' src/dsp/rtmidi_device.c
+grep -q '^              PROGRAM_NAME,$' src/dsp/port.c
+grep -q 'rtmidi_in_create (api, PROGRAM_NAME, ' src/dsp/rtmidi_device.c
+sed -i 's|native_host_descriptor\.uiName = g_strdup ("Zrythm");|native_host_descriptor.uiName = g_strdup (PROGRAM_NAME);|' \
+    src/plugins/carla_native_plugin.c
+grep -q 'uiName = g_strdup (PROGRAM_NAME);' src/plugins/carla_native_plugin.c
+sed -i 's|^  const char \* title = "Zrythm";$|  const char * title = PROGRAM_NAME;|' src/utils/gtk.c
+grep -q '^  const char \* title = PROGRAM_NAME;$' src/utils/gtk.c
+# Logo: upstream asks a renamed build to replace every file in data/icon-themes/zrythm-dark/scalable/apps (PACKAGING.md),
+# the files under LicenseRef-ZrythmLogoLicense. zrythm.svg is the application icon (installed as hicolor
+# org.zrythm.Zrythm.svg, and icon "zrythm" in the windows), zrythm-monochrome.svg the welcome screen's; ours are
+# drawn for this package (files/, CC0-1.0). The splash files are used by nothing in 1.0.0 (no source or UI file
+# names them) but install_subdir would install them: removed.
+a=data/icon-themes/zrythm-dark/scalable/apps
+install -m644 "$pkgfiles/gjallar.svg" $a/zrythm.svg
+install -m644 "$pkgfiles/gjallar-monochrome.svg" $a/zrythm-monochrome.svg
+cmp "$pkgfiles/gjallar.svg" $a/zrythm.svg
+cmp "$pkgfiles/gjallar-monochrome.svg" $a/zrythm-monochrome.svg
+rm $a/zrythm-splash.svg $a/zrythm-splash-png.png $a/zrythm-splash-png.xcf
+test "$(ls $a)" = "$(printf 'zrythm-monochrome.svg\nzrythm.svg')"
+# Backends: JACK (PipeWire's), PulseAudio, and through RtAudio/RtMidi/SDL2 the ALSA ones (Zrythm's own ALSA backend is
+# compiled out upstream). check_updates: no request to zrythm.org at start-up; apk updates the package.
+# build_plugins_with_static_libs: upstream says distributions turn it off (static libstdc++ for the bundled LV2 plugins).
+# lsp_dsp stays "auto": lsp-dsp-lib is not packaged on its own (cf. NOTES.md).
+# program_name, custom_logo_and_splash: the rename (above); the binary becomes gjallar, the launcher gjallar_launch.
+%meson \
+    -Dprogram_name=Gjallar \
+    -Dcustom_logo_and_splash=true \
+    -Djack=enabled \
+    -Dpulse=enabled \
+    -Dalsa=enabled \
+    -Dx11=enabled \
+    -Drtaudio=enabled \
+    -Drtmidi=enabled \
+    -Dsdl=enabled \
+    -Dcarla=enabled \
+    -Dopus=true \
+    -Dmanpage=true \
+    -Dcompletions=true \
+    -Duser_manual=false \
+    -Dcheck_updates=false \
+    -Dbuild_plugins_with_static_libs=false \
+    -Dtests=false
+'''
+build = '''
+%meson_build
+'''
+install = '''
+%meson_install
+test -x "$pkgdir/usr/bin/gjallar"
+test -x "$pkgdir/usr/bin/gjallar_launch"
+test -f "$pkgdir/usr/share/man/man1/gjallar.1"
+test -f "$pkgdir/usr/share/bash-completion/completions/gjallar"
+test -f "$pkgdir/usr/share/fish/vendor_completions.d/gjallar.fish"
+# data where src/zrythm.c looks for it (the internal name stays zrythm; cf. setup)
+test -d "$pkgdir/usr/share/zrythm/themes/icons/zrythm-dark"
+test -f "$pkgdir/usr/share/zrythm/samples/square_normal.wav"
+test ! -e "$pkgdir/usr/share/gjallar"
+f="$pkgdir/usr/share/applications/org.zrythm.Zrythm.desktop"
+grep -q '^Name=Gjallar$' "$f"
+grep -q '^Exec=/usr/bin/gjallar_launch$' "$f"
+# our icons, and none of Zrythm's logo files
+cmp "$pkgfiles/gjallar.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/org.zrythm.Zrythm.svg"
+cmp "$pkgfiles/gjallar.svg" "$pkgdir/usr/share/zrythm/themes/icons/zrythm-dark/scalable/apps/zrythm.svg"
+cmp "$pkgfiles/gjallar-monochrome.svg" \
+    "$pkgdir/usr/share/zrythm/themes/icons/zrythm-dark/scalable/apps/zrythm-monochrome.svg"
+test -z "$(find "$pkgdir" -name 'zrythm-splash*' -o -name '*.ico' -o -name 'z.svg')"
+test -x "$pkgdir/usr/lib/zrythm/carla/carla-discovery-native"
+test -n "$(ls "$pkgdir"/usr/share/glib-2.0/schemas/org.zrythm.Zrythm*.gschema.xml)"
+# AppStream data belongs in metainfo/ (upstream installs it there already; checked)
+test -f "$pkgdir/usr/share/metainfo/org.zrythm.Zrythm.appdata.xml"
+grep -q '<name>Gjallar</name>' "$pkgdir/usr/share/metainfo/org.zrythm.Zrythm.appdata.xml"
+install -Dm644 LICENSES/LicenseRef-ZrythmLicense.txt "$pkgdir/usr/share/licenses/gjallar/LicenseRef-ZrythmLicense.txt"
+install -Dm644 TRADEMARKS.md "$pkgdir/usr/share/licenses/gjallar/TRADEMARKS.md"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/gjallar/COPYING"
+install -Dm644 "$pkgfiles/LICENSE-artwork" "$pkgdir/usr/share/licenses/gjallar/LICENSE-artwork"
+cp -r LICENSES "$pkgdir/usr/share/licenses/gjallar/"
+# Search words for the software centre (dkde matches desktop Keywords, dkde issue #4): upstream's are
+# "daw;audio;midi;music;", without recording or sequencing. Added to its Keywords line, or a Keywords line in
+# [Desktop Entry] when it has none.
+if grep -q '^Keywords=' "$f"; then
+    sed -i -e '/^Keywords=/s/[^;]$/&;/' -e '/^Keywords=/s/$/recording;sequencer;mixing;/' "$f"
+else
+    sed -i '/^\[Desktop Entry\]$/a Keywords=recording;sequencer;mixing;' "$f"
+fi
+grep -q '^Keywords=.*recording;sequencer;mixing;' "$f"
+'''
