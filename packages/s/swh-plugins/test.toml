@@ -1,0 +1,23 @@
+# dktest: what swh-plugins must do on an installed system (docs/dktest.md). Run with `dktest swh-plugins`.
+# ffmpeg's ladspa filter is the LADSPA host. The FFT Pitch Scaler (fftw) at 1.5 turns a 220 Hz sine into 330 Hz.
+# ffmpeg's astats counts zero crossings: over the last 2 s a tone of F Hz has 4F of them (the first second, while
+# the plugin fills its FFT window, is left out). On the maintainer's machine: 330 Hz.
+
+[[test]]
+name = "the pitch scaler raises a 220 Hz tone by a fifth, to 330 Hz"
+run = '''
+ffmpeg -nostats -f lavfi -i sine=frequency=220:duration=3 \
+    -af 'ladspa=f=pitch_scale_1193:p=pitchScale:c=c0=1.5,atrim=start=1,astats=measure_perchannel=Zero_crossings:measure_overall=none' \
+    -f null - 2>&1 | awk '/Zero crossings:/ { f = $NF / 4; print (f > 315 && f < 345 ? "about 330 Hz" : f " Hz") }'
+'''
+expect = "about 330 Hz"
+needs = ["ffmpeg", "gawk"]
+
+[[test]]
+name = "the plate reverb runs"
+run = '''
+ffmpeg -nostats -f lavfi -i sine=frequency=220:duration=2 -af 'ladspa=f=plate_1423:p=plate,volumedetect' -f null - 2>&1 |
+    awk '/max_volume/ { print ($5 > -40 ? "sound" : "silence " $5) }'
+'''
+expect = "sound"
+needs = ["ffmpeg", "gawk"]

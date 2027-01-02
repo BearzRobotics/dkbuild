@@ -1,0 +1,23 @@
+# dktest: what tap-plugins must do on an installed system (docs/dktest.md). Run with `dktest tap-plugins`.
+# ffmpeg's ladspa filter is the LADSPA host. TAP Pitch Shifter at +12 semitones turns a 220 Hz sine into about
+# 440 Hz; ffmpeg's astats counts zero crossings: over the last 2 s a tone of F Hz has 4F of them (on the
+# maintainer's machine: 436 Hz). The reverb runs and gives sound.
+
+[[test]]
+name = "the pitch shifter raises a 220 Hz tone by an octave"
+run = '''
+ffmpeg -nostats -f lavfi -i sine=frequency=220:duration=3 \
+    -af 'ladspa=f=tap_pitch:p=tap_pitch:c=c0=12,atrim=start=1,astats=measure_perchannel=Zero_crossings:measure_overall=none' \
+    -f null - 2>&1 | awk '/Zero crossings:/ { f = $NF / 4; print (f > 420 && f < 455 ? "about 440 Hz" : f " Hz") }'
+'''
+expect = "about 440 Hz"
+needs = ["ffmpeg", "gawk"]
+
+[[test]]
+name = "the reverberator runs"
+run = '''
+ffmpeg -nostats -f lavfi -i sine=frequency=220:duration=2 -af 'ladspa=f=tap_reverb:p=tap_reverb,volumedetect' -f null - 2>&1 |
+    awk '/max_volume/ { print ($5 > -40 ? "sound" : "silence " $5) }'
+'''
+expect = "sound"
+needs = ["ffmpeg", "gawk"]

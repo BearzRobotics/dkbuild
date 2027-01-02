@@ -1,0 +1,42 @@
+# cf. NOTES.md
+name = "pvoc"
+version = "0.1.12"
+release = 1
+summary = "Phase-vocoder LADSPA plugins (pitch transpose, spectral exaggerate and accumulate) and the stretch time-stretching tool"
+license = "GPL-2.0-or-later AND LGPL-2.1-or-later"
+homepage = "http://quitte.de/dsp/pvoc.html"
+hostdeps = ["pkgconf"]
+builddeps = ["fftw-devel", "libsndfile-devel"]
+# no test suite upstream
+options = ["!check"]
+
+source = [
+    # the author's site has no https
+    { url = "http://quitte.de/dsp/pvoc_0.1.12.tar.gz", sha256 = "d519d416049143cb2c4775feae639021b5693f39e27e99b1f036392580baa32d" },
+]
+
+setup = '''
+# basics.h names glibc's internal __int8_t ... __uint64_t types, which musl does not have: the standard <stdint.h>
+# names (int8_t ...) are the same types
+sed -i -e 's/^typedef __\(u\{0,1\}int[0-9]*_t\)/typedef \1/' -e 's/^#include <stdlib.h>$/#include <stdlib.h>\n#include <stdint.h>/' basics.h
+test -z "$(grep -n '^typedef __' basics.h)"
+grep -q '^#include <stdint.h>$' basics.h
+'''
+build = '''
+# The Makefile compiles C++ with $(CC) (g++ upstream): CC is clang++. OPTS are our C++ flags plus upstream's
+# (-ffast-math -funroll-loops -Wall -fPIC; not -O6). The link rules use PLUGLDOPTS/UTILLDOPTS and no LDFLAGS: the
+# same options with our LDFLAGS added. The `pvoc.so` and `stretch` targets only (`all` also runs ctags).
+make -j"$jobs" CC="$CXX" OPTS="$CXXFLAGS -ffast-math -funroll-loops -Wall -fPIC" \
+    PLUGLDOPTS="$(pkg-config --libs fftw3f) -Wl,-Bsymbolic $LDFLAGS" \
+    UTILLDOPTS="$(pkg-config --libs sndfile fftw3f) -Wl,-Bsymbolic $LDFLAGS" \
+    pvoc.so stretch
+'''
+install = '''
+install -Dm755 pvoc.so "$pkgdir/usr/lib/ladspa/pvoc.so"
+install -Dm755 stretch "$pkgdir/usr/bin/stretch"
+install -Dm644 stretch.1 "$pkgdir/usr/share/man/man1/stretch.1"
+install -Dm644 -t "$pkgdir/usr/share/doc/pvoc" README pvoc.html
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/pvoc/COPYING"
+# AppStream add-on: offered on the pages of the hosts that load LADSPA effects (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.ladspa.PVOC.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.ladspa.PVOC.metainfo.xml"
+'''

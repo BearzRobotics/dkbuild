@@ -1,0 +1,31 @@
+# cf. NOTES.md
+name = "cmt"
+version = "1.18"
+release = 1
+summary = "Computer Music Toolkit: LADSPA delays, filters, Freeverb, dynamics, ambisonics, noise and synth voices"
+license = "GPL-2.0-or-later AND LicenseRef-Public-Domain"
+homepage = "https://www.ladspa.org/cmt/"
+builddeps = ["ladspa-sdk-devel"]
+# no test suite upstream (its `test` target plays files with sox from a ladspa_sdk checkout beside it)
+options = ["!check"]
+
+source = [
+    # the same server as ladspa-sdk's; it sometimes drops a connection: retry the fetch
+    { url = "https://www.ladspa.org/download/cmt_1.18.tgz", sha256 = "a82f8636de1f4ada386a199a017a9cd775a49b49e716b11e8dd3f723c93df6ca" },
+]
+
+build = '''
+# The Makefile's CFLAGS (also its CXXFLAGS) are -Wall -Werror -O2 -fPIC: given on the command line they are ours plus
+# -Wall -fPIC, without -Werror (clang 23 warns where the 2021 code's compilers did not). Its link rule uses
+# $(CXX) $(CFLAGS) and no LDFLAGS, so our LDFLAGS are in CFLAGS too (-Wno-unused-command-line-argument: the compile
+# lines ignore them). ladspa.h is ladspa-sdk's.
+make -C src -j"$jobs" CXX="$CXX" CFLAGS="$CXXFLAGS -Wall -fPIC $LDFLAGS -Wno-unused-command-line-argument" plugin
+'''
+install = '''
+install -Dm755 plugins/cmt.so "$pkgdir/usr/lib/ladspa/cmt.so"
+install -Dm644 README "$pkgdir/usr/share/doc/cmt/README"
+install -Dm644 -t "$pkgdir/usr/share/doc/cmt/html" doc/*.html
+install -Dm644 doc/COPYING "$pkgdir/usr/share/licenses/cmt/COPYING"
+# AppStream add-on: offered on the pages of the hosts that load LADSPA effects (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.ladspa.CMT.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.ladspa.CMT.metainfo.xml"
+'''

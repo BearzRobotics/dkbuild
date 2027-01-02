@@ -1,0 +1,13 @@
+# dktest: what blop must do on an installed system (docs/dktest.md). Run with `dktest blop`.
+# ffmpeg's ladspa filter runs the bandlimited sawtooth oscillator as a source, at its default 440 Hz: it needs its
+# wavetable from /usr/lib/ladspa/blop_files/. ffmpeg's astats counts zero crossings: over 2 s a tone of F Hz has
+# 4F of them (on the maintainer's machine: 444 Hz; a bandlimited sawtooth crosses zero a little more often).
+
+[[test]]
+name = "the sawtooth oscillator plays 440 Hz"
+run = '''
+ffmpeg -nostats -filter_complex 'ladspa=f=sawtooth_1641:p=sawtooth_fc_oa:d=3,atrim=start=1,astats=measure_perchannel=Zero_crossings:measure_overall=none' \
+    -f null - 2>&1 | awk '/Zero crossings:/ { f = $NF / 4; print (f > 425 && f < 460 ? "about 440 Hz" : f " Hz") }'
+'''
+expect = "about 440 Hz"
+needs = ["ffmpeg", "gawk"]

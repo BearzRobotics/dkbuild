@@ -1,0 +1,43 @@
+# cf. NOTES.md
+name = "swh-plugins"
+version = "0.4.17"
+release = 1
+summary = "Steve Harris' LADSPA plugins: about 90 effects (pitch scaler, plate and GVerb reverbs, multiband EQ, limiters, flangers, vocoder)"
+license = "GPL-2.0-or-later AND TU-Berlin-2.0 AND LGPL-2.1-or-later"
+homepage = "https://github.com/swh/ladspa"
+# makestub.pl writes each plugin's C source from its XML description (the tag's tarball has no generated .c files)
+hostdeps = ["autoconf", "automake", "libtool", "gettext", "pkgconf", "perl", "perl-xml-parser"]
+builddeps = ["fftw-devel"]
+# no test suite upstream
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/swh/ladspa/archive/refs/tags/v0.4.17.tar.gz", sha256 = "d1b090feec4c5e8f9605334b47faaad72db7cc18fe91d792b9161a9e3b821ce7" },
+]
+
+setup = '''
+# a git tag: no configure script
+autoreconf -fi
+# configure uses its own CFLAGS (-O3 -ffast-math -fPIC ...) only when ours name no -march; ours do, so it adds
+# nothing: -fPIC is needed (util/ and gsm/ are static helper libraries linked into the plugins; without it lld
+# refuses the relocations), and -ffast-math -funroll-loops are upstream's
+export CFLAGS="$CFLAGS -fPIC -DPIC -ffast-math -funroll-loops"
+# --enable-sse (-msse -mfpmath=sse -malign-double) is not given: x86-64 has SSE2 and uses it for float maths already
+%configure
+'''
+build = '''
+%make
+'''
+install = '''
+%make_install
+test -f "$pkgdir/usr/lib/ladspa/plate_1423.so"
+test -f "$pkgdir/usr/lib/ladspa/pitch_scale_1193.so"
+test -f "$pkgdir/usr/share/ladspa/rdf/swh-plugins.rdf"
+# libtool's .la files for the plugins (loaded with dlopen, never linked)
+rm -f "$pkgdir"/usr/lib/ladspa/*.la
+install -Dm644 -t "$pkgdir/usr/share/doc/swh-plugins" README ChangeLog AUTHORS
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/swh-plugins/COPYING"
+install -Dm644 gsm/COPYRIGHT "$pkgdir/usr/share/licenses/swh-plugins/gsm-COPYRIGHT"
+# AppStream add-on: offered on the pages of the hosts that load LADSPA effects (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.ladspa.SWH.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.ladspa.SWH.metainfo.xml"
+'''

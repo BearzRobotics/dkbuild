@@ -1,0 +1,41 @@
+# cf. NOTES.md
+name = "blop"
+version = "0.2.8"
+release = 1
+summary = "BLOP: bandlimited oscillators, 4-pole filter, ADSR envelopes, sequencers and quantisers as LADSPA plugins"
+license = "GPL-2.0-or-later"
+homepage = "https://blop.sourceforge.net/"
+builddeps = ["ladspa-sdk-devel"]
+# no test suite upstream
+options = ["!check"]
+
+source = [
+    { url = "https://downloads.sourceforge.net/project/blop/blop/0.2/blop-0.2.8.tar.gz", sha256 = "7e87134fac428d2c3a44423119e273d189ef08ee35f4873d7d88d64610af3e0a" },
+]
+
+setup = '''
+# the tarball's configure (2004) works as it is; it finds ladspa.h in /usr/include (--with-ladspa-prefix=/usr)
+%configure
+'''
+build = '''
+# configure.in replaces CFLAGS with its own (-O3 -ffast-math ... -fPIC), dropping ours: given to make, they are ours
+# plus upstream's without -O3. The quantisers' rules add -O0 after them, as upstream wants (see src/Makefile.am).
+# The plugins' link rule (LINK) uses no LDFLAGS: the same rule with our LDFLAGS added. Written with ${} rather than
+# $(): the 2004 automake's recursive rule pastes MAKEFLAGS unquoted into sh (`set fnord $(MAKEFLAGS)`), where a "("
+# is a syntax error.
+%make \
+    CFLAGS="$CFLAGS -Wall -Wno-unused -DNO_DEBUG -DPIC -fPIC -ffast-math -fomit-frame-pointer -funroll-loops" \
+    LINK='${COMPILE} ${LDFLAGS} -nostartfiles -shared -lc -o $@'
+'''
+install = '''
+%make_install
+test -f "$pkgdir/usr/lib/ladspa/sawtooth_1641.so"
+# the wavetables the oscillators load at run time, from LADSPA_PATH's blop_files/
+test -f "$pkgdir/usr/lib/ladspa/blop_files/sawtooth_1641_data.so"
+# the RDF description (port hints, groups) for hosts that read it with lrdf; `make install` leaves it out
+install -Dm644 doc/blop.rdf "$pkgdir/usr/share/ladspa/rdf/blop.rdf"
+install -Dm644 -t "$pkgdir/usr/share/doc/blop" README NEWS ChangeLog THANKS doc/about.txt doc/plugins_list.txt
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/blop/COPYING"
+# AppStream add-on: offered on the pages of the hosts that load LADSPA plugins (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.ladspa.BLOP.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.ladspa.BLOP.metainfo.xml"
+'''

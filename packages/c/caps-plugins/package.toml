@@ -1,0 +1,44 @@
+# cf. NOTES.md
+name = "caps-plugins"
+version = "0.9.26"
+release = 1
+summary = "C* Audio Plugin Suite: guitar amps, cabinets, compressor, equalizers, phaser, chorus and plate reverb as LADSPA plugins"
+license = "GPL-3.0-or-later AND LGPL-2.1-or-later"
+homepage = "http://quitte.de/dsp/caps.html"
+# no test suite upstream
+options = ["!check"]
+
+source = [
+    # the author's site has no https
+    { url = "http://quitte.de/dsp/caps_0.9.26.tar.bz2", sha256 = "e7496c5bce05abebe3dcb635926153bbb58a9337a6e423f048d3b61d8a4f98c9" },
+]
+
+setup = '''
+# basics.h names glibc's internal __int8_t ... __uint64_t types, which musl does not have: the standard <stdint.h>
+# names (int8_t ...) are the same types
+sed -i -e 's/^typedef __\(u\{0,1\}int[0-9]*_t\)/typedef \1/' -e 's/^#include <float.h>$/#include <float.h>\n#include <stdint.h>/' basics.h
+test -z "$(grep -n '^typedef __' basics.h)"
+grep -q '^#include <stdint.h>$' basics.h
+# v4f_map<fn> takes a function as a template argument; clang refuses a builtin there ("builtin functions must be
+# directly called"): the library sinf/cosf are the same functions
+sed -i 's/v4f_map<__builtin_\(sinf\|cosf\)>/v4f_map<\1>/g' dsp/v4f.h dsp/v4f_IIR2.h
+test -z "$(grep -n 'v4f_map<__builtin' dsp/v4f.h dsp/v4f_IIR2.h)"
+'''
+build = '''
+# Upstream's configure.py only adds -msse/-msse3 when the build machine has them: it is not run (x86-64 has SSE2,
+# clang's float maths uses it already). The Makefile compiles C++ with $(CC) (g++ upstream): CC is clang++.
+# CFLAGS (from the environment, added to by the Makefile) are our C++ flags with -std=gnu++14: dsp/*.h use the
+# `register` keyword, an error in C++17 (clang's default). OPTS are upstream's, without -O3 (ours is -O2).
+# LDFLAGS from the environment are used by the link (with -shared and the CFLAGS).
+CFLAGS="$CXXFLAGS -std=gnu++14" make -j"$jobs" CC="$CXX" STRIP=true \
+    OPTS="-ffast-math -funroll-loops -Wall -fPIC -DPIC" caps.so
+'''
+install = '''
+install -Dm755 caps.so "$pkgdir/usr/lib/ladspa/caps.so"
+# the RDF descriptions (port groups, presets) for hosts that read them with liblrdf
+install -Dm644 caps.rdf "$pkgdir/usr/share/ladspa/rdf/caps.rdf"
+install -Dm644 -t "$pkgdir/usr/share/doc/caps-plugins" README CHANGES
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/caps-plugins/COPYING"
+# AppStream add-on: offered on the pages of the hosts that load LADSPA effects (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.ladspa.CAPS.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.ladspa.CAPS.metainfo.xml"
+'''

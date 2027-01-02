@@ -1,0 +1,15 @@
+# dktest: what cmt must do on an installed system (docs/dktest.md). Run with `dktest cmt`.
+# ffmpeg's ladspa filter is the LADSPA host. CMT's one-pole low-pass `lpf` (default cutoff 440 Hz) keeps a 100 Hz
+# sine and takes an 8 kHz one down by more than 20 dB (on the maintainer's machine: -18.3 dB and -42.8 dB; the input
+# is -18.1 dB). The first half second is left out: the filter settles.
+
+[[test]]
+name = "the low-pass filter keeps a low tone and cuts a high one"
+run = '''
+for f in 100 8000; do
+    ffmpeg -nostats -f lavfi -i sine=frequency=$f:duration=1 -af 'ladspa=f=cmt:p=lpf,atrim=start=0.5,volumedetect' -f null - 2>&1 |
+        awk -v f=$f '/max_volume/ { print f, ($5 > -25 ? "kept" : ($5 < -35 ? "cut" : "between " $5)) }'
+done
+'''
+expect = "100 kept\n8000 cut"
+needs = ["ffmpeg", "gawk"]

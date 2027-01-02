@@ -1,0 +1,26 @@
+# dktest: what pvoc must do on an installed system (docs/dktest.md). Run with `dktest pvoc`.
+# ffmpeg's ladspa filter runs the Transpose plugin: +12 semitones turn a 220 Hz sine into 440 Hz. ffmpeg's astats
+# counts zero crossings: over the last 2 s a tone of F Hz has 4F of them. stretch doubles a 1 s sine's length and
+# keeps its pitch. On the maintainer's machine: 440 Hz; 1.96 s at 220 Hz.
+
+[[test]]
+name = "Transpose raises a 220 Hz tone by an octave"
+run = '''
+ffmpeg -nostats -f lavfi -i sine=frequency=220:duration=3 \
+    -af 'ladspa=f=pvoc:p=Transpose:c=c0=12,atrim=start=1,astats=measure_perchannel=Zero_crossings:measure_overall=none' \
+    -f null - 2>&1 | awk '/Zero crossings:/ { f = $NF / 4; print (f > 425 && f < 455 ? "about 440 Hz" : f " Hz") }'
+'''
+expect = "about 440 Hz"
+needs = ["ffmpeg", "gawk"]
+
+[[test]]
+name = "stretch doubles the length of a sound file and keeps its pitch"
+run = '''
+ffmpeg -v error -f lavfi -i sine=frequency=220:duration=1 in.wav
+stretch -q -t 2 in.wav out.wav
+ffprobe -v error -show_entries format=duration -of csv=p=0 out.wav | awk '{ print ($1 > 1.8 && $1 < 2.2 ? "about 2 s" : $1 " s") }'
+ffmpeg -nostats -i out.wav -af 'atrim=start=0.5:end=1.5,astats=measure_perchannel=Zero_crossings:measure_overall=none' -f null - 2>&1 |
+    awk '/Zero crossings:/ { f = $NF / 2; print (f > 210 && f < 230 ? "about 220 Hz" : f " Hz") }'
+'''
+expect = "about 2 s\nabout 220 Hz"
+needs = ["ffmpeg", "gawk"]

@@ -1,0 +1,37 @@
+# cf. NOTES.md
+name = "tap-plugins"
+version = "1.0.0"
+release = 1
+summary = "TAP plugins: reverb, equalizers, dynamics, de-esser, echo, pitch shifter, tube warmth, rotary speaker as LADSPA plugins"
+license = "GPL-2.0-or-later AND LGPL-2.1-or-later"
+homepage = "https://tomscii.sig7.se/tap-plugins/"
+# no test suite upstream
+options = ["!check"]
+
+source = [
+    # Debian's copy of the last release: upstream's GitHub repository and its tarballs are gone, and the author's git
+    # (git.hq.sig7.se/tap-plugins.git) has no tags. Opted in by the maintainer (2027-01-01); cf. NOTES.md
+    { url = "https://deb.debian.org/debian/pool/main/t/tap-plugins/tap-plugins_1.0.0.orig.tar.gz", sha256 = "ea94d8b20d8056e1b9ec6d252846713780fd2a268f3a3a772c362a10950d80cd" },
+]
+
+build = '''
+# Upstream's Makefile sets CC=gcc, CFLAGS (-O3 with -fstrength-reduce, which clang does not know) and LDFLAGS;
+# given on the command line they are replaced: our CC and CFLAGS plus the flags the plugins need (-c: the rule
+# compiles with $(CFLAGS) alone; -I.; -fPIC; upstream's -ffast-math -funroll-loops -fomit-frame-pointer), our LDFLAGS
+# plus upstream's link flags. -nostartfiles stays: the plugins define _init/_fini themselves (run by the loader as
+# DT_INIT and DT_FINI). Debian's only patch (01-pass_flags) does the same with +=; it is not needed.
+%make \
+    CFLAGS="$CFLAGS -I. -Wall -fomit-frame-pointer -funroll-loops -ffast-math -c -fPIC -DPIC" \
+    LDFLAGS="$LDFLAGS -nostartfiles -shared -Wl,-Bsymbolic -lc -lm -lrt"
+'''
+install = '''
+install -d "$pkgdir/usr/lib/ladspa"
+install -m755 tap_*.so "$pkgdir/usr/lib/ladspa/"
+test -f "$pkgdir/usr/lib/ladspa/tap_reverb.so"
+# the RDF descriptions (port hints, the reverb's presets) for hosts that read them with lrdf
+install -Dm644 -t "$pkgdir/usr/share/ladspa/rdf" tap-plugins.rdf tap_reverb.rdf
+install -Dm644 -t "$pkgdir/usr/share/doc/tap-plugins" README CREDITS
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/tap-plugins/COPYING"
+# AppStream add-on: offered on the pages of the hosts that load LADSPA effects (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.ladspa.TAP.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.ladspa.TAP.metainfo.xml"
+'''

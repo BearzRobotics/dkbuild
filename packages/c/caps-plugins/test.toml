@@ -1,0 +1,13 @@
+# dktest: what caps-plugins must do on an installed system (docs/dktest.md). Run with `dktest caps-plugins`.
+# ffmpeg's ladspa filter is the LADSPA host. The Plate reverb takes one channel and gives two: a mono sine comes
+# out as stereo with sound in it (on the maintainer's machine: max -18.5 dB).
+
+[[test]]
+name = "the Plate reverb turns a mono sine into a stereo signal with sound"
+run = '''
+ffmpeg -v error -f lavfi -i sine=frequency=220:duration=2 -af 'ladspa=f=caps:p=Plate' out.wav
+ffprobe -v error -show_entries stream=channels -of csv=p=0 out.wav
+ffmpeg -nostats -i out.wav -af volumedetect -f null - 2>&1 | awk '/max_volume/ { print ($5 > -40 ? "sound" : "silence " $5) }'
+'''
+expect = "2\nsound"
+needs = ["ffmpeg", "gawk"]
