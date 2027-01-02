@@ -1,0 +1,35 @@
+# cf. NOTES.md
+name = "vamp-plugin-nnls-chroma"
+version = "1.1"
+release = 1
+summary = "NNLS Chroma and Chordino Vamp plugins: chromagrams, chord names and tuning of music"
+license = "GPL-2.0-or-later"
+homepage = "https://github.com/c4dm/nnls-chroma"
+builddeps = ["vamp-plugin-sdk-devel", "vamp-plugin-sdk-static", "boost-devel"]
+# no test suite
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/c4dm/nnls-chroma/archive/refs/tags/v1.1.tar.gz", sha256 = "8603532b9278e5b46d444105e4d754e58bd7423c237946b0a73f867e8f45171a" },
+]
+
+build = '''
+# Makefile.linux expects a built Vamp SDK tree in ../vamp-plugin-sdk and links -lvamp-sdk from
+# there. Variables given to make override the file's: the SDK headers are the system's, and
+# LDFLAGS is the file's own with the system's libvamp-sdk.a linked statically (Vamp plugins carry
+# the SDK; a plain -lvamp-sdk would take the shared library). The file's -O3 -ftree-vectorize
+# -ffast-math stay: no CPU-specific flags.
+%make -f Makefile.linux \
+    VAMP_SDK_DIR=/usr/include \
+    LDFLAGS="$LDFLAGS -shared -Wl,-soname=nnls-chroma.so -Wl,-Bstatic -lvamp-sdk -Wl,-Bdynamic -Wl,--version-script=vamp-plugin.map"
+test -f nnls-chroma.so
+'''
+install = '''
+install -Dm755 nnls-chroma.so "$pkgdir/usr/lib/vamp/nnls-chroma.so"
+install -Dm644 nnls-chroma.cat "$pkgdir/usr/lib/vamp/nnls-chroma.cat"
+install -Dm644 nnls-chroma.n3 "$pkgdir/usr/lib/vamp/nnls-chroma.n3"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/vamp-plugin-nnls-chroma/COPYING"
+install -Dm644 README "$pkgdir/usr/share/doc/vamp-plugin-nnls-chroma/README"
+install -Dm644 CITATION "$pkgdir/usr/share/doc/vamp-plugin-nnls-chroma/CITATION"
+install -Dm644 "$pkgfiles/org.fenriros.vamp.nnls-chroma.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.vamp.nnls-chroma.metainfo.xml"
+'''

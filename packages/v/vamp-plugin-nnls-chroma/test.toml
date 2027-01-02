@@ -1,0 +1,26 @@
+# dktest: what vamp-plugin-nnls-chroma must do on an installed system (docs/dktest.md). Run with
+# `dktest vamp-plugin-nnls-chroma`. The inputs are chords made with ffmpeg: three notes, each with two overtones
+# (Chordino's note dictionary expects harmonic notes, not bare sines).
+
+[[test]]
+name = "Chordino names C major then A minor"
+# "time: chord" lines; N is "no chord" at the start and the end
+run = '''
+n() { echo "(sin(2*PI*$1*t)+0.5*sin(4*PI*$1*t)+0.25*sin(6*PI*$1*t))"; }
+ffmpeg -v error -f lavfi -i "aevalsrc='0.1*($(n 261.63)+$(n 329.63)+$(n 392.00))':d=3:s=44100" c.wav
+ffmpeg -v error -f lavfi -i "aevalsrc='0.1*($(n 220.00)+$(n 261.63)+$(n 329.63))':d=3:s=44100" am.wav
+ffmpeg -v error -i c.wav -i am.wav -filter_complex concat=n=2:v=0:a=1 chords.wav
+vamp-simple-host nnls-chroma:chordino:simplechord chords.wav 2>/dev/null | awk '$2 != "N" { s = s (s ? " " : "") $2 } END { print s }'
+'''
+expect = "C Am"
+needs = ["vamp-plugin-sdk", "ffmpeg", "gawk"]
+
+[[test]]
+name = "Tuning finds A = 440 Hz"
+run = '''
+n() { echo "(sin(2*PI*$1*t)+0.5*sin(4*PI*$1*t)+0.25*sin(6*PI*$1*t))"; }
+ffmpeg -v error -f lavfi -i "aevalsrc='0.1*($(n 261.63)+$(n 329.63)+$(n 392.00))':d=3:s=44100" c.wav
+vamp-simple-host nnls-chroma:tuning:tuning c.wav 2>/dev/null | awk -F': ' '{ printf "%.0f\n", $2 }'
+'''
+expect = "440"
+needs = ["vamp-plugin-sdk", "ffmpeg", "gawk"]

@@ -22,7 +22,8 @@ Besides the program, the build installs `piper-vamp-simple-server`, `piper-conve
 AppStream metainfo upstream.
 
 Vamp plugins are found in `$HOME/vamp`, `$HOME/.vamp`, `/usr/local/lib/vamp` and `/usr/lib/vamp` (or `VAMP_PATH`).
-Plugin packs in the tree: vamp-plugin-sdk's examples, vamp-plugin-pyin, vamp-plugin-qm. They are AppStream add-ons of
+Plugin packs in the tree: vamp-plugin-sdk's examples, vamp-plugin-pyin, vamp-plugin-aubio, -nnls-chroma, -cepstral-pitchtracker,
+-expressive-means, -match (vamp-plugin-qm is not packaged: two qm-dsp files have unclear licences). They are AppStream add-ons of
 this package (`<extends>sonic-visualiser</extends>`, the desktop file's name), not dependencies.
 
 Default audio devices (2027-01-01, the user: apps must use the system's default input and output): upstream's

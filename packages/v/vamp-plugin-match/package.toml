@@ -1,0 +1,32 @@
+# cf. NOTES.md
+name = "vamp-plugin-match"
+version = "1.0"
+release = 1
+summary = "MATCH Vamp plugin: time alignment of two performances of the same music"
+license = "GPL-2.0-or-later"
+homepage = "https://github.com/c4dm/match-vamp"
+builddeps = ["vamp-plugin-sdk-devel", "vamp-plugin-sdk-static", "boost-devel"]
+
+source = [
+    { url = "https://github.com/c4dm/match-vamp/archive/refs/tags/v1.0.tar.gz", sha256 = "26129d18a34072a2a30fe3e0aa660146b3320772655e262176c66d432b14ab47" },
+]
+
+build = '''
+# Makefile.linux appends its flags to the build's (-fPIC -ffast-math -O3, no CPU flags) and links
+# the system's libvamp-sdk.a statically; it works unchanged against the system Vamp SDK.
+%make -f Makefile.linux plugin
+test -f match-vamp-plugin.so
+'''
+check = '''
+# the three Boost unit tests (distance metric, feature conditioner, feature extractor)
+%make -f Makefile.linux tests
+'''
+install = '''
+install -Dm755 match-vamp-plugin.so "$pkgdir/usr/lib/vamp/match-vamp-plugin.so"
+install -Dm644 match-vamp-plugin.cat "$pkgdir/usr/lib/vamp/match-vamp-plugin.cat"
+install -Dm644 match-vamp-plugin.n3 "$pkgdir/usr/lib/vamp/match-vamp-plugin.n3"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/vamp-plugin-match/COPYING"
+install -Dm644 README "$pkgdir/usr/share/doc/vamp-plugin-match/README"
+install -Dm644 CITATION "$pkgdir/usr/share/doc/vamp-plugin-match/CITATION"
+install -Dm644 "$pkgfiles/org.fenriros.vamp.match.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.vamp.match.metainfo.xml"
+'''

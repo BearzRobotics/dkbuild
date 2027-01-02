@@ -1,0 +1,20 @@
+# dktest: what vamp-plugin-match must do on an installed system (docs/dktest.md). Run with `dktest vamp-plugin-match`.
+# MATCH aligns the two channels of its input. The input is a six-note tune made with ffmpeg (harmonic tones, half a
+# second each), on the left channel followed by half a second of silence and on the right channel after it: the
+# same performance, half a second apart.
+
+[[test]]
+name = "finds the half-second offset between two copies of a tune"
+# the "a_b" output: "time: corresponding time" every 20 ms; between 1 s and 2 s every pair should be 0.5 s apart
+run = '''
+h() { s=""; for k in 1 2 3 4 5 6 7 8; do s="$s+sin(2*PI*$k*$1*t)/$k"; done; echo "0.3*($s)"; }
+for f in 220 261.63 329.63 392 440 349.23; do ffmpeg -v error -f lavfi -i "aevalsrc='$(h $f)':d=0.5:s=44100" n$f.wav; done
+ffmpeg -v error -i n220.wav -i n261.63.wav -i n329.63.wav -i n392.wav -i n440.wav -i n349.23.wav \
+    -filter_complex concat=n=6:v=0:a=1 tune.wav
+ffmpeg -v error -i tune.wav -filter_complex "[0:a]apad=pad_dur=0.5[a];[0:a]adelay=500[b];[a][b]amerge=inputs=2" ab.wav
+vamp-simple-host match-vamp-plugin:match:a_b ab.wav 2>/dev/null |
+    awk -F': ' '$1 > 1 && $1 < 2 { d = $1 - $2; if (d < 0) d = -d; n++; if (d > 0.4 && d < 0.6) k++ }
+        END { if (n > 40 && k == n) print "0.5 s apart"; else print n, k }'
+'''
+expect = "0.5 s apart"
+needs = ["vamp-plugin-sdk", "ffmpeg", "gawk"]

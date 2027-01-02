@@ -1,0 +1,37 @@
+# cf. NOTES.md
+name = "vamp-plugin-expressive-means"
+version = "1.0.0"
+release = 1
+summary = "Expressive Means Vamp plugins: onsets, articulation, vibrato and portamento of performances"
+license = "GPL-2.0-or-later"
+homepage = "https://github.com/cannam/expressive-means"
+hostdeps = ["meson", "pkgconf"]
+builddeps = ["boost-devel", "boost-static"]
+
+# The release's source asset, not GitHub's tag archive: it carries ext/ (vamp-plugin-sdk, pyin,
+# qm-dsp, bq* libraries), which the git tag fetches with repoint at build time.
+source = [
+    { url = "https://github.com/cannam/expressive-means/releases/download/v1.0.0/ExpressiveMeans-source-1.0.0.tar.gz", sha256 = "8f90796c5aab4d1c81a8c28fe6751030a9dfd447d4851a15a3a01ac57f00aae7" },
+]
+
+setup = '''
+# tests: the Boost unit tests (linked with the static boost_unit_test_framework, as meson.build asks)
+%meson -Dtests=enabled
+'''
+build = '''
+%meson_build
+'''
+check = '''
+meson test -C build --print-errorlogs
+'''
+install = '''
+%meson_install
+test -f "$pkgdir/usr/lib/vamp/expressive-means.so"
+test -f "$pkgdir/usr/lib/vamp/expressive-means.cat"
+# meson.build installs the .cat but not the RDF description
+install -Dm644 expressive-means.n3 "$pkgdir/usr/lib/vamp/expressive-means.n3"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/vamp-plugin-expressive-means/COPYING"
+install -Dm644 ext/vamp-plugin-sdk/COPYING "$pkgdir/usr/share/licenses/vamp-plugin-expressive-means/COPYING.vamp-plugin-sdk"
+install -Dm644 README.md "$pkgdir/usr/share/doc/vamp-plugin-expressive-means/README.md"
+install -Dm644 "$pkgfiles/org.fenriros.vamp.expressive-means.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.vamp.expressive-means.metainfo.xml"
+'''

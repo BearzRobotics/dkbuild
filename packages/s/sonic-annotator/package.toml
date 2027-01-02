@@ -1,0 +1,38 @@
+# cf. NOTES.md
+name = "sonic-annotator"
+version = "1.7"
+release = 1
+summary = "Batch audio feature extraction: runs Vamp analysis plugins over audio files from the command line"
+license = "GPL-2.0-or-later"
+homepage = "https://vamp-plugins.org/sonic-annotator/"
+hostdeps = ["meson", "pkgconf"]
+builddeps = ["qt6-qtbase-devel", "vamp-plugin-sdk-devel", "bzip2-devel", "fftw-devel", "libsndfile-devel", "libsamplerate-devel", "serd-devel", "sord-devel", "liboggz-devel", "libfishsound-devel", "libmad-devel", "libid3tag-devel", "opusfile-devel"]
+# the Vamp example plugins (in vamp-plugin-sdk), so a new install has something to run
+rundeps = ["vamp-plugin-sdk"]
+
+# The release asset, not GitHub's tag archive: the tag has only the runner, and its repoint
+# script clones svcore, the bq* libraries, dataquay, piper-vamp-cpp, checker and vamp-plugin-sdk
+# at build time. The asset has them (vamp-plugin-sdk's copy is unused: the system's is found).
+source = [
+    { url = "https://github.com/sonic-visualiser/sonic-annotator/releases/download/sonic-annotator-1.7/sonic-annotator-1.7.tar.gz", sha256 = "7271d21af98ecec9ac38850ff0f8ae506bc6ed03ee66bf26ce3b744ca525d43d" },
+]
+
+setup = '''
+%meson
+'''
+build = '''
+%meson_build
+'''
+check = '''
+# svcore's QtTest suites (base, system, data model, audio file readers). Not tests/test.sh: it
+# needs bash and the vamp-test-plugin, which is not packaged.
+QT_QPA_PLATFORM=offscreen meson test -C build --print-errorlogs
+'''
+install = '''
+%meson_install
+test -x "$pkgdir/usr/bin/sonic-annotator"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/sonic-annotator/COPYING"
+install -Dm644 README.md "$pkgdir/usr/share/doc/sonic-annotator/README.md"
+install -Dm644 CHANGELOG "$pkgdir/usr/share/doc/sonic-annotator/CHANGELOG"
+install -Dm644 feature-description-example.n3 "$pkgdir/usr/share/doc/sonic-annotator/feature-description-example.n3"
+'''

@@ -1,0 +1,15 @@
+# dktest: what vamp-plugin-expressive-means must do on an installed system (docs/dktest.md). Run with
+# `dktest vamp-plugin-expressive-means`. The input is one sung-like note made with ffmpeg: 220 Hz with five harmonics
+# and a 6 Hz vibrato of about ±80 cents, two seconds long between half-second silences (the plugins look for notes,
+# so the note needs an onset and an offset).
+
+[[test]]
+name = "measures a 6 Hz vibrato"
+# the Pitch Vibrato plugin's "meanRate" output: "start, duration: 6.02489Hz"
+run = '''
+p="(2*PI*220*t+(10/6)*sin(2*PI*6*t))"; s=""; for k in 1 2 3 4 5; do s="$s+sin($k*$p)/$k"; done
+ffmpeg -v error -f lavfi -i "aevalsrc='0.3*($s)*between(t,0.5,2.5)':d=3:s=44100" vibrato.wav
+vamp-simple-host expressive-means:pitch-vibrato:meanRate vibrato.wav 2>/dev/null | awk -F': ' '{ printf "%.0f Hz\n", $2 }'
+'''
+expect = "6 Hz"
+needs = ["vamp-plugin-sdk", "ffmpeg", "gawk"]

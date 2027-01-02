@@ -1,0 +1,24 @@
+# dktest: what sonic-annotator must do on an installed system (docs/dktest.md). Run with `dktest sonic-annotator`.
+# It runs the Vamp SDK's example plugins (vamp-plugin-sdk, a dependency) on a sine made with ffmpeg and writes CSV.
+
+[[test]]
+name = "prints its version"
+run = "sonic-annotator -v"
+matches = '^[0-9]+\.[0-9]+(\.[0-9]+)?$'
+
+[[test]]
+name = "lists the example plugins' transforms"
+run = "sonic-annotator -l 2>/dev/null | grep -c '^vamp:vamp-example-plugins:spectralcentroid:'"
+expect = "2"
+
+[[test]]
+name = "the spectral centroid of a 440 Hz sine is about 440 Hz"
+# --summary-only -S mean: one CSV line "file",start,duration,mean,VALUE,"(mean value, ...)"
+run = '''
+ffmpeg -v error -f lavfi -i sine=frequency=440:duration=1 a.wav
+sonic-annotator -d vamp:vamp-example-plugins:spectralcentroid:linearcentroid -S mean --summary-only \
+    -w csv --csv-stdout a.wav 2>/dev/null |
+    awk -F, '$4 == "mean" { if ($5 > 400 && $5 < 480) print "about 440 Hz"; else print $5 }'
+'''
+expect = "about 440 Hz"
+needs = ["ffmpeg", "gawk"]

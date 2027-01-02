@@ -1,0 +1,16 @@
+# dktest: what vamp-plugin-cepstral-pitchtracker must do on an installed system (docs/dktest.md). Run with
+# `dktest vamp-plugin-cepstral-pitchtracker`. The input is a melody made with ffmpeg: A3, C4, E4, half a second each,
+# each note with eight harmonics (a cepstrum finds the spacing of harmonics; a bare sine has none and gives no note).
+
+[[test]]
+name = "hears the notes A3 C4 E4"
+# the "notes" output, "start, duration: Hz", turned into MIDI note numbers (A3 = 57)
+run = '''
+h() { s=""; for k in 1 2 3 4 5 6 7 8; do s="$s+sin(2*PI*$k*$1*t)/$k"; done; echo "0.3*($s)"; }
+for f in 220 261.63 329.63; do ffmpeg -v error -f lavfi -i "aevalsrc='$(h $f)':d=0.5:s=44100" n$f.wav; done
+ffmpeg -v error -i n220.wav -i n261.63.wav -i n329.63.wav -filter_complex concat=n=3:v=0:a=1 melody.wav
+vamp-simple-host cepstral-pitchtracker:cepstral-pitchtracker:notes melody.wav 2>/dev/null |
+    awk -F': ' '{ s = s (s ? " " : "") sprintf("%.0f", 69 + 12 * log($2 / 440) / log(2)) } END { print s }'
+'''
+expect = "57 60 64"
+needs = ["vamp-plugin-sdk", "ffmpeg", "gawk"]

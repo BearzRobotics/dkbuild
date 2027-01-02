@@ -1,0 +1,39 @@
+# cf. NOTES.md
+name = "vamp-plugin-cepstral-pitchtracker"
+version = "1.0"
+release = 1
+summary = "Cepstral pitch and note tracker Vamp plugin, suited to singing"
+license = "MIT"
+homepage = "https://github.com/cannam/cepstral-pitchtracker"
+builddeps = ["vamp-plugin-sdk-devel", "vamp-plugin-sdk-static", "boost-devel"]
+
+source = [
+    { url = "https://github.com/cannam/cepstral-pitchtracker/archive/refs/tags/v1.0.tar.gz", sha256 = "26206d0751e4a8a163388e5c1b390e7ac3e1f0158518a907735c79947d3bf6e8" },
+]
+
+# Makefile.linux64 sets CFLAGS := -Wall -g -fPIC and CXXFLAGS from it, dropping the build's
+# flags, and Makefile.inc adds a plain -lvamp-sdk (the shared library) to LDFLAGS. Variables given
+# to make override the files' assignments, so both are given here: the build's flags with the
+# files' -fPIC -I. and the system's libvamp-sdk.a linked statically (Vamp plugins carry the SDK).
+# PLUGIN_LDFLAGS (-shared) is still the file's. No file is edited.
+environment = '''
+export SDK_CXXFLAGS="$CXXFLAGS -Wall -fPIC -I."
+export SDK_LDFLAGS="$LDFLAGS -Wl,-Bstatic -lvamp-sdk -Wl,-Bdynamic"
+'''
+build = '''
+%make -f Makefile.linux64 CXXFLAGS="$SDK_CXXFLAGS" LDFLAGS="$SDK_LDFLAGS" cepstral-pitchtracker.so
+test -f cepstral-pitchtracker.so
+'''
+check = '''
+# the default target builds the six Boost unit tests (mean filter, FFT, cepstrum, peak
+# interpolation, note hypothesis, agent feeder) and runs them
+%make -f Makefile.linux64 CXXFLAGS="$SDK_CXXFLAGS" LDFLAGS="$SDK_LDFLAGS"
+'''
+install = '''
+install -Dm755 cepstral-pitchtracker.so "$pkgdir/usr/lib/vamp/cepstral-pitchtracker.so"
+install -Dm644 cepstral-pitchtracker.cat "$pkgdir/usr/lib/vamp/cepstral-pitchtracker.cat"
+install -Dm644 cepstral-pitchtracker.n3 "$pkgdir/usr/lib/vamp/cepstral-pitchtracker.n3"
+# the licence text is in the README (and in every source file's header); there is no COPYING
+install -Dm644 README "$pkgdir/usr/share/licenses/vamp-plugin-cepstral-pitchtracker/README"
+install -Dm644 "$pkgfiles/org.fenriros.vamp.cepstral-pitchtracker.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.vamp.cepstral-pitchtracker.metainfo.xml"
+'''
