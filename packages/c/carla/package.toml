@@ -1,0 +1,83 @@
+# cf. NOTES.md
+name = "carla"
+version = "2.5.10"
+release = 1
+summary = "Audio plugin host (LV2, VST2, VST3, CLAP, LADSPA, DSSI, SF2/SFZ) for JACK and PipeWire"
+license = "GPL-2.0-or-later AND GPL-3.0-or-later AND GPL-3.0-only AND ISC AND MIT AND Apache-2.0"
+homepage = "https://kx.studio/Applications:Carla"
+hostdeps = ["pkgconf", "python", "python-pyqt5", "which"]
+builddeps = ["alsa-lib-devel", "file-devel", "fluidsynth-devel", "fontconfig-devel", "freetype-devel", "libglvnd-devel", "liblo-devel", "libpulse-devel", "libsndfile-devel", "libx11-devel", "libxcursor-devel", "libxext-devel", "linux-headers", "musl-fts-devel", "pipewire-devel", "qt5-qtbase-devel", "sdl2-compat-devel"]
+# pipewire: its /usr/bin/pw-jack makes Carla's default driver JACK, and pipewire-libs' libjack.so.0 (PipeWire's
+# JACK), which Carla opens with dlopen, is that JACK (cf. NOTES.md). python-pyliblo3: carla-control.
+rundeps = ["python", "python-pyqt5", "python-pyliblo3", "python-rdflib", "pipewire", "pipewire-libs", "which"]
+# no test suite in the release (Chimera and Alpine do not run one either)
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/falkTX/Carla/archive/refs/tags/v2.5.10.tar.gz", sha256 = "ae2835b12081f7271a6b0b25d34b87d36b022c40370028ca4a10f90fcedfa661" },
+]
+
+environment = '''
+# ysfx (JSFX plugins) uses fts(3), which musl has not: musl-fts's libfts (as Alpine and Chimera)
+export LDFLAGS="$LDFLAGS -lfts"
+'''
+setup = '''
+# -fno-gnu-unique (source/Makefile.mk, every Linux build) is a GCC option: clang has no such flag ("unknown argument")
+# and never emits STB_GNU_UNIQUE symbols, so there is nothing to switch off.
+sed -i 's/^BASE_FLAGS += -fno-gnu-unique$/# BASE_FLAGS += -fno-gnu-unique (GCC only)/' source/Makefile.mk
+grep -q '^# BASE_FLAGS += -fno-gnu-unique (GCC only)$' source/Makefile.mk
+# struct stat64 is glibc's large-file name; musl's stat is 64-bit already and has stat64 only with _LARGEFILE64_SOURCE.
+# water (always built) and juce_core (built for VST3 hosting) use it on every Linux: use plain stat (Alpine's patch).
+sed -i -e 's/^    typedef struct stat64 water_statStruct;$/    typedef struct stat water_statStruct;/' \
+    -e 's/^    #define WATER_STAT    stat64$/    #define WATER_STAT    stat/' source/modules/water/files/File.cpp
+grep -q '^    typedef struct stat water_statStruct;$' source/modules/water/files/File.cpp
+test -z "$(grep 'stat64' source/modules/water/files/File.cpp)"
+sed -i -e 's/^    using juce_statStruct = struct stat64;$/    using juce_statStruct = struct stat;/' \
+    -e 's/^    #define JUCE_STAT  stat64$/    #define JUCE_STAT  stat/' source/modules/juce_core/native/juce_posix_SharedCode.h
+grep -q '^    using juce_statStruct = struct stat;$' source/modules/juce_core/native/juce_posix_SharedCode.h
+test -z "$(grep 'stat64' source/modules/juce_core/native/juce_posix_SharedCode.h)"
+# the build log says which optional parts were found
+make features PREFIX=/usr
+'''
+build = '''
+# SKIP_STRIPPING: no -Wl,--strip-all, the packager strips. Upstream's x86 flags (-mtune=generic -msse -msse2
+# -mfpmath=sse) are all in the x86-64 baseline; our CFLAGS come after them.
+make -j$jobs PREFIX=/usr SKIP_STRIPPING=true
+'''
+install = '''
+make install PREFIX=/usr DESTDIR="$pkgdir" SKIP_STRIPPING=true
+# the parts found optional by the Makefile must all be there: the Qt5 frontend (pyuic5/pyrcc5), the theme, OSC
+# (carla-control), the LV2 plugin, and the SDL, ALSA and PulseAudio drivers are inside libcarla_standalone2.
+test -f "$pkgdir/usr/share/carla/carla"
+test -f "$pkgdir/usr/share/carla/resources_rc.py"
+test -n "$(ls "$pkgdir/usr/lib/carla/styles")"
+test -x "$pkgdir/usr/bin/carla-control"
+test -f "$pkgdir/usr/lib/lv2/carla.lv2/manifest.ttl"
+test -f "$pkgdir/usr/lib/carla/libcarla_standalone2.so"
+# AppStream data belongs in metainfo/, not the legacy appdata/ directory.
+if [ -d "$pkgdir/usr/share/appdata" ]; then
+    mkdir -p "$pkgdir/usr/share/metainfo"
+    mv "$pkgdir"/usr/share/appdata/* "$pkgdir/usr/share/metainfo/"
+    rmdir "$pkgdir/usr/share/appdata"
+fi
+test -f "$pkgdir/usr/share/metainfo/studio.kx.carla.appdata.xml"
+install -Dm644 doc/GPL.txt "$pkgdir/usr/share/licenses/carla/GPL.txt"
+install -Dm644 README.md "$pkgdir/usr/share/doc/carla/README.md"
+# Search words for the software centre (dkde matches desktop Keywords, dkde issue #4): upstream's desktop files have
+# no Keywords, and "Audio Plugin Host" alone does not find Carla for "lv2" or "vst". Added to a Keywords line, or a
+# Keywords line in [Desktop Entry] when there is none.
+f="$pkgdir/usr/share/applications/carla.desktop"
+if grep -q '^Keywords=' "$f"; then
+    sed -i -e '/^Keywords=/s/[^;]$/&;/' -e '/^Keywords=/s/$/plugins;host;lv2;vst;rack;/' "$f"
+else
+    sed -i '/^\[Desktop Entry\]$/a Keywords=plugins;host;lv2;vst;rack;' "$f"
+fi
+grep -q '^Keywords=.*plugins;host;lv2;vst;rack;' "$f"
+f="$pkgdir/usr/share/applications/carla-control.desktop"
+if grep -q '^Keywords=' "$f"; then
+    sed -i -e '/^Keywords=/s/[^;]$/&;/' -e '/^Keywords=/s/$/plugins;host;osc;remote;/' "$f"
+else
+    sed -i '/^\[Desktop Entry\]$/a Keywords=plugins;host;osc;remote;' "$f"
+fi
+grep -q '^Keywords=.*plugins;host;osc;remote;' "$f"
+'''

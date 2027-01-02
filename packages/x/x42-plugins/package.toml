@@ -1,0 +1,62 @@
+# cf. NOTES.md
+name = "x42-plugins"
+version = "20260908"
+release = 1
+summary = "x42 LV2 audio plugins: meters, tuner, equalizer, compressors, limiter, autotune, scope, MIDI tools"
+license = "GPL-2.0-or-later AND GPL-3.0-or-later AND ISC AND MIT"
+homepage = "https://x42-plugins.com"
+hostdeps = ["pkgconf"]
+builddeps = ["cairo-devel", "fftw-devel", "fonts-dejavu", "freetype-devel", "ftgl-devel", "glu-devel", "libglvnd-devel", "liblo-devel", "libltc-devel", "libsamplerate-devel", "libsndfile-devel", "libx11-devel", "lv2", "pango-devel", "pipewire-devel"]
+# balance.lv2's UI opens this font file at run time (FONTFILE below)
+rundeps = ["fonts-dejavu"]
+# no test suite upstream
+options = ["!check"]
+
+source = [
+    { url = "https://gareus.org/misc/x42-plugins/x42-plugins-20260908.tar.xz", sha256 = "d5d46acc39eb1fe668731f977d572222c990cbee4541d3249dc34575f8fbb5c0" },
+]
+
+environment = '''
+# The standalone JACK programs (x42-fil4, x42-tuna, x42-meter, ...) connect their audio ports to the first physical
+# capture and playback ports when built with JACK_AUTOCONNECT (robtk/jackwrap.c, default 0: no connections).
+# PipeWire's libjack lists the default source's and sink's ports first, so this is the system's default input and
+# output (the user, 2027-01-01: apps use the default audio in/out). 3 = audio in and out, not MIDI. -C turns it off.
+export CPPFLAGS="$CPPFLAGS -DJACK_AUTOCONNECT=3"
+'''
+build = '''
+# Every plugin's Makefile sets OPTIMIZATIONS ?= -msse -msse2 -mfpmath=sse -ffast-math -O3 ... when `uname -m`
+# is x86; given on the command line it replaces that, so our CFLAGS (-O2, -march=x86-64) decide the code. The
+# math flags are kept: upstream's DSP is written for them (-fno-finite-math-only keeps inf/NaN checks).
+# phaserotate.lv2/cli (adds -mavx) is not part of the default target and is not built.
+# FONTFILE: balance.lv2's UI font (upstream default: FreeSansBold.ttf, which we do not ship as TTF); DejaVu Sans
+# Bold is Bitstream Vera Bold extended, the font upstream's ui.c falls back to.
+# STRIP=true: no stripping in the build; the packager does it.
+%make \
+    PREFIX=/usr \
+    OPTIMIZATIONS="-ffast-math -fno-finite-math-only -fomit-frame-pointer -DNDEBUG" \
+    FONTFILE=/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf \
+    STRIP=true
+'''
+install = '''
+# the same variables as the build: FONTFILE decides whether balance.lv2 has a UI, in install's `all` as well
+make install \
+    DESTDIR="$pkgdir" \
+    PREFIX=/usr \
+    OPTIMIZATIONS="-ffast-math -fno-finite-math-only -fomit-frame-pointer -DNDEBUG" \
+    FONTFILE=/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf \
+    STRIP=true
+# all 24 bundles, with their OpenGL UIs where they have one, and the JACK programs
+for b in balance controlfilter darc dpl fat1 fil4 matrixmixer meters mididebug midifilter midigen midimap mixtri \
+         nodelay onsettrigger phaserotate sisco spectra stepseq stereoroute testsignal tuna xfade zconvo; do
+    test -f "$pkgdir/usr/lib/lv2/$b.lv2/manifest.ttl"
+done
+test -f "$pkgdir/usr/lib/lv2/balance.lv2/balanceUI.so"
+test -x "$pkgdir/usr/bin/x42-tuna" && test -x "$pkgdir/usr/bin/x42-meter" && test -x "$pkgdir/usr/bin/x42-mixtri"
+for d in *.lv2; do
+    install -Dm644 "$d/COPYING" "$pkgdir/usr/share/licenses/x42-plugins/$d.COPYING"
+done
+install -Dm644 robtk/COPYING "$pkgdir/usr/share/licenses/x42-plugins/robtk.COPYING"
+install -Dm644 plugin.news "$pkgdir/usr/share/doc/x42-plugins/NEWS"
+install -Dm644 plugin.versions "$pkgdir/usr/share/doc/x42-plugins/VERSIONS"
+install -Dm644 "$pkgfiles/org.fenriros.lv2.x42.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.lv2.x42.metainfo.xml"
+'''

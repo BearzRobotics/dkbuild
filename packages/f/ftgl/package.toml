@@ -1,0 +1,41 @@
+# cf. NOTES.md
+name = "ftgl"
+version = "2.4.0"
+release = 1
+summary = "Library that renders FreeType fonts in OpenGL applications"
+license = "MIT"
+homepage = "https://github.com/frankheckenbach/ftgl"
+hostdeps = ["autoconf", "automake", "libtool", "pkgconf"]
+builddeps = ["freetype-devel", "glu-devel", "libglvnd-devel"]
+# upstream's unit tests (test/) need CxxTest and are not built by its own Makefile ("does not build")
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/frankheckenbach/ftgl/archive/refs/tags/v2.4.0.tar.gz", sha256 = "aa97da1c3442a8fd3941037655df18016d70b5266381c81d81e8b5335f196ea8" },
+]
+
+setup = '''
+# FreeType 2.13.3 made FT_Outline's tags `unsigned char *`; FTGL still passes them as `char *`, which C++ refuses
+# (upstream PR frankheckenbach/ftgl#20, as Alpine's gcc14.patch).
+sed -i 's/FTContour(FT_Vector\* contour, char\* tags,/FTContour(FT_Vector* contour, unsigned char* tags,/' src/FTContour.cpp
+sed -i 's/FTContour(FT_Vector\* contour, char\* pointTags,/FTContour(FT_Vector* contour, unsigned char* pointTags,/' src/FTContour.h
+sed -i 's/^\( *\)char\* tagList = &outline.tags/\1unsigned char* tagList = \&outline.tags/' src/FTVectoriser.cpp
+grep -q 'FTContour(FT_Vector\* contour, unsigned char\* tags,' src/FTContour.cpp
+grep -q 'FTContour(FT_Vector\* contour, unsigned char\* pointTags,' src/FTContour.h
+grep -q 'unsigned char\* tagList = &outline.tags' src/FTVectoriser.cpp
+# only a git checkout: no configure yet (autoreconf, as upstream's autogen.sh does)
+autoreconf -fi
+%configure \
+    --enable-shared \
+    --enable-static \
+    --with-pic
+'''
+build = '''
+%make
+'''
+install = '''
+%make_install
+test -f "$pkgdir/usr/lib/pkgconfig/ftgl.pc" && test -e "$pkgdir/usr/lib/libftgl.so.2" && test -f "$pkgdir/usr/lib/libftgl.a"
+rm -f "$pkgdir"/usr/lib/*.la
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/ftgl/COPYING"
+'''

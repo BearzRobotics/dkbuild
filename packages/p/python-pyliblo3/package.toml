@@ -1,0 +1,27 @@
+# cf. NOTES.md
+name = "python-pyliblo3"
+version = "0.16.3"
+release = 1
+summary = "Python bindings for liblo, the Open Sound Control library"
+license = "LGPL-2.1-or-later"
+homepage = "https://github.com/gesellkammer/pyliblo3"
+hostdeps = ["python", "python-setuptools", "python-wheel", "python-cython"]
+builddeps = ["python-devel", "liblo-devel"]
+rundeps = ["python"]
+# test/unit.py sends OSC messages to servers it starts on localhost UDP/TCP ports (9876...); not run in the
+# offline sandbox (cf. NOTES.md).
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/gesellkammer/pyliblo3/archive/refs/tags/v0.16.3.tar.gz", sha256 = "625ddf1b435eb7c1f1a1f187e11cd74e14995e108ba5d32482ff709bf6ffb2a8" },
+]
+
+install = '''
+python3 -m pip install --no-deps --no-build-isolation --no-index --no-compile \
+    --root "$pkgdir" --prefix /usr .
+# the compiled module is the package: fail here if it was not made
+find "$pkgdir" -name "_liblo*.so" | grep -q .
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/python-pyliblo3/COPYING"
+install -Dm644 scripts/dump_osc.1 "$pkgdir/usr/share/man/man1/dump_osc.1"
+install -Dm644 scripts/send_osc.1 "$pkgdir/usr/share/man/man1/send_osc.1"
+'''

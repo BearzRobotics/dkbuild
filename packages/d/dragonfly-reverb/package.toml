@@ -1,0 +1,46 @@
+# cf. NOTES.md
+name = "dragonfly-reverb"
+version = "3.2.10"
+release = 1
+summary = "Dragonfly reverb plugins (LV2, VST2, VST3, CLAP): hall, room, plate and early reflections"
+license = "GPL-3.0-or-later AND GPL-2.0-or-later AND BSD-3-Clause AND ISC AND MIT AND Zlib AND Bitstream-Vera"
+homepage = "https://michaelwillis.github.io/dragonfly-reverb/"
+hostdeps = ["bash", "pkgconf"]
+builddeps = ["cairo-devel", "libglvnd-devel", "libx11-devel", "libxcursor-devel", "libxext-devel", "libxrandr-devel"]
+# no test suite upstream
+options = ["!check"]
+
+source = [
+    # the release's own source tarball, with the DPF and pugl submodules in it
+    { url = "https://github.com/michaelwillis/dragonfly-reverb/releases/download/3.2.10/dragonfly-reverb-3.2.10-src.tar.xz", sha256 = "18af55a9592c9f50c4d5f86c9d5159132735d9ba53d49e9cfe7169b3109f7743" },
+]
+
+build = '''
+# DPF's make variables (dpf/Makefile.base.mk): NOOPT=true replaces its -O3 -mtune=generic -msse -msse2 -mfpmath=sse
+# with "-O2 -ffast-math" and no CPU flags, so our CFLAGS decide; CLANG=true skips its compiler detection, a shell
+# `echo -e` probe; SKIP_STRIPPING=true leaves stripping to the packager.
+%make NOOPT=true CLANG=true SKIP_STRIPPING=true
+'''
+install = '''
+# upstream has no install target: the bundles and programs from bin/, where distributions put them
+for p in DragonflyHallReverb DragonflyRoomReverb DragonflyPlateReverb DragonflyEarlyReflections; do
+    test -f "bin/$p.lv2/manifest.ttl" && test -f "bin/$p.lv2/${p}_ui.so"
+    install -dm755 "$pkgdir/usr/lib/lv2/$p.lv2"
+    install -m644 bin/$p.lv2/* "$pkgdir/usr/lib/lv2/$p.lv2/"
+    install -Dm644 "bin/$p-vst.so" "$pkgdir/usr/lib/vst/$p-vst.so"
+    install -dm755 "$pkgdir/usr/lib/vst3"
+    cp -r "bin/$p.vst3" "$pkgdir/usr/lib/vst3/"
+    install -Dm644 "bin/$p.clap" "$pkgdir/usr/lib/clap/$p.clap"
+    install -Dm755 "bin/$p" "$pkgdir/usr/bin/$p"
+done
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/dragonfly-reverb/LICENSE"
+install -Dm644 common/freeverb/COPYING "$pkgdir/usr/share/licenses/dragonfly-reverb/freeverb3.COPYING"
+install -Dm644 common/kiss_fft/COPYING.txt "$pkgdir/usr/share/licenses/dragonfly-reverb/kiss_fft.COPYING"
+install -Dm644 common/bitstream_vera_sans/COPYRIGHT.TXT "$pkgdir/usr/share/licenses/dragonfly-reverb/BitstreamVera.COPYRIGHT"
+install -Dm644 dpf/LICENSE "$pkgdir/usr/share/licenses/dragonfly-reverb/DPF.LICENSE"
+install -Dm644 dpf/LICENSING.md "$pkgdir/usr/share/licenses/dragonfly-reverb/DPF.LICENSING.md"
+install -Dm644 dpf/distrho/src/xaymar-vst2/LICENSE "$pkgdir/usr/share/licenses/dragonfly-reverb/vst2sdk.LICENSE"
+install -Dm644 dpf/dgl/src/nanovg/LICENSE.txt "$pkgdir/usr/share/licenses/dragonfly-reverb/nanovg.LICENSE"
+install -Dm644 README.md "$pkgdir/usr/share/doc/dragonfly-reverb/README.md"
+install -Dm644 "$pkgfiles/org.fenriros.lv2.dragonfly.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.lv2.dragonfly.metainfo.xml"
+'''

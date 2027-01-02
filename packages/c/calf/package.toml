@@ -1,0 +1,51 @@
+# cf. NOTES.md
+name = "calf"
+version = "0.90.9"
+release = 1
+summary = "Calf Studio Gear: LV2 effects and instruments (reverb, EQs, compressors, organ, synth) and a JACK host"
+license = "LGPL-2.1-or-later AND GPL-2.0-or-later AND BSD-3-Clause AND CC-BY-SA-4.0"
+homepage = "https://calf-studio-gear.org"
+hostdeps = ["cmake", "ninja", "pkgconf", "sord"]
+builddeps = ["cairo-devel", "fluidsynth-devel", "gtk+2-devel", "libexpat-devel", "lv2", "pipewire-devel"]
+# no test suite upstream
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/calf-studio-gear/calf/archive/refs/tags/0.90.9.tar.gz", sha256 = "2d304eed88e87438b2b8857a2f4480046bf4003bce2e17a042abdbbf7d59122f" },
+]
+
+setup = '''
+# WANT_LASH=OFF: LASH (the old session handler) is not packaged: unmaintained since 0.5.4 (2007), replaced by NSM and
+# JACK session, dropped by Arch, Alpine and Debian (cf. NOTES.md). WANT_SSE stays at upstream's OFF: no -msse flags.
+%cmake \
+    -DWANT_GUI=ON \
+    -DWANT_JACK=ON \
+    -DWANT_LV2=ON \
+    -DWANT_LV2_GUI=ON \
+    -DWANT_SORDI=ON \
+    -DWANT_LASH=OFF \
+    -DWANT_SSE=OFF
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+%cmake_install
+# the plugin module, its GUI module and the .ttl files that calfmakerdf writes at install time, and the JACK host
+test -f "$pkgdir/usr/lib/calf/libcalf.so" && test -f "$pkgdir/usr/lib/calf/libcalflv2gui.so"
+test -L "$pkgdir/usr/lib/lv2/calf.lv2/calf.so" && test -f "$pkgdir/usr/lib/lv2/calf.lv2/manifest.ttl"
+test -x "$pkgdir/usr/bin/calfjackhost"
+# Search words for the software centre (dkde matches desktop Keywords, dkde issue #4): upstream's say
+# "Audio,Plug-in;Effect;Instrument;". Added to its Keywords line, or a Keywords line in [Desktop Entry] when it has none.
+f="$pkgdir/usr/share/applications/calf.desktop"
+if grep -q '^Keywords=' "$f"; then
+    sed -i -e '/^Keywords=/s/[^;]$/&;/' -e '/^Keywords=/s/$/plugins;effects;synthesizer;reverb;equalizer;compressor;lv2;/' "$f"
+else
+    sed -i '/^\[Desktop Entry\]$/a Keywords=plugins;effects;synthesizer;reverb;equalizer;compressor;lv2;' "$f"
+fi
+grep -q '^Keywords=.*plugins;effects;synthesizer;reverb;equalizer;compressor;lv2;' "$f"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/calf/COPYING"
+install -Dm644 COPYING.GPL "$pkgdir/usr/share/licenses/calf/COPYING.GPL"
+install -Dm644 COPYING.ASSETS "$pkgdir/usr/share/licenses/calf/COPYING.ASSETS"
+install -Dm644 "$pkgfiles/org.fenriros.lv2.calf.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.lv2.calf.metainfo.xml"
+'''
