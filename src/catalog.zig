@@ -30,6 +30,9 @@ pub const Entry = struct {
     id: []const u8 = "",
     /// Set only for an add-on (AppStream `<component type="addon">`): the ids of the apps it extends.
     extends: []const []const u8 = &.{},
+    /// Search words the entry gives for itself: a desktop entry's `Keywords` (plain key), an add-on's untranslated
+    /// `<keyword>`s. A software centre matches a search against them as well as the name and summary.
+    keywords: []const []const u8 = &.{},
 };
 
 /// The value of a desktop entry key with its escapes undone (`\s` space, `\n`, `\t`, `\r`, `\\`);
@@ -89,7 +92,7 @@ fn isTrue(v: []const u8) bool {
 
 /// One desktop entry file. Null when it is not one the catalog lists: no [Desktop Entry] group,
 /// a Type other than Application, NoDisplay or Hidden set, or no Name. Only the plain keys are read
-/// (Name, Comment, Categories, Icon), never the localised ones (Name[de]). The summary is the
+/// (Name, Comment, Categories, Icon, Keywords), never the localised ones (Name[de]). The summary is the
 /// Comment, else `fallback_summary` (the package's own).
 pub fn parseDesktop(arena: Allocator, package: []const u8, fallback_summary: []const u8, text: []const u8) Allocator.Error!?Entry {
     var in_group = false;
@@ -98,6 +101,7 @@ pub fn parseDesktop(arena: Allocator, package: []const u8, fallback_summary: []c
     var comment: []const u8 = "";
     var categories: []const u8 = "";
     var icon: []const u8 = "";
+    var keywords: []const u8 = "";
     var typ: []const u8 = "";
     var no_display = false;
     var hidden = false;
@@ -114,7 +118,7 @@ pub fn parseDesktop(arena: Allocator, package: []const u8, fallback_summary: []c
         const eq = std.mem.indexOfScalar(u8, line, '=') orelse continue;
         const key = std.mem.trim(u8, line[0..eq], " \t");
         const val = std.mem.trim(u8, line[eq + 1 ..], " \t");
-        if (std.mem.eql(u8, key, "Name")) name = val else if (std.mem.eql(u8, key, "Comment")) comment = val else if (std.mem.eql(u8, key, "Categories")) categories = val else if (std.mem.eql(u8, key, "Icon")) icon = val else if (std.mem.eql(u8, key, "Type")) typ = val else if (std.mem.eql(u8, key, "NoDisplay")) no_display = isTrue(val) else if (std.mem.eql(u8, key, "Hidden")) hidden = isTrue(val);
+        if (std.mem.eql(u8, key, "Name")) name = val else if (std.mem.eql(u8, key, "Comment")) comment = val else if (std.mem.eql(u8, key, "Categories")) categories = val else if (std.mem.eql(u8, key, "Icon")) icon = val else if (std.mem.eql(u8, key, "Keywords")) keywords = val else if (std.mem.eql(u8, key, "Type")) typ = val else if (std.mem.eql(u8, key, "NoDisplay")) no_display = isTrue(val) else if (std.mem.eql(u8, key, "Hidden")) hidden = isTrue(val);
     }
     if (!found_group or !std.mem.eql(u8, typ, "Application") or no_display or hidden or name.len == 0) return null;
     return .{
@@ -123,6 +127,7 @@ pub fn parseDesktop(arena: Allocator, package: []const u8, fallback_summary: []c
         .summary = if (comment.len > 0) try unescape(arena, comment, false) else fallback_summary,
         .categories = try splitList(arena, categories),
         .icon = try unescape(arena, icon, false),
+        .keywords = try splitList(arena, keywords),
     };
 }
 
@@ -165,6 +170,14 @@ pub fn entryLine(arena: Allocator, e: Entry) Allocator.Error![]const u8 {
         for (e.extends, 0..) |x, i| {
             if (i > 0) try out.append(arena, ',');
             try jsonString(arena, &out, x);
+        }
+        try out.append(arena, ']');
+    }
+    if (e.keywords.len > 0) {
+        try out.appendSlice(arena, ",\"keywords\":[");
+        for (e.keywords, 0..) |k, i| {
+            if (i > 0) try out.append(arena, ',');
+            try jsonString(arena, &out, k);
         }
         try out.append(arena, ']');
     }
@@ -220,6 +233,16 @@ pub fn parseAddon(arena: Allocator, package: []const u8, fallback_summary: []con
         pos = end;
     }
     if (extends.items.len == 0) return null;
+    // the untranslated keywords only: `<keyword>` exactly (a `<keyword xml:lang="de">` is not taken)
+    var keywords: std.ArrayList([]const u8) = .empty;
+    pos = 0;
+    while (std.mem.indexOfPos(u8, text, pos, "<keyword>")) |s| {
+        const start = s + "<keyword>".len;
+        const end = std.mem.indexOfPos(u8, text, start, "</keyword>") orelse break;
+        const k = try xmlUnescape(arena, std.mem.trim(u8, text[start..end], " \t\r\n"));
+        if (k.len > 0) try keywords.append(arena, k);
+        pos = end;
+    }
     const summary = (try xmlText(arena, text, "summary")) orelse "";
     return .{
         .package = package,
@@ -229,6 +252,7 @@ pub fn parseAddon(arena: Allocator, package: []const u8, fallback_summary: []con
         .icon = "",
         .id = (try xmlText(arena, text, "id")) orelse "",
         .extends = extends.items,
+        .keywords = keywords.items,
     };
 }
 
@@ -628,4 +652,37 @@ test "licensesCurrent: missing, stale (a package it lacks), and current" {
     try tmp.dir.writeFile(io, .{ .sub_path = licenses_name, .data = "[\n {\n  \"package\": \"htop\",\n  \"status\": \"free\"\n }\n]\n" });
     try std.testing.expect(licensesCurrent(a, io, base, base, &.{"htop"}));
     try std.testing.expect(!licensesCurrent(a, io, base, base, &.{ "htop", "reticulum" }));
+}
+
+test "keywords: a desktop entry's plain Keywords, an add-on's untranslated <keyword>s, in the JSON line" {
+    var st = testArena();
+    defer st.deinit();
+    const a = st.allocator();
+    const desktop =
+        \\[Desktop Entry]
+        \\Type=Application
+        \\Name=Performous
+        \\Comment=Karaoke game
+        \\Keywords=singing;karaoke;voice\;pitch;
+        \\Keywords[de]=Singen;
+    ;
+    const e = (try parseDesktop(a, "performous", "", desktop)).?;
+    try std.testing.expectEqual(@as(usize, 3), e.keywords.len);
+    try std.testing.expectEqualStrings("singing", e.keywords[0]);
+    try std.testing.expectEqualStrings("voice;pitch", e.keywords[2]);
+    const line = try entryLine(a, e);
+    const v = try std.json.parseFromSliceLeaky(std.json.Value, a, line, .{});
+    try std.testing.expectEqualStrings("karaoke", v.object.get("keywords").?.array.items[1].string);
+    // no Keywords: no key in the line (older readers and records are unchanged)
+    const plain = (try parseDesktop(a, "x", "", "[Desktop Entry]\nType=Application\nName=X\n")).?;
+    try std.testing.expect(std.mem.indexOf(u8, try entryLine(a, plain), "keywords") == null);
+
+    const addon =
+        \\<component type="addon"><id>org.example.Songs</id><name>Songs</name><extends>org.example.App</extends>
+        \\<keywords><keyword>songs</keyword><keyword xml:lang="de">Lieder</keyword><keyword>R&amp;B</keyword></keywords></component>
+    ;
+    const d = (try parseAddon(a, "songs", "", addon)).?;
+    try std.testing.expectEqual(@as(usize, 2), d.keywords.len);
+    try std.testing.expectEqualStrings("songs", d.keywords[0]);
+    try std.testing.expectEqualStrings("R&B", d.keywords[1]);
 }

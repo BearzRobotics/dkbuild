@@ -21,6 +21,9 @@ A JSON list, one entry per line, sorted by package then name. One entry for each
   or `Terminal=true` in the file, not read here) is the reader's choice: `htop` is in the list.
 - `id` (since 2026-12-29): the desktop file's name without `.desktop` (`org.musescore.MuseScore`). It is what an AppStream add-on names in `<extends>`, so a reader can find an app's add-ons. Records written before
   2026-12-29 have no `id` until their package is built again.
+- `keywords` (since 2027-01-01): the desktop entry's `Keywords` (plain key only, never `Keywords[de]`; split like `Categories`), the search words the app gives for itself
+  ("karaoke;singing;voice"). Left out when the entry has none, so a line without keywords is the same as before. A software centre matches a search against them as well as the name and summary
+  (dkde: https://github.com/BearzRobotics/dkde/issues/4). Records written before 2027-01-01 have no `keywords` until their package is built again (or `dkbuild catalog --rebuild` after their records are removed).
 - The same repository gives the same bytes. A package rebuilt replaces its entries; a package whose apk is gone from the repository drops out.
 
 ## Add-ons
@@ -33,6 +36,7 @@ FenrirOS's soundfont packages are the first (they extend MuseScore):
 ```
 
 - `kind` is `"addon"` and `extends` lists the AppStream ids of the apps it extends (each `<extends>`, in order). An app entry has neither key.
+- `keywords`: the untranslated `<keyword>`s of the metainfo (`<keyword xml:lang=...>` is not taken), left out when there are none.
 - `name` and `summary` are the untranslated `<name>` and `<summary>` (the summary falls back to the package's description); `id` is the component's `<id>`; `categories` is empty and `icon` empty.
 - A reader matches `extends` against the `id` of the app entries to offer the add-on on the app's page. A reader that does not know `kind` (dkde before this) sees the add-on as an app of its own, named and
   summarised as above, which is harmless.
