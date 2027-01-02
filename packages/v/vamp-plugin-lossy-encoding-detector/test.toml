@@ -1,0 +1,16 @@
+# dktest: what vamp-plugin-lossy-encoding-detector must do on an installed system (docs/dktest.md). Run with
+# `dktest vamp-plugin-lossy-encoding-detector`. The input is 20 seconds of stereo pink noise made with ffmpeg, once as
+# it is and once after a round trip through MP3 at 128 kbit/s (ffmpeg's libmp3lame).
+
+[[test]]
+name = "tells the original from its MP3 round trip"
+# the "lossy" output: one line for the file, "start, duration: 0 Original" or "... 1 Lossy"
+run = '''
+ffmpeg -v error -f lavfi -i "anoisesrc=color=pink:amplitude=0.3:d=20:r=44100" -ac 2 orig.wav
+ffmpeg -v error -i orig.wav -c:a libmp3lame -b:a 128k o.mp3
+ffmpeg -v error -i o.mp3 mp3.wav
+for f in orig mp3; do vamp-simple-host vamp-lossy-encoding-detector:lossydetector:lossy $f.wav 2>/dev/null; done |
+    awk '{ s = s (s ? " " : "") $NF } END { print s }'
+'''
+expect = "Original Lossy"
+needs = ["vamp-plugin-sdk", "ffmpeg", "gawk"]

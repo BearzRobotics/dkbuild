@@ -1,0 +1,40 @@
+# cf. NOTES.md
+name = "vamp-plugin-lossy-encoding-detector"
+version = "1.0"
+release = 1
+summary = "Vamp plugin that detects whether audio was once encoded to a lossy format such as MP3"
+license = "MIT"
+homepage = "https://github.com/cannam/vamp-lossy-encoding-detector"
+hostdeps = ["meson", "ninja", "pkgconf"]
+builddeps = ["vamp-plugin-sdk-devel", "vamp-plugin-sdk-static"]
+# no test suite
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/cannam/vamp-lossy-encoding-detector/archive/refs/tags/v1.0.tar.gz", sha256 = "69ccdca512fc2ac4668142202beb8599e7ebcc7695beec9bc3b4728311bd7078" },
+]
+
+setup = '''
+# meson.build compiles three Vamp SDK sources from a repoint checkout in vamp-plugin-sdk/ into the
+# plugin. Link the system's SDK instead, statically (Vamp plugins carry the SDK): the SDK sources
+# become a dependency on vamp-sdk, and the checkout's include directory goes.
+sed -i -e "s/^  vamp_sdk_files,\$/  dependencies: dependency('vamp-sdk', static: true),/" \
+    -e "/^    'vamp-plugin-sdk',\$/d" meson.build
+grep -q "^  dependencies: dependency('vamp-sdk', static: true),\$" meson.build
+test -z "$(grep "'vamp-plugin-sdk'," meson.build)"
+'''
+build = '''
+%meson
+%meson_build
+'''
+# meson.build installs to /usr/local/lib/vamp; installed by hand into /usr/lib/vamp instead.
+install = '''
+install -Dm755 build/vamp-lossy-encoding-detector.so "$pkgdir/usr/lib/vamp/vamp-lossy-encoding-detector.so"
+install -Dm644 vamp-lossy-encoding-detector.cat "$pkgdir/usr/lib/vamp/vamp-lossy-encoding-detector.cat"
+# the licence text is in every source file's header; there is no COPYING
+sed -n '2,30p' LossyDetector.cpp > LICENSE.header
+grep -q 'Permission is hereby granted' LICENSE.header
+install -Dm644 LICENSE.header "$pkgdir/usr/share/licenses/vamp-plugin-lossy-encoding-detector/LICENSE"
+install -Dm644 README.md "$pkgdir/usr/share/doc/vamp-plugin-lossy-encoding-detector/README.md"
+install -Dm644 "$pkgfiles/org.fenriros.vamp.lossy-encoding-detector.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.vamp.lossy-encoding-detector.metainfo.xml"
+'''

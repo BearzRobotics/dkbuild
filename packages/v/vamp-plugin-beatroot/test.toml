@@ -1,0 +1,13 @@
+# dktest: what vamp-plugin-beatroot must do on an installed system (docs/dktest.md). Run with
+# `dktest vamp-plugin-beatroot`. The input is a click every half second (120 bpm), made with ffmpeg.
+
+[[test]]
+name = "the beats of a 120 bpm click are half a second apart"
+# the "beats" output: one time per beat; the mean distance between beats
+run = '''
+ffmpeg -v error -f lavfi -i "aevalsrc='sin(2*PI*1000*t)*exp(-60*mod(t,0.5))':d=20:s=44100" clicks.wav
+vamp-simple-host beatroot-vamp:beatroot:beats clicks.wav 2>/dev/null |
+    awk -F: '{ t[NR] = $1 } END { if (NR > 30) printf "%.2f\n", (t[NR] - t[1]) / (NR - 1); else print NR, "beats" }'
+'''
+expect = "0.50"
+needs = ["vamp-plugin-sdk", "ffmpeg", "gawk"]

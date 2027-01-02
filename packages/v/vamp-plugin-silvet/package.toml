@@ -1,0 +1,61 @@
+# cf. NOTES.md
+name = "vamp-plugin-silvet"
+version = "1.1"
+release = 1
+summary = "Silvet Vamp plugin: polyphonic note transcription of piano and chamber music"
+license = "GPL-2.0-or-later AND MIT AND BSD-3-Clause AND LGPL-2.1-or-later"
+homepage = "https://github.com/cannam/silvet"
+builddeps = ["vamp-plugin-sdk-devel", "vamp-plugin-sdk-static"]
+# no test suite (testdata/ holds evaluation material, no runner)
+options = ["!check"]
+
+# Silvet 1.1's .hgsubstate pins three Mercurial subrepositories, unpacked beside it and linked in
+# as constant-q-cpp, bqvec and flattendynamics (the layout the Makefile expects):
+# - constant-q-cpp: its v1.1 tag. The pin is the commit just before the tag; the two differ only in
+#   README and the Vamp plugin's version strings, which Silvet does not build (NOTES.md).
+# - bqvec: commit e66c50d1 of breakfastquay/bqvec, the pinned revision (NOTES.md).
+# - flattendynamics: no repository survives; Silvet's own repository took the pinned revision in
+#   as a directory in commit a657537c (2016), whose archive is the fourth source.
+source = [
+    { url = "https://github.com/cannam/silvet/archive/refs/tags/v1.1.tar.gz", sha256 = "abcb0fcfb35f53b841d79ac25f81454bd76a3595f8e5594a5d4ba9a7c3a23599" },
+    { url = "https://github.com/cannam/constant-q-cpp/archive/refs/tags/v1.1.tar.gz", sha256 = "f53213889d71f4e3e14541fe63806958ed8e957f55d6a62a79faaaacc33d7be3" },
+    { url = "https://github.com/breakfastquay/bqvec/archive/e66c50d1c590fc8fe0cd0e8b3cf748d90f0059f8.tar.gz", sha256 = "8e858c82c0a65d767a5cf915c3ca9a61d25a52091723c968e5bbde98dea95c60" },
+    { url = "https://github.com/cannam/silvet/archive/a657537cb1c333ad8cf7d77de0c9bde8274359e0.tar.gz", sha256 = "a42023c12bed00c9d535ef7d11fed19d926ec808bb442dc285ab8376cfe1212d" },
+]
+
+setup = '''
+ln -s ../constant-q-cpp-1.1 constant-q-cpp
+ln -s ../bqvec-e66c50d1c590fc8fe0cd0e8b3cf748d90f0059f8 bqvec
+ln -s ../silvet-a657537cb1c333ad8cf7d77de0c9bde8274359e0/flattendynamics flattendynamics
+test -f constant-q-cpp/Makefile.linux
+test -f bqvec/src/Allocators.cpp
+test -f flattendynamics/flattendynamics-ladspa.cpp
+'''
+# Makefile.inc links $(VAMPSDK_DIR)/libvamp-sdk.a from a built SDK tree in ../vamp-plugin-sdk;
+# LIBS given to make has the system's libvamp-sdk.a instead (Vamp plugins carry the SDK), beside
+# constant-q-cpp's libcq.a. constant-q-cpp is made first: the plugin's rule asks for
+# constant-q-cpp/libcq.a, which only the phony constant-q-cpp target's sub-make makes, and a
+# parallel make looks for it before then. The files' -O3 -ffast-math -msse -msse2 -mfpmath=sse
+# are the x86-64 baseline. No file is edited.
+build = '''
+%make -f Makefile.linux LIBS="constant-q-cpp/libcq.a /usr/lib/libvamp-sdk.a" constant-q-cpp
+%make -f Makefile.linux LIBS="constant-q-cpp/libcq.a /usr/lib/libvamp-sdk.a"
+test -f silvet.so
+'''
+install = '''
+install -Dm755 silvet.so "$pkgdir/usr/lib/vamp/silvet.so"
+install -Dm644 silvet.cat "$pkgdir/usr/lib/vamp/silvet.cat"
+install -Dm644 silvet.n3 "$pkgdir/usr/lib/vamp/silvet.n3"
+l="$pkgdir/usr/share/licenses/vamp-plugin-silvet"
+install -Dm644 COPYING "$l/COPYING"
+install -Dm644 constant-q-cpp/COPYING "$l/COPYING.constant-q-cpp"
+install -Dm644 constant-q-cpp/src/ext/kissfft/COPYING "$l/COPYING.kissfft"
+install -Dm644 bqvec/COPYING "$l/COPYING.bqvec"
+# flattendynamics compiles in its own copy of ladspa.h (LGPL-2.1-or-later, the terms are in its header)
+install -Dm644 flattendynamics/ladspa.h "$l/ladspa.h"
+d="$pkgdir/usr/share/doc/vamp-plugin-silvet"
+install -Dm644 README "$d/README"
+install -Dm644 CHANGELOG "$d/CHANGELOG"
+install -Dm644 CITATION "$d/CITATION"
+install -Dm644 "$pkgfiles/org.fenriros.vamp.silvet.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.vamp.silvet.metainfo.xml"
+'''

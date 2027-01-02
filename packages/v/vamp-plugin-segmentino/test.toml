@@ -1,0 +1,21 @@
+# dktest: what vamp-plugin-segmentino must do on an installed system (docs/dktest.md). Run with
+# `dktest vamp-plugin-segmentino`. The input is a song made with ffmpeg: 16-second sections A B A C A, each four
+# chords of four seconds (three harmonic notes each) over a click every half second (120 bpm, for the beat tracker).
+# A is C F G C, B is Am Em D G, C is Dm Bb E Fm. It takes a few seconds.
+
+[[test]]
+name = "finds the song's structure A B A C A"
+# the "segmentation" output: "start, duration: value label"; sections that do not repeat are N1, N2
+run = '''
+n() { echo "(sin(2*PI*$1*t)+0.5*sin(4*PI*$1*t)+0.25*sin(6*PI*$1*t))"; }
+ch() { ffmpeg -v error -f lavfi -i "aevalsrc='0.08*($(n $2)+$(n $3)+$(n $4))+0.5*sin(2*PI*1000*t)*exp(-60*mod(t,0.5))':d=4:s=22050" $1.wav; }
+ch C 261.63 329.63 392.00; ch F 349.23 440.00 523.25; ch G 392.00 493.88 587.33; ch Am 220.00 261.63 329.63
+ch Em 329.63 392.00 493.88; ch D 293.66 369.99 440.00; ch Dm 293.66 349.23 440.00; ch Bb 233.08 293.66 349.23
+ch E 329.63 415.30 493.88; ch Fm 349.23 415.30 523.25
+i=""; n=0
+for c in C F G C Am Em D G C F G C Dm Bb E Fm C F G C; do i="$i -i $c.wav"; n=$((n + 1)); done
+ffmpeg -v error $i -filter_complex concat=n=$n:v=0:a=1 song.wav
+vamp-simple-host segmentino:segmentino:segmentation song.wav 2>/dev/null | awk '{ s = s (s ? " " : "") $NF } END { print s }'
+'''
+expect = "A N1 A N2 A"
+needs = ["vamp-plugin-sdk", "ffmpeg", "gawk"]

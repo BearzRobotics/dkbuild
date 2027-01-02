@@ -89,12 +89,12 @@ GitHub is upstream now.
 | vamp-plugin-tuning-difference | tuning frequency compared with a reference recording | https://github.com/cannam/tuning-difference | GPL-2.0 | no releases — snapshot only (2019-07) | snapshot-only: needs opt-in | none |
 | vamp-plugin-constant-q | constant-q-cpp library + Constant-Q and chromagram plugins | https://github.com/cannam/constant-q-cpp | MIT | v1.1 2015-09-08 | to write | none |
 | vamp-plugin-tipic | timbre-invariant pitch chroma | https://github.com/cannam/tipic | GPL-2.0-or-later | v1.0 2017-06-20 | to write | none |
-| vamp-plugin-segmentino | music structure segmentation | https://github.com/c4dm/segmentino | AGPL-3.0 | v1.0 2013-12-06 | to write (bundled armadillo copy) | none |
+| vamp-plugin-segmentino | music structure segmentation | https://github.com/c4dm/segmentino | AGPL-3.0-or-later | v1.0 2013-12-06 | to write (bundled armadillo copy) | none |
 | vamp-plugin-bbc | BBC R&D: energy, rhythm, spectral flux, speech/music segmenter | https://github.com/bbcrd/bbc-vamp-plugins | Apache-2.0 | v1.1 2014-06-18 | to write; unmaintained since 2016 | none |
 | vamp-plugin-tempogram | tempogram, cyclic tempogram | https://github.com/c4dm/vamp-tempogram | GPL-2.0-or-later | v1.0 2014-10-16 | to write | none |
 | vamp-plugin-beatroot | BeatRoot beat tracker | https://github.com/c4dm/beatroot-vamp | GPL-2.0-or-later | v1.0 2013-12-06 | to write | none |
 | vamp-plugin-azi | Azi stereo-position visualisation | https://github.com/cannam/azi | MIT | v1.0 2020-03-06 | to write | none |
-| vamp-plugin-lossy-encoding-detector | detects audio that was once MP3-encoded | https://github.com/cannam/vamp-lossy-encoding-detector | BSD-3-Clause | v1.0 2025-05-28 | to write (meson) | none |
+| vamp-plugin-lossy-encoding-detector | detects audio that was once MP3-encoded | https://github.com/cannam/vamp-lossy-encoding-detector | MIT | v1.0 2025-05-28 | to write (meson) | none |
 | vamp-plugin-onsetsds | OnsetsDS onset detector | https://sourceforge.net/projects/vamp/files/vamp-onsetsds-plugin/0.2/ | GPL-2.0-or-later | 0.2 2008-07-09 | to write; unmaintained | none |
 | vamp-plugin-libxtract | about 50 low-level features via LibXtract | https://github.com/c4dm/vamp-libxtract-plugins | GPL-2.0-or-later | 0.6.6.20121204 | to write (the 2012 tag may not build against LibXtract 1.6; the Vamp Plugin Pack uses a 2024 commit) | libxtract |
 | libxtract | LibXtract feature-extraction library | https://github.com/jamiebullock/LibXtract | Zlib | v1.6.0 2026-11-16 | to write (cmake; fftw) | none |

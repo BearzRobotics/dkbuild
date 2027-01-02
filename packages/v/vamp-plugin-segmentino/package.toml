@@ -1,0 +1,69 @@
+# cf. NOTES.md
+name = "vamp-plugin-segmentino"
+version = "1.0"
+release = 1
+summary = "Segmentino Vamp plugin: song structure segmentation (repeated sections such as verse and chorus)"
+license = "AGPL-3.0-or-later AND GPL-2.0-or-later AND MPL-2.0 AND BSD-3-Clause"
+homepage = "https://github.com/c4dm/segmentino"
+builddeps = ["vamp-plugin-sdk-devel", "vamp-plugin-sdk-static", "boost-devel"]
+# no test suite
+options = ["!check"]
+patches = ["mergenulls-erase.patch"]
+
+# Segmentino 1.0's .hgsubstate pins Mercurial subrepositories of qm-dsp and nnls-chroma (and the
+# Vamp SDK, which is the system's here); their git commits are c4dm/qm-dsp 788329ce and
+# c4dm/nnls-chroma 7f38bf16 (NOTES.md). qm-dsp itself pinned kissfft as a subrepository then; that
+# revision's compiled files are kissfft's v130 release, the third source. Armadillo 3.900.4
+# (headers only, without LAPACK/BLAS) comes in Segmentino's own tarball.
+source = [
+    { url = "https://github.com/c4dm/segmentino/archive/refs/tags/v1.0.tar.gz", sha256 = "1ef050dfd57595855a9b5749111c8f8f18dbb869f0b332a465a56925676c7103" },
+    { url = "https://github.com/c4dm/qm-dsp/archive/788329cef4114b09c4ccbb9c1a490ca123f7796e.tar.gz", sha256 = "cdacb125133570713633f4d9261560a67e8e86361691bf61e1f7c0c2e55d8ad5" },
+    { url = "https://github.com/mborgerding/kissfft/archive/refs/tags/v130.tar.gz", sha256 = "1782cd90f036765523c72b521ecb1df321883d3cfca65097ba139ff60e696051" },
+    { url = "https://github.com/c4dm/nnls-chroma/archive/7f38bf16e3869cf283ee1b661a0bfee7e10bea02.tar.gz", sha256 = "ee081d777f2b83c4448b9726658275a99ac57319955bb7cd4d2defe5ce3c9736" },
+]
+
+setup = '''
+# the patch: mergenulls() erases the part it replaces, not parts.end()
+grep -q 'parts.erase (parts.begin() + iPart);' segmentino/Segmentino.cpp
+# the subrepositories' layout: qm-dsp and nnls-chroma beside the plugin, kissfft in qm-dsp/ext
+ln -s ../qm-dsp-788329cef4114b09c4ccbb9c1a490ca123f7796e qm-dsp
+ln -s ../nnls-chroma-7f38bf16e3869cf283ee1b661a0bfee7e10bea02 nnls-chroma
+mkdir qm-dsp/ext
+ln -s ../../kissfft-130 qm-dsp/ext/kissfft
+test -f qm-dsp/ext/kissfft/tools/kiss_fftr.c
+test -f nnls-chroma/chromamethods.cpp
+'''
+# Makefile.inc compiles the Vamp SDK's PluginAdapter.cpp and RealTime.cpp from the subrepository
+# into the plugin. SOURCES given to make is the file's list without those two, and LDFLAGS is
+# Makefile.linux's with the system's libvamp-sdk.a linked statically instead (Vamp plugins carry
+# the SDK). The file's -O3 -ftree-vectorize stay: no CPU-specific flags. No file is edited for this.
+environment = '''
+export SEG_SOURCES="segmentino/Segmentino.cpp segmentino/libmain.cpp \
+nnls-chroma/chromamethods.cpp nnls-chroma/nnls.c \
+qm-dsp/dsp/onsets/DetectionFunction.cpp qm-dsp/dsp/onsets/PeakPicking.cpp \
+qm-dsp/dsp/transforms/FFT.cpp qm-dsp/dsp/rateconversion/Decimator.cpp \
+qm-dsp/dsp/tempotracking/TempoTrackV2.cpp qm-dsp/dsp/tempotracking/DownBeat.cpp \
+qm-dsp/dsp/phasevocoder/PhaseVocoder.cpp qm-dsp/dsp/signalconditioning/DFProcess.cpp \
+qm-dsp/dsp/signalconditioning/FiltFilt.cpp qm-dsp/dsp/signalconditioning/Filter.cpp \
+qm-dsp/maths/MathUtilities.cpp qm-dsp/ext/kissfft/kiss_fft.c qm-dsp/ext/kissfft/tools/kiss_fftr.c"
+export SEG_LDFLAGS="$LDFLAGS -shared -Wl,-Bsymbolic -Wl,-z,defs -Wl,--version-script=segmentino/vamp-plugin.map -Wl,-Bstatic -lvamp-sdk -Wl,-Bdynamic"
+'''
+build = '''
+%make -f Makefile.linux SOURCES="$SEG_SOURCES" LDFLAGS="$SEG_LDFLAGS"
+test -f segmentino.so
+'''
+install = '''
+install -Dm755 segmentino.so "$pkgdir/usr/lib/vamp/segmentino.so"
+install -Dm644 segmentino.cat "$pkgdir/usr/lib/vamp/segmentino.cat"
+install -Dm644 segmentino.n3 "$pkgdir/usr/lib/vamp/segmentino.n3"
+l="$pkgdir/usr/share/licenses/vamp-plugin-segmentino"
+install -Dm644 COPYING "$l/COPYING"
+install -Dm644 nnls-chroma/COPYING "$l/COPYING.nnls-chroma"
+install -Dm644 qm-dsp/README.txt "$l/README.qm-dsp.txt"
+install -Dm644 qm-dsp/COPYING "$l/COPYING.qm-dsp"
+install -Dm644 qm-dsp/ext/kissfft/COPYING "$l/COPYING.kissfft"
+install -Dm644 armadillo-3.900.4/LICENSE.txt "$l/LICENSE.armadillo"
+install -Dm644 README "$pkgdir/usr/share/doc/vamp-plugin-segmentino/README"
+install -Dm644 CITATION "$pkgdir/usr/share/doc/vamp-plugin-segmentino/CITATION"
+install -Dm644 "$pkgfiles/org.fenriros.vamp.segmentino.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.vamp.segmentino.metainfo.xml"
+'''

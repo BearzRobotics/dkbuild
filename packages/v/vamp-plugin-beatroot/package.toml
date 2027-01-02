@@ -1,0 +1,31 @@
+# cf. NOTES.md
+name = "vamp-plugin-beatroot"
+version = "1.0"
+release = 1
+summary = "BeatRoot Vamp plugin: beat tracking"
+license = "GPL-2.0-or-later"
+homepage = "https://github.com/c4dm/beatroot-vamp"
+builddeps = ["vamp-plugin-sdk-devel", "vamp-plugin-sdk-static"]
+# no test suite
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/c4dm/beatroot-vamp/archive/refs/tags/v1.0.tar.gz", sha256 = "947a41254fc8740984f01fa7e55d7f88749bb9bc56f17d3b3e4a51b746ef91f7" },
+]
+
+# Makefile.linux links -Wl,-Bstatic -lvamp-sdk after the build's LDFLAGS, which finds the system's
+# libvamp-sdk.a (Vamp plugins carry the SDK; its -L../vamp-plugin-sdk does not exist and is
+# ignored). Its CXXFLAGS are -fPIC -O3 -Wall (no CPU flags). It works unchanged.
+build = '''
+%make -f Makefile.linux
+test -f beatroot-vamp.so
+'''
+install = '''
+install -Dm755 beatroot-vamp.so "$pkgdir/usr/lib/vamp/beatroot-vamp.so"
+install -Dm644 beatroot-vamp.cat "$pkgdir/usr/lib/vamp/beatroot-vamp.cat"
+install -Dm644 beatroot-vamp.n3 "$pkgdir/usr/lib/vamp/beatroot-vamp.n3"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/vamp-plugin-beatroot/COPYING"
+install -Dm644 README "$pkgdir/usr/share/doc/vamp-plugin-beatroot/README"
+install -Dm644 CITATION "$pkgdir/usr/share/doc/vamp-plugin-beatroot/CITATION"
+install -Dm644 "$pkgfiles/org.fenriros.vamp.beatroot.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.vamp.beatroot.metainfo.xml"
+'''

@@ -1,0 +1,31 @@
+# dktest: what vamp-plugin-constant-q must do on an installed system (docs/dktest.md). Run with
+# `dktest vamp-plugin-constant-q`. Inputs are sines made with ffmpeg; each output's values are summed over the file
+# and the strongest bin is named.
+
+[[test]]
+name = "the chromagram puts C on C, E on E and A on A"
+# 36 bins, three to a semitone, starting at C: bin k (from 1) is pitch class int((k - 1) / 3)
+run = '''
+for f in 261.63 329.63 440; do
+    ffmpeg -v error -f lavfi -i "sine=frequency=$f:duration=2" s.wav
+    vamp-simple-host cqvamp:cqchromavamp:chromagram s.wav 2>/dev/null |
+        awk -F': ' '{ n = split($2, a, " "); for (i = 1; i <= n; i++) s[i] += a[i] }
+            END { split("C C# D D# E F F# G G# A A# B", c, " "); m = -1
+                for (i = 1; i <= n; i++) if (s[i] > m) { m = s[i]; k = i }; print c[int((k - 1) / 3) + 1] }'
+    rm s.wav
+done | tr '\n' ' ' | sed 's/ $//'
+'''
+expect = "C E A"
+needs = ["vamp-plugin-sdk", "ffmpeg", "gawk"]
+
+[[test]]
+name = "the MIDI-pitch spectrogram puts A4 at MIDI note 69"
+# default range: MIDI 36 to 96, three bins a semitone; the last bin is MIDI 96
+run = '''
+ffmpeg -v error -f lavfi -i "sine=frequency=440:duration=2" a.wav
+vamp-simple-host cqvamp:cqvampmidi:constantq a.wav 2>/dev/null |
+    awk -F': ' '{ n = split($2, a, " "); for (i = 1; i <= n; i++) s[i] += a[i] }
+        END { m = -1; for (i = 1; i <= n; i++) if (s[i] > m) { m = s[i]; k = i }; printf "%.0f\n", 96 - (n - k) / 3 }'
+'''
+expect = "69"
+needs = ["vamp-plugin-sdk", "ffmpeg", "gawk"]

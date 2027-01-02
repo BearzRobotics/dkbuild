@@ -1,0 +1,37 @@
+# cf. NOTES.md
+name = "vamp-plugin-bbc"
+version = "1.1"
+release = 1
+summary = "BBC R&D Vamp plugins: speech/music segmenter, energy, intensity, rhythm and tempo, spectral flux and contrast"
+license = "Apache-2.0"
+homepage = "https://github.com/bbcrd/bbc-vamp-plugins"
+builddeps = ["vamp-plugin-sdk-devel", "vamp-plugin-sdk-static"]
+# no test suite
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/bbcrd/bbc-vamp-plugins/archive/refs/tags/v1.1.tar.gz", sha256 = "302b41bad999a0815f58d464b31e4a9209ad0e80c6b1b9b5a53a2df732dba458" },
+]
+
+# Makefile.linux sets CXXFLAGS to -I$(VAMP_SDK_DIR) -fPIC alone (no optimisation, the build's flags
+# dropped) and LDFLAGS to link ../vamp-plugin-sdk-2.4/libvamp-sdk.a with -soname=$(PLUGIN), which is
+# still empty where it is read (an empty DT_SONAME). Variables given to make override both: the
+# build's flags with -fPIC, the SDK headers from /usr/include, the system's libvamp-sdk.a linked
+# statically (Vamp plugins carry the SDK) and the library's own name as soname. No file is edited.
+environment = '''
+export BBC_CXXFLAGS="$CXXFLAGS -fPIC"
+export BBC_LDFLAGS="$LDFLAGS -shared -Wl,-z,defs -Wl,-soname=bbc-vamp-plugins.so -Wl,-Bstatic -lvamp-sdk -Wl,-Bdynamic -Wl,--version-script=src/vamp-plugin.map"
+'''
+build = '''
+%make -f Makefile.linux CXXFLAGS="$BBC_CXXFLAGS" LDFLAGS="$BBC_LDFLAGS"
+test -f bbc-vamp-plugins.so
+'''
+install = '''
+install -Dm755 bbc-vamp-plugins.so "$pkgdir/usr/lib/vamp/bbc-vamp-plugins.so"
+install -Dm644 bbc-vamp-plugins.cat "$pkgdir/usr/lib/vamp/bbc-vamp-plugins.cat"
+install -Dm644 bbc-vamp-plugins.n3 "$pkgdir/usr/lib/vamp/bbc-vamp-plugins.n3"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/vamp-plugin-bbc/COPYING"
+install -Dm644 AUTHORS "$pkgdir/usr/share/doc/vamp-plugin-bbc/AUTHORS"
+install -Dm644 README.md "$pkgdir/usr/share/doc/vamp-plugin-bbc/README.md"
+install -Dm644 "$pkgfiles/org.fenriros.vamp.bbc.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.vamp.bbc.metainfo.xml"
+'''

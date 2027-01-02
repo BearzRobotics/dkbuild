@@ -1,0 +1,45 @@
+# cf. NOTES.md
+name = "vamp-plugin-onsetsds"
+version = "0.2"
+release = 1
+summary = "OnsetsDS Vamp plugin: note onset detection"
+license = "GPL-2.0-or-later"
+homepage = "https://sourceforge.net/projects/vamp/files/vamp-onsetsds-plugin/"
+builddeps = ["vamp-plugin-sdk-devel", "vamp-plugin-sdk-static"]
+# no test suite
+options = ["!check"]
+
+source = [
+    { url = "https://downloads.sourceforge.net/project/vamp/vamp-onsetsds-plugin/0.2/vamp-onsetsds-plugin-0.2.tar.gz", sha256 = "4896380e4e953aa3c1d2c73b58bbe21ac7fada574cbfa385e44d446dddb38807" },
+]
+
+setup = '''
+# The link line names g++, which FenrirOS does not have, and leaves out the build's LDFLAGS: use
+# $(CXX) and $(LDFLAGS) (make is given CXX).
+sed -i 's/^\tg++ -shared /\t$(CXX) $(LDFLAGS) -shared /' Makefile
+grep -q '^	$(CXX) $(LDFLAGS) -shared ' Makefile
+# The phase-deviation detection functions (types 4 and 5) read the two stored values with
+# "other[tbpointer++] - other[tbpointer++]", two unsequenced increments (undefined behaviour in C;
+# clang warns). Read other[tbpointer] and other[tbpointer + 1], then step past both, as the comment
+# above the line describes.
+sed -i 's/deviation = curr->bin\[i\].phase - ods->other\[tbpointer++\] - ods->other\[tbpointer++\];/deviation = curr->bin[i].phase - ods->other[tbpointer] - ods->other[tbpointer + 1]; tbpointer += 2;/' onsetsds/onsetsds.c
+grep -q 'ods->other\[tbpointer\] - ods->other\[tbpointer + 1\]; tbpointer += 2;' onsetsds/onsetsds.c
+'''
+# The Makefile's CXXFLAGS (-I../vamp-plugin-sdk -O3 -Wall) and the build's CFLAGS have no -fPIC,
+# which a shared object needs; given to make, they are the build's with -fPIC. The link's
+# -Wl,-Bstatic -lvamp-sdk takes the system's libvamp-sdk.a (Vamp plugins carry the SDK).
+build = '''
+%make CFLAGS="$CFLAGS -fPIC" CXXFLAGS="$CXXFLAGS -fPIC -Wall"
+test -f vamp-onsetsds.so
+'''
+install = '''
+install -Dm755 vamp-onsetsds.so "$pkgdir/usr/lib/vamp/vamp-onsetsds.so"
+install -Dm644 vamp-onsetsds.cat "$pkgdir/usr/lib/vamp/vamp-onsetsds.cat"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/vamp-plugin-onsetsds/COPYING"
+d="$pkgdir/usr/share/doc/vamp-plugin-onsetsds"
+install -Dm644 README "$d/README"
+install -Dm644 AUTHORS "$d/AUTHORS"
+install -Dm644 onsetsds/README "$d/README.onsetsds"
+install -Dm644 onsetsds/ChangeLog "$d/ChangeLog.onsetsds"
+install -Dm644 "$pkgfiles/org.fenriros.vamp.onsetsds.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.vamp.onsetsds.metainfo.xml"
+'''

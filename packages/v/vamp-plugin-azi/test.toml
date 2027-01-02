@@ -1,0 +1,18 @@
+# dktest: what vamp-plugin-azi must do on an installed system (docs/dktest.md). Run with `dktest vamp-plugin-azi`.
+# Inputs are a 440 Hz sine made with ffmpeg on both channels, on the left only and on the right only; the test prints
+# the bin of the stereo plan (259 bins) where a frame's energy is greatest.
+
+[[test]]
+name = "a centred sine is in the middle bin, one-sided sines at the two ends"
+# Azi 1.0 puts a left-only signal in the last bin, although the bins are named "Left" first (NOTES.md)
+run = '''
+ffmpeg -v error -f lavfi -i "aevalsrc='0.5*sin(2*PI*440*t)|0.5*sin(2*PI*440*t)':d=1:s=44100" mid.wav
+ffmpeg -v error -f lavfi -i "aevalsrc='0.5*sin(2*PI*440*t)|0':d=1:s=44100" left.wav
+ffmpeg -v error -f lavfi -i "aevalsrc='0|0.5*sin(2*PI*440*t)':d=1:s=44100" right.wav
+for f in mid left right; do
+    vamp-simple-host azi:azi:plan $f.wav 2>/dev/null |
+        awk -F': ' 'NR == 10 { n = split($2, a, " "); m = -1; for (i = 1; i <= n; i++) if (a[i] > m) { m = a[i]; k = i }; print k }'
+done | tr '\n' ' ' | sed 's/ $//'
+'''
+expect = "130 258 2"
+needs = ["vamp-plugin-sdk", "ffmpeg", "gawk"]

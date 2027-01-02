@@ -1,0 +1,22 @@
+# dktest: what vamp-plugin-bbc must do on an installed system (docs/dktest.md). Run with `dktest vamp-plugin-bbc`.
+# Inputs are made with ffmpeg: a click every half second and a sine of amplitude 0.5.
+
+[[test]]
+name = "the rhythm plugin hears 120 bpm"
+# the "tempo" output: "time: 120.185"
+run = '''
+ffmpeg -v error -f lavfi -i "aevalsrc='sin(2*PI*1000*t)*exp(-60*mod(t,0.5))':d=20:s=44100" clicks.wav
+vamp-simple-host bbc-vamp-plugins:bbc-rhythm:tempo clicks.wav 2>/dev/null | awk -F': ' '{ printf "%.0f\n", $2 }'
+'''
+expect = "120"
+needs = ["vamp-plugin-sdk", "ffmpeg", "gawk"]
+
+[[test]]
+name = "the energy plugin measures a sine's RMS as 0.35"
+# the "average" output: the moving average of RMS energy; a sine of amplitude 0.5 has RMS 0.354
+run = '''
+ffmpeg -v error -f lavfi -i "aevalsrc='0.5*sin(2*PI*440*t)':d=2:s=44100" s.wav
+vamp-simple-host bbc-vamp-plugins:bbc-energy:average s.wav 2>/dev/null | head -n 1 | awk -F': ' '{ printf "%.2f\n", $2 }'
+'''
+expect = "0.35"
+needs = ["vamp-plugin-sdk", "ffmpeg", "gawk"]

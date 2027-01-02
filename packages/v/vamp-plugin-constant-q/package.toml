@@ -1,0 +1,44 @@
+# cf. NOTES.md
+name = "vamp-plugin-constant-q"
+version = "1.1"
+release = 1
+summary = "Constant-Q Vamp plugins: constant-Q spectrogram by frequency or MIDI pitch, and pitch chromagram"
+license = "MIT AND BSD-3-Clause"
+homepage = "https://github.com/cannam/constant-q-cpp"
+builddeps = ["vamp-plugin-sdk-devel", "vamp-plugin-sdk-static", "boost-devel"]
+
+source = [
+    { url = "https://github.com/cannam/constant-q-cpp/archive/refs/tags/v1.1.tar.gz", sha256 = "f53213889d71f4e3e14541fe63806958ed8e957f55d6a62a79faaaacc33d7be3" },
+]
+
+# Makefile.inc links $(VAMPSDK_DIR)/libvamp-sdk.a from a built SDK tree in ../vamp-plugin-sdk;
+# LIBS given to make is the system's libvamp-sdk.a instead (Vamp plugins carry the SDK). The SDK
+# headers are found in /usr/include. The files' -O3 -ffast-math -msse -msse2 -mfpmath=sse are the
+# x86-64 baseline. No file is edited.
+environment = '''
+export CQ_LIBS="/usr/lib/libvamp-sdk.a -lpthread"
+'''
+build = '''
+%make -f Makefile.linux LIBS="$CQ_LIBS" libs
+test -f cqvamp.so
+'''
+check = '''
+# the seven Boost unit tests (FFT, maths, resampler, window, kernel, frequency and time response).
+# Upstream's "test" target also builds test/processfile (libsndfile) for test/test-inverse.sh,
+# a bash script ("==" in [ ]); the unit tests cover the transform without it.
+for t in TestFFT TestMathUtilities TestResampler TestWindow TestCQKernel TestCQFrequency TestCQTime; do
+    %make -f Makefile.linux LIBS="$CQ_LIBS" "test/$t"
+    "./test/$t"
+done
+'''
+install = '''
+install -Dm755 cqvamp.so "$pkgdir/usr/lib/vamp/cqvamp.so"
+install -Dm644 cqvamp.cat "$pkgdir/usr/lib/vamp/cqvamp.cat"
+install -Dm644 cqvamp.n3 "$pkgdir/usr/lib/vamp/cqvamp.n3"
+l="$pkgdir/usr/share/licenses/vamp-plugin-constant-q"
+install -Dm644 COPYING "$l/COPYING"
+install -Dm644 src/ext/kissfft/COPYING "$l/COPYING.kissfft"
+install -Dm644 README "$pkgdir/usr/share/doc/vamp-plugin-constant-q/README"
+install -Dm644 CITATION "$pkgdir/usr/share/doc/vamp-plugin-constant-q/CITATION"
+install -Dm644 "$pkgfiles/org.fenriros.vamp.constant-q.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.vamp.constant-q.metainfo.xml"
+'''

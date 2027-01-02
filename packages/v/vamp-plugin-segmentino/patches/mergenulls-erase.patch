@@ -1,0 +1,20 @@
+FenrirOS: mergenulls() erased parts.end(), which is undefined behaviour; libc++ crashes there
+(SIGSEGV after every analysis that has unlabelled stretches). Upstream's fix, commit 53142a6b
+(2019, after the 1.0 release), without its commented-out debugging output (cf. NOTES.md).
+
+--- a/segmentino/Segmentino.cpp
++++ b/segmentino/Segmentino.cpp
+@@ -1259,10 +1259,12 @@
+                     newVectorPart[newpartind].n = newVectorPart[newpartind].n+1;
+                 }
+             }
+-            parts.erase (parts.end());
++            parts.erase (parts.begin() + iPart);
+             
+             for (int i=0; i<(int)newVectorPart.size(); ++i)
+                 parts.push_back(newVectorPart[i]);
++
++            break;
+         }
+     }
+ }

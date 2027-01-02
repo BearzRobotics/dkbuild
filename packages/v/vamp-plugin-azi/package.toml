@@ -1,0 +1,30 @@
+# cf. NOTES.md
+name = "vamp-plugin-azi"
+version = "1.0"
+release = 1
+summary = "Azi Vamp plugin: stereo plan, where each sound sits between left and right"
+license = "MIT"
+homepage = "https://github.com/cannam/azi"
+builddeps = ["vamp-plugin-sdk-devel", "vamp-plugin-sdk-static"]
+# no test suite
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/cannam/azi/archive/refs/tags/v1.0.tar.gz", sha256 = "0590da066f1a7b5851005797cf55d02506c1d7a377aafd67fb5355ddc4345d8e" },
+]
+
+# Makefile.inc links $(VAMPSDK_DIR)/libvamp-sdk.a from a built SDK tree in ../vamp-plugin-sdk;
+# LIBS given to make is the system's libvamp-sdk.a instead (Vamp plugins carry the SDK). The
+# file's -O3 -ffast-math -msse -msse2 -mfpmath=sse are the x86-64 baseline. No file is edited.
+build = '''
+%make -f Makefile.linux LIBS=/usr/lib/libvamp-sdk.a
+test -f azi.so
+'''
+install = '''
+install -Dm755 azi.so "$pkgdir/usr/lib/vamp/azi.so"
+install -Dm644 azi.cat "$pkgdir/usr/lib/vamp/azi.cat"
+install -Dm644 azi.n3 "$pkgdir/usr/lib/vamp/azi.n3"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/vamp-plugin-azi/COPYING"
+install -Dm644 README "$pkgdir/usr/share/doc/vamp-plugin-azi/README"
+install -Dm644 "$pkgfiles/org.fenriros.vamp.azi.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.vamp.azi.metainfo.xml"
+'''

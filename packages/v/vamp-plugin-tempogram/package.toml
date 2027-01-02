@@ -1,0 +1,36 @@
+# cf. NOTES.md
+name = "vamp-plugin-tempogram"
+version = "1.0"
+release = 1
+summary = "Tempogram Vamp plugin: tempogram and cyclic tempogram, local tempo over time"
+license = "GPL-2.0-or-later"
+homepage = "https://github.com/c4dm/vamp-tempogram"
+builddeps = ["vamp-plugin-sdk-devel", "vamp-plugin-sdk-static"]
+# no test suite
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/c4dm/vamp-tempogram/archive/refs/tags/v1.0.tar.gz", sha256 = "5262795a55b9cf879d9258c8ca44ec4a38d234687f6186771d605ff995445187" },
+]
+
+# Makefile.linux's PLUGIN_LDFLAGS links ../vamp-plugin-sdk/libvamp-sdk.a from a built SDK tree; given
+# to make, it is the file's with the system's libvamp-sdk.a linked statically instead (Vamp plugins
+# carry the SDK) and the build's LDFLAGS first, as Makefile.inc would have put them. The compile
+# flags are the file's (-Wall -Wextra -g -fPIC, its debug set) followed by the build's CXXFLAGS,
+# which Makefile.inc appends. No file is edited.
+environment = '''
+export TG_LDFLAGS="$LDFLAGS -shared -Wl,-Bsymbolic -Wl,-z,defs -Wl,--version-script=vamp-plugin.map -Wl,-Bstatic -lvamp-sdk -Wl,-Bdynamic"
+'''
+build = '''
+%make -f Makefile.linux PLUGIN_LDFLAGS="$TG_LDFLAGS"
+test -f tempogram.so
+'''
+install = '''
+install -Dm755 tempogram.so "$pkgdir/usr/lib/vamp/tempogram.so"
+install -Dm644 tempogram.cat "$pkgdir/usr/lib/vamp/tempogram.cat"
+install -Dm644 tempogram.n3 "$pkgdir/usr/lib/vamp/tempogram.n3"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/vamp-plugin-tempogram/COPYING"
+install -Dm644 README "$pkgdir/usr/share/doc/vamp-plugin-tempogram/README"
+install -Dm644 CITATION "$pkgdir/usr/share/doc/vamp-plugin-tempogram/CITATION"
+install -Dm644 "$pkgfiles/org.fenriros.vamp.tempogram.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.vamp.tempogram.metainfo.xml"
+'''

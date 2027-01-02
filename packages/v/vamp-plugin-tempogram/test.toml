@@ -1,0 +1,16 @@
+# dktest: what vamp-plugin-tempogram must do on an installed system (docs/dktest.md). Run with
+# `dktest vamp-plugin-tempogram`. The input is a click every two thirds of a second (90 bpm), made with ffmpeg.
+
+[[test]]
+name = "the cyclic tempogram peaks at 90 bpm"
+# The cyclic tempogram folds tempo octaves into 30 bins from 60 bpm (bin 1) to 120 (the next octave). The bin most
+# frames peak in is turned back into bpm: 60 * 2^((bin - 1) / 30), 91 for bin 19 in the trial run.
+run = '''
+ffmpeg -v error -f lavfi -i "aevalsrc='sin(2*PI*1000*t)*exp(-60*mod(t,60/90))':d=20:s=44100" clicks.wav
+vamp-simple-host tempogram:tempogram:cyclicTempogram clicks.wav 2>/dev/null |
+    awk -F': ' '{ n = split($2, a, " "); m = -1; for (i = 1; i <= n; i++) if (a[i] > m) { m = a[i]; k = i }; c[k]++ }
+        END { m = 0; for (k in c) if (c[k] > m) { m = c[k]; b = k }
+            t = 60 * 2 ^ ((b - 1) / 30); print (t > 87 && t < 93) ? "90 bpm" : t }'
+'''
+expect = "90 bpm"
+needs = ["vamp-plugin-sdk", "ffmpeg", "gawk"]

@@ -1,0 +1,12 @@
+# dktest: what vamp-plugin-onsetsds must do on an installed system (docs/dktest.md). Run with
+# `dktest vamp-plugin-onsetsds`. The input is three seconds of clicks every half second from 0.5 s, made with ffmpeg.
+
+[[test]]
+name = "finds the five clicks"
+# the "onsets" output: one time per onset
+run = '''
+ffmpeg -v error -f lavfi -i "aevalsrc='sin(2*PI*1000*t)*exp(-60*mod(t,0.5))*gte(t,0.25)':d=3:s=44100" clicks.wav
+vamp-simple-host vamp-onsetsds:onsetsds:onsets clicks.wav 2>/dev/null | awk -F: '{ s = s (s ? " " : "") sprintf("%.1f", $1) } END { print s }'
+'''
+expect = "0.5 1.0 1.5 2.0 2.5"
+needs = ["vamp-plugin-sdk", "ffmpeg", "gawk"]

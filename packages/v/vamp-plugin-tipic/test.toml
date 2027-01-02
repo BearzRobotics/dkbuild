@@ -1,0 +1,31 @@
+# dktest: what vamp-plugin-tipic must do on an installed system (docs/dktest.md). Run with `dktest vamp-plugin-tipic`.
+# The input is a C major chord made with ffmpeg: three notes, each with two overtones. Each output's values are summed
+# over the file and its three strongest bins are named.
+
+[[test]]
+name = "the chroma of a C major chord is C E G"
+run = '''
+n() { echo "(sin(2*PI*$1*t)+0.5*sin(4*PI*$1*t)+0.25*sin(6*PI*$1*t))"; }
+ffmpeg -v error -f lavfi -i "aevalsrc='0.1*($(n 261.63)+$(n 329.63)+$(n 392.00))':d=4:s=44100" c.wav
+vamp-simple-host tipic:tipic:chroma c.wav 2>/dev/null |
+    awk -F': ' '{ n = split($2, a, " "); for (i = 1; i <= n; i++) s[i] += a[i] }
+        END { split("C C# D D# E F F# G G# A A# B", c, " ")
+            for (j = 1; j <= 3; j++) { m = -1; for (i = 1; i <= n; i++) if (!(i in u) && s[i] > m) { m = s[i]; k = i }; u[k] = 1 }
+            r = ""; for (i = 1; i <= n; i++) if (i in u) r = r (r ? " " : "") c[i]; print r }'
+'''
+expect = "C E G"
+needs = ["vamp-plugin-sdk", "ffmpeg", "gawk"]
+
+[[test]]
+name = "the pitch features of a C major chord are MIDI 60 64 67"
+# 88 bins from MIDI 21 (A0) to 108
+run = '''
+n() { echo "(sin(2*PI*$1*t)+0.5*sin(4*PI*$1*t)+0.25*sin(6*PI*$1*t))"; }
+ffmpeg -v error -f lavfi -i "aevalsrc='0.1*($(n 261.63)+$(n 329.63)+$(n 392.00))':d=4:s=44100" c.wav
+vamp-simple-host tipic:tipic:pitch c.wav 2>/dev/null |
+    awk -F': ' '{ n = split($2, a, " "); for (i = 1; i <= n; i++) s[i] += a[i] }
+        END { for (j = 1; j <= 3; j++) { m = -1; for (i = 1; i <= n; i++) if (!(i in u) && s[i] > m) { m = s[i]; k = i }; u[k] = 1 }
+            r = ""; for (i = 1; i <= n; i++) if (i in u) r = r (r ? " " : "") (i + 20); print r }'
+'''
+expect = "60 64 67"
+needs = ["vamp-plugin-sdk", "ffmpeg", "gawk"]
