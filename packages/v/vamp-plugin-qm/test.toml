@@ -1,0 +1,23 @@
+# dktest: what vamp-plugin-qm must do on an installed system (docs/dktest.md). Run with `dktest vamp-plugin-qm`.
+# Inputs are made with ffmpeg: a G major chord (three notes with two overtones each) and a click every half second.
+
+[[test]]
+name = "the key detector hears G major"
+# the "key" output: "time: 8 G major"
+run = '''
+n() { echo "(sin(2*PI*$1*t)+0.5*sin(4*PI*$1*t)+0.25*sin(6*PI*$1*t))"; }
+ffmpeg -v error -f lavfi -i "aevalsrc='0.1*($(n 392.00)+$(n 493.88)+$(n 587.33))':d=6:s=44100" g.wav
+vamp-simple-host qm-vamp-plugins:qm-keydetector:key g.wav 2>/dev/null | sed 's/^[^:]*: [0-9]* //'
+'''
+expect = "G major"
+needs = ["vamp-plugin-sdk", "ffmpeg"]
+
+[[test]]
+name = "the tempo tracker hears 120 bpm"
+# the "tempo" output: "time: 120.185 120.19 bpm"
+run = '''
+ffmpeg -v error -f lavfi -i "aevalsrc='sin(2*PI*1000*t)*exp(-60*mod(t,0.5))':d=20:s=44100" clicks.wav
+vamp-simple-host qm-vamp-plugins:qm-tempotracker:tempo clicks.wav 2>/dev/null | head -n 1 | awk -F': ' '{ printf "%.0f\n", $2 }'
+'''
+expect = "120"
+needs = ["vamp-plugin-sdk", "ffmpeg", "gawk"]

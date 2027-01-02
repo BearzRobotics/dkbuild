@@ -1,0 +1,49 @@
+# cf. NOTES.md
+name = "vamp-plugin-qm"
+version = "1.8.0"
+release = 1
+summary = "Queen Mary Vamp plugins: key, tempo and beats, onsets, chromagram, segmenter, note transcription"
+license = "GPL-2.0-or-later AND BSD-3-Clause"
+homepage = "https://vamp-plugins.org/plugin-doc/qm-vamp-plugins.html"
+builddeps = ["vamp-plugin-sdk-devel", "vamp-plugin-sdk-static"]
+# no test suite: test/regression.sh downloads its input and needs sonic-annotator
+options = ["!check"]
+
+# qm-dsp at the commit qm-vamp-plugins' repoint-lock.json pins (4d2a4a4e), which is qm-dsp's tag
+# qm-vamp-plugins-v1.8.0; unpacked beside the plugins and linked in as lib/qm-dsp.
+source = [
+    { url = "https://github.com/c4dm/qm-vamp-plugins/archive/refs/tags/qm-vamp-plugins-v1.8.0.tar.gz", sha256 = "5012329de24362ed2741c3075bfda3c34709011babd4f7b826487ee862fc32b9" },
+    { url = "https://github.com/c4dm/qm-dsp/archive/refs/tags/qm-vamp-plugins-v1.8.0.tar.gz", sha256 = "91cbd5a1e7fd874e74708ae82f5c17787c1863eda4af306057fdb2949509afb5" },
+]
+
+setup = '''
+# repoint would clone qm-dsp and the Vamp SDK into lib/; qm-dsp is the second source
+mkdir -p lib
+ln -s ../../qm-dsp-qm-vamp-plugins-v1.8.0 lib/qm-dsp
+test -f lib/qm-dsp/build/linux/Makefile.linux64
+# The Vamp SDK is the system's: the plugin Makefile compiles the SDK's sources from
+# lib/vamp-plugin-sdk (VAMP_SOURCES, emptied on make's command line below), so link the system's
+# libvamp-sdk.a statically instead, inside the file's -Bstatic group beside libqm-dsp.a.
+sed -i 's/-Wl,-Bstatic -lqm-dsp /-Wl,-Bstatic -lqm-dsp -lvamp-sdk /' build/linux/Makefile.linux64
+grep -q -- '-Wl,-Bstatic -lqm-dsp -lvamp-sdk ' build/linux/Makefile.linux64
+'''
+build = '''
+# qm-dsp first: the plugin target depends on the phony lib/qm-dsp and on libqm-dsp.a, which a
+# parallel make looks for before the sub-make has made it. The files' -msse -msse2 -mfpmath=sse
+# are the x86-64 baseline, not newer CPU features.
+%make -f build/linux/Makefile.linux64 VAMP_SDK_DIR=/usr/include VAMP_SOURCES= lib/qm-dsp
+%make -f build/linux/Makefile.linux64 VAMP_SDK_DIR=/usr/include VAMP_SOURCES=
+test -f qm-vamp-plugins.so
+'''
+install = '''
+install -Dm755 qm-vamp-plugins.so "$pkgdir/usr/lib/vamp/qm-vamp-plugins.so"
+install -Dm644 qm-vamp-plugins.cat "$pkgdir/usr/lib/vamp/qm-vamp-plugins.cat"
+install -Dm644 qm-vamp-plugins.n3 "$pkgdir/usr/lib/vamp/qm-vamp-plugins.n3"
+l="$pkgdir/usr/share/licenses/vamp-plugin-qm"
+install -Dm644 COPYING "$l/COPYING"
+install -Dm644 lib/qm-dsp/README.md "$l/README.qm-dsp.md"
+install -Dm644 lib/qm-dsp/ext/kissfft/COPYING "$l/COPYING.kissfft"
+install -Dm644 README.md "$pkgdir/usr/share/doc/vamp-plugin-qm/README.md"
+install -Dm644 CHANGELOG.md "$pkgdir/usr/share/doc/vamp-plugin-qm/CHANGELOG.md"
+install -Dm644 "$pkgfiles/org.fenriros.vamp.qm.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.vamp.qm.metainfo.xml"
+'''
