@@ -1,0 +1,51 @@
+# cf. NOTES.md
+name = "stone-phaser"
+version = "0.1.2"
+release = 1
+summary = "Stone Phaser: analogue phaser after the Small Stone, mono and stereo (LV2, VST2, LADSPA)"
+license = "BSL-1.0 AND ISC AND GPL-2.0-or-later AND BSD-2-Clause AND Zlib AND MIT AND OFL-1.1"
+homepage = "https://github.com/jpcima/stone-phaser"
+# bash: DPF's generate-ttl.sh (#!/bin/bash) writes the LV2 .ttl files; patch: upstream's DPF patch
+hostdeps = ["bash", "patch", "pkgconf"]
+# cairo, X11: the plugins' editor (DPF's DGL with Cairo). LV2 and VST2 headers are DPF's own.
+builddeps = ["cairo-devel", "libx11-devel"]
+# upstream has no tests
+options = ["!check"]
+
+source = [
+    # the release's source tarball (v0.1.2, 2019-09-28, the latest), which, unlike the tag archive, includes the
+    # dpf submodule (DISTRHO/DPF e69074e) and the Faust-generated DSP in gen/ (faustpp is not needed)
+    { url = "https://github.com/jpcima/stone-phaser/releases/download/v0.1.2/stone-phaser-0.1.2.tar.gz", sha256 = "cd19c588469125e4aff3add2a570b4b2d9dc98ef37ccc2785636a0b52df86ddf" },
+]
+
+setup = '''
+# Upstream's own DPF patch (resources/patch/DPF-bypass.patch), which upstream's CI applies before building
+# (.travis.yml): LV2 hosts send the bypass value inverted to the editor (DISTRHO/DPF#150); with the patch the editor
+# knows and shows the footswitch the right way round. Without it PhaserUI.cpp only prints a #pragma message.
+patch -d dpf -p1 -i "$PWD/resources/patch/DPF-bypass.patch"
+grep -q '^#define DISTRHO_UI_PATCH_INVERTED_BYPASS' dpf/distrho/DistrhoUI.hpp
+'''
+build = '''
+# DPF's make variables (dpf/Makefile.base.mk): NOOPT=true replaces its -O3 -mtune=generic -msse -msse2 with
+# "-O2 -ffast-math" and no CPU flags, so our CFLAGS decide; SKIP_STRIPPING=true leaves stripping to the packager.
+# (This 2019 DPF has no CLANG variable.) Formats as upstream's defaults: LV2 (with its editor), VST2, LADSPA.
+%make PREFIX=/usr NOOPT=true SKIP_STRIPPING=true
+'''
+install = '''
+%make PREFIX=/usr NOOPT=true SKIP_STRIPPING=true DESTDIR="$pkgdir" install
+for p in stone-phaser stone-phaser-stereo; do
+    test -f "$pkgdir/usr/lib/lv2/$p.lv2/manifest.ttl"
+    test -f "$pkgdir/usr/lib/lv2/$p.lv2/$p.ttl"
+    test -f "$pkgdir/usr/lib/vst/$p-vst.so"
+    test -f "$pkgdir/usr/lib/ladspa/$p-ladspa.so"
+done
+# AppStream add-on: offered on the pages of the hosts that load its plugins (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.StonePhaser.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.StonePhaser.metainfo.xml"
+install -Dm644 README.md "$pkgdir/usr/share/doc/stone-phaser/README.md"
+l="$pkgdir/usr/share/licenses/stone-phaser"
+install -Dm644 LICENSE "$l/LICENSE"
+install -Dm644 dpf/LICENSE "$l/DPF-LICENSE"
+install -Dm644 thirdparty/blink/COPYING "$l/blink-COPYING"
+install -Dm644 thirdparty/fontstash/LICENSE.txt "$l/fontstash-LICENSE.txt"
+install -Dm644 thirdparty/stb/LICENSE "$l/stb-LICENSE"
+'''

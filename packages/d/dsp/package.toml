@@ -1,0 +1,42 @@
+# cf. NOTES.md
+name = "dsp"
+version = "2.0"
+release = 1
+summary = "Command-line audio processor (equalizers, crossfeed, convolution, resampling) with a LADSPA frontend"
+license = "ISC"
+homepage = "https://github.com/bmc0/dsp"
+hostdeps = ["pkgconf"]
+# ladspa-sdk-devel: the LADSPA frontend (ladspa_dsp.so) and the ladspa_host effect; libtool-devel: libltdl, which
+# ladspa_host loads plugins with; the rest are dsp's optional codecs and effects, all on (cf. NOTES.md)
+builddeps = ["alsa-lib-devel", "ffmpeg-devel", "fftw-devel", "ladspa-sdk-devel", "libao-devel", "libpulse-devel",
+             "libsndfile-devel", "libtool-devel", "zita-convolver-devel"]
+# upstream has no tests (test.toml runs both the program and the LADSPA plugin)
+options = ["!check"]
+
+source = [
+    # tag v2.0 (2025-04-15), the latest release
+    { url = "https://github.com/bmc0/dsp/archive/refs/tags/v2.0.tar.gz", sha256 = "1da8e1d4a560535c511283838ea2a22e5199c0945e9bb938dce890bdcb67ca8e" },
+]
+
+setup = '''
+# configure is upstream's own sh script: every optional part found with pkg-config or a header/library test is on.
+# libmad stays off, upstream's default (libsndfile and ffmpeg read MP3). --no-config: ignore a ./.config.
+./configure --no-config --prefix=/usr
+# make sure nothing the recipe provides was silently left out
+for o in sndfile.o ffmpeg.o fir.o zita_convolver.o alsa.o ao.o pulse.o ladspa_host.o; do
+    grep -q "$o" config.mk
+done
+grep -q '^all: dsp ladspa_dsp$' config.mk
+'''
+build = '''
+# CFLAGS/LDFLAGS from the build are appended after upstream's -Os; no CPU flags in upstream's files
+%make
+'''
+install = '''
+%make DESTDIR="$pkgdir" install
+test -x "$pkgdir/usr/bin/dsp"
+test -f "$pkgdir/usr/lib/ladspa/ladspa_dsp.so"
+test -f "$pkgdir/usr/share/man/man1/dsp.1"
+install -Dm644 README.md "$pkgdir/usr/share/doc/dsp/README.md"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/dsp/LICENSE"
+'''

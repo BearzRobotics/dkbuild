@@ -1,0 +1,45 @@
+# cf. NOTES.md
+name = "artyfx"
+version = "1.3.1"
+release = 1
+summary = "OpenAV ArtyFX: eleven LV2 effects (bitcrusher, delay, ducker, filter, reverb, widener, wah...) with editors"
+license = "GPL-2.0-or-later AND GPL-2.0-only AND ISC AND LicenseRef-pffft"
+homepage = "https://github.com/openAVproductions/openAV-ArtyFX"
+hostdeps = ["cmake", "ninja", "pkgconf"]
+# cairo, X11: the editors (AVTK with its pugl)
+builddeps = ["cairo-devel", "libsndfile-devel", "libx11-devel", "lv2-devel"]
+# upstream has no tests (the AVTK tests are GUI programs)
+options = ["!check"]
+
+source = [
+    # tag release-1.3.1 (2021-01-15), the latest release
+    { url = "https://github.com/openAVproductions/openAV-ArtyFX/archive/refs/tags/release-1.3.1.tar.gz", sha256 = "abdf69d07c26931f970bd9f301bf92b65f1457b4e1f099994925f79d5a20f5eb" },
+]
+
+setup = '''
+# AVTK's CMakeLists.txt sets CMAKE_C_FLAGS/CMAKE_CXX_FLAGS instead of adding to them, which throws away the
+# build's flags (-O2 -march=x86-64 ...) for the editors' toolkit: keep them and add upstream's. (-msse -msse2
+# -mfpmath=sse are part of the x86-64 baseline, so they change nothing there.)
+sed -i 's/^  SET(CMAKE_C_FLAGS   "-fPIC -msse/  SET(CMAKE_C_FLAGS   "${CMAKE_C_FLAGS} -fPIC -msse/; s/^  SET(CMAKE_CXX_FLAGS "-fPIC -msse/  SET(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fPIC -msse/' src/avtk/CMakeLists.txt
+test "$(grep -c '^  SET(CMAKE_C*X*_FLAGS *"${CMAKE_C[X]*_FLAGS} -fPIC -msse' src/avtk/CMakeLists.txt)" = 2
+
+# The CMake build, which upstream's PACKAGING file gives: the Meson build README.md prefers builds the DSP only,
+# while the .ttl files name the editors' artyfx_ui.so. cmake_minimum_required(VERSION 2.6): CMake 4 needs the
+# policy minimum raised. BUILD_SSE (on) adds -msse2 -mfpmath=sse, the x86-64 baseline.
+%cmake -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DBUILD_GUI=ON
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+%cmake_install
+b="$pkgdir/usr/lib/lv2/artyfx.lv2"
+test -f "$b/artyfx.so" && test -f "$b/artyfx_ui.so" && test -f "$b/manifest.ttl" && test -f "$b/roomy.ttl"
+# AppStream add-on: offered on the pages of the hosts that load its LV2 plugins (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.lv2.ArtyFX.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.lv2.ArtyFX.metainfo.xml"
+d="$pkgdir/usr/share/doc/artyfx"
+install -Dm644 README.md "$d/README.md"
+install -Dm644 manual.md "$d/manual.md"
+install -Dm644 CHANGELOG "$d/CHANGELOG"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/artyfx/LICENSE"
+'''

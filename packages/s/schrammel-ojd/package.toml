@@ -1,0 +1,86 @@
+# cf. NOTES.md
+name = "schrammel-ojd"
+version = "0.9.9"
+release = 1
+summary = "Schrammel OJD: model of a classic guitar overdrive pedal (VST3)"
+license = "GPL-3.0-or-later AND AGPL-3.0-only AND MIT AND MPL-2.0 AND (MIT OR Apache-2.0) AND Apache-2.0 AND OFL-1.1 AND ISC AND Zlib AND Libpng AND IJG AND BSD-3-Clause"
+homepage = "https://github.com/JanosGit/Schrammel_OJD"
+# rust: Resvg4JUCE builds resvg's C library with cargo
+hostdeps = ["cmake", "ninja", "pkgconf", "rust"]
+builddeps = ["alsa-lib-devel", "fontconfig-devel", "freetype-devel", "libx11-devel", "libxcomposite-devel",
+             "libxcursor-devel", "libxext-devel", "libxi-devel", "libxinerama-devel", "libxrandr-devel",
+             "libxrender-devel", "linux-headers"]
+# libx11 ... libxi: JUCE opens them with dlopen (juce_XSymbols_linux.h; JUCE 9 added libXi.so.6 for XInput2)
+rundeps = ["libx11", "libxext", "libxcursor", "libxinerama", "libxrender", "libxrandr", "libxi"]
+# cargodeps: resvg's crates, vendored at fetch time from its Cargo.lock. upstream has no tests.
+options = ["!check", "cargodeps"]
+
+source = [
+    # FIRST, so that cargodeps vendors it (the Cargo project of the recipe is the first source's): resvg v0.51.0,
+    # the commit Resvg4JUCE's Ext/resvg submodule records (b923c75, resvg's tag v0.51.0)
+    { url = "https://github.com/linebender/resvg/archive/refs/tags/v0.51.0.tar.gz", sha256 = "ea1217acbbc07a5260ebf824503cb75d4080493485235cbe67f97e7921b076ba" },
+    # the plugin: tag 0.9.9 (2026-12-12), the latest release; its submodules (empty directories) follow
+    { url = "https://github.com/JanosGit/Schrammel_OJD/archive/refs/tags/0.9.9.tar.gz", sha256 = "2294626edbfc27e9ed4319ae63e7792f9dd36f21cc4ff3013f902fdf4cbb6907" },
+    # Ext/JUCE at ae9ad0d, JUCE's tag 9.0.7
+    { url = "https://github.com/juce-framework/JUCE/archive/refs/tags/9.0.7.tar.gz", sha256 = "3c05d36036cd218d4102183e202175a73560b97b083ae3b31a39e02ea012d4d9" },
+    # Ext/JBPluginBase at 256036c (no releases), and its Ext/json submodule at 55f9368, nlohmann/json's tag v3.12.0
+    { url = "https://github.com/JanosGit/PluginBase/archive/256036cb23b9bef3121da58d137ffe0778a13852.tar.gz", sha256 = "46909d9a6405f4f906d71b3910da1e2671853db864507e01c986f8d2a285ca53" },
+    { url = "https://github.com/nlohmann/json/archive/refs/tags/v3.12.0.tar.gz", sha256 = "4b92eb0c06d10683f7447ce9406cb97cd4b453be18d7279320f7b2f025c10187" },
+    # Ext/Resvg4JUCE at 3f9fecb (no releases)
+    { url = "https://github.com/JanosGit/Resvg4JUCE/archive/3f9fecb4111a2ceed2525d9f9ec206fd43d4484a.tar.gz", sha256 = "b5f53b263f26ac4d7b8142abf87b6c68096b44031f308f1af6d023e50629a8ec" },
+]
+
+environment = '''
+export CARGO_HOME=/tmp/cargo-home CARGO_NET_OFFLINE=true
+'''
+setup = '''
+# The build runs in resvg's directory (the first source, with the vendored crates in vendor/ and .cargo/); the plugin
+# is configured from ../Schrammel_OJD-0.9.9, with the submodules put in place from their archives.
+o=../Schrammel_OJD-0.9.9
+rm -rf $o/Ext/JUCE $o/Ext/JBPluginBase $o/Ext/Resvg4JUCE
+cp -a ../JUCE-9.0.7 $o/Ext/JUCE
+cp -a ../PluginBase-256036cb23b9bef3121da58d137ffe0778a13852 $o/Ext/JBPluginBase
+rm -rf $o/Ext/JBPluginBase/Ext/json
+cp -a ../json-3.12.0 $o/Ext/JBPluginBase/Ext/json
+cp -a ../Resvg4JUCE-3f9fecb4111a2ceed2525d9f9ec206fd43d4484a $o/Ext/Resvg4JUCE
+rm -rf $o/Ext/Resvg4JUCE/Ext/resvg
+mkdir $o/Ext/Resvg4JUCE/Ext/resvg
+# resvg with its vendor/ and .cargo/config.toml (cargo finds them from crates/c-api, where Resvg4JUCE runs it)
+cp -a . $o/Ext/Resvg4JUCE/Ext/resvg/
+test -f $o/Ext/JUCE/CMakeLists.txt && test -f $o/Ext/JBPluginBase/Ext/json/CMakeLists.txt
+test -f $o/Ext/Resvg4JUCE/Ext/resvg/crates/c-api/Cargo.toml && test -f $o/Ext/Resvg4JUCE/Ext/resvg/.cargo/config.toml
+
+# Resvg4JUCE adds -mssse3 to everything that links resvg (the whole plugin), which needs a CPU beyond the x86-64
+# baseline. Its only SSSE3 code (swapRBSSE in jb_ResvgRenderTree.cpp) is under `#if JUCE_INTEL && defined
+# (__SSSE3__)` with a plain C++ fallback, so without the flag the fallback is used.
+sed -i '/target_compile_options (resvg INTERFACE -mssse3)/d' $o/Ext/Resvg4JUCE/CMakeLists.txt
+test -z "$(grep -e '-mssse3' $o/Ext/Resvg4JUCE/CMakeLists.txt)"
+
+# COPY_PLUGIN_AFTER_BUILD: upstream sets it TRUE (into the builder's $HOME) unless defined. JUCE 9.0.7 handles musl
+# itself. Formats: upstream's on Linux, VST3 only.
+%cmake -S $o -DCOPY_PLUGIN_AFTER_BUILD=FALSE
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+o=../Schrammel_OJD-0.9.9
+# JUCE's plugin targets have no install rules: the artefact is copied.
+a=build/OJD-VST3_artefacts/Release
+test -d $a/VST3/OJD.vst3
+mkdir -p "$pkgdir/usr/lib/vst3"
+cp -R $a/VST3/OJD.vst3 "$pkgdir/usr/lib/vst3/"
+# AppStream add-on: offered on the pages of the hosts that load VST3 effects (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.SchrammelOJD.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.SchrammelOJD.metainfo.xml"
+install -Dm644 $o/README.md "$pkgdir/usr/share/doc/schrammel-ojd/README.md"
+l="$pkgdir/usr/share/licenses/schrammel-ojd"
+install -Dm644 $o/LICENSE "$l/LICENSE"
+install -Dm644 $o/BinaryResources/Fonts/OFL.txt "$l/SourceCodePro-OFL.txt"
+install -Dm644 $o/BinaryResources/Graphics/grommet-icons/LICENSE "$l/grommet-icons-LICENSE"
+install -Dm644 $o/Ext/JUCE/LICENSE.md "$l/JUCE-LICENSE.md"
+install -Dm644 $o/Ext/JBPluginBase/LICENSE "$l/JBPluginBase-LICENSE"
+install -Dm644 $o/Ext/JBPluginBase/Ext/json/LICENSE.MIT "$l/json-LICENSE.MIT"
+install -Dm644 $o/Ext/Resvg4JUCE/LICENSE "$l/Resvg4JUCE-LICENSE"
+install -Dm644 LICENSE-MIT "$l/resvg-LICENSE-MIT"
+install -Dm644 LICENSE-APACHE "$l/resvg-LICENSE-APACHE"
+'''

@@ -1,0 +1,22 @@
+# dktest: what stone-phaser must do on an installed system (docs/dktest.md). Run with `dktest stone-phaser`.
+# ffmpeg's lv2 filter runs each phaser's DSP over a 1 s 220 Hz sine; volumedetect shows that sound comes out.
+
+[[test]]
+name = "the mono phaser processes a sine"
+run = '''
+ffmpeg -nostats -f lavfi -i sine=frequency=220:duration=1 -af 'lv2=p=http\\://jpcima.sdf1.org/lv2/stone-phaser,volumedetect' -f null - 2>&1 |
+    awk '/max_volume/ { print ($5 > -60 ? "sound" : "silence") }'
+'''
+expect = "sound"
+needs = ["ffmpeg", "gawk"]
+timeout = 120
+
+[[test]]
+name = "the stereo phaser processes a sine"
+run = '''
+ffmpeg -nostats -f lavfi -i sine=frequency=220:duration=1 -af 'lv2=p=http\\://jpcima.sdf1.org/lv2/stone-phaser-stereo,volumedetect' -f null - 2>&1 |
+    awk '/max_volume/ { print ($5 > -60 ? "sound" : "silence") }'
+'''
+expect = "sound"
+needs = ["ffmpeg", "gawk"]
+timeout = 120

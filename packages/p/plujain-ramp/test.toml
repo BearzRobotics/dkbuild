@@ -1,0 +1,17 @@
+# dktest: what plujain-ramp must do on an installed system (docs/dktest.md). Run with `dktest plujain-ramp`.
+# ffmpeg's lv2 filter runs each plugin's DSP over a 1 s sine. The ramp follows the host's tempo and transport, which
+# ffmpeg does not send, so how loud the result is says nothing: the test asks only that the plugin loaded and ran.
+
+[[test]]
+name = "Plujain-Ramp processes a sine"
+run = '''ffmpeg -v error -f lavfi -i sine=frequency=220:duration=1 -af 'lv2=p=http\\://plujain/plugins/ramp' -f null - && echo ran'''
+expect = "ran"
+needs = ["ffmpeg"]
+timeout = 120
+
+[[test]]
+name = "Plujain-Ramp Live processes a sine"
+run = '''ffmpeg -v error -f lavfi -i sine=frequency=220:duration=1 -af 'lv2=p=http\\://plujain/plugins/ramp_live' -f null - && echo ran'''
+expect = "ran"
+needs = ["ffmpeg"]
+timeout = 120

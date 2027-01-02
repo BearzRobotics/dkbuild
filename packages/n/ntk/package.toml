@@ -1,0 +1,48 @@
+# cf. NOTES.md
+name = "ntk"
+version = "1.3.1001"
+release = 1
+summary = "Non ToolKit: FLTK 1.3 fork drawing with Cairo (used by Rakarrack-Plus, Non, OpenAV and ssj71's plugins)"
+license = "LGPL-2.0-only WITH FLTK-exception"
+homepage = "https://github.com/linuxaudio/ntk"
+hostdeps = ["pkgconf", "python"]
+builddeps = ["cairo-devel", "fontconfig-devel", "glu-devel", "libjpeg-turbo-devel", "libpng-devel", "libx11-devel",
+             "libxft-devel", "mesa-devel", "zlib-ng-compat-devel"]
+# no test suite (test/ holds demo programs that need a display)
+options = ["!check"]
+
+source = [
+    # tag v1.3.1001 (2021-01-28), the latest tag
+    { url = "https://github.com/linuxaudio/ntk/archive/refs/tags/v1.3.1001.tar.gz", sha256 = "bb439b2d520444fd66e6006062834783d0f53c20ee0fec645945e3e842b917e7" },
+    # The bundled waf (2.0.18) imports the "imp" module, which Python 3.12 removed: waf 2.0.25, as the aubio
+    # recipe uses. Copied to /build/sources/waf-2.0.25.
+    { url = "https://waf.io/waf-2.0.25", sha256 = "21199cd220ccf60434133e1fd2ab8c8e5217c3799199c82722543970dc8e38d5" },
+]
+
+setup = '''
+rm -rf waf waflib .waf-* .waf3-*
+cp ../sources/waf-2.0.25 waf
+chmod +x waf
+# clang's default C++17 refuses the `register` storage class (an error, not a warning); the wscript gives no -std.
+# One use on Linux (handle_utf8_seq; Fl_arg.cxx's are in the Windows/macOS part): the keyword is dropped.
+sed -i 's/^  register const unsigned char\* p=/  const unsigned char* p=/' src/fl_draw.cxx
+test -z "$(grep -n '\bregister\b' src/fl_draw.cxx)"
+# --enable-gl: the ntk_gl library (ntk_gl.pc is installed either way, so without it the .pc would name a missing
+# library). No CPU flags upstream (-O3 -ffast-math -fomit-frame-pointer, then the build's CFLAGS).
+python3 ./waf configure --prefix=/usr --libdir=/usr/lib --enable-gl
+'''
+build = '''
+python3 ./waf build -j$jobs
+'''
+install = '''
+# DESTDIR in the environment as well: the wscript's post-install step runs /sbin/ldconfig unless $DESTDIR is set
+DESTDIR="$pkgdir" python3 ./waf install --destdir="$pkgdir"
+for l in ntk ntk_images ntk_gl; do
+    test -f "$pkgdir/usr/lib/lib$l.a"
+    test -n "$(find "$pkgdir/usr/lib" -name "lib$l.so*")"
+    test -f "$pkgdir/usr/lib/pkgconfig/$l.pc"
+done
+test -f "$pkgdir/usr/include/ntk/FL/Fl.H"
+test -x "$pkgdir/usr/bin/ntk-fluid" && test -x "$pkgdir/usr/bin/ntk-chtheme"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/ntk/COPYING"
+'''

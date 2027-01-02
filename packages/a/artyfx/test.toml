@@ -1,0 +1,23 @@
+# dktest: what artyfx must do on an installed system (docs/dktest.md). Run with `dktest artyfx`.
+# ffmpeg's lv2 filter runs the DSP of two of the effects over a 1 s 220 Hz sine; volumedetect shows that sound comes
+# out. Satma is mono in and out, Roomy stereo.
+
+[[test]]
+name = "Satma (saturator) processes a sine"
+run = '''
+ffmpeg -nostats -f lavfi -i sine=frequency=220:duration=1 -af 'lv2=p=http\\://www.openavproductions.com/artyfx#satma,volumedetect' -f null - 2>&1 |
+    awk '/max_volume/ { print ($5 > -60 ? "sound" : "silence") }'
+'''
+expect = "sound"
+needs = ["ffmpeg", "gawk"]
+timeout = 120
+
+[[test]]
+name = "Roomy (reverb) processes a sine"
+run = '''
+ffmpeg -nostats -f lavfi -i sine=frequency=220:duration=1 -af 'lv2=p=http\\://www.openavproductions.com/artyfx#roomy,volumedetect' -f null - 2>&1 |
+    awk '/max_volume/ { print ($5 > -60 ? "sound" : "silence") }'
+'''
+expect = "sound"
+needs = ["ffmpeg", "gawk"]
+timeout = 120

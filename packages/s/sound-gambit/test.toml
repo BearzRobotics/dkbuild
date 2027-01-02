@@ -1,0 +1,20 @@
+# dktest: what sound-gambit must do on an installed system (docs/dktest.md). Run with `dktest sound-gambit`.
+# ffmpeg's sine peaks at 1/8 (-18 dBFS); 30 dB of input gain would take it to +12 dBFS, and the limiter holds it at
+# the -1 dBFS threshold. volumedetect prints the output's peak.
+
+[[test]]
+name = "prints its version"
+run = "sound-gambit --version | head -n 1"
+expect = "sound-gambit version 0.7"
+
+[[test]]
+name = "limits a sine raised by 30 dB to the -1 dBFS threshold"
+run = '''
+ffmpeg -v error -f lavfi -i sine=frequency=220:duration=1 a.wav
+sound-gambit -i 30 -t -1 a.wav b.wav
+ffmpeg -nostats -i b.wav -af volumedetect -f null - 2>&1 |
+    awk '/max_volume/ { print ($5 >= -1.5 && $5 <= -0.9 ? "limited" : "not limited: " $5) }'
+'''
+expect = "limited"
+needs = ["ffmpeg", "gawk"]
+timeout = 120

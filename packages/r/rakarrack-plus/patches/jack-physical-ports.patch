@@ -1,0 +1,55 @@
+FenrirOS: the standalone connects its outputs, when they are left at the default names
+"system:playback_1/2", to the first two physical playback ports (jack_get_ports) (cf. NOTES.md).
+
+--- a/src/jack.C	2027-01-02 07:29:24.105815918 -0500
++++ b/src/jack.C	2027-01-02 07:29:24.109523534 -0500
+@@ -22,6 +22,7 @@
+  */
+ #ifndef RKR_PLUS_LV2
+ 
++#include <string.h>
+ #include <jack/jack.h>
+ #include <jack/midiport.h>
+ #include <jack/transport.h>
+@@ -33,6 +34,21 @@
+ jack_port_t *jack_midi_in, *jack_midi_out;
+ 
+ 
++// FenrirOS: the default output ports "system:playback_1/2" are jackd's names. Connect those to the first two
++// physical playback ports instead (jack_get_ports): PipeWire's JACK lists the default output's ports first, and
++// under jackd they are system:playback_1 and _2, as before. Ports the user chose in Settings are used as named.
++static const char *
++default_playback(const char *name, const char **playback)
++{
++    if (playback == NULL || playback[0] == NULL)
++        return name;
++    if (strcmp(name, "system:playback_1") == 0)
++        return playback[0];
++    if (strcmp(name, "system:playback_2") == 0)
++        return playback[1] != NULL ? playback[1] : playback[0];
++    return name;
++}
++
+ int
+ JACKstart(RKR * rkr_)
+ {
+@@ -82,13 +98,17 @@
+ 
+     if (JackOUT->Config.aconnect_JA)
+     {
++        const char **playback = jack_get_ports(jackclient, NULL, JACK_DEFAULT_AUDIO_TYPE,
++                                               JackPortIsPhysical | JackPortIsInput);
+         for (int i = 0; i < JackOUT->Config.cuan_jack; i += 2)
+         {
+             jack_connect(jackclient, jack_port_name(outport_left),
+-                         JackOUT->Config.jack_po[i].name);
++                         default_playback(JackOUT->Config.jack_po[i].name, playback));
+             jack_connect(jackclient, jack_port_name(outport_right),
+-                         JackOUT->Config.jack_po[i + 1].name);
++                         default_playback(JackOUT->Config.jack_po[i + 1].name, playback));
+         }
++        if (playback != NULL)
++            jack_free(playback);
+     }
+ 
+     if (JackOUT->Config.aconnect_JIA)

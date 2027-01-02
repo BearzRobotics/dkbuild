@@ -149,7 +149,7 @@ redistribution grant.
 | rakarrack-plus | guitar multi-effects rack, standalone + LV2 of every effect | https://github.com/Stazed/rakarrack-plus | GPL-2.0 | 1.4.1 (tag) 2026-03-21 | to write (uses fltk) | none |
 | rkrlv2 | older Rakarrack LV2 port | https://github.com/ssj71/rkrlv2 | GPL-2.0 | beta_3 2019-10-15 only | snapshot-only: needs opt-in; superseded by rakarrack-plus | none |
 | tamgamp-lv2 | sadko4u amp sim from guitarix models, LV2 | https://github.com/sadko4u/tamgamp.lv2 | LGPL-3.0 | no releases — snapshot only (2020-06) | snapshot-only: needs opt-in | none |
-| schrammel-ojd | Schrammel OJD overdrive pedal, LV2/VST3 | https://github.com/JanosGit/Schrammel_OJD | GPL-3.0 | 0.9.9 2026-12-12 | to write (Resvg4JUCE brings Rust crates) | none |
+| schrammel-ojd | Schrammel OJD overdrive pedal, VST3 only on Linux | https://github.com/JanosGit/Schrammel_OJD | GPL-3.0 | 0.9.9 2026-12-12 | written (2027-01-02) | none |
 | guitarix-vst | guitarix as a VST3 | https://github.com/brummer10/guitarix.vst | GPL (no licence file) | v0.5 2025-03-07 | to write (low value: guitarix-lv2 is in tree) | none |
 | neural-amp-modeler-ui | GUI for NAM LV2 | https://github.com/brummer10/neural-amp-modeler-ui | none stated | no releases | not packageable: no licence | — |
 | neuralampmodelerplugin | the official NAM plugin (iPlug2) | https://github.com/sdatkinson/NeuralAmpModelerPlugin | MIT | v0.8.2 2026-12-10 | not packageable: no Linux build (upstream points Linux users to the LV2) | — |
@@ -276,7 +276,7 @@ redistribution grant.
 | master_me | automatic mastering for streams and podcasts, LV2/VST3/CLAP/LADSPA/JACK | https://github.com/trummerschlunk/master_me | GPL-3.0-or-later | 1.3.1 2025-07-02 | to write | none |
 | zl-compressor | ZL Compressor | https://github.com/ZL-Audio/ZLCompressor | AGPL-3.0 | 0.6.1 2026-09-28 | to write | none |
 | zl-limiter | ZL Limiter | https://github.com/ZL-Audio/ZLLimiter | AGPL-3.0 | 0.1.1 2026-12-30 | to write (very new) | none |
-| valentine | Tote Bag Labs pumping compressor and saturator | https://github.com/tote-bag-labs/valentine | GPL-3.0 | v1.2.0 2026-12-31 | to write | none |
+| valentine | Tote Bag Labs pumping compressor and saturator, VST3 and standalone (no LV2 upstream) | https://github.com/tote-bag-labs/valentine | GPL-3.0 | v1.2.0 2026-12-31 | written (2027-01-02) | none |
 | squeezer | mzuther Squeezer compressor, with K-Meter and traKmeter | https://github.com/mzuther/Squeezer | GPL-3.0 | v2.5.4 2020-04-17 | to write; unmaintained | premake |
 | lamb | lamb-rs lookahead compressor/limiter (Faust in nih-plug), VST3/CLAP | https://github.com/magnetophon/lamb-rs | AGPL-3.0 | v2.1.0 2024-09-18 | to write | faust (likely) |
 | bshapr | sjaehn beat/envelope shaper, LV2 | https://github.com/sjaehn/BShapr | GPL-3.0-only | v0.13 2021-06-06 | to write | none |
@@ -353,7 +353,7 @@ redistribution grant.
 | chow-centaur | ChowCentaur Klon pedal (RNN + WDF), LV2/VST3 | https://github.com/jatinchowdhury18/KlonCentaur | BSD-3-Clause | v1.4.0 2021-05-26 | left out (2027-01-02, the maintainer): its toms917 (ACM TOMS Algorithm 917) code states no licence; ACM's pre-2013 terms may bar commercial use | none |
 | wolf-shaper | waveshaper with a graph editor, LV2/VST3/DSSI/JACK | https://github.com/wolf-plugins/wolf-shaper | GPL-3.0-or-later | v1.0.2 2023-05-14 | to write | none |
 | bangr | sjaehn dynamic distortion, LV2 | https://github.com/sjaehn/BAngr | GPL-3.0 | 1.6.4 2026-03-07 | to write | none |
-| fire | multiband distortion | https://github.com/jerryuhoo/Fire | AGPL-3.0 | v2.1.1 2026-12-11 | to write | none |
+| fire | multiband distortion | https://github.com/jerryuhoo/Fire | AGPL-3.0 | v2.1.1 2026-12-11 | not written: its artwork, compiled into the binary, is CC BY-NC-SA 4.0 (ART_LICENSE.md) | none |
 | mod-distortion | MOD DS1, BigMuff, Fuzz Face, Guvnor, Rat, LV2 | https://github.com/mod-audio/mod-distortion | GPL-3.0 | no releases — snapshot only (2019-10) | snapshot-only: needs opt-in | none |
 
 ### Utility, metering, spatial
@@ -519,7 +519,7 @@ Packages to write first (or decide on) because candidates above depend on them.
 | mxml (Mini-XML) | zynaddsubfx, yoshimi | https://github.com/michaelrsweet/mxml | Apache-2.0 (unverified) | releases exist, version not checked | to write |
 | libinstpatch | swami, MusE (optional) | see Samplers | LGPL-2.1-only | v1.1.8 2026-10-18 | to write |
 | faust | kpp, mephisto-lv2, lamb | https://github.com/grame-cncm/faust | GPL-2.0-or-later with exceptions (unverified) | releases exist, version not checked | to write (libfaust with LLVM for mephisto) |
-| ntk | sorcer, fabla, infamousplugins, luppp, non-xt | https://github.com/linuxaudio/ntk (FLTK fork) | LGPL-2.0-or-later (unverified) | no releases — snapshot only | snapshot-only: needs opt-in |
+| ntk | sorcer, fabla, infamousplugins, luppp, non-xt | https://github.com/linuxaudio/ntk (FLTK fork) | LGPL-2.0-or-later (unverified) | v1.3.1001 2021 (a tag) | written (2027-01-02) |
 | gtkmm2.4 (gtkmm 2.24) | eq10q, vocproc, patchage, ingen | https://gitlab.gnome.org/GNOME/gtkmm | LGPL-2.1-or-later | 2.24.x (old series; not checked) | to write (glibmm2.4, cairomm1.0, pangomm1.4 are in the tree) |
 | lv2-c++-tools | vocproc | Debian only (upstream gone) | GPL-3.0 (unverified) | 1.0.5 (not checked) | decision: dead library for one plugin |
 | ganv, raul | patchage, ingen | https://gitlab.com/drobilla/ganv, .../raul | GPL-3.0 (unverified) | not checked | to write with patchage |

@@ -1,0 +1,64 @@
+# cf. NOTES.md
+name = "rakarrack-plus"
+version = "1.4.1"
+release = 1
+summary = "Rakarrack-Plus: guitar effects rack (JACK program, the whole rack as LV2, and 50 LV2 effects)"
+license = "GPL-2.0-only AND ISC AND LicenseRef-pffft AND LicenseRef-WOL"
+homepage = "https://github.com/Stazed/rakarrack-plus"
+# alsa-utils: CMakeLists.txt requires the aconnect program at configure time (ALSA MIDI auto-connect)
+hostdeps = ["alsa-utils", "cmake", "ninja", "pkgconf"]
+# fltk-devel: the program's interface (FLTK 1.4; its exported CMake target names Cairo's headers, hence
+# cairo-devel); ntk-devel: the editor of the whole-rack LV2 plugin; pipewire-devel: PipeWire's jack.pc and libjack
+builddeps = ["alsa-lib-devel", "cairo-devel", "fltk-devel", "fontconfig-devel", "freetype-devel", "liblo-devel",
+             "libsndfile-devel", "libx11-devel", "libxft-devel", "libxpm-devel", "libxrender-devel", "lv2-devel",
+             "ntk-devel", "pipewire-devel", "zita-resampler-devel", "zlib-ng-compat-devel"]
+# aconnect: the program runs it to connect ALSA MIDI ports (Settings, "Auto Connect MIDI In")
+rundeps = ["alsa-utils"]
+patches = ["jack-physical-ports.patch"]
+# upstream has no test suite (testing/ is a manual stress-test how-to)
+options = ["!check"]
+
+source = [
+    # tag 1.4.1 (2026-03-21), the latest release (the Release-* tags are the old 0.7-1.0 series)
+    { url = "https://github.com/Stazed/rakarrack-plus/archive/refs/tags/1.4.1.tar.gz", sha256 = "10ce3c4b86edcc36ca616580526f8dd12335c76671127ffda39caf364ca1e301" },
+]
+
+setup = '''
+# the patch (cf. NOTES.md): outputs left at jackd's default names go to the first two physical playback ports
+grep -q 'default_playback(JackOUT->Config.jack_po\[i\].name, playback)' src/jack.C
+# MIDIConverter uses the `uint` type. glibc's stdlib.h brings in sys/types.h, which declares it; musl's does not, and
+# the LV2 effects' build of MIDIConverter includes nothing else that would (the program's build gets it through
+# JACK's headers). The header that declares it is included.
+sed -i 's|^#include <complex.h>$|&\n#include <sys/types.h>|' src/FX/MIDIConverter.h
+grep -q '^#include <sys/types.h>$' src/FX/MIDIConverter.h
+# Every part upstream builds by default: the JACK program (FLTK), the whole rack as an LV2 plugin with an NTK editor
+# (Rakarrack-Plus.lv2), the 50 effects as LV2 plugins (RakarrackPlus.lv2), NSM, SysEx, ALSA MIDI, the bundled PFFFT
+# and zita-resampler. BUILD_CARLA_PRESETS (off upstream) would write Carla presets with a Python script.
+# ENABLE_SSE/SSE2 add -msse -msse2 -mfpmath=sse, the x86-64 baseline: no change there.
+%cmake
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+%cmake_install
+test -x "$pkgdir/usr/bin/rakarrack-plus"
+test -f "$pkgdir/usr/lib/lv2/Rakarrack-Plus.lv2/Rakarrack-Plus.so"
+test -f "$pkgdir/usr/lib/lv2/Rakarrack-Plus.lv2/manifest.ttl"
+test -f "$pkgdir/usr/lib/lv2/RakarrackPlus.lv2/rakarrack-plus-lv2.so"
+test -f "$pkgdir/usr/lib/lv2/RakarrackPlus.lv2/manifest.ttl"
+test -f "$pkgdir/usr/share/applications/rakarrack-plus.desktop"
+
+# Search words for the software centre (dkde matches desktop Keywords, dkde issue #4): upstream's entry has none.
+f="$pkgdir/usr/share/applications/rakarrack-plus.desktop"
+if grep -q '^Keywords=' "$f"; then
+    sed -i -e '/^Keywords=/s/[^;]$/&;/' -e '/^Keywords=/s/$/guitar;effects;amp;distortion;reverb;delay;pedal;/' "$f"
+else
+    sed -i '/^\[Desktop Entry\]$/a Keywords=guitar;effects;amp;distortion;reverb;delay;pedal;' "$f"
+fi
+grep -q '^Keywords=.*guitar;effects;amp;distortion;reverb;delay;pedal;' "$f"
+
+# AppStream add-on: offered on the pages of the hosts that load its LV2 effects (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.lv2.RakarrackPlus.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.lv2.RakarrackPlus.metainfo.xml"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/rakarrack-plus/COPYING"
+'''

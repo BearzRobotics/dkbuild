@@ -1,0 +1,28 @@
+# dktest: what rakarrack-plus must do on an installed system (docs/dktest.md). Run with `dktest rakarrack-plus`.
+# ffmpeg's lv2 filter runs the DSP of two of the LV2 effects over a 1 s 220 Hz sine; volumedetect shows that sound
+# comes out. The JACK program and the whole-rack plugin's editor need a display (and a JACK server).
+
+[[test]]
+name = "the distortion effect processes a sine"
+run = '''
+ffmpeg -nostats -f lavfi -i sine=frequency=220:duration=1 -af 'lv2=p=https\\://github.com/Stazed/rakarrack-plus#dist,volumedetect' -f null - 2>&1 |
+    awk '/max_volume/ { print ($5 > -60 ? "sound" : "silence") }'
+'''
+expect = "sound"
+needs = ["ffmpeg", "gawk"]
+timeout = 120
+
+[[test]]
+name = "the equalizer effect processes a sine"
+run = '''
+ffmpeg -nostats -f lavfi -i sine=frequency=220:duration=1 -af 'lv2=p=https\\://github.com/Stazed/rakarrack-plus#eql,volumedetect' -f null - 2>&1 |
+    awk '/max_volume/ { print ($5 > -60 ? "sound" : "silence") }'
+'''
+expect = "sound"
+needs = ["ffmpeg", "gawk"]
+timeout = 120
+
+[[test]]
+name = "the program prints its version and help"
+run = "rakarrack-plus --help 2>&1 | head -n 2 | tail -n 1 | cut -d' ' -f1,2"
+expect = "rakarrack-plus 1.4.1"

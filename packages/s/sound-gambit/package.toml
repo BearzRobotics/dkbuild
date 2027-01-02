@@ -1,0 +1,29 @@
+# cf. NOTES.md
+name = "sound-gambit"
+version = "0.7"
+release = 1
+summary = "Look-ahead digital and true-peak limiter for audio files (mastering, command line)"
+license = "GPL-3.0-or-later"
+homepage = "https://github.com/x42/sound-gambit"
+hostdeps = ["pkgconf"]
+builddeps = ["libsndfile-devel"]
+# upstream has no tests (test.toml limits a sine)
+options = ["!check"]
+
+source = [
+    # tag v0.7 (2022-03-20), the latest release
+    { url = "https://github.com/x42/sound-gambit/archive/refs/tags/v0.7.tar.gz", sha256 = "3148c485675820c0967f87925b2234991d45c2d8027c34486e54c89cf6ade723" },
+]
+
+build = '''
+# VERSION: the Makefile asks git, which a tarball has not (its fallback is the same "0.7"). CXXFLAGS from the
+# environment replace upstream's default "-Wall -O3 -ffast-math" (the README says it honours them); no CPU flags.
+%make PREFIX=/usr VERSION=0.7
+'''
+install = '''
+# install-bin and install-man; the man page is in the tarball (help2man is not run)
+%make PREFIX=/usr VERSION=0.7 DESTDIR="$pkgdir" install
+test -x "$pkgdir/usr/bin/sound-gambit"
+test -f "$pkgdir/usr/share/man/man1/sound-gambit.1"
+install -Dm644 README.md "$pkgdir/usr/share/doc/sound-gambit/README.md"
+'''
