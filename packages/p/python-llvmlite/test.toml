@@ -1,0 +1,20 @@
+# dktest: what python-llvmlite must do on an installed system (docs/dktest.md). Run with `dktest python-llvmlite`.
+
+[[test]]
+name = "JIT-compiles an add function from LLVM IR and calls it"
+run = '''
+python3 -c "
+import ctypes
+import llvmlite.binding as llvm
+llvm.initialize_native_target()
+llvm.initialize_native_asmprinter()
+mod = llvm.parse_assembly('define i32 @add(i32 %a, i32 %b) {\n  %r = add i32 %a, %b\n  ret i32 %r\n}\n')
+mod.verify()
+tm = llvm.Target.from_default_triple().create_target_machine()
+ee = llvm.create_mcjit_compiler(mod, tm)
+ee.finalize_object()
+add = ctypes.CFUNCTYPE(ctypes.c_int32, ctypes.c_int32, ctypes.c_int32)(ee.get_function_address('add'))
+print(llvm.llvm_version_info[0], add(40, 2))
+"
+'''
+expect = "22 42"

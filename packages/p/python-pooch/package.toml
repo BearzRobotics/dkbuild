@@ -1,0 +1,31 @@
+# cf. NOTES.md
+name = "python-pooch"
+version = "1.9.0"
+release = 1
+summary = "Download and cache data files for Python packages"
+license = "BSD-3-Clause"
+homepage = "https://www.fatiando.org/pooch"
+hostdeps = ["python", "python-setuptools", "python-wheel", "python-setuptools-scm"]
+checkdeps = ["python-pytest", "python-platformdirs", "python-packaging", "python-requests"]
+# tqdm, paramiko and xxhash are upstream's optional extras (progress bars, SFTP downloads, xxhash checksums),
+# imported only when used
+rundeps = ["python", "python-platformdirs", "python-packaging", "python-requests", "python-tqdm", "python-paramiko", "python-xxhash"]
+
+source = [
+    { url = "https://files.pythonhosted.org/packages/83/43/85ef45e8b36c6a48546af7b266592dc32d7f67837a6514d111bced6d7d75/pooch-1.9.0.tar.gz", sha256 = "de46729579b9857ffd3e741987a2f6d5e0e03219892c167c6578c0091fb511ed" },
+]
+
+environment = '''
+export SETUPTOOLS_SCM_PRETEND_VERSION=$version
+'''
+check = '''
+# The build is offline: leave out the tests marked `network`, and those that need the pytest-httpserver and
+# pytest-localftpserver plugins (not packaged): the Zenodo API tests and the FTP availability test.
+PYTHONPATH="$PWD" python3 -m pytest -q -p no:cacheprovider -m 'not network' \
+    -k 'not TestZenodoAPISupport and not ftp' pooch
+'''
+install = '''
+python3 -m pip install --no-deps --no-build-isolation --no-index --no-compile \
+    --root "$pkgdir" --prefix /usr .
+install -Dm644 LICENSE.txt "$pkgdir/usr/share/licenses/python-pooch/LICENSE.txt"
+'''

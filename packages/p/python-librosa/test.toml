@@ -1,0 +1,17 @@
+# dktest: what python-librosa must do on an installed system (docs/dktest.md). Run with `dktest python-librosa`.
+
+[[test]]
+name = "finds the pitch of a 220 Hz tone with pyin and yin"
+run = '''
+python3 -c "
+import numpy as np, soundfile as sf, librosa
+sr = 22050
+t = np.arange(sr) / sr
+sf.write('a.wav', 0.5 * np.sin(2 * np.pi * 220.0 * t), sr)
+y, sr = librosa.load('a.wav', sr=16000)
+f0, voiced, _ = librosa.pyin(y, fmin=80, fmax=800, sr=sr)
+print(sr, round(float(np.nanmedian(f0))), bool(voiced.mean() > 0.8))
+print(round(float(np.median(librosa.yin(y, fmin=80, fmax=800, sr=sr)))))
+"
+'''
+expect = "16000 220 True\n220"

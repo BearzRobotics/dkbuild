@@ -463,7 +463,7 @@ redistribution grant.
 | python-praat-parselmouth | Praat in Python | — | GPL-3.0-or-later | — | in tree | none |
 | praat-vocal-toolkit | Praat plugin: voice effects, pitch and formant change, syllable nuclei, voice reports | https://www.praatvocaltoolkit.com/ | no licence file: "free and can be used for any purpose" | one unversioned zip (files dated 2026-02-18, 2.9 MB) | decision: unversioned, informal licence | none |
 | sppas | SPPAS automatic annotation: alignment, syllables, Momel/INTSINT intonation | https://sppas.org/ | GPL-3.0-or-later | 5.2 2026-12-17 (91.5 MB) | to write (Python; wxPython GUI) | julius (for alignment) |
-| voicelab | voice-analysis GUI built on parselmouth | https://github.com/Voice-Lab/VoiceLab | MIT | v2.0.0 2023-06-15 | to write, blocked: pins Python ≤3.11.10 and llvmlite 0.42 | python-librosa, python-numba, python-llvmlite, python-seaborn, python-qdarkstyle, python-soundfile |
+| voicelab | voice-analysis GUI built on parselmouth | https://github.com/Voice-Lab/VoiceLab | MIT | v2.0.0 2023-06-15 | to write, blocked: pins Python ≤3.11.3 and llvmlite 0.42 | python-librosa, python-numba, python-llvmlite, python-seaborn, python-qdarkstyle, python-soundfile |
 | prosodypro | Yi Xu's prosody-analysis script | https://www.homepages.ucl.ac.uk/~uclyyix/ProsodyPro/ | all rights reserved | 5.8.0 2026-10-14 | not packageable: no licence | — |
 | praat-momel-intsint, easyalign | intonation and alignment plugins | no official download found | unknown | — | not packageable: no source or licence found (Momel/INTSINT is in SPPAS) | — |
 | voicesauce | UCLA voice-quality analysis | https://phonetics.ucla.edu/voicesauce | — | — | not packageable: MATLAB | — |

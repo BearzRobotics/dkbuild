@@ -1,0 +1,28 @@
+# dktest: what python-numba must do on an installed system (docs/dktest.md). Run with `dktest python-numba`.
+
+[[test]]
+name = "compiles a loop with @njit and a parallel sum with prange"
+run = '''
+python3 -c "
+import numpy as np
+from numba import njit, prange
+
+@njit
+def total(a):
+    t = 0.0
+    for x in a:
+        t += x
+    return t
+
+@njit(parallel=True)
+def ptotal(a):
+    t = 0.0
+    for i in prange(a.shape[0]):
+        t += a[i]
+    return t
+
+a = np.arange(1000.0)
+print(total(a), ptotal(a), total.signatures)
+"
+'''
+expect = "499500.0 499500.0 [(Array(float64, 1, 'C', False, aligned=True),)]"

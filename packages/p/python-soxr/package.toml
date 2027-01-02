@@ -1,0 +1,37 @@
+# cf. NOTES.md
+name = "python-soxr"
+version = "1.2.0"
+release = 1
+summary = "High quality sample-rate conversion for Python (libsoxr binding)"
+license = "LGPL-2.1-or-later"
+homepage = "https://github.com/dofuuz/python-soxr"
+hostdeps = ["python", "python-scikit-build-core", "python-nanobind", "python-setuptools-scm", "cmake", "ninja"]
+builddeps = ["python-devel", "soxr-devel"]
+checkdeps = ["python-pytest", "python-numpy"]
+rundeps = ["python", "python-numpy", "soxr"]
+
+source = [
+    { url = "https://files.pythonhosted.org/packages/e4/a7/cd99c520343c2e080704912d1cf3c94afcbc4ff1e7c6f3360b9a0d272641/soxr-1.2.0.tar.gz", sha256 = "e48aa895fe907029c83b0c3b3e711514d99fc70caf5cb30e85f932b797fefeef" },
+]
+
+environment = '''
+export SETUPTOOLS_SCM_PRETEND_VERSION=$version
+'''
+build = '''
+# USE_SYSTEM_LIBSOXR: link the system libsoxr instead of building the copy in libsoxr/ into the module.
+python3 -m pip wheel --no-deps --no-build-isolation --no-index -v -w dist \
+    -Ccmake.define.USE_SYSTEM_LIBSOXR=ON .
+'''
+check = '''
+rm -rf testroot
+python3 -m pip install --no-deps --no-index --no-compile --root "$PWD/testroot" --prefix /usr dist/*.whl
+# From testroot, so that src/soxr (without the extension) is not on the path.
+cd testroot || exit 1
+PYTHONPATH="$(echo "$PWD"/usr/lib/python3*/site-packages)" python3 -m pytest -q -p no:cacheprovider ../tests
+'''
+install = '''
+python3 -m pip install --no-deps --no-index --no-compile --root "$pkgdir" --prefix /usr dist/*.whl
+# the extension must use the system library, not a bundled copy
+test -n "$(llvm-readelf -d "$pkgdir"/usr/lib/python3*/site-packages/soxr/soxr_ext*.so | grep 'NEEDED.*libsoxr\.so')"
+install -Dm644 LICENSE.txt "$pkgdir/usr/share/licenses/python-soxr/LICENSE.txt"
+'''

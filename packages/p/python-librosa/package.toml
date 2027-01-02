@@ -1,0 +1,30 @@
+# cf. NOTES.md
+name = "python-librosa"
+version = "1.1.0"
+release = 1
+summary = "Audio and music analysis in Python"
+license = "ISC"
+homepage = "https://librosa.org"
+hostdeps = ["python", "python-setuptools", "python-wheel"]
+checkdeps = ["python-pytest", "python-numba", "python-numpy", "python-scipy", "python-scikit-learn", "python-joblib", "python-decorator", "python-soundfile", "python-pooch", "python-soxr", "python-lazy-loader", "python-msgpack"]
+# matplotlib is upstream's `display` extra: librosa.display (spectrogram and waveform plots) needs it
+rundeps = ["python", "python-numba", "python-numpy", "python-scipy", "python-scikit-learn", "python-joblib", "python-decorator", "python-soundfile", "python-pooch", "python-soxr", "python-lazy-loader", "python-msgpack", "python-matplotlib"]
+
+source = [
+    { url = "https://files.pythonhosted.org/packages/81/b0/53c73163652e6271f69168a7d13bf65047785695ff16d1e7a7d3472498ee/librosa-1.1.0.tar.gz", sha256 = "2a5139cabd5b33bff3dcc992a6a34a73cfdb0ff46c3ea95856c9734d6a191897" },
+]
+
+check = '''
+# Most of upstream's tests read audio files from a separate data repository (tests/data, not in the sdist) or
+# librosa's example files, which pooch downloads, and many use fixtures (rng) from a conftest.py the sdist lacks.
+# These seven modules need none of that (about 2800 tests). `-o addopts=` drops pyproject.toml's `--mpl` options,
+# which need the pytest-mpl plugin (only the display tests use it).
+PYTHONPATH="$PWD" python3 -m pytest -q -p no:cacheprovider -o addopts= \
+    tests/test_convert.py tests/test_notation.py tests/test_intervals.py tests/test_beat.py \
+    tests/test_filters.py tests/test_exceptions.py tests/test_failures.py
+'''
+install = '''
+python3 -m pip install --no-deps --no-build-isolation --no-index --no-compile \
+    --root "$pkgdir" --prefix /usr .
+install -Dm644 LICENSE.md "$pkgdir/usr/share/licenses/python-librosa/LICENSE.md"
+'''

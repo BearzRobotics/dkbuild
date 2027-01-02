@@ -1,0 +1,46 @@
+# cf. NOTES.md
+name = "python-llvmlite"
+version = "0.50.0"
+release = 1
+summary = "Lightweight LLVM binding for writing JIT compilers (used by Numba)"
+license = "BSD-2-Clause AND Apache-2.0 WITH LLVM-exception"
+homepage = "https://llvmlite.readthedocs.io"
+hostdeps = ["python", "python-setuptools", "python-wheel", "cmake", "make"]
+# llvm22: llvmlite 0.50 builds only against LLVM 22 (ffi/CMakeLists.txt); its static libraries are linked into
+# libllvmlite.so, so llvm22 is needed to build, not to run.
+builddeps = ["python-devel", "llvm22", "zlib-ng-compat-devel", "zstd-devel"]
+checkdeps = ["python-pytest"]
+rundeps = ["python"]
+
+source = [
+    { url = "https://files.pythonhosted.org/packages/11/c5/907cec40688a34eb489cded74d555e1ee4af8cf49d83e03dba2c2d4cfe27/llvmlite-0.50.0.tar.gz", sha256 = "f2a2cd6ec9ffcc1b7147dea0d7a49efebf17a2b434e0c2844fe175999d571eb4" },
+]
+
+environment = '''
+# ffi/build.py hands CMAKE_ARGS to cmake: find LLVM 22's CMake package in its private prefix.
+export CMAKE_ARGS="-DLLVM_DIR=/usr/lib/llvm22/lib/cmake/llvm"
+# build.py runs `cmake --build --parallel` without a number, which make takes as no limit.
+export CMAKE_BUILD_PARALLEL_LEVEL=$jobs
+'''
+build = '''
+python3 -m pip wheel --no-deps --no-build-isolation --no-index -v -w dist .
+'''
+check = '''
+rm -rf testroot
+python3 -m pip install --no-deps --no-index --no-compile --root "$PWD/testroot" --prefix /usr dist/*.whl
+# Run from testroot so that the source tree's llvmlite/ (without the library) is not the one imported.
+# test_libm loads ctypes.util.find_library("m"), which is None on musl (libm is part of libc, and there is
+# no ldconfig cache): it passes None on and fails in the test itself, not in llvmlite.
+cd testroot || exit 1
+PYTHONPATH="$(echo "$PWD"/usr/lib/python3*/site-packages)" \
+    python3 -m pytest -q -p no:cacheprovider --pyargs llvmlite.tests -k 'not test_libm'
+'''
+install = '''
+python3 -m pip install --no-deps --no-index --no-compile --root "$pkgdir" --prefix /usr dist/*.whl
+# LLVM is linked in statically (LLVMLITE_SHARED off, the default): nothing of llvm22 is needed at run time.
+so=$(echo "$pkgdir"/usr/lib/python3*/site-packages/llvmlite/binding/libllvmlite.so)
+test -f "$so"
+test -z "$(llvm-readelf -d "$so" | grep 'NEEDED.*LLVM')"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/python-llvmlite/LICENSE"
+install -Dm644 LICENSE.thirdparty "$pkgdir/usr/share/licenses/python-llvmlite/LICENSE.thirdparty"
+'''
