@@ -66,3 +66,4 @@ and `org.audacityteam.Audacity3`.
 ## History (newest first)
 
 - 1.3.0 r1 (2027-01-02, the user: every plugin for the audio apps): written. Not built.
+- 2027-01-02, the maintainer: ship it with the Stargate 323 EPROM tables, as Arch does.
