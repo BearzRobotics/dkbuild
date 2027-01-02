@@ -634,7 +634,9 @@ const dep_prologue =
     \\
 ;
 const dep_unpack =
-    \\tar -xf '{2s}' -C "$t/src"
+    \\# a zip (OneTrick's sources exist only as .zip) with unzip, as the build does; the cache file has no
+    \\# extension, so its content decides
+    \\if unzip -tq '{2s}' >/dev/null 2>&1; then unzip -q '{2s}' -d "$t/src"; else tar -xf '{2s}' -C "$t/src"; fi
     \\# one top directory, or else (the archive has none: Helix's source release) the extraction directory itself
     \\set -- "$t"/src/*
     \\if [ $# -eq 1 ] && [ -d "$1" ]; then top="$1"; else top="$t/src"; fi
