@@ -1,0 +1,33 @@
+# dktest: what audacity3 must do on an installed system (docs/dktest.md). Run with `dktest audacity3`.
+# Audacity 3 is a wxGTK window: there is no command that works without a display, and its effects run only inside a
+# project. GTK's Broadway backend is a display that needs no screen: broadwayd (gtk+3) serves it, and the program
+# starts far enough on it to answer --version. The other test checks what sets it apart from Audacity 4: its own names
+# (it is installed beside it) and the plugin hosts and modules Audacity 4 does not have.
+
+[[test]]
+name = "starts on a headless GTK display and knows its version"
+run = '''
+broadwayd :9 > broadway.log 2>&1 &
+b=$!
+sleep 2
+GDK_BACKEND=broadway BROADWAY_DISPLAY=:9 audacity3 --version > out 2>&1
+kill $b
+grep -o 'Audacity v[0-9.]*' out || { cat out broadway.log; exit 1; }
+'''
+expect = "Audacity v3.7.9"
+needs = ["gtk+3"]
+timeout = 60
+
+[[test]]
+name = "its own names beside Audacity 4, with the LADSPA, VST, LV2 and script hosts"
+run = '''
+for p in /usr/lib/audacity3/lib-ladspa.so /usr/lib/audacity3/lib-lv2.so /usr/lib/audacity3/lib-vst.so /usr/lib/audacity3/lib-vst3.so \
+        /usr/lib/audacity3/modules/mod-script-pipe.so /usr/lib/audacity3/modules/mod-ffmpeg.so /usr/share/audacity3/nyquist/init.lsp \
+        /usr/share/metainfo/org.audacityteam.Audacity3.metainfo.xml /usr/share/icons/hicolor/scalable/apps/audacity3.svg; do
+    test -e "$p" || echo "missing $p"
+done
+grep -x -e 'Name=Audacity 3' -e 'Exec=env GDK_BACKEND=x11 UBUNTU_MENUPROXY=0 audacity3 %F' /usr/share/applications/org.audacityteam.Audacity3.desktop
+'''
+expect = '''
+Name=Audacity 3
+Exec=env GDK_BACKEND=x11 UBUNTU_MENUPROXY=0 audacity3 %F'''

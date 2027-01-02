@@ -1,0 +1,172 @@
+# cf. NOTES.md
+name = "audacity3"
+version = "3.7.9"
+release = 1
+summary = "Audio editor and recorder, the 3.x series (Vamp, LADSPA, macros, MIDI tracks), beside Audacity 4"
+license = "GPL-3.0-only AND CC-BY-3.0"
+homepage = "https://www.audacityteam.org"
+hostdeps = ["cmake", "ninja", "pkgconf", "gettext"]
+builddeps = ["wxwidgets-devel", "gtk+3-devel", "libx11-devel", "alsa-lib-devel", "linux-headers", "portaudio-devel", "portmidi-devel", "libsndfile-devel", "soxr-devel", "lame-devel", "mpg123-devel", "libid3tag-devel", "wavpack-devel", "libogg-devel", "flac-devel", "opus-devel", "opusfile-devel", "libvorbis-devel", "twolame-devel", "soundtouch-devel", "vamp-plugin-sdk-devel", "lilv-devel", "suil-devel", "lv2", "serd-devel", "sord-devel", "sratom-devel", "zix-devel", "sqlite-devel", "libexpat-devel", "zlib-ng-compat-devel", "libpng-devel", "libjpeg-turbo-devel", "rapidjson", "util-linux-devel"]
+# FFmpeg is opened with dlopen (libavformat.so.55 to .63), which the library scan does not see
+rundeps = ["ffmpeg-libs"]
+options = ["!check", "jobs:12"]
+
+source = [
+    { url = "https://github.com/audacity/audacity/archive/refs/tags/Audacity-3.7.9.tar.gz", sha256 = "cd19ac5e252d5b3e96cab204ed0b4890cadb5d19d28b26833990e20fa8b33c63" },
+    # VST3 hosting: the VST3 SDK v3.7.12_build_20 (GPL-3.0 or Steinberg's licence), the version Audacity 4 builds
+    # too. The tag archive has its submodules empty; these four are the commits the tag pins (the first three are
+    # the same files as in the audacity recipe).
+    { url = "https://github.com/steinbergmedia/vst3sdk/archive/refs/tags/v3.7.12_build_20.tar.gz", sha256 = "1cafc2665f6e77c29303f7d11fd95af328f915bdd683a4e13058b8fca720d15f" },
+    { url = "https://github.com/steinbergmedia/vst3_base/archive/f0998e7b8424b32ba275cf4218aa56beef29821c.tar.gz", sha256 = "5460f4d09bc65fbbc23315c6900dda33eb96a7a3f1720d1d7387592a69bc24ef", unpack = false, name = "f0998e7b8424b32ba275cf4218aa56beef29821c.tar.gz" },
+    { url = "https://github.com/steinbergmedia/vst3_pluginterfaces/archive/151ecde4d6ee1c457dcce848342b162461944fe6.tar.gz", sha256 = "e7bb5dc1701c2c136d0902d458533ef0fa9cf720c088f176659d017780ffda3a", unpack = false, name = "151ecde4d6ee1c457dcce848342b162461944fe6.tar.gz" },
+    { url = "https://github.com/steinbergmedia/vst3_public_sdk/archive/3fce096d6ee575479753f1aab23033d2e2ffdc6e.tar.gz", sha256 = "2915be92fa70eda43b99ee492957b9334ae7cc6156f26f25bda952fc34248408", unpack = false, name = "3fce096d6ee575479753f1aab23033d2e2ffdc6e.tar.gz" },
+    { url = "https://codeload.github.com/steinbergmedia/vst3_cmake/tar.gz/2022b265cdbcd90b37294d3fb397f9766dbe4c06", sha256 = "d8bddb3d87d66b5078e803d271ef82ba51bc74f941e0ca8256e7145950db409e", unpack = false, name = "vst3_cmake-2022b265cdbcd90b37294d3fb397f9766dbe4c06.tar.gz" },
+    # the manual for Help > Manual without a network (upstream's build downloads it only with audacity_package_manual)
+    { url = "https://github.com/audacity/audacity-manual/releases/download/v3.7.9/audacity-manual-3.7.9.tar.gz", sha256 = "890a416172ddf6e34e6b2b49b062be3130202a4d5ad359c95d6d271118c5fb89", unpack = false, name = "audacity-manual-3.7.9.tar.gz" },
+]
+
+setup = '''
+# The VST3 SDK as a git checkout of the tag would have it: the submodules in the tag tree's (empty) directories.
+v=/build/vst3sdk-3.7.12_build_20
+for d in base cmake pluginterfaces public.sdk; do
+    mkdir -p "$v/$d"
+done
+tar -xzf /build/sources/f0998e7b8424b32ba275cf4218aa56beef29821c.tar.gz --no-same-owner --strip-components=1 -C "$v/base"
+tar -xzf /build/sources/vst3_cmake-2022b265cdbcd90b37294d3fb397f9766dbe4c06.tar.gz --no-same-owner --strip-components=1 -C "$v/cmake"
+tar -xzf /build/sources/151ecde4d6ee1c457dcce848342b162461944fe6.tar.gz --no-same-owner --strip-components=1 -C "$v/pluginterfaces"
+tar -xzf /build/sources/3fce096d6ee575479753f1aab23033d2e2ffdc6e.tar.gz --no-same-owner --strip-components=1 -C "$v/public.sdk"
+test -f "$v/cmake/modules/SMTG_VST3_SDK.cmake"
+test -f "$v/public.sdk/source/vst/hosting/module_linux.cpp"
+# libc++ has std::filesystem in libc++ itself; there is no libstdc++fs to link (libstdc++ before GCC 9 needed it).
+# The SDK adds it to every target on Linux.
+f="$v/cmake/modules/SMTG_PlatformToolset.cmake"
+sed -i 's/^\( *\)link_libraries(stdc++fs pthread dl)$/\1link_libraries(pthread dl)/' "$f"
+grep -q '^ *link_libraries(pthread dl)$' "$f"
+test -z "$(grep 'stdc++fs' "$f")"
+# Audacity's Findvst3sdk.cmake configures and builds the SDK found here while Audacity configures
+export VST3_SDK_DIR="$v"
+
+# Installed beside Audacity 4 (the audacity package), which owns /usr/bin/audacity, /usr/share/audacity and the
+# id org.audacityteam.Audacity. AUDACITY_NAME is upstream's switch for "installed under a name other than audacity"
+# (src/audacity_config.h.in): the program's file name, the desktop file's Exec and Icon, /usr/share/<name> and
+# /usr/share/doc/<name> in the search path, and the XDG directories in ~ (~/.config/audacity3, ~/.local/share/audacity3,
+# ~/.cache/audacity3; upstream's and Audacity 4's are .../audacity). The library and data directories are fixed strings
+# beside it: lib/audacity3 (libraries, modules, the RPATH) and share/audacity3 (Nyquist, plug-ins).
+sed -i -e 's|^   set( AUDACITY_NAME "audacity" )$|   set( AUDACITY_NAME "audacity3" )|' \
+    -e 's|^set( _PKGLIB "${_LIBDIR}/audacity" )$|set( _PKGLIB "${_LIBDIR}/audacity3" )|' \
+    -e 's|^set( _PKGDATA "${_DATADIR}/audacity/" )$|set( _PKGDATA "${_DATADIR}/audacity3/" )|' CMakeLists.txt
+grep -q '^   set( AUDACITY_NAME "audacity3" )$' CMakeLists.txt
+grep -q '^set( _PKGLIB "${_LIBDIR}/audacity3" )$' CMakeLists.txt
+grep -q '^set( _PKGDATA "${_DATADIR}/audacity3/" )$' CMakeLists.txt
+# At run time the modules (FileNames::ModulesDir), the resources and the manual are found from wxStandardPaths'
+# <prefix>/lib/Audacity and <prefix>/share/Audacity, whose last component this function lowers to "audacity": make it
+# the installed name, so that they are lib/audacity3/modules and share/audacity3/help/manual.
+f=libraries/lib-files/FileNames.cpp
+sed -i 's|^      dir = dir.Left( nChars ) + "audacity";$|      dir = dir.Left( nChars ) + AUDACITY_NAME;|' $f
+grep -q '^      dir = dir.Left( nChars ) + AUDACITY_NAME;$' $f
+# LV2 plugin windows: Audacity sets SUIL_MODULE_DIR to PKGLIBDIR, which its CMake never defines (src/CMakeLists.txt
+# copies an unset ${_PKGLIBDIR}), so the variable is set to "" and suil looks for /libsuil_x11_in_gtk3.so instead of
+# its own module directory: plugins with X11 interfaces open no window. The system's suil knows its modules.
+f=libraries/lib-lv2/LoadLV2.cpp
+grep -q 'set( PKGLIBDIR "${_PKGLIBDIR}" )' src/CMakeLists.txt
+test -z "$(grep -rn '_PKGLIBDIR' CMakeLists.txt cmake-proxies/cmake-modules)"
+sed -i '/^   wxSetEnv(wxT("SUIL_MODULE_DIR"), wxT(PKGLIBDIR));$/d' $f
+test -z "$(grep 'SUIL_MODULE_DIR' $f)"
+
+# libc++ does not include <algorithm>, <vector>, <memory> and the like on the way, as libstdc++ does; the audacity
+# recipe (Audacity 4, whose au3 part is this code) needed one header after another. Include the common ones in every
+# C++ file instead (the VST3 SDK and the bundled sbsms and portsmf too).
+for h in algorithm array atomic cassert chrono cmath cstdint cstdio cstdlib cstring deque exception functional iterator limits list map memory mutex \
+        numeric optional set sstream stdexcept string thread type_traits unordered_map unordered_set utility vector; do
+    CXXFLAGS="$CXXFLAGS -include $h"
+done
+export CXXFLAGS
+
+# conan off and every library from the system (obey_system_dependencies: a missing one stops the configure instead of
+# falling back to the bundled copy), except sbsms and portsmf, which are not packaged (built from lib-src, static) and
+# pffft (always bundled). Networking, the update check, audio.com and crash reports are off; Vamp, LADSPA, LV2, VST2
+# and VST3 hosting, MIDI (PortMidi), Nyquist, FFmpeg (loaded at run time) and the modules, mod-script-pipe among them
+# (disabled until the user enables it in Preferences > Modules, as upstream), are upstream's defaults, named here.
+%cmake \
+    -Daudacity_conan_enabled=Off \
+    -Daudacity_lib_preference=system \
+    -Daudacity_obey_system_dependencies=On \
+    -Daudacity_use_sbsms=local \
+    -Daudacity_use_portsmf=local \
+    -Daudacity_has_networking=Off \
+    -Daudacity_has_updates_check=Off \
+    -Daudacity_has_audiocom_upload=Off \
+    -Daudacity_has_url_schemes_support=Off \
+    -Daudacity_has_crashreports=Off \
+    -Daudacity_has_sentry_reporting=Off \
+    -Daudacity_has_tests=Off \
+    -Daudacity_has_vst3=On \
+    -Daudacity_use_vst=On \
+    -Daudacity_use_ladspa=On \
+    -Daudacity_use_vamp=system \
+    -Daudacity_use_lv2=system \
+    -Daudacity_use_midi=system \
+    -Daudacity_use_ffmpeg=loaded
+'''
+build = '''
+# -k 0: compile everything that can be compiled, so that one failed build shows every file that still needs a fix
+%cmake_build -- -k 0
+'''
+install = '''
+%cmake_install
+src=$PWD
+cd "$pkgdir/usr/share" || exit 1
+# the names Audacity 4 also uses: desktop file, metainfo id, icons, man page, MIME package
+mv applications/audacity.desktop applications/org.audacityteam.Audacity3.desktop
+f=applications/org.audacityteam.Audacity3.desktop
+sed -i 's/^Name=Audacity$/Name=Audacity 3/' $f
+grep -qx 'Name=Audacity 3' $f
+grep -qx 'Icon=audacity3' $f
+grep -qx 'Exec=env GDK_BACKEND=x11 UBUNTU_MENUPROXY=0 audacity3 %F' $f
+# Search words for the software centre (dkde matches desktop Keywords, dkde issue #4): what the 3.x series has and
+# Audacity 4 has not.
+sed -i -e '/^Keywords=/s/[^;]$/&;/' -e '/^Keywords=/s/$/recorder;podcast;voice;singing;Audacity 3;Vamp;LADSPA;macros;MIDI;/' $f
+grep -q '^Keywords=.*recorder;podcast;voice;singing;Audacity 3;Vamp;LADSPA;macros;MIDI;$' $f
+mv metainfo/audacity.appdata.xml metainfo/org.audacityteam.Audacity3.metainfo.xml
+f=metainfo/org.audacityteam.Audacity3.metainfo.xml
+sed -i -e 's|<id>org.audacityteam.Audacity</id>|<id>org.audacityteam.Audacity3</id>|' \
+    -e 's|<launchable type="desktop-id">audacity.desktop</launchable>|<launchable type="desktop-id">org.audacityteam.Audacity3.desktop</launchable>|' \
+    -e 's|<name>Audacity</name>|<name>Audacity 3</name>|' $f
+grep -q '<id>org.audacityteam.Audacity3</id>' $f
+grep -q '<launchable type="desktop-id">org.audacityteam.Audacity3.desktop</launchable>' $f
+grep -q '<name>Audacity 3</name>' $f
+# upstream puts the PNGs in hicolor/<size>/ without apps/; the icon theme looks in apps/
+mv icons/hicolor/scalable/apps/audacity.svg icons/hicolor/scalable/apps/audacity3.svg
+for s in 16x16 22x22 24x24 32x32 48x48; do
+    install -Dm644 icons/hicolor/$s/audacity.png icons/hicolor/$s/apps/audacity3.png
+    rm icons/hicolor/$s/audacity.png
+done
+test -z "$(find icons -name 'audacity.*')"
+mv pixmaps/audacity.xpm pixmaps/audacity3.xpm
+mv pixmaps/audacity16.xpm pixmaps/audacity3-16.xpm
+mv pixmaps/audacity32.xpm pixmaps/audacity3-32.xpm
+# the MIME types (.aup3, .aup) are the same as Audacity 4's audacity.xml; under its own name so that either package works alone
+mv mime/packages/audacity.xml mime/packages/audacity3.xml
+mv man/man1/audacity.1 man/man1/audacity3.1
+sed -i -e 's/^\.TH audacity 1$/.TH audacity3 1/' -e 's/^audacity \\- audio editor$/audacity3 \\- audio editor (3.x series)/' \
+    -e 's/^\.B audacity$/.B audacity3/' man/man1/audacity3.1
+grep -qx '.TH audacity3 1' man/man1/audacity3.1
+grep -qx '.B audacity3' man/man1/audacity3.1
+grep -q '^audacity3 \\- audio editor (3.x series)$' man/man1/audacity3.1
+# Help > Manual, offline
+tar -xzf /build/sources/audacity-manual-3.7.9.tar.gz --no-same-owner -C audacity3
+test -f audacity3/help/manual/index.html
+# nothing left under the names Audacity 4 installs
+test ! -e "$pkgdir/usr/bin/audacity"
+test ! -e "$pkgdir/usr/lib/audacity"
+test ! -e audacity
+test -d audacity3/nyquist && test -d audacity3/plug-ins
+test -f "$pkgdir/usr/lib/audacity3/modules/mod-script-pipe.so"
+cd "$src" || exit 1
+install -Dm644 LICENSE.txt "$pkgdir/usr/share/licenses/audacity3/LICENSE.txt"
+install -Dm644 /build/vst3sdk-3.7.12_build_20/LICENSE.txt "$pkgdir/usr/share/licenses/audacity3/VST3-SDK-LICENSE.txt"
+'''
+
+[subpackages.manual]
+summary = "Audacity 3 manual (HTML, for Help > Manual without a network)"
+paths = ["/usr/share/audacity3/help"]
