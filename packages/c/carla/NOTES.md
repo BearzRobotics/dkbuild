@@ -55,6 +55,18 @@ patchbay and JACK single/multi entries are NoDisplay. Added for the software cen
 Keywords=plugins;host;lv2;vst;rack; and carla-control.desktop Keywords=plugins;host;osc;remote;. The AppStream file
 (studio.kx.carla.appdata.xml) is moved from share/appdata to share/metainfo.
 
+## Snapshot (opted in)
+
+Since 2027-01-01 a git commit of Carla's main branch, not a release, opted in by the maintainer ("opt Carla into a
+snapshot so Zrythm builds"): Zrythm 1.0.0 requires carla-host-plugin >= 2.6.0 and calls carla_plugin_discovery_start,
+which only the main branch ("2.6.0-alpha1") has; the last release is 2.5.10. Commit 948991d7 (2024-04-21) is the one
+Nixpkgs builds Zrythm 1.0.0 against (pkgs/by-name/zr/zrythm, "carla-unstable"); main has moved on (97a9e074,
+2026-03-19, 94 commits later) but that is untested with Zrythm. Go back to a release when 2.6.0 is out. The commit
+has no bundled JUCE and guards water's stat64 with __GLIBC__, so neither stat64 edit is needed; the frontend is still PyQt5. LMMS's
+carla-export patch still applies (CARLA_API_EXPORT).
+
 ## History (newest first)
 
+- 2.6.0_alpha1_git20240421 r1 (2027-01-01, the maintainer: snapshot for Zrythm, opted in): 2.5.10 -> commit
+  948991d7. Not built.
 - 2.5.10 r1 (2027-01-01, the user: Carla and qpwgraph): written. Not built.

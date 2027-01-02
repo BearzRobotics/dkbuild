@@ -1,6 +1,6 @@
 # cf. NOTES.md
 name = "carla"
-version = "2.5.10"
+version = "2.6.0_alpha1_git20240421"
 release = 1
 summary = "Audio plugin host (LV2, VST2, VST3, CLAP, LADSPA, DSSI, SF2/SFZ) for JACK and PipeWire"
 license = "GPL-2.0-or-later AND GPL-3.0-or-later AND GPL-3.0-only AND ISC AND MIT AND Apache-2.0"
@@ -14,7 +14,10 @@ rundeps = ["python", "python-pyqt5", "python-pyliblo3", "python-rdflib", "pipewi
 options = ["!check"]
 
 source = [
-    { url = "https://github.com/falkTX/Carla/archive/refs/tags/v2.5.10.tar.gz", sha256 = "ae2835b12081f7271a6b0b25d34b87d36b022c40370028ca4a10f90fcedfa661" },
+    # A git commit of the main branch ("2.6.0-alpha1"), not a release: opted in by the maintainer (2027-01-01) so that
+    # Zrythm 1.0.0 builds (it needs Carla >= 2.6.0 and carla_plugin_discovery_start, which no release has). The
+    # commit Nixpkgs builds Zrythm 1.0.0 against (cf. NOTES.md).
+    { url = "https://github.com/falkTX/Carla/archive/948991d7b5104280c03960925908e589c77b169a.tar.gz", sha256 = "569d88b56ed9503237053e374f2af3940855704c7fc0fdc89c72e60bfde3b6fe" },
 ]
 
 environment = '''
@@ -26,16 +29,11 @@ setup = '''
 # and never emits STB_GNU_UNIQUE symbols, so there is nothing to switch off.
 sed -i 's/^BASE_FLAGS += -fno-gnu-unique$/# BASE_FLAGS += -fno-gnu-unique (GCC only)/' source/Makefile.mk
 grep -q '^# BASE_FLAGS += -fno-gnu-unique (GCC only)$' source/Makefile.mk
-# struct stat64 is glibc's large-file name; musl's stat is 64-bit already and has stat64 only with _LARGEFILE64_SOURCE.
-# water (always built) and juce_core (built for VST3 hosting) use it on every Linux: use plain stat (Alpine's patch).
-sed -i -e 's/^    typedef struct stat64 water_statStruct;$/    typedef struct stat water_statStruct;/' \
-    -e 's/^    #define WATER_STAT    stat64$/    #define WATER_STAT    stat/' source/modules/water/files/File.cpp
-grep -q '^    typedef struct stat water_statStruct;$' source/modules/water/files/File.cpp
-test -z "$(grep 'stat64' source/modules/water/files/File.cpp)"
-sed -i -e 's/^    using juce_statStruct = struct stat64;$/    using juce_statStruct = struct stat;/' \
-    -e 's/^    #define JUCE_STAT  stat64$/    #define JUCE_STAT  stat/' source/modules/juce_core/native/juce_posix_SharedCode.h
-grep -q '^    using juce_statStruct = struct stat;$' source/modules/juce_core/native/juce_posix_SharedCode.h
-test -z "$(grep 'stat64' source/modules/juce_core/native/juce_posix_SharedCode.h)"
+# struct stat64 is glibc's large-file name (musl has it only with _LARGEFILE64_SOURCE). This commit uses it only
+# under __GLIBC__ and plain stat otherwise (2.5.10 needed Alpine's patch): nothing to change. The file has CRLF ends.
+grep -q '^    typedef struct stat   water_statStruct;' source/modules/water/files/File.cpp
+# the API Zrythm needs
+grep -q 'carla_plugin_discovery_start' source/backend/CarlaUtils.h
 # the build log says which optional parts were found
 make features PREFIX=/usr
 '''
