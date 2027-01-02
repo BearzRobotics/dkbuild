@@ -1,0 +1,32 @@
+# cf. NOTES.md
+name = "sfz-vsco2-ce"
+version = "1.1.0"
+release = 1
+summary = "VSCO 2 Community Edition: sampled chamber orchestra (SFZ instruments with WAV samples, for sfizz and liquidsfz)"
+license = "CC0-1.0"
+homepage = "https://github.com/sgossner/VSCO-2-CE"
+# data only
+options = ["!check", "!strip"]
+
+source = [
+    { url = "https://github.com/sgossner/VSCO-2-CE/archive/refs/tags/1.1.0.tar.gz", sha256 = "ac577fd3bc9171560087c8182ef6072f11ae0b63b3c3af9a5f752b91e26d3b96" },
+]
+
+install = '''
+# the build starts in the tag archive's top directory, VSCO-2-CE-1.1.0; the licence as recorded in NOTES.md
+grep -q '^CC0 1.0 Universal' LICENSE
+# one directory for the library under /usr/share/sfz, as sfz-cowsynth; upstream's layout is kept: each .sfz at
+# the top sets default_path to its sample folder (Strings\Harp\ and so on). The .ariax ensembles are left out
+# (cf. NOTES.md). mv, not cp: 3.2 GB
+d="$pkgdir/usr/share/sfz/vsco2-ce"
+mkdir -p "$d"
+mv ./*.sfz Brass Keys Percussion Strings Woodwinds "Miscellania Raw" "VSCO 1 Percussion" "$d/"
+find "$d" -type d -exec chmod 755 {} +
+find "$d" -type f -exec chmod 644 {} +
+test "$(find "$d" -maxdepth 1 -name '*.sfz' | wc -l)" = 75
+test "$(find "$d" -name '*.wav' | wc -l)" = 3168
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$name/LICENSE"
+install -Dm644 -t "$pkgdir/usr/share/doc/$name" README.md Readme.txt "How To Install.txt"
+install -Dm644 "$pkgfiles/org.fenriros.sfz.VSCO2CE.metainfo.xml" \
+    "$pkgdir/usr/share/metainfo/org.fenriros.sfz.VSCO2CE.metainfo.xml"
+'''

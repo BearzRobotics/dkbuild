@@ -1,0 +1,32 @@
+# cf. NOTES.md
+name = "sfz-virtuosity-drums"
+version = "0.925"
+release = 1
+summary = "Virtuosity Drums: multi-microphone sampled drum kit and percussion (SFZ instruments, for sfizz)"
+license = "CC0-1.0"
+homepage = "https://github.com/sfzinstruments/virtuosity_drums"
+# data only
+options = ["!check", "!strip"]
+
+source = [
+    { url = "https://github.com/sfzinstruments/virtuosity_drums/releases/download/v0.925/Virtuosity_Drums_v0.925.zip", sha256 = "c6c5d0fe11a394e94be3146a950c3377ec102cb57d189d5a23cec26183d1963a" },
+]
+
+install = '''
+# the zip has no top directory, so the build starts in /build with its entries; the licence as recorded in NOTES.md
+grep -q '^CC0 1.0 Universal' LICENSE
+# one directory per instrument under /usr/share/sfz, as sfz-cowsynth; upstream's layout is kept: the programs in
+# Programs/ name their samples as ../Samples/... mv, not cp: 1.3 GB
+d="$pkgdir/usr/share/sfz/virtuosity-drums"
+mkdir -p "$d"
+mv Programs Samples GUI "Virtuosity Drums.bank.xml" "$d/"
+# the zip's entries carry DOS attributes, not modes
+find "$d" -type d -exec chmod 755 {} +
+find "$d" -type f -exec chmod 644 {} +
+test "$(find "$d/Programs" -maxdepth 1 -name '*.sfz' | wc -l)" = 8
+test "$(find "$d/Samples" -name '*.flac' -o -name '*.wav' | wc -l)" = 4858
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$name/LICENSE"
+install -Dm644 -t "$pkgdir/usr/share/doc/$name" VirtuosityDrumsManual.pdf VirtuosityDrums_Keymap.pdf notes.txt
+install -Dm644 "$pkgfiles/org.fenriros.sfz.VirtuosityDrums.metainfo.xml" \
+    "$pkgdir/usr/share/metainfo/org.fenriros.sfz.VirtuosityDrums.metainfo.xml"
+'''

@@ -1,0 +1,27 @@
+# dktest: what sfz-vsco2-ce must do on an installed system (docs/dktest.md). Run with `dktest sfz-vsco2-ce`.
+
+[[test]]
+name = "plays a harp note"
+# sfizz_render plays middle C (the MIDI file, written with printf) through the harp into a 16-bit WAV; silence would
+# be all zero bytes after the 44-byte header. Harp.sfz sets default_path=Strings\Harp\ (with backslashes), so this
+# also shows sfizz finds the samples through it.
+run = '''
+printf 'MThd\000\000\000\006\000\000\000\001\000\140MTrk\000\000\000\014\000\220\074\144\140\200\074\100\000\377\057\000' > c.mid
+sfizz_render --sfz /usr/share/sfz/vsco2-ce/Harp.sfz --midi c.mid --wav out.wav --use-eot
+test "$(tail -c +45 out.wav | tr -d '\000' | wc -c)" -gt 1000 && echo sound
+'''
+expect = "sound"
+needs = ["sfizz"]
+
+[[test]]
+name = "every sample the instruments name is there"
+# each .sfz (CRLF lines) sets default_path=<folder>\ on its own line and names one sample per line as sample=<file>
+run = '''
+d=/usr/share/sfz/vsco2-ce
+for f in "$d"/*.sfz; do
+    tr -d '\r' < "$f" | awk '/^default_path=/ { dp = substr($0, 14) } /^sample=/ { print dp substr($0, 8) }'
+done | tr '\134' / | sort -u > names
+while IFS= read -r f; do [ -s "$d/$f" ] || echo "$f is not there"; done < names
+echo "$(find "$d" -maxdepth 1 -name '*.sfz' | wc -l) instruments, $(wc -l < names) named, $(find "$d" -name '*.wav' | wc -l) samples"
+'''
+expect = "75 instruments, 2034 named, 3168 samples"

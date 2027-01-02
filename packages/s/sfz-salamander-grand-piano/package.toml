@@ -1,0 +1,29 @@
+# cf. NOTES.md
+name = "sfz-salamander-grand-piano"
+version = "3_p20200602"
+release = 1
+summary = "Salamander Grand Piano: sampled Yamaha C5 (SFZ instrument with FLAC samples, for sfizz and liquidsfz)"
+license = "CC-BY-3.0"
+homepage = "https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html"
+# data only
+options = ["!check", "!strip"]
+
+source = [
+    { url = "https://freepats.zenvoid.org/Piano/SalamanderGrandPiano/SalamanderGrandPiano-SFZ+FLAC-V3+20200602.tar.gz", sha256 = "b7760e168494cf095344e217b0af013fc449ad033abbbdf1c65211cf11dc038b" },
+]
+
+install = '''
+# the readme carries the licence (CC-BY-3.0) and the attribution (Alexander Holm)
+grep -q 'Creative Commons Attribution 3.0' readme.txt
+grep -q 'http://creativecommons.org/licenses/by/3.0/' readme.txt
+# one directory per instrument under /usr/share/sfz, as sfz-cowsynth; mv, not cp: 750 MB
+d="$pkgdir/usr/share/sfz/salamander-grand-piano"
+mkdir -p "$d"
+mv SalamanderGrandPiano-V3+20200602.sfz SalamanderGrandPianoRetuned-V3+20200602.sfz samples "$d/"
+find "$d" -type d -exec chmod 755 {} +
+find "$d" -type f -exec chmod 644 {} +
+test "$(find "$d/samples" -name '*.flac' | wc -l)" = 641
+install -Dm644 readme.txt "$pkgdir/usr/share/licenses/$name/readme.txt"
+install -Dm644 "$pkgfiles/org.fenriros.sfz.SalamanderGrandPiano.metainfo.xml" \
+    "$pkgdir/usr/share/metainfo/org.fenriros.sfz.SalamanderGrandPiano.metainfo.xml"
+'''

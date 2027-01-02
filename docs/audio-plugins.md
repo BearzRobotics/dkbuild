@@ -492,7 +492,7 @@ libraries are for sfizz, liquidsfz, drumlabooh, Carla and Ardour. Sizes are down
 | sfz-salamander-drumkit | Salamander drum kit, SFZ | http://download.linuxaudio.org/musical-instrument-libraries/sfz/ | CC-BY-SA-3.0 | v1 2012-09-21 | to write (343 MB) | none |
 | sfz-osiris-piano | Osiris Piano, SFZ | https://github.com/sfzinstruments/Osiris_Piano | CC0-1.0 | v0.925 2026-07-04 | to write (459 MB) | none |
 | sfz-virtuosity-drums | Virtuosity multi-mic drum kit, SFZ | https://github.com/sfzinstruments/virtuosity_drums | CC0-1.0 | v0.925 2026-04-21 | to write (1.23 GB) | none |
-| sfz-vsco2-ce | Versilian VSCO-2 Community Edition orchestra, SFZ + SF2 | https://github.com/sgossner/VSCO-2-CE | CC0-1.0 | 1.1.0 2019-01-17 | to write (~2.3 GB) | none |
+| sfz-vsco2-ce | Versilian VSCO-2 Community Edition orchestra, SFZ (the 1.1.0 tag has no SF2) | https://github.com/sgossner/VSCO-2-CE | CC0-1.0 | 1.1.0 2019-01-17 | to write (~2.3 GB) | none |
 | sfz-karoryfer | Karoryfer libraries (~27: basses, guitars, drums, sax, tuba, cello, piano) | https://github.com/sfzinstruments (karoryfer.*) | CC0-1.0 | per library, 2021-12 to 2025-06 | decision: 8.7 GB for all; one package per library | none |
 | sfz-vcsl | Versilian Community Sample Library, SFZ | https://github.com/sgossner/VCSL | CC0-1.0 | only v1.2.2-RC 2019-01-03 | snapshot-only: needs opt-in (pre-release; ~4 GB) | none |
 | sfz-splendid-grand-piano | public-domain Akai grand, SFZ | https://github.com/sfzinstruments/SplendidGrandPiano | public domain | no releases — snapshot only (2024-07) | snapshot-only: needs opt-in (73 MB) | none |

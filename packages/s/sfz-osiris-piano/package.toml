@@ -1,0 +1,34 @@
+# cf. NOTES.md
+name = "sfz-osiris-piano"
+version = "0.925"
+release = 1
+summary = "Osiris Piano: a quiet Yamaha C2 grand, three microphones (SFZ instrument with FLAC samples, for sfizz)"
+license = "CC0-1.0"
+homepage = "https://github.com/sfzinstruments/Osiris_Piano"
+# data only
+options = ["!check", "!strip"]
+
+source = [
+    { url = "https://github.com/sfzinstruments/Osiris_Piano/releases/download/v0.925/Osiris_Piano_0925.zip", sha256 = "54ef210b671ea38c4e77291714b5376af28f35803f7c1338737d0f402de02768" },
+]
+
+install = '''
+# the build starts in the zip's top directory, "Osiris Piano"; the licence as recorded in NOTES.md
+grep -q '^CC0 1.0 Universal' license
+# one directory per instrument under /usr/share/sfz, as sfz-cowsynth; upstream's layout is kept: the programs in
+# Programs/ name their samples as ../UC/A/... and so on. mv, not cp: 490 MB
+d="$pkgdir/usr/share/sfz/osiris-piano"
+mkdir -p "$d"
+mv Programs UC UC-noisy UC-Sus UC-Sus-noisy GUI "Osiris Piano.bank.xml" "$d/"
+# the zip's entries carry DOS attributes, not modes
+find "$d" -type d -exec chmod 755 {} +
+find "$d" -type f -exec chmod 644 {} +
+test -f "$d/Programs/01-natural.sfz"
+test -f "$d/Programs/02-warm.sfz"
+test "$(find "$d" -name '*.flac' | wc -l)" = 1242
+install -Dm644 license "$pkgdir/usr/share/licenses/$name/license"
+install -Dm644 OsirisPiano_Manual.pdf "$pkgdir/usr/share/doc/$name/OsirisPiano_Manual.pdf"
+install -Dm644 beta_notes.txt "$pkgdir/usr/share/doc/$name/beta_notes.txt"
+install -Dm644 "$pkgfiles/org.fenriros.sfz.OsirisPiano.metainfo.xml" \
+    "$pkgdir/usr/share/metainfo/org.fenriros.sfz.OsirisPiano.metainfo.xml"
+'''

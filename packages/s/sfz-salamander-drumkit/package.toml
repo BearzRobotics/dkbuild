@@ -1,0 +1,35 @@
+# cf. NOTES.md
+name = "sfz-salamander-drumkit"
+version = "1"
+release = 1
+summary = "Salamander Drumkit: sampled acoustic drum kit (SFZ instrument with WAV samples, for sfizz and liquidsfz)"
+license = "CC-BY-SA-3.0"
+homepage = "http://download.linuxaudio.org/musical-instrument-libraries/sfz/"
+hostdeps = ["7zip"]
+# data only
+options = ["!check", "!strip"]
+
+source = [
+    { url = "https://download.linuxaudio.org/musical-instrument-libraries/sfz/salamander_drumkit_v1.tar.7z", sha256 = "a576ff79fcc33b53d8a373f459277e6727bd4e68d5383b9d69b1d9e0ec585329", unpack = false, name = "salamander_drumkit_v1.tar.7z" },
+]
+
+install = '''
+# dkbuild does not unpack .7z: the file is in /build/sources, a 7z holding one tar (cf. NOTES.md)
+mkdir -p /tmp/salamander-drumkit
+7zz x -so /build/sources/salamander_drumkit_v1.tar.7z | tar -x -C /tmp/salamander-drumkit
+s=/tmp/salamander-drumkit/salamander_drumkit_v1
+# the licence as recorded in NOTES.md: the readme (upstream's file name is REAMDE)
+grep -q '^Licence: CC-by-sa$' "$s/REAMDE"
+grep -q 'http://creativecommons.org/licenses/by-sa/3.0/' "$s/REAMDE"
+# one directory per instrument under /usr/share/sfz, as sfz-cowsynth; mv, not cp: 500 MB
+d="$pkgdir/usr/share/sfz/salamander-drumkit"
+mkdir -p "$d"
+mv "$s"/*.sfz "$s/OH" "$d/"
+find "$d" -type d -exec chmod 755 {} +
+find "$d" -type f -exec chmod 644 {} +
+test "$(find "$d" -name '*.sfz' | wc -l)" = 8
+test "$(find "$d/OH" -name '*.wav' | wc -l)" = 536
+install -Dm644 "$s/REAMDE" "$pkgdir/usr/share/licenses/$name/README"
+install -Dm644 "$pkgfiles/org.fenriros.sfz.SalamanderDrumkit.metainfo.xml" \
+    "$pkgdir/usr/share/metainfo/org.fenriros.sfz.SalamanderDrumkit.metainfo.xml"
+'''
