@@ -57,8 +57,8 @@ it, and keep a backup of the private key that is offline and encrypted (as today
 - The base system, `dksysconf`, the kernel with `kernel-keep` and `dkinitramfs`, all firmware, microcode.
 - **To build:** `base-devel`, GCC, Zig 0.17.1, Rust, Go, Python, `patch`, `git`, `xorriso`, `squashfs-tools`, `mtools`, `syslinux`, QEMU (the ISO tests), `tmux`, `rsync`.
   `docs/setup-ubuntu.md` lists what `dkbuild` needs on a host by Ubuntu name; the package names are the same idea.
-- **To test:** what `tests/` and the scripts in `contrib/` and `tools/` run, so the whole suite runs here: `dksh`, `shellcheck`, `edk2-ovmf` and `swtpm` (the ISO
-  boot tests in QEMU), `nmap` (ncat), `dosfstools`, `sbsigntools`, `cpio`, `mdadm`, `lvm2`, `cryptsetup`, `e2fsprogs`, `zine`, `nodejs`, `jq`, `llvm-clang` and `gh`.
+- **To test:** what `tests/` and the scripts in `contrib/` and `tools/` run, so the whole suite runs here: `dksh`, `shellcheck`, `edk2-ovmf`, `swtpm` and `python-pexpect` (the ISO
+  boot and install tests in QEMU; `buildserver-config` r4 depends on QEMU, `edk2-ovmf` and `python-pexpect`, so a server set up another way gets them too), `nmap` (ncat), `dosfstools`, `sbsigntools`, `cpio`, `mdadm`, `lvm2`, `cryptsetup`, `e2fsprogs`, `zine`, `nodejs`, `jq`, `llvm-clang` and `gh`.
 - **The server:** firewalld, SELinux with the targeted policy, Caddy, chrony, cron, `buildserver-config`.
 - **The machine:** btrfs-progs, smartmontools, lm-sensors, nvme-cli, hdparm, pciutils, htop, ncdu and so on.
 - **Not in it:** a desktop, a greeter, NetworkManager (dhcpcd gives the address), and any key or password. Do not copy the signing key into an image.
