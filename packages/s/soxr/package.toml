@@ -1,10 +1,7 @@
-# Imported from Chimera Linux cports: /tmp/claude-1000/-stuff-git-dkbuild/d8b7a1e7-c48c-4fe9-b3a3-e71798cac65d/scratchpad/cports-full/main/soxr/template.py
-# cports is BSD-2-Clause, Copyright (c) Chimera Linux contributors.
-# DRAFT, made by `dkbuild import-cbuild`: review every "TODO(cbuild)" and the
-# dependency names (they are Chimera's) before building.
+# cf. NOTES.md
 name = "soxr"
 version = "0.1.3"
-release = 2
+release = 3
 summary = "High quality, one-dimensional sample-rate conversion library"
 license = "LGPL-2.1-or-later"
 homepage = "https://sourceforge.net/projects/soxr"
@@ -15,14 +12,24 @@ source = [
 ]
 
 setup = '''
+# the static libraries too: CMake builds one kind per tree, so a second one without tests gives libsoxr.a and
+# libsoxr-lsr.a
+cmake -S . -B build-static -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib \
+    -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DBUILD_SHARED_LIBS=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DBUILD_TESTS=OFF
 %cmake \
     -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
     -DBUILD_SHARED_LIBS=ON \
     -DBUILD_TESTS=ON
 '''
 build = '''
+cmake --build build-static -j$jobs
 %cmake_build
 '''
 install = '''
 %cmake_install
+for a in libsoxr.a libsoxr-lsr.a; do
+    f=$(find build-static -name "$a" | head -n 1)
+    test -n "$f"
+    install -Dm644 "$f" "$pkgdir/usr/lib/$a"
+done
 '''
