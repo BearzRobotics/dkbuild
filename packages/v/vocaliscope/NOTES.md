@@ -41,3 +41,4 @@ default output. Nothing changed.
 
 - 0_git20260707 r1 (2027-01-01, package request: github.com/BearzRobotics/dkbuild/issues/1): written as a snapshot in
   wip/. Not built.
+- (2027-01-02, the maintainer: opt in both snapshots): opted in and moved from wip/ to packages/. Not built.

@@ -1,0 +1,138 @@
+# cf. NOTES.md
+name = "cardinal"
+version = "26.02"
+release = 1
+summary = "Cardinal, VCV Rack as a modular synthesizer plugin (LV2, VST2, VST3, CLAP) and standalone program"
+license = "GPL-3.0-or-later AND GPL-2.0-or-later AND MIT AND BSD-3-Clause AND ISC AND Zlib AND CC0-1.0 AND EUPL-1.2 AND WTFPL AND Apache-2.0 AND OFL-1.1 AND Bitstream-Vera AND UFL-1.0 AND CC-BY-3.0 AND CC-BY-3.0-DE AND CC-BY-4.0 AND CC-BY-SA-3.0-DE AND CC-BY-SA-4.0 AND CC-BY-NC-3.0 AND CC-BY-NC-4.0 AND CC-BY-NC-SA-4.0 AND CC-BY-NC-ND-4.0 AND LicenseRef-Cardinal-Artwork-Permissions"
+homepage = "https://github.com/DISTRHO/Cardinal"
+hostdeps = ["bash", "cmake", "pkgconf", "python"]
+# SYSDEPS=true: jansson, libarchive, libsamplerate, speexdsp from the system (cf. NOTES.md). alsa-lib and libpulse:
+# CardinalNative's RtAudio (PulseAudio API, i.e. PipeWire's pulse server). file: libmagic for the bundled Carla.
+# musl-fts: fts(3) for Carla's ysfx.
+builddeps = ["alsa-lib-devel", "dbus-devel", "fftw-devel", "file-devel", "jansson-devel", "libarchive-devel",
+             "libglvnd-devel", "liblo-devel", "libpulse-devel", "libsamplerate-devel", "libsndfile-devel",
+             "libx11-devel", "libxcursor-devel", "libxext-devel", "libxrandr-devel", "linux-headers", "musl-fts-devel",
+             "speexdsp-devel"]
+# pipewire-libs: PipeWire's libjack.so.0, which the Cardinal (JACK) program opens with dlopen
+rundeps = ["pipewire-libs"]
+# no test suite upstream
+options = ["!check"]
+
+source = [
+    # the release's source with its git submodules and the third-party sources VCV Rack would download
+    # ("+deps"); nothing is downloaded at build time (cf. NOTES.md)
+    { url = "https://github.com/DISTRHO/Cardinal/releases/download/26.02/cardinal+deps-26.02.tar.xz", sha256 = "e318d109837a63b62d15ce2009df05ec2431074d8f2d943a0cde7dad954f621d" },
+]
+
+environment = '''
+# Carla's ysfx (JSFX plugins, linked into Cardinal) uses fts(3), which musl has not: musl-fts's libfts (as the carla
+# recipe)
+export LDFLAGS="$LDFLAGS -lfts"
+'''
+setup = '''
+# The x86-64 baseline has SSE2, not SSE3. Cardinal adds -msse -msse2 -msse3 to every file on x86 and lets SIMDe
+# emulate everything above SSE3 (include/simd-compat). Leave out -msse3 ...
+sed -i 's/^BASE_FLAGS += -msse -msse2 -msse3$/BASE_FLAGS += -msse -msse2/' Makefile.base.mk
+grep -q '^BASE_FLAGS += -msse -msse2$' Makefile.base.mk
+test -z "$(grep -- '-msse3$' Makefile.base.mk)"
+# ... and let SIMDe emulate SSE3 too when the compiler does not target it: simd-compat.h declares SSE3 native on
+# every SSE2 x86 (RebelTech's Tonic calls _mm_hadd_ps, which then fails to compile without -msse3). With __SSE3__
+# (CFLAGS with -msse3 or a newer -march) it stays native.
+f=include/simd-compat/simd-compat.h
+sed -i 's/^# define SIMDE_X86_SSE3_NATIVE$/# if defined(__SSE3__)\n#  define SIMDE_X86_SSE3_NATIVE\n# else\n#  define SIMDE_X86_SSE3_NO_NATIVE\n# endif/' $f
+grep -q '^#  define SIMDE_X86_SSE3_NO_NATIVE$' $f
+test -z "$(grep '^# define SIMDE_X86_SSE3_NATIVE$' $f)"
+# -fno-gnu-unique (the bundled Carla's source/Makefile.mk, every Linux build) is a GCC option: clang has no such flag
+# and never emits STB_GNU_UNIQUE symbols (as the carla recipe).
+sed -i 's/^BASE_FLAGS += -fno-gnu-unique$/# BASE_FLAGS += -fno-gnu-unique (GCC only)/' carla/source/Makefile.mk
+grep -q '^# BASE_FLAGS += -fno-gnu-unique (GCC only)$' carla/source/Makefile.mk
+# musl has no <execinfo.h> (backtrace()): Rack's getStackTrace() (crash reports) includes it only where it exists
+# and returns an empty trace otherwise.
+f=src/Rack/src/system.cpp
+sed -i 's/^\([[:space:]]*\)#include <execinfo.h> \/\/ for backtrace and backtrace_symbols$/\1#if __has_include(<execinfo.h>)\n&\n\1#endif/' $f
+sed -i '/^#if defined ARCH_LIN || defined ARCH_MAC$/{N;s/^#if defined ARCH_LIN || defined ARCH_MAC\(\n[[:space:]]*stackLen = backtrace(stack, stackLen);\)$/#if (defined ARCH_LIN || defined ARCH_MAC) \&\& __has_include(<execinfo.h>)\1/}' $f
+grep -q '^[[:space:]]*#if __has_include(<execinfo.h>)$' $f
+grep -q '^#if (defined ARCH_LIN || defined ARCH_MAC) && __has_include(<execinfo.h>)$' $f
+# libc++ does not bring in <cstdlib> through <random> as libstdc++ does: PinkTrombone's util.h and CatroModulo's
+# CM_helpers.cpp call rand()
+for f in plugins/PinkTrombone/src/PinkTrombone/util.h plugins/CatroModulo/src/CM_helpers.cpp; do
+    sed -i 's/^#include <random>$/&\n#include <cstdlib>/' $f
+    grep -q '^#include <cstdlib>$' $f
+done
+# Sapphire's calculator parser calls std::atof with only <memory> and <string> included
+f=plugins/Sapphire/src/sapphire_calcparser.hpp
+sed -i 's/^#include <memory>$/&\n#include <cstdlib>/' $f
+grep -q '^#include <cstdlib>$' $f
+# nor <cmath> through <string>/<math.h>: EnigmaCurry's scale.cpp calls std::ceil
+f=plugins/EnigmaCurry/src/scale.hpp
+sed -i 's/^#include <math.h>$/&\n#include <cmath>/' $f
+grep -q '^#include <cmath>$' $f
+# MindMeld's ShapeMaster calls std::abs<T>(x) with T float or double: libc++ declares its integer abs() overloads as
+# templates, so the explicit <T> makes the call ambiguous ("call to 'abs' is ambiguous"); plain std::abs(x) picks the
+# float/double overload, the same one libstdc++ picks.
+f=plugins/MindMeldModular/src/ShapeMaster/Shape.hpp
+sed -i 's/T dx = std::abs<T>((T)points\[p + 1\].x - (T)points\[p\].x);/T dx = std::abs((T)points[p + 1].x - (T)points[p].x);/' $f
+grep -q 'T dx = std::abs((T)points\[p + 1\].x - (T)points\[p\].x);' $f
+test -z "$(grep 'std::abs<T>' $f)"
+'''
+build = '''
+# PREFIX is compiled in (where the plugins find /usr/share/cardinal), so it is given to the build too.
+# SYSDEPS=true: the system's jansson, libarchive, libsamplerate and speexdsp instead of building Rack's bundled old
+# copies (which Rack's dep.mk compiles with -march=nehalem). QuickJS, aubio and Surge's library are still built from
+# the tree, as upstream always does.
+# DPF's variables: NOOPT=true drops its -O3 -mtune=generic -msse -msse2 -mfpmath=sse (our CFLAGS decide); CLANG=true
+# skips its compiler probe; SKIP_STRIPPING=true leaves stripping to the packager.
+%make PREFIX=/usr SYSDEPS=true NOOPT=true CLANG=true SKIP_STRIPPING=true
+'''
+install = '''
+make install DESTDIR="$pkgdir" PREFIX=/usr SYSDEPS=true NOOPT=true CLANG=true SKIP_STRIPPING=true
+# the programs and the plugins of each format (Cardinal, CardinalFX, CardinalSynth; CardinalMini as LV2)
+test -x "$pkgdir/usr/bin/Cardinal" && test -x "$pkgdir/usr/bin/CardinalNative" && test -x "$pkgdir/usr/bin/CardinalMini"
+for p in Cardinal CardinalFX CardinalMini CardinalSynth; do
+    test -f "$pkgdir/usr/lib/lv2/$p.lv2/manifest.ttl"
+done
+for p in Cardinal CardinalFX CardinalSynth; do
+    test -f "$pkgdir/usr/lib/vst3/$p.vst3/Contents/x86_64-linux/$p.so"
+done
+test -n "$(ls "$pkgdir"/usr/lib/clap/Cardinal.clap/*.clap)"
+test -n "$(ls "$pkgdir"/usr/lib/vst/Cardinal.vst/*.so)"
+test -d "$pkgdir/usr/share/cardinal/Fundamental"
+# Desktop entries (upstream ships none): Cardinal plays through the desktop's default output (CardinalNative), and
+# Cardinal (JACK) for patching with a JACK patchbay (cf. NOTES.md). Their icon is DISTRHO's, taken from the macOS
+# icon file (PNG images inside: ic07 128x128, ic08 256x256, ic09 512x512).
+install -Dm644 "$pkgfiles/cardinal.desktop" "$pkgdir/usr/share/applications/cardinal.desktop"
+install -Dm644 "$pkgfiles/cardinal-jack.desktop" "$pkgdir/usr/share/applications/cardinal-jack.desktop"
+python3 -c '
+import struct, sys
+d = open(sys.argv[1], "rb").read()
+sizes = {b"ic07": 128, b"ic08": 256, b"ic09": 512}
+i = 8
+while i < len(d):
+    t, n = d[i:i + 4], struct.unpack(">I", d[i + 4:i + 8])[0]
+    if t in sizes and d[i + 8:i + 16] == b"\x89PNG\r\n\x1a\n":
+        open("%s/cardinal-%d.png" % (sys.argv[2], sizes[t]), "wb").write(d[i + 8:i + n])
+    i += n
+' utils/distrho.icns .
+for s in 128 256 512; do
+    install -Dm644 "cardinal-$s.png" "$pkgdir/usr/share/icons/hicolor/${s}x${s}/apps/cardinal.png"
+done
+# AppStream add-on: offered on the pages of the hosts that load its plugins (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.Cardinal.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.Cardinal.metainfo.xml"
+# licences: Cardinal's, its list of every module's code and artwork licence and the permissions it was given, and
+# each bundled module collection's own licence files
+l="$pkgdir/usr/share/licenses/cardinal"
+install -Dm644 LICENSE "$l/LICENSE"
+install -Dm644 docs/LICENSES.md "$l/LICENSES.md"
+install -Dm644 docs/LICENSE-PERMISSIONS.md "$l/LICENSE-PERMISSIONS.md"
+install -Dm644 src/Rack/LICENSE.md "$l/Rack-LICENSE.md"
+install -Dm644 src/Rack/LICENSE-dist.md "$l/Rack-LICENSE-dist.md"
+install -Dm644 dpf/LICENSE "$l/DPF-LICENSE"
+for d in plugins/*/; do
+    n=$(basename "$d")
+    for f in "$d"LICENSE* "$d"LICENCE* "$d"COPYING* "$d"License* "$d"license* "$d"*/LICENSE* "$d"res/*LICENSE*; do
+        test -f "$f" || continue
+        install -Dm644 "$f" "$l/plugins/$n/$(echo "${f#"$d"}" | tr / _)"
+    done
+done
+test -f "$l/plugins/Fundamental/LICENSE"
+'''
