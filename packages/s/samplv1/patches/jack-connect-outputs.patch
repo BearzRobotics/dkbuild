@@ -1,0 +1,75 @@
+FenrirOS: the JACK standalone connects its audio outputs to the first physical
+playback ports (jack_get_ports) when it activates: upstream makes no connections,
+so it starts silent. Outputs only, not under NSM (cf. NOTES.md).
+
+--- a/src/samplv1_jack.h
++++ b/src/samplv1_jack.h
+@@ -88,6 +88,9 @@
+ 
+ private:
+ 
++	// FenrirOS: audio outputs to the default playback ports.
++	void connect_outputs();
++
+ 	jack_client_t *m_client;
+ 
+ 	volatile bool m_activated;
+--- a/src/samplv1_jack.cpp
++++ b/src/samplv1_jack.cpp
+@@ -29,6 +29,7 @@
+ #include <jack/midiport.h>
+ 
+ #include <cstdio>
++#include <cstdlib>
+ #include <cstring>
+ #include <cmath>
+ 
+@@ -394,10 +395,48 @@
+ 		if (m_client) {
+ 			::jack_activate(m_client);
+ 			m_activated = true;
++			connect_outputs();
+ 		}
+ 	}
+ }
+ 
++
++// FenrirOS: connect the audio outputs to the first physical playback
++// ports, so the standalone sounds on the default output. PipeWire's JACK
++// lists the default sink's ports first; under jackd they are the
++// system:playback_N ports. Outputs only: the audio inputs (and MIDI) are
++// left for the user to connect. Not under NSM, whose session restores
++// its own connections, nor when an output is already connected.
++void samplv1_jack::connect_outputs (void)
++{
++	if (::getenv("NSM_URL"))
++		return;
++
++	const uint16_t nchannels = samplv1::channels();
++	for (uint16_t k = 0; k < nchannels; ++k) {
++		if (m_audio_outs[k] == nullptr
++			|| ::jack_port_connected(m_audio_outs[k]) > 0)
++			return;
++	}
++
++	const char **ports = ::jack_get_ports(m_client, nullptr,
++		JACK_DEFAULT_AUDIO_TYPE, JackPortIsPhysical | JackPortIsInput);
++	if (ports == nullptr)
++		return;
++
++	uint16_t nports = 0;
++	while (ports[nports])
++		++nports;
++
++	for (uint16_t k = 0; k < nchannels && nports > 0; ++k) {
++		const uint16_t j = (k < nports ? k : nports - 1);
++		::jack_connect(m_client,
++			::jack_port_name(m_audio_outs[k]), ports[j]);
++	}
++
++	::jack_free(ports);
++}
++
+ void samplv1_jack::deactivate (void)
+ {
+ 	if (m_activated) {

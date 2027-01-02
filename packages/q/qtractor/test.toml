@@ -1,0 +1,21 @@
+# dktest: what qtractor must do on an installed system (docs/dktest.md). Run with `dktest qtractor`.
+# Qtractor needs a JACK server (PipeWire) to open a session, which a test does not have. Its version is printed before
+# the engine starts, and its plugin scanner (the helper Qtractor runs to read plugin files) works without either.
+
+[[test]]
+name = "the program knows its version"
+# the offscreen platform needs no display; --version prints to standard error
+run = "QT_QPA_PLATFORM=offscreen qtractor --version 2>&1 | head -n 1"
+expect = "Qtractor 1.7.2"
+
+[[test]]
+name = "the plugin scanner reads a LADSPA plugin file"
+# ladspa-sdk's amp.so holds two plugins, a mono and a stereo amplifier
+run = "echo 'LADSPA:/usr/lib/ladspa/amp.so' | /usr/lib/qtractor/qtractor_plugin_scan | grep -c '^LADSPA|'"
+expect = "2"
+needs = ["ladspa-sdk"]
+
+[[test]]
+name = "system-wide settings turn Auto Monitor off"
+run = "grep -x 'AutoMonitor=false' /etc/xdg/rncbc.org/Qtractor.conf"
+expect = "AutoMonitor=false"

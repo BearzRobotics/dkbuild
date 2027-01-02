@@ -1,0 +1,61 @@
+# cf. NOTES.md
+name = "drumkv1"
+version = "1.5.3"
+release = 1
+summary = "Drum-kit sampler with effects: LV2 plugin and JACK standalone (Qt6)"
+license = "GPL-2.0-or-later AND CC0-1.0"
+homepage = "https://drumkv1.sourceforge.io"
+hostdeps = ["cmake", "ninja", "pkgconf"]
+# pipewire-devel: PipeWire's jack.pc and libjack for the standalone program
+builddeps = ["alsa-lib-devel", "liblo-devel", "libsndfile-devel", "lv2-devel", "pipewire-devel", "qt6-qtbase-devel", "qt6-qtsvg-devel"]
+patches = ["jack-connect-outputs.patch"]
+# no test suite upstream
+options = ["!check"]
+
+source = [
+    { url = "https://downloads.sourceforge.net/project/drumkv1/drumkv1/1.5.3/drumkv1-1.5.3.tar.gz", sha256 = "5d7069c92ff6b3e92dab47d0e251fd84dc06b5fc5d3d1dac28afa65d854a44e5" },
+]
+
+setup = '''
+# Qt6, the JACK standalone (JACK MIDI, ALSA MIDI, NSM through liblo) and the LV2 plugin with its X11 and external UIs:
+# all on by default, said here so the options are visible.
+%cmake \
+    -DCONFIG_QT6=ON \
+    -DCONFIG_JACK=ON \
+    -DCONFIG_JACK_MIDI=ON \
+    -DCONFIG_ALSA_MIDI=ON \
+    -DCONFIG_LIBLO=ON \
+    -DCONFIG_NSM=ON \
+    -DCONFIG_LV2=ON
+# CMake drops a part without a word when its library is not found: the standalone, its MIDI inputs and the plugin.
+for d in CONFIG_JACK CONFIG_JACK_MIDI CONFIG_ALSA_MIDI CONFIG_NSM CONFIG_LV2; do
+    grep -q "^#define $d 1" build/src/config.h
+done
+# drumkv1's sample loading (libsndfile) is optional the same way.
+grep -q '^#define CONFIG_SNDFILE 1' build/src/config.h
+# patches/jack-connect-outputs.patch: the standalone connects its outputs to the default playback ports
+grep -q 'connect_outputs();' src/drumkv1_jack.cpp
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+%cmake_install
+test -f "$pkgdir/usr/lib/lv2/drumkv1.lv2/drumkv1.so"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/drumkv1/LICENSE"
+install -Dm644 src/preset/LICENSE "$pkgdir/usr/share/licenses/drumkv1/preset-LICENSE"
+install -Dm644 README "$pkgdir/usr/share/doc/drumkv1/README"
+install -Dm644 ChangeLog "$pkgdir/usr/share/doc/drumkv1/ChangeLog"
+# AppStream add-on: the LV2 plugin on the pages of the hosts that load it (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.lv2.drumkv1.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.lv2.drumkv1.metainfo.xml"
+# Search words for the software centre (dkde matches desktop Keywords, dkde issue #4): upstream's
+# (Audio;MIDI;ALSA;JACK;Synthesizer;...;LV2;Qt;) do not say what it plays. Added to its Keywords line, or a Keywords
+# line in [Desktop Entry] when it has none.
+f="$pkgdir/usr/share/applications/org.rncbc.drumkv1.desktop"
+if grep -q '^Keywords=' "$f"; then
+    sed -i -e '/^Keywords=/s/[^;]$/&;/' -e '/^Keywords=/s/$/drums;drum machine;drum kit;percussion;instrument;music;/' "$f"
+else
+    sed -i '/^\[Desktop Entry\]$/a Keywords=drums;drum machine;drum kit;percussion;instrument;music;' "$f"
+fi
+grep -q '^Keywords=.*drums;drum machine;drum kit;percussion;instrument;music;' "$f"
+'''

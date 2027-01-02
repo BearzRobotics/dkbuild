@@ -1,0 +1,29 @@
+# dktest: what qmidiarp must do on an installed system (docs/dktest.md). Run with `dktest qmidiarp`.
+# QMidiArp works on MIDI only (no audio). Its program needs a JACK server or the ALSA sequencer and a window, which a
+# test does not have; it prints its version before it starts Qt. The LV2 plugins are loaded and run by Carla's plugin
+# scanner without a display.
+
+[[test]]
+name = "the program knows its version"
+run = "qmidiarp --version"
+contains = "QMidiArp 0.7.5"
+
+[[test]]
+name = "the three LV2 plugins are declared"
+run = '''
+mkdir lv2 && ln -s /usr/lib/lv2/qmidiarp_arp.lv2 /usr/lib/lv2/qmidiarp_lfo.lv2 /usr/lib/lv2/qmidiarp_seq.lv2 lv2/
+LV2_PATH="$PWD/lv2" lv2ls | sort
+'''
+expect = "https://git.code.sf.net/p/qmidiarp/arp\nhttps://git.code.sf.net/p/qmidiarp/lfo\nhttps://git.code.sf.net/p/qmidiarp/seq"
+needs = ["lilv"]
+
+[[test]]
+name = "the arpeggiator LV2 plugin loads and runs"
+run = '''
+/usr/lib/carla/carla-discovery-native lv2 /usr/lib/lv2/qmidiarp_arp.lv2 > out
+grep -c '^carla-discovery::name::' out
+grep '::error::' out || true
+'''
+expect = "1"
+needs = ["carla"]
+timeout = 120

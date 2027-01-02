@@ -1,0 +1,81 @@
+# cf. NOTES.md
+name = "qtractor"
+version = "1.7.2"
+release = 1
+summary = "Audio/MIDI multi-track sequencer (DAW) for JACK and ALSA MIDI, hosting LV2, VST3, CLAP, VST2, LADSPA and DSSI plugins"
+license = "GPL-2.0-or-later AND MIT AND ISC"
+homepage = "https://qtractor.org"
+hostdeps = ["cmake", "ninja", "pkgconf", "qt6-qttools"]
+# pipewire-devel: PipeWire's jack.pc and libjack
+builddeps = ["alsa-lib-devel", "dssi-devel", "gtk+2-devel", "ladspa-sdk-devel", "liblo-devel", "libmad-devel", "libogg-devel", "libsamplerate-devel", "libsndfile-devel", "libvorbis-devel", "libxcb-devel", "lilv-devel", "lv2-devel", "pipewire-devel", "qt6-qtbase-devel", "qt6-qtsvg-devel", "qt6-qttools-devel", "rubberband-devel", "zlib-ng-compat-devel"]
+# no test suite upstream
+options = ["!check"]
+
+source = [
+    { url = "https://downloads.sourceforge.net/project/qtractor/qtractor/1.7.2/qtractor-1.7.2.tar.gz", sha256 = "7bb4c80acf3de235689177af5b24368304bc3a0528e35d8207468a3ee257fb3b" },
+]
+
+setup = '''
+# Upstream's defaults, named so they are visible: Qt6; libvorbis, libmad, libsamplerate, librubberband (R3), liblo
+# (OSC, NSM) and zlib; LADSPA, DSSI, VST2 (VeSTige header), VST3 (the bundled SDK subset, with XCB UIs), CLAP
+# (bundled headers) and LV2 through lilv, with the LV2 UIs Qtractor embeds itself (X11, GTK2, external).
+# Left at upstream's "off" (cf. NOTES.md): CONFIG_LIBSUIL (suil has no Qt6 wrapper, so it adds no working UI
+# type), CONFIG_LIBAUBIO (deprecated upstream; the built-in MiniBPM does the beat detection), CONFIG_LV2_UI_GTKMM2
+# (gtkmm 2.4 is not packaged), CONFIG_WAYLAND (plugin UIs are embedded through X11), CONFIG_XUNIQUE.
+%cmake \
+    -DCONFIG_QT6=ON \
+    -DCONFIG_LIBVORBIS=ON \
+    -DCONFIG_LIBMAD=ON \
+    -DCONFIG_LIBSAMPLERATE=ON \
+    -DCONFIG_LIBRUBBERBAND=ON \
+    -DCONFIG_LIBRUBBERBAND_R3=ON \
+    -DCONFIG_LIBLO=ON \
+    -DCONFIG_LIBZ=ON \
+    -DCONFIG_LIBLILV=ON \
+    -DCONFIG_LADSPA=ON \
+    -DCONFIG_DSSI=ON \
+    -DCONFIG_VST2=ON \
+    -DCONFIG_VST3=ON \
+    -DCONFIG_VST3_XCB=ON \
+    -DCONFIG_CLAP=ON \
+    -DCONFIG_LV2=ON \
+    -DCONFIG_LV2_UI=ON \
+    -DCONFIG_LV2_UI_GTK2=ON \
+    -DCONFIG_LV2_UI_X11=ON \
+    -DCONFIG_NSM=ON \
+    -DCONFIG_OSC=ON
+# CMake turns a part off with only a warning when its library or header is missing: every one must be on.
+for d in CONFIG_LIBJACK CONFIG_LIBASOUND CONFIG_LIBSNDFILE CONFIG_LIBVORBIS CONFIG_LIBMAD CONFIG_LIBSAMPLERATE \
+    CONFIG_LIBRUBBERBAND CONFIG_LIBRUBBERBAND_R3 CONFIG_MINIBPM CONFIG_LIBLO CONFIG_LIBZ CONFIG_LIBLILV \
+    CONFIG_LADSPA CONFIG_DSSI CONFIG_VST2 CONFIG_VST3 CONFIG_VST3_XCB CONFIG_CLAP \
+    CONFIG_LV2 CONFIG_LV2_UI CONFIG_LV2_ATOM CONFIG_LV2_WORKER CONFIG_LV2_STATE CONFIG_LV2_EXTERNAL_UI \
+    CONFIG_LV2_UI_GTK2 CONFIG_LV2_UI_X11 CONFIG_NSM CONFIG_OSC; do
+    grep -q "^#define $d 1" build/src/config.h
+done
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+%cmake_install
+test -x "$pkgdir/usr/lib/qtractor/qtractor_plugin_scan"
+# System-wide default (QSettings reads /etc/xdg/rncbc.org/Qtractor.conf under the user's file): Auto Monitor off, so
+# the microphone the Master bus is connected to is not passed to the speakers (cf. NOTES.md).
+install -Dm644 "$pkgfiles/Qtractor.conf" "$pkgdir/etc/xdg/rncbc.org/Qtractor.conf"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/qtractor/LICENSE"
+install -Dm644 src/vst3/base/LICENSE.txt "$pkgdir/usr/share/licenses/qtractor/vst3sdk-LICENSE.txt"
+install -Dm644 src/clap/LICENSE "$pkgdir/usr/share/licenses/qtractor/clap-LICENSE"
+install -Dm644 README "$pkgdir/usr/share/doc/qtractor/README"
+install -Dm644 README.VST2 "$pkgdir/usr/share/doc/qtractor/README.VST2"
+install -Dm644 ChangeLog "$pkgdir/usr/share/doc/qtractor/ChangeLog"
+# Search words for the software centre (dkde matches desktop Keywords, dkde issue #4): upstream's
+# (Audio;MIDI;Multitrack;Sequencer;DAW;...;Qt;) do not say it records and mixes music. Added to its Keywords line, or a
+# Keywords line in [Desktop Entry] when it has none.
+f="$pkgdir/usr/share/applications/org.rncbc.qtractor.desktop"
+if grep -q '^Keywords=' "$f"; then
+    sed -i -e '/^Keywords=/s/[^;]$/&;/' -e '/^Keywords=/s/$/recording;music;studio;mixer;audio editor;plugins;/' "$f"
+else
+    sed -i '/^\[Desktop Entry\]$/a Keywords=recording;music;studio;mixer;audio editor;plugins;' "$f"
+fi
+grep -q '^Keywords=.*recording;music;studio;mixer;audio editor;plugins;' "$f"
+'''
