@@ -1,0 +1,26 @@
+# cf. NOTES.md
+name = "libcyaml"
+version = "1.4.2"
+release = 1
+summary = "C library for reading and writing YAML documents against a schema"
+license = "ISC"
+homepage = "https://github.com/tlsa/libcyaml"
+builddeps = ["libyaml-devel"]
+
+source = [
+    { url = "https://github.com/tlsa/libcyaml/archive/refs/tags/v1.4.2.tar.gz", sha256 = "3211b2a0589ebfe02c563c96adce9246c0787be2af30353becbbd362998d16dc" },
+]
+
+# Upstream's plain Makefile builds the shared and the static library both (no configure step).
+build = '''
+%make VARIANT=release PREFIX=/usr LIBDIR=lib
+'''
+check = '''
+%make VARIANT=release PREFIX=/usr LIBDIR=lib test
+'''
+install = '''
+%make VARIANT=release PREFIX=/usr LIBDIR=lib DESTDIR="$pkgdir" install
+test -f "$pkgdir/usr/lib/libcyaml.a"
+test -f "$pkgdir/usr/lib/pkgconfig/libcyaml.pc"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/libcyaml/LICENSE"
+'''

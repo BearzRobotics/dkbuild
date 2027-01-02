@@ -1,0 +1,124 @@
+# cf. NOTES.md
+name = "surge-xt"
+version = "1.4.2"
+release = 1
+summary = "Hybrid synthesizer (standalone, LV2, VST3, CLAP) and its effects"
+license = "GPL-3.0-or-later AND AGPL-3.0-only AND MIT AND ISC AND 0BSD AND BSD-3-Clause AND Apache-2.0 AND Zlib AND Libpng AND blessing AND OFL-1.1 AND LicenseRef-FFTPACK AND LicenseRef-Voxengo-Impulses"
+homepage = "https://surge-synthesizer.github.io"
+hostdeps = ["bash", "cmake", "ninja", "pkgconf"]
+builddeps = ["alsa-lib-devel", "fontconfig-devel", "freetype-devel", "libx11-devel", "libxcomposite-devel",
+             "libxcursor-devel", "libxext-devel", "libxinerama-devel", "libxrandr-devel", "libxrender-devel",
+             "linux-headers", "pipewire-devel"]
+# pipewire-libs: PipeWire's libjack.so.0, which JUCE opens with dlopen for its JACK device type (the default device
+# type is ALSA's "default", cf. NOTES.md)
+rundeps = ["pipewire-libs"]
+# a JUCE app with its bundled libraries, compiled once per format (standalone, LV2, VST3, CLAP, CLI, tests)
+options = ["jobs:8"]
+
+source = [
+    # the release's own source archive: the git tree with every submodule (JUCE, sst-*, simde, LuaJIT, clap, ...).
+    # Its entries have no top directory, so $srcdir is /build.
+    { url = "https://github.com/surge-synthesizer/surge/releases/download/v1.4.2/surge-source-3e06b21.tar.gz", sha256 = "fa919c5845b658a297b3b212fe13c0ebc3ad989f40029343a2f75fdbacf09d59" },
+]
+
+environment = '''
+# LuaJIT (libs/luajitlib, the Formula modulator's Lua) is built by its own Makefile, whose CC is `gcc` set inside the
+# Makefile (an environment CC does not override it). The tree has clang and no gcc: a one-line `gcc` that runs clang,
+# first in PATH (as ardour's recipe does for waf).
+mkdir -p /tmp/shim
+printf '#!/bin/sh\nexec /usr/bin/clang "$@"\n' > /tmp/shim/gcc
+chmod 755 /tmp/shim/gcc
+export PATH=/tmp/shim:$PATH
+'''
+setup = '''
+# The x86-64 baseline (plain -march=x86-64) has SSE2, not SSE4.1. Upstream adds -msse4.1 to every file on x86 and uses
+# SSE4.1 intrinsics (_mm_floor_ps, _mm_blendv_ps, ...) through sst-basic-blocks' SIMD_MM() macro. On ARM that macro
+# maps to SIMDe (libs/simde, bundled), which implements every SSE4.1 intrinsic in portable code. So: no -msse4.1, and
+# x86 without __SSE4_1__ takes SIMDe's path too (SIMDe still uses native SSE2 for the SSE2 ones). A build with
+# -msse4.1 in CFLAGS would keep the native path.
+sed -i 's/^    add_compile_options(-msse4\.1 -mfpmath=sse)$/    add_compile_options(-mfpmath=sse)/' CMakeLists.txt
+grep -q '^    add_compile_options(-mfpmath=sse)$' CMakeLists.txt
+test -z "$(grep 'add_compile_options(-msse4' CMakeLists.txt)"
+h=libs/sst/sst-basic-blocks/include/sst/basic-blocks/simd/setup.h
+sed -i 's/^#if (defined(__SSE2__) || defined(_M_AMD64) || defined(_M_X64) ||/#if (defined(__SSE4_1__) || defined(_M_AMD64) || defined(_M_X64) ||/' "$h"
+# On that path SIMDe would also #define the _mm_ SSE4.1 names as macros ("native aliases"), which clash with
+# <smmintrin.h> when JUCE or others include it afterwards; the code uses SIMD_MM() only, so leave the aliases off.
+sed -i '0,/^#if defined(_M_ARM64EC)$/s//#if !defined(SST_SIMD_NATIVE_X86) \&\& (defined(__x86_64__) || defined(__i386__)) \&\& !defined(SST_SIMD_OMIT_NATIVE_ALIASES)\n#define SST_SIMD_OMIT_NATIVE_ALIASES\n#endif\n\n#if defined(_M_ARM64EC)/' "$h"
+grep -q '^#if (defined(__SSE4_1__) || defined(_M_AMD64)' "$h"
+grep -q '^#define SST_SIMD_OMIT_NATIVE_ALIASES$' "$h"
+# FastTiltNoiseFilter stops with #error on x86 without SSE4.1; its note says non-x86 goes through SIMDe, which is now
+# the case here too: error only on the native path.
+f=libs/sst/sst-filters/include/sst/filters/FastTiltNoiseFilter.h
+sed -i 's/^    (defined(__x86_64__) || defined(__i386__)) \&\& !defined(__SSE4_1__)$/    (defined(__x86_64__) || defined(__i386__)) \&\& !defined(__SSE4_1__) \&\& defined(SST_SIMD_NATIVE_X86)/' "$f"
+grep -q '!defined(__SSE4_1__) && defined(SST_SIMD_NATIVE_X86)$' "$f"
+# The version (About screen, patches' metadata) comes from git, or from a VERSION_GIT_INFO file (line 2 the branch,
+# line 3 the commit) when there is no checkout. BUILD_VERSION in the archive names the commit, 3e06b21.
+printf '%s\n' 'surge-source-3e06b21.tar.gz' 'release-xt/1.4.2' '3e06b21' > VERSION_GIT_INFO
+# SURGE_VERSION marks this a release build (checked against project(VERSION 1.4.2)).
+# ENABLE_LTO=OFF: Arch disables Surge's LTO ("crashes at application startup"); our flags decide optimisation.
+# SURGE_SKIP_WERROR: upstream's -Werror on every file would turn warnings of a newer clang into failures.
+# SURGE_BUILD_LV2: off upstream only because JUCE's LV2 build "crashes in our CI pipeline"; built here.
+%cmake \
+    -DSURGE_VERSION=1.4.2 \
+    -DENABLE_LTO=OFF \
+    -DSURGE_SKIP_WERROR=ON \
+    -DSURGE_BUILD_LV2=ON \
+    -DSURGE_BUILD_CLAP=ON \
+    -DSURGE_BUILD_TESTRUNNER=ON
+'''
+build = '''
+%cmake_build
+'''
+# surge-testrunner (Catch2, headless): DSP, I/O, modulation, tuning, Lua and the golden-output tests, as upstream's CI
+check = '''
+ctest --test-dir build -j$jobs --output-on-failure
+'''
+install = '''
+%cmake_install
+test -x "$pkgdir/usr/bin/Surge XT"
+test -x "$pkgdir/usr/bin/Surge XT Effects"
+test -x "$pkgdir/usr/bin/surge-xt-cli"
+test -f "$pkgdir/usr/lib/lv2/Surge XT.lv2/manifest.ttl"
+test -f "$pkgdir/usr/lib/lv2/Surge XT Effects.lv2/manifest.ttl"
+test -d "$pkgdir/usr/lib/vst3/Surge XT.vst3"
+test -f "$pkgdir/usr/lib/clap/Surge XT.clap"
+test -d "$pkgdir/usr/share/surge-xt/patches_factory"
+# Desktop entries and icons: upstream installs them from its .deb/.rpm scripts, not from CMake.
+a=scripts/installer_linux/assets
+install -Dm644 "$a/applications/Surge-XT.desktop" "$pkgdir/usr/share/applications/Surge-XT.desktop"
+install -Dm644 "$a/applications/Surge-XT-FX.desktop" "$pkgdir/usr/share/applications/Surge-XT-FX.desktop"
+for s in 16 32 48 64 128 256 384 512; do
+    for i in surge-xt surge-xt-fx; do
+        install -Dm644 "$a/icons/hicolor/${s}x${s}/apps/$i.png" "$pkgdir/usr/share/icons/hicolor/${s}x${s}/apps/$i.png"
+    done
+done
+install -Dm644 "$a/icons/scalable/apps/surge-xt.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/surge-xt.svg"
+install -Dm644 "$a/icons/scalable/apps/surge-xt-fx.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/surge-xt-fx.svg"
+# Search words for the software centre (dkde matches desktop Keywords, dkde issue #4): upstream's desktop files have
+# none. Added to a Keywords line, or a Keywords line in [Desktop Entry] when there is none.
+f="$pkgdir/usr/share/applications/Surge-XT.desktop"
+if grep -q '^Keywords=' "$f"; then
+    sed -i -e '/^Keywords=/s/[^;]$/&;/' -e '/^Keywords=/s/$/synthesizer;synth;music;midi;audio;instrument;/' "$f"
+else
+    sed -i '/^\[Desktop Entry\]$/a Keywords=synthesizer;synth;music;midi;audio;instrument;' "$f"
+fi
+grep -q '^Keywords=.*synthesizer;synth;music;midi;audio;instrument;' "$f"
+f="$pkgdir/usr/share/applications/Surge-XT-FX.desktop"
+if grep -q '^Keywords=' "$f"; then
+    sed -i -e '/^Keywords=/s/[^;]$/&;/' -e '/^Keywords=/s/$/effects;audio;music;reverb;delay;distortion;/' "$f"
+else
+    sed -i '/^\[Desktop Entry\]$/a Keywords=effects;audio;music;reverb;delay;distortion;' "$f"
+fi
+grep -q '^Keywords=.*effects;audio;music;reverb;delay;distortion;' "$f"
+# AppStream add-on: offered on the pages of the hosts that load its LV2/VST3/CLAP plugins (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.SurgeXT.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.SurgeXT.metainfo.xml"
+l="$pkgdir/usr/share/licenses/surge-xt"
+install -Dm644 LICENSE "$l/LICENSE"
+install -Dm644 libs/JUCE/LICENSE.md "$l/JUCE-LICENSE.md"
+install -Dm644 libs/JUCE/modules/juce_audio_processors_headless/format_types/VST3_SDK/LICENSE.txt "$l/VST3_SDK-LICENSE.txt"
+install -Dm644 libs/clap-juce-extensions/LICENSE.md "$l/clap-juce-extensions-LICENSE.md"
+install -Dm644 libs/clap-juce-extensions/clap-libs/clap/LICENSE "$l/clap-LICENSE"
+install -Dm644 libs/oddsound-mts/MTS-ESP/LICENSE "$l/MTS-ESP-LICENSE"
+install -Dm644 libs/simde/COPYING "$l/simde-COPYING"
+install -Dm644 resources/data/impulses_3rdparty/Voxengo/license.txt "$l/Voxengo-impulses-license.txt"
+'''

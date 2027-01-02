@@ -1,0 +1,44 @@
+# cf. NOTES.md
+name = "rtmidi"
+version = "6.1.0"
+release = 1
+summary = "C++ library for realtime MIDI input and output (ALSA sequencer, JACK)"
+license = "MIT"
+homepage = "https://www.music.mcgill.ca/~gary/rtmidi/"
+hostdeps = ["cmake", "ninja", "pkgconf"]
+builddeps = ["alsa-lib-devel", "pipewire-devel"]
+
+source = [
+    { url = "https://github.com/thestk/rtmidi/releases/download/6.1.0/rtmidi-6.1.0.tar.gz", sha256 = "83c4bb79ae813020873b87e09de8dad979ff0994597cfd33f4a6c416e8c7fcd5" },
+]
+
+# ALSA sequencer and JACK MIDI (PipeWire's libjack and jack.pc, from pipewire-devel). The static library is a second
+# build (CMake makes one kind per build), without the test programs.
+setup = '''
+%cmake \
+    -DBUILD_SHARED_LIBS=ON \
+    -DRTMIDI_API_ALSA=ON \
+    -DRTMIDI_API_JACK=ON \
+    -DRTMIDI_BUILD_TESTING=ON
+cmake -B build-static -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_BUILD_TYPE=Release \
+    -DBUILD_SHARED_LIBS=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+    -DRTMIDI_API_ALSA=ON \
+    -DRTMIDI_API_JACK=ON \
+    -DRTMIDI_BUILD_TESTING=OFF
+'''
+build = '''
+%cmake_build
+cmake --build build-static
+'''
+# apinames needs nothing; cgetmessage, sysexinterleaved and the ALSA hotplug test exit 77 (skipped) without a MIDI
+# loopback; the hotplug test wraps the ALSA calls it needs and runs without /dev/snd.
+check = '''
+ctest --test-dir build --output-on-failure
+'''
+install = '''
+DESTDIR="$pkgdir" cmake --install build-static
+%cmake_install
+test -f "$pkgdir/usr/lib/librtmidi.a"
+test -f "$pkgdir/usr/lib/pkgconfig/rtmidi.pc"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/rtmidi/LICENSE"
+'''

@@ -5,6 +5,7 @@ Recipes being ported that must not build yet (dkbuild only reads packages/).
 - chromium: base for native Brave. Chimera lets two post_patch steps use the network (crubit via tools/rust/build_crubit.py, and `cargo build` of tools/crates/gnrt); those crates have to be vendored at fetch time first. Then brave-core on top.
 - openjdk21: moved back to packages/ and ported (2026-11-09).
 - electron 42.11.18 and code-oss 1.138.0: moved to packages/ (2026-11-11) for their first fetch; Electron 43 and the newest Code - OSS come after these build.
+- zrythm 1.0.0 (2027-01-01): written, waits on Carla >= 2.6.0 (unreleased; packages/c/carla is 2.5.10) and on a decision about Zrythm's trademark terms. See wip/zrythm/NOTES.md. Its new dependencies (libcyaml, libpanel, rtaudio, rtmidi) are in packages/.
 
 Requested software that is not a recipe yet, and what each needs (2026-11-10):
 

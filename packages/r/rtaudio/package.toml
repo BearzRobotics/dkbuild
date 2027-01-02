@@ -1,0 +1,36 @@
+# cf. NOTES.md
+name = "rtaudio"
+version = "6.0.1"
+release = 1
+summary = "C++ library for realtime audio input and output (ALSA, PulseAudio, JACK)"
+license = "MIT"
+homepage = "https://www.music.mcgill.ca/~gary/rtaudio/"
+hostdeps = ["meson", "ninja", "pkgconf"]
+builddeps = ["alsa-lib-devel", "libpulse-devel", "pipewire-devel"]
+
+source = [
+    { url = "https://github.com/thestk/rtaudio/archive/refs/tags/6.0.1.tar.gz", sha256 = "7206c8b6cee43b474f43d64988fefaadfdcfc4264ed38d8de5f5d0e6ddb0a123" },
+]
+
+# Every Linux backend: ALSA, PulseAudio (libpulse-simple) and JACK (PipeWire's libjack and jack.pc, from pipewire-devel).
+# OSS is left off: it is OSS4 for the BSDs (upstream's CMake enables it only there).
+setup = '''
+%meson \
+    -Dalsa=enabled \
+    -Dpulse=enabled \
+    -Djack=enabled \
+    -Doss=false
+'''
+build = '''
+%meson_build
+'''
+# the one registered test (apinames) lists the compiled backends; it needs no sound device
+check = '''
+meson test -C build --print-errorlogs
+'''
+install = '''
+%meson_install
+test -f "$pkgdir/usr/lib/librtaudio.a"
+test -f "$pkgdir/usr/lib/pkgconfig/rtaudio.pc"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/rtaudio/LICENSE"
+'''

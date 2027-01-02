@@ -1,0 +1,33 @@
+# cf. NOTES.md
+name = "libpanel"
+version = "1.10.4"
+release = 1
+summary = "Dock and panel widgets for GTK 4 (IDE-style layouts)"
+license = "LGPL-3.0-or-later AND GPL-3.0-or-later"
+homepage = "https://gitlab.gnome.org/GNOME/libpanel"
+hostdeps = ["gettext", "gobject-introspection", "glib-devel", "meson", "ninja", "pkgconf", "vala"]
+builddeps = ["glib-devel", "gtk4-devel", "libadwaita-devel", "vala"]
+# the testsuite directory has two interactive programs and no registered tests: nothing for `meson test` to run
+options = ["!check"]
+
+source = [
+    { url = "https://download.gnome.org/sources/libpanel/1.10/libpanel-1.10.4.tar.xz", sha256 = "593888a7691f0af8aaa6e193c9e14afa86a810c0c2f27515c6d813f18733b1cd" },
+]
+
+# docs: the API reference needs gi-docgen, which is not packaged (docs are not a feature of the library)
+setup = '''
+%meson \
+    -Dintrospection=enabled \
+    -Dvapi=true \
+    -Ddocs=disabled \
+    -Dinstall-examples=false
+'''
+build = '''
+%meson_build
+'''
+install = '''
+%meson_install
+test -f "$pkgdir/usr/lib/libpanel-1.a"
+test -f "$pkgdir/usr/lib/pkgconfig/libpanel-1.pc"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/libpanel/COPYING"
+'''
