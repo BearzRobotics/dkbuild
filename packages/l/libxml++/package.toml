@@ -1,0 +1,33 @@
+# cf. NOTES.md
+name = "libxml++"
+version = "5.6.1"
+release = 1
+summary = "C++ wrapper for libxml2, API version 5.0"
+license = "LGPL-2.1-or-later"
+homepage = "https://libxmlplusplus.github.io/libxmlplusplus"
+hostdeps = ["pkgconf", "meson", "ninja"]
+builddeps = ["libxml2-devel"]
+
+source = [
+    { url = "https://github.com/libxmlplusplus/libxmlplusplus/releases/download/5.6.1/libxml++-5.6.1.tar.xz", sha256 = "4996e8a73995e8a4cd656c8591dce38181146edfc30cb47c97d1db3c56990ad7" },
+]
+
+setup = '''
+%meson \
+    -Dmaintainer-mode=false \
+    -Dbuild-documentation=false \
+    -Dbuild-examples=false \
+    -Dbuild-tests=true
+'''
+build = '''
+%meson_build
+'''
+check = '''
+meson test -C build --print-errorlogs
+'''
+install = '''
+%meson_install
+test -f "$pkgdir/usr/lib/pkgconfig/libxml++-5.0.pc"
+test -f "$pkgdir/usr/lib/libxml++-5.0.a"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/libxml++/COPYING"
+'''

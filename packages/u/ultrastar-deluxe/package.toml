@@ -1,0 +1,52 @@
+# cf. NOTES.md
+name = "ultrastar-deluxe"
+version = "2026.12.1"
+release = 1
+summary = "Karaoke game that scores your singing (UltraStar Deluxe)"
+license = "GPL-2.0-or-later AND Bitstream-Vera AND GPL-3.0-or-later WITH Font-exception-2.0 AND OFL-1.1 AND CC-BY-SA-3.0 AND LGPL-3.0-or-later"
+homepage = "https://usdx.eu"
+hostdeps = ["fpc", "autoconf", "automake", "make", "bash", "pkgconf", "cmake"]
+builddeps = [
+    "sdl2-compat-devel", "sdl2-image-devel", "freetype-devel", "sqlite-devel", "ffmpeg-devel",
+    "portaudio-devel", "lua-devel", "opencv-devel", "projectm-devel",
+]
+# no test suite
+options = ["!check"]
+# the system's default input sings for player 1 on first start (cf. NOTES.md)
+patches = ["default-input-player1.patch"]
+
+source = [
+    { url = "https://github.com/UltraStar-Deluxe/USDX/archive/refs/tags/v2026.12.1.tar.gz", sha256 = "ff65efc19a5f4936e1209dce4a9a3247959231e2a11a859fbdbd027642352bc9" },
+]
+
+setup = '''
+grep -q "if (deviceCfg.Name = 'default') and (channelCount > 0) then" src/base/URecord.pas
+# the tag archive has no configure: upstream's autogen.sh (autoreconf) makes it
+sh ./autogen.sh
+# configure.ac uses bash's [[ ]] and == (not POSIX sh): it has to run under bash, and config.status too
+CONFIG_SHELL=/bin/bash bash ./configure --prefix=/usr \
+    --with-portaudio \
+    --with-opencv \
+    --with-libprojectM
+# the features asked for must be in: configure leaves out what it does not find with only a notice
+grep -q '^USE_OPENCV_CWRAPPER = yes' Makefile
+grep -q '{$DEFINE HaveProjectM}' src/config-linux.inc
+grep -q '{$DEFINE UseOpenCVWrapper}' src/config-linux.inc
+grep -q '{$DEFINE HavePortaudio}' src/config-linux.inc
+'''
+build = '''
+# FPC calls ld (GNU ld, set up by fpc.cfg) itself and hands it LDFLAGS through -k: the build's LDFLAGS are
+# clang driver options (-fuse-ld=..., -Wl,...), which ld does not take, so they are left out here.
+make LDFLAGS=
+'''
+install = '''
+make LDFLAGS= DESTDIR="$pkgdir" install
+test -x "$pkgdir/usr/bin/ultrastardx"
+test -f "$pkgdir/usr/share/applications/ultrastardx.desktop"
+test -f "$pkgdir/usr/share/metainfo/eu.usdx.UltraStarDeluxe.metainfo.xml"
+test -d "$pkgdir/usr/share/ultrastardx/visuals/projectM/presets"
+# the licence is also in the data directory (upstream's install); the copy goes where the others are
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/ultrastar-deluxe/LICENSE"
+install -Dm644 COPYRIGHT.txt "$pkgdir/usr/share/licenses/ultrastar-deluxe/COPYRIGHT.txt"
+install -Dm644 ASSETS.md "$pkgdir/usr/share/licenses/ultrastar-deluxe/ASSETS.md"
+'''

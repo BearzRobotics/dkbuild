@@ -1,0 +1,63 @@
+# cf. NOTES.md
+name = "qrcodegen"
+version = "1.8.0"
+release = 1
+summary = "QR Code generator library (C and C++)"
+license = "MIT"
+homepage = "https://www.nayuki.io/page/qr-code-generator-library"
+
+source = [
+    { url = "https://github.com/nayuki/QR-Code-generator/archive/refs/tags/v1.8.0.tar.gz", sha256 = "2ec0a4d33d6f521c942eeaf473d42d5fe139abcfa57d2beffe10c5cf7d34ae60" },
+]
+
+build = '''
+# Upstream's makefiles build only static archives and demos, and install nothing: the libraries are
+# built here as Debian's libqrcodegen1/libqrcodegencpp1 are (cf. NOTES.md): shared (soname .so.1) and static.
+cd c
+$CC $CFLAGS -std=c99 -fPIC -c -o qrcodegen.o qrcodegen.c
+$CC $LDFLAGS -shared -Wl,-soname,libqrcodegen.so.1 -o libqrcodegen.so."$version" qrcodegen.o
+llvm-ar rcs libqrcodegen.a qrcodegen.o
+cd ../cpp
+$CXX $CXXFLAGS -std=c++11 -fPIC -c -o qrcodegen.o qrcodegen.cpp
+$CXX $LDFLAGS -shared -Wl,-soname,libqrcodegencpp.so.1 -o libqrcodegencpp.so."$version" qrcodegen.o
+llvm-ar rcs libqrcodegencpp.a qrcodegen.o
+'''
+check = '''
+# the C library's own unit tests (upstream's qrcodegen-test target), and the demos against the built libraries
+cd c
+$CC $CFLAGS -std=c99 -DQRCODEGEN_TEST -o qrcodegen-test qrcodegen-test.c qrcodegen.c
+./qrcodegen-test
+$CC $CFLAGS -std=c99 -o qrcodegen-demo qrcodegen-demo.c libqrcodegen.a
+./qrcodegen-demo >/dev/null
+cd ../cpp
+$CXX $CXXFLAGS -std=c++11 -o QrCodeGeneratorDemo QrCodeGeneratorDemo.cpp libqrcodegencpp.a
+./QrCodeGeneratorDemo >/dev/null
+'''
+install = '''
+for l in qrcodegen:c:h qrcodegencpp:cpp:hpp; do
+    lib=${l%%:*}; rest=${l#*:}; dir=${rest%%:*}; ext=${rest#*:}
+    install -Dm755 "$dir/lib$lib.so.$version" "$pkgdir/usr/lib/lib$lib.so.$version"
+    ln -s "lib$lib.so.$version" "$pkgdir/usr/lib/lib$lib.so.1"
+    ln -s "lib$lib.so.1" "$pkgdir/usr/lib/lib$lib.so"
+    install -Dm644 "$dir/lib$lib.a" "$pkgdir/usr/lib/lib$lib.a"
+    install -Dm644 "$dir/qrcodegen.$ext" "$pkgdir/usr/include/$lib/qrcodegen.$ext"
+    mkdir -p "$pkgdir/usr/lib/pkgconfig"
+    # the pkg-config modules Debian and Fedora ship (performous asks for qrcodegencpp)
+    cat > "$pkgdir/usr/lib/pkgconfig/$lib.pc" <<PC
+prefix=/usr
+libdir=\${prefix}/lib
+includedir=\${prefix}/include/$lib
+
+Name: $lib
+Description: QR Code generator library ($dir)
+URL: https://www.nayuki.io/page/qr-code-generator-library
+Version: $version
+Libs: -L\${libdir} -l$lib
+Cflags: -I\${includedir}
+PC
+done
+test -f "$pkgdir/usr/include/qrcodegencpp/qrcodegen.hpp"
+test -f "$pkgdir/usr/include/qrcodegen/qrcodegen.h"
+grep -q 'Libs: -L${libdir} -lqrcodegencpp' "$pkgdir/usr/lib/pkgconfig/qrcodegencpp.pc"
+install -Dm644 Readme.markdown "$pkgdir/usr/share/licenses/qrcodegen/Readme.markdown"
+'''

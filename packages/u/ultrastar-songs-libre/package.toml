@@ -1,0 +1,32 @@
+# cf. NOTES.md
+name = "ultrastar-songs-libre"
+version = "3"
+release = 1
+summary = "Karaoke song for Performous and UltraStar Deluxe: On the run (Joshua Morin, CC-BY-SA)"
+license = "CC-BY-SA-2.5"
+homepage = "https://performous.org/songs"
+options = ["!check", "!strip"]
+
+source = [
+    { url = "https://downloads.sourceforge.net/project/performous/ultrastar-songs-libre/3/ultrastar-songs-libre-3.zip", sha256 = "739d1c678bb7c786499f5216faee420b9b56633142928aff60a7282dae755489" },
+]
+
+install = '''
+# the zip's top directory is songs/, the pack is songs/libre
+test -d libre || cd songs
+s="libre/Joshua Morin - On the run"
+# only this song: the pack's other one, Thor's "Free Software Song", states no licence for its recording (cf. NOTES.md)
+grep -q 'creativecommons.org/licenses/by-sa/2.5' "$s/LICENSE"
+dest="$pkgdir/usr/share/ultrastardx/songs/libre"
+mkdir -p "$dest"
+cp -R "$s" "$dest/"
+find "$dest" -type d -exec chmod 755 {} +
+find "$dest" -type f -exec chmod 644 {} +
+test -f "$dest/Joshua Morin - On the run/Joshua Morin - On the run.txt"
+# performous looks in /usr/share/games/ultrastar/songs (and follows links), UltraStar Deluxe in /usr/share/ultrastardx/songs
+mkdir -p "$pkgdir/usr/share/games/ultrastar/songs"
+ln -s ../../../ultrastardx/songs/libre "$pkgdir/usr/share/games/ultrastar/songs/libre"
+install -Dm644 "$s/LICENSE" "$pkgdir/usr/share/licenses/$name/Joshua Morin - On the run.txt"
+install -Dm644 "$pkgfiles/org.fenriros.songs.UltraStarLibre.metainfo.xml" \
+    "$pkgdir/usr/share/metainfo/org.fenriros.songs.UltraStarLibre.metainfo.xml"
+'''

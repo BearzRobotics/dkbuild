@@ -1,0 +1,31 @@
+--- a/src/base/URecord.pas	2027-01-01 20:55:20.866579284 -0500
++++ b/src/base/URecord.pas	2027-01-01 20:55:28.000228511 -0500
+@@ -686,6 +686,7 @@
+   channelCount:   integer;
+   channelIndex:   integer;
+   i:              integer;
++  player1Taken:   boolean;
+ begin
+   // Input devices - append detected soundcards
+   for deviceIndex := 0 to High(DeviceList) do
+@@ -742,6 +743,20 @@
+         // It is better to force the user to configure the mics himself.
+         deviceCfg.ChannelToPlayerMap[channelIndex] := CHANNEL_OFF;
+       end;
++
++      // FenrirOS: the system's default input (ALSA's "default" PCM, which PipeWire's ALSA plugin sends to
++      // the default source the desktop's sound settings pick) sings for player 1 out of the box, unless
++      // another device's channel already does.
++      if (deviceCfg.Name = 'default') and (channelCount > 0) then
++      begin
++        player1Taken := false;
++        for i := 0 to High(Ini.InputDeviceConfig) do
++          for channelIndex := 0 to High(Ini.InputDeviceConfig[i].ChannelToPlayerMap) do
++            if Ini.InputDeviceConfig[i].ChannelToPlayerMap[channelIndex] = 1 then
++              player1Taken := true;
++        if not player1Taken then
++          deviceCfg.ChannelToPlayerMap[0] := 1;
++      end;
+     end;
+   end;
+ end;

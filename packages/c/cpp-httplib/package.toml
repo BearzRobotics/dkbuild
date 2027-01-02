@@ -1,0 +1,36 @@
+# cf. NOTES.md
+name = "cpp-httplib"
+version = "0.73.0"
+release = 1
+summary = "C++ header-only HTTP/HTTPS server and client library"
+license = "MIT"
+homepage = "https://github.com/yhirose/cpp-httplib"
+hostdeps = ["cmake", "ninja", "pkgconf"]
+builddeps = ["openssl-devel", "zlib-ng-compat-devel", "brotli-devel", "zstd-devel"]
+# the test suite talks to servers on the internet and needs a network (the sandbox has none)
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/yhirose/cpp-httplib/archive/refs/tags/v0.73.0.tar.gz", sha256 = "edb729bc92a6df6ccc803fca25177a051cc3263397a8e234d12ca1520651da69" },
+]
+
+setup = '''
+# Header-only (upstream's default): the installed CMake config (httplib::httplib) carries the
+# CPPHTTPLIB_*_SUPPORT definitions and the libraries below, so a program gets the same features.
+# REQUIRE instead of IF_AVAILABLE: a missing library stops the build rather than silently dropping HTTPS or compression.
+%cmake \
+    -DHTTPLIB_COMPILE=OFF \
+    -DHTTPLIB_TEST=OFF \
+    -DHTTPLIB_REQUIRE_OPENSSL=ON \
+    -DHTTPLIB_REQUIRE_ZLIB=ON \
+    -DHTTPLIB_REQUIRE_BROTLI=ON \
+    -DHTTPLIB_REQUIRE_ZSTD=ON
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+%cmake_install
+test -f "$pkgdir/usr/include/httplib.h"
+test -f "$pkgdir/usr/lib/cmake/httplib/httplibConfig.cmake"
+'''

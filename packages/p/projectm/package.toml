@@ -1,0 +1,45 @@
+# cf. NOTES.md
+name = "projectm"
+version = "4.1.8"
+release = 1
+summary = "Music visualization library, a reimplementation of Milkdrop"
+license = "LGPL-2.1-or-later"
+homepage = "https://github.com/projectM-visualizer/projectm"
+hostdeps = ["cmake", "ninja", "pkgconf"]
+builddeps = ["glm", "mesa-devel", "libglvnd-devel", "gtest-devel"]
+
+source = [
+    { url = "https://github.com/projectM-visualizer/projectm/releases/download/v4.1.8/libprojectM-4.1.8.tar.gz", sha256 = "f72135e8b8e5fd807f908537255b41ac7ba4830309265e830cb756535487239e" },
+]
+
+setup = '''
+# The system GLM instead of the copy in vendor/glm. projectm-eval, hlslparser and SOIL2 have no
+# package of their own and stay the vendored copies (compiled into the library, cf. NOTES.md).
+# One CMake tree builds shared or static: the static library comes from a second tree.
+%cmake \
+    -DBUILD_SHARED_LIBS=ON \
+    -DENABLE_SYSTEM_GLM=ON \
+    -DENABLE_PLAYLIST=ON \
+    -DENABLE_SDL_UI=OFF \
+    -DBUILD_DOCS=OFF \
+    -DBUILD_TESTING=ON
+cmake -B build-static -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib \
+    -DBUILD_SHARED_LIBS=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+    -DENABLE_SYSTEM_GLM=ON -DENABLE_PLAYLIST=ON -DENABLE_SDL_UI=OFF -DBUILD_DOCS=OFF -DBUILD_TESTING=OFF
+'''
+build = '''
+%cmake_build
+cmake --build build-static
+'''
+check = '''
+ctest --test-dir build --output-on-failure
+'''
+install = '''
+# the static tree's libraries only; headers, pkg-config files and CMake configs are the shared tree's
+DESTDIR="$PWD/static-root" cmake --install build-static
+%cmake_install
+install -m644 static-root/usr/lib/libprojectM-4.a static-root/usr/lib/libprojectM-4-playlist.a "$pkgdir/usr/lib/"
+test -f "$pkgdir/usr/lib/pkgconfig/projectM-4.pc"
+test -f "$pkgdir/usr/lib/libprojectM-4.a"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/projectm/COPYING"
+'''
