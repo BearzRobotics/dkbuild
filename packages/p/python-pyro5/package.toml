@@ -1,0 +1,28 @@
+# cf. NOTES.md
+name = "python-pyro5"
+version = "5.17"
+release = 1
+summary = "Python Remote Objects: call methods of objects in other Python processes"
+license = "MIT"
+homepage = "https://github.com/irmen/Pyro5"
+hostdeps = ["python", "python-setuptools", "python-wheel"]
+checkdeps = ["python-pytest", "python-serpent", "python-msgpack"]
+# msgpack: upstream's optional msgpack serializer, used only when a program asks for it
+rundeps = ["python", "python-serpent", "python-msgpack"]
+
+source = [
+    { url = "https://files.pythonhosted.org/packages/ba/b9/312055148dbd9d0c829d30e0fbc0cff9bcc6c6311bada80737879c7f5cc6/pyro5-5.17.tar.gz", sha256 = "cfac69638d80943aff9cc5f1466755dd0fef8aed0bb4bda41b5eb045818ce6fc" },
+]
+
+check = '''
+# The build has only loopback: leave out upstream's tests marked `network` (cf. NOTES.md), which need a
+# non-loopback address or UDP broadcast.
+PYTHONPATH="$PWD" python3 -m pytest -q -p no:cacheprovider -m 'not network' tests
+'''
+install = '''
+python3 -m pip install --no-deps --no-build-isolation --no-index --no-compile \
+    --root "$pkgdir" --prefix /usr .
+test -f "$pkgdir"/usr/lib/python3*/site-packages/Pyro5/api.py
+test -x "$pkgdir/usr/bin/pyro5-ns"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/python-pyro5/LICENSE"
+'''

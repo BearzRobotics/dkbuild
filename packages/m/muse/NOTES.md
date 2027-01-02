@@ -38,11 +38,13 @@ others link: there is no -static to ship.
   uses here (fenriros_local_osc.h): a message is acted on only when it comes from loopback or from an address of this
   machine. `MUSE_OSC_ALLOW_REMOTE=1` in the environment restores upstream's behaviour. The GUIs MusE starts run on the
   same machine and are not affected.
-- **Python bridge**: built (PYTHON_SUPPORT), but it runs only when MusE is started with `-y`. It then starts a Pyro5
-  name server and daemon; with no `--pyro-*-host` option Pyro5 binds localhost. It needs the Python module Pyro5
-  (and serpent), which is **not packaged**: without them `muse5 -y` prints an import error and MusE runs without the
-  bridge. For the maintainer: package python-pyro5 and python-serpent (both MIT, PyPI sdists), then add them to
-  rundeps (or leave the bridge as a documented extra).
+- **Python bridge**: built (PYTHON_SUPPORT, checked in setup), but it runs only when MusE is started with `-y`.
+  share/pybridge/museplauncher.py then looks for a Pyro5 name server (`locate_ns`: localhost first, then a UDP
+  broadcast query on the local network, Pyro5's default), starts its own when none answers, and starts a Pyro5
+  daemon exposing the `muse` object. With no `--pyro-ns-host`/`--pyro-daemon-host` option it passes `host=None`, so
+  Pyro5 binds its default, localhost (python-pyro5's NOTES.md: checked, `::1`, and no broadcast responder for a
+  name server on loopback); any local user can then call the bridge. python-pyro5 (with python-serpent) is in
+  rundeps. Upstream's CMake does not check for Pyro5 ("TODO Check for Pyro5?"); it is needed only at run time.
 
 Nothing is started at install: no service, no autostart.
 
@@ -94,4 +96,6 @@ built.
 
 ## History (newest first)
 
+- 5.0.0 r1 (2027-01-02): python-pyro5 added to rundeps for the Python bridge (python-pyro5 and python-serpent
+  written). Not built, so the release stays 1.
 - 5.0.0 r1 (2027-01-01, the user: every plugin for the audio apps): written. Not built.

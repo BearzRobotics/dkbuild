@@ -1,0 +1,18 @@
+# dktest: what python-pyro5 must do on an installed system (docs/dktest.md). Run with `dktest python-pyro5`.
+# A daemon on a Unix socket in the test's directory (no network) and a proxy calling it.
+
+[[test]]
+name = "a remote call over a Unix socket"
+run = '''python3 -c "
+import threading, Pyro5.api
+@Pyro5.api.expose
+class Calc:
+    def add(self, a, b): return a + b
+d = Pyro5.api.Daemon(unixsocket='pyro.sock')
+uri = d.register(Calc, 'calc')
+threading.Thread(target=d.requestLoop, daemon=True).start()
+with Pyro5.api.Proxy(uri) as p:
+    print(uri.protocol, p.add(2, 3))
+d.shutdown()
+"'''
+expect = "PYRO 5"
