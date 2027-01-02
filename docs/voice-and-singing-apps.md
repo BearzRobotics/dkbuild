@@ -36,9 +36,22 @@ MuseScore's soundfonts are built and show up as add-ons on its page in the Softw
 (its default sounds), `soundfont-fluid`, `soundfont-generaluser-gs`, `soundfont-salamander-grand-piano` and
 `soundfont-upright-piano-kw`.
 
-Being written now (they will be added here when committed): LMMS, Hydrogen, EasyEffects (microphone effects and
-noise removal through PipeWire), Carla, qpwgraph, Zrythm, Surge XT, and the LSP, x42, ZAM, Dragonfly Reverb and Calf
-plugin suites for Ardour, Audacity and the other hosts.
+More music apps (recipes written 2027-01-01, not built yet):
+
+| Package | What it is |
+|---|---|
+| `easyeffects` | Effects on the microphone and the speakers, system-wide through PipeWire: noise reduction, EQ, compressor, de-esser. Makes your practice recordings and calls sound cleaner. |
+| `lmms` | Beat making and song writing (1.2.2, the latest stable). Hosts LV2/VST plugins through Carla. |
+| `hydrogen` | Drum machine: a beat to sing or practise rhythm with. Add-ons: `hydrogen-drumkits-avl`, `hydrogen-drumkit-forzee-stereo`, `hydrogen-drumkit-circafrique`. |
+| `surge-xt` | Synthesizer, standalone or as a plugin, with its factory patches and wavetables. |
+| `carla` | Plugin host and patchbay: run any plugin outside a DAW, e.g. a reverb on your microphone. |
+| `qpwgraph` | PipeWire patchbay: see and drag every audio connection. |
+
+Plugin suites (add-ons on Ardour's and Audacity's pages): `lsp-plugins`, `x42-plugins` (tuner, meters, EQ,
+pitch correction), `zam-plugins`, `dragonfly-reverb`, `calf`. x42's standalone programs connect only their outputs:
+connect the microphone to them in qpwgraph. Dexed and Vitalium (synths) are being written.
+
+Zrythm (a DAW) is written but waits in wip/: it needs a Carla release that does not exist yet (2.6).
 
 ## Gregorian chant
 
