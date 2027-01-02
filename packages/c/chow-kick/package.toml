@@ -1,0 +1,139 @@
+# cf. NOTES.md
+name = "chow-kick"
+version = "1.2.0"
+release = 1
+summary = "ChowKick: kick drum synthesizer modelled on old drum machine circuits (LV2, VST3, CLAP, standalone)"
+license = "BSD-3-Clause AND GPL-3.0-only AND MIT AND BSL-1.0 AND Apache-2.0 AND BSD-2-Clause AND 0BSD AND ISC AND Zlib AND Libpng AND IJG"
+homepage = "https://chowdsp.com/products.html#kick"
+hostdeps = ["cmake", "ninja", "perl", "pkgconf"]
+builddeps = ["alsa-lib-devel", "fontconfig-devel", "freetype-devel", "libx11-devel", "libxcomposite-devel",
+             "libxcursor-devel", "libxext-devel", "libxinerama-devel", "libxrandr-devel", "libxrender-devel",
+             "linux-headers", "pipewire-devel"]
+# pipewire-libs: PipeWire's libjack.so.0, which JUCE opens with dlopen for its JACK device type (JUCE_JACK=1 upstream;
+# the default device type is ALSA's "default", i.e. PipeWire; cf. NOTES.md)
+# libx11 ... libxrandr: JUCE opens them with dlopen (juce_linux_X11_Symbols.h), which the library scan does not see
+rundeps = ["pipewire-libs", "libx11", "libxext", "libxcursor", "libxinerama", "libxrender", "libxrandr"]
+# no test suite upstream (its headless program only takes screenshots); a JUCE plugin compiled once per format
+options = ["!check", "jobs:8"]
+
+source = [
+    # tag v1.2.0 (2023-01-16), the latest release; its GitHub assets are installers. The tag's git submodules (empty
+    # directories in the archive) follow, each at the commit the tag records.
+    { url = "https://github.com/Chowdhury-DSP/ChowKick/archive/refs/tags/v1.2.0.tar.gz", sha256 = "90f18888180ef675ca2d0e6fd71218fd251c9d7ea387dcfcc31bfbc6cdb244c1" },
+    # modules/JUCE: JUCE's tag 7.0.4's commit
+    { url = "https://github.com/juce-framework/JUCE/archive/4e68af7fde8a0a64e808fb1a37999a690873c9de.tar.gz", sha256 = "f694bc30c93310baf480db718be935bf98ed537b587558138ed6aa6e6d46284d" },
+    # chowdsp_utils 2.0.0's development tree
+    { url = "https://github.com/Chowdhury-DSP/chowdsp_utils/archive/898d649fcecb3d8d9535241f0fd62943e60b6321.tar.gz", sha256 = "1f87d6f533f4c61ad38f3c07c4a8a26b171529e84f0f3fa67c05ad47bcea2abf" },
+    { url = "https://github.com/Chowdhury-DSP/chowdsp_wdf/archive/36b5775555af21f0f417d2bc866ba7b4b2788614.tar.gz", sha256 = "f31cac07bb79409d8e20c5b8ab1e19852eb3dc0e5a33358a843bd7b3aa9ed058" },
+    { url = "https://github.com/free-audio/clap-juce-extensions/archive/cf93cac7ca6a1c0c548c2bda85d49e9bfdb979e1.tar.gz", sha256 = "7d411dc16f8cfdf5dc7e664b90890058521c51e745212c84dffcb0f9cc2bd5ed" },
+    # clap-juce-extensions' own submodules clap-libs/clap and clap-libs/clap-helpers, at the commits that commit pins
+    { url = "https://github.com/free-audio/clap/archive/af1e05ce6487151c6b36003fdb47566dbb50194e.tar.gz", sha256 = "3092d3dab522229cd55f50a239f9e5aab2631bc561f0ed4b069eacadfb6a65bb" },
+    { url = "https://github.com/free-audio/clap-helpers/archive/f0b6802305ef628c18a597878e304f9f72aaac99.tar.gz", sha256 = "94ed48d50a24934b2f018507fd0111d31246d378943edb4cc3ca22bafab0a6af" },
+    # modules/foleys_gui_magic: Chowdhury's fork of Foleys' GUI builder (licence: cf. NOTES.md)
+    { url = "https://github.com/Chowdhury-DSP/foleys_gui_magic/archive/90ecb1128646cb377137985fb8608b826ae8befd.tar.gz", sha256 = "b10a5958c5c52caa3b496cf5af22b6f727dcdd242367ec74b27f47311457e478" },
+    # modules/oddsound-mts/MTS-ESP: ODDSound's MTS-ESP client (microtuning from an MTS-ESP master, when one runs)
+    { url = "https://github.com/ODDSound/MTS-ESP/archive/803c3aab3d43dfaea430a1084ab31b606f5cd72c.tar.gz", sha256 = "92ff333b8801354806875cea6a2e3bbf39d696429cba71a28bc211baa67e39a1" },
+    # modules/tuning-library: Surge's Scala tuning library
+    { url = "https://github.com/surge-synthesizer/tuning-library/archive/b3069450045fe439206628f08220300864e5a958.tar.gz", sha256 = "633bb38381161a32896899b109a202be9ed11c8bdba01a40cd61fd7caa81c102" },
+]
+
+environment = '''
+# libc++ does not give <type_traits> through the headers JUCE 7 includes (std::alignment_of_v in
+# juce_AudioSampleBuffer.h): include it in every C++ file (as the proteus and vaporizer2 recipes).
+export CXXFLAGS="$CXXFLAGS -include type_traits"
+'''
+setup = '''
+# the submodules (empty directories in the tag archive) from their own archives
+for d in JUCE chowdsp_utils chowdsp_wdf clap-juce-extensions foleys_gui_magic oddsound-mts/MTS-ESP tuning-library; do
+    rm -rf "modules/$d"
+done
+cp -a ../JUCE-4e68af7fde8a0a64e808fb1a37999a690873c9de modules/JUCE
+cp -a ../chowdsp_utils-898d649fcecb3d8d9535241f0fd62943e60b6321 modules/chowdsp_utils
+cp -a ../chowdsp_wdf-36b5775555af21f0f417d2bc866ba7b4b2788614 modules/chowdsp_wdf
+cp -a ../clap-juce-extensions-cf93cac7ca6a1c0c548c2bda85d49e9bfdb979e1 modules/clap-juce-extensions
+rm -rf modules/clap-juce-extensions/clap-libs/clap modules/clap-juce-extensions/clap-libs/clap-helpers
+cp -a ../clap-af1e05ce6487151c6b36003fdb47566dbb50194e modules/clap-juce-extensions/clap-libs/clap
+cp -a ../clap-helpers-f0b6802305ef628c18a597878e304f9f72aaac99 modules/clap-juce-extensions/clap-libs/clap-helpers
+cp -a ../foleys_gui_magic-90ecb1128646cb377137985fb8608b826ae8befd modules/foleys_gui_magic
+cp -a ../MTS-ESP-803c3aab3d43dfaea430a1084ab31b606f5cd72c modules/oddsound-mts/MTS-ESP
+cp -a ../tuning-library-b3069450045fe439206628f08220300864e5a958 modules/tuning-library
+test -f modules/JUCE/CMakeLists.txt && test -f modules/chowdsp_utils/CMakeLists.txt
+test -f modules/chowdsp_wdf/CMakeLists.txt && test -f modules/clap-juce-extensions/CMakeLists.txt
+test -f modules/clap-juce-extensions/clap-libs/clap/include/clap/clap.h
+test -f modules/clap-juce-extensions/clap-libs/clap-helpers/CMakeLists.txt
+test -f modules/foleys_gui_magic/foleys_gui_magic.h && test -f modules/oddsound-mts/MTS-ESP/Client/libMTSClient.cpp
+test -f modules/tuning-library/include/Tunings.h
+
+m=modules/JUCE/modules/juce_core
+# JUCE 7.0.4 on musl: the same changes as the proteus and vaporizer2 recipes. JUCE's files have CRLF line ends: the
+# patterns match the \r before the end of the line.
+# musl has no <execinfo.h> (backtrace()): include it only where it exists, and say so instead of printing frames
+# (as JUCE 8 does).
+sed -i 's/^ #if ! (JUCE_ANDROID || JUCE_WASM)\r$/ #if ! (JUCE_ANDROID || JUCE_WASM) \&\& __has_include (<execinfo.h>)\r/' $m/juce_core.cpp
+grep -q '^ #if ! (JUCE_ANDROID || JUCE_WASM) && __has_include (<execinfo.h>)' $m/juce_core.cpp
+perl -0pi -e 's/   #else(\r?\n)    void\* stack\[128\];/   #elif ! __has_include (<execinfo.h>)$1    result << "(no stack trace on this system)" << newLine;$1   #else$1    void* stack[128];/' $m/system/juce_SystemStats.cpp
+grep -q 'no stack trace on this system' $m/system/juce_SystemStats.cpp
+# struct stat64 is glibc's large-file name (musl's stat is 64-bit and has stat64 only with _LARGEFILE64_SOURCE): plain
+# stat except with glibc (as JUCE 8 does).
+sed -i 's/^   #if JUCE_LINUX || (JUCE_IOS /   #if (JUCE_LINUX \&\& defined (__GLIBC__)) || (JUCE_IOS /' $m/native/juce_posix_SharedCode.h
+grep -q '^   #if (JUCE_LINUX && defined (__GLIBC__)) || (JUCE_IOS' $m/native/juce_posix_SharedCode.h
+# The user's language and region come from glibc-only nl_langinfo keys (_NL_IDENTIFICATION_*): elsewhere take JUCE's
+# own BSD branch (the language from $LANG, no region), as JUCE 8 does on non-glibc systems.
+f=$m/native/juce_linux_SystemStats.cpp
+sed -i '/^String SystemStats::getUserLanguage()\r$/,/^String SystemStats::getDisplayLanguage()/s/^   #if JUCE_BSD\r$/   #if JUCE_BSD || ! defined (__GLIBC__)\r/' "$f"
+test "$(grep -c '^   #if JUCE_BSD || ! defined (__GLIBC__)' "$f")" = 2
+# AudioPluginInstance's template constructor from a short[][2] array calls an AudioProcessor constructor that does
+# not exist; clang 19 and later reject it although nothing uses it (JUCE 8 removed it): remove it.
+f=modules/JUCE/modules/juce_audio_processors/processors/juce_AudioPluginInstance.h
+sed -i '/^    template <size_t numLayouts>\r$/{N;/\n    AudioPluginInstance (const short channelLayoutList\[numLayouts\]\[2\]) : AudioProcessor (channelLayoutList) {}\r$/d}' "$f"
+test -z "$(grep 'AudioPluginInstance (const short channelLayoutList' "$f")"
+grep -q 'AudioPluginInstance (const BusesProperties& ioLayouts)' "$f"
+
+
+# chowdsp_utils' Rectangle::removeFromTop and removeFromLeft read members that do not exist (r.h and r.w, for height
+# and width): harmless while nothing instantiated the template, but current clang looks names of the current
+# instantiation up at once and rejects them. The intended members (as the rest of the struct uses them).
+f=modules/chowdsp_utils/modules/common/chowdsp_core/DataStructures/chowdsp_GraphicsHelpers.h
+sed -i 's/ r\.h;$/ r.height;/; s/ r\.w;$/ r.width;/' "$f"
+test -z "$(grep -e ' r\.h;' -e ' r\.w;' "$f")"
+grep -q '^        height -= r.height;$' "$f" && grep -q '^        width -= r.width;$' "$f"
+
+# Formats: upstream's Linux list (VST3, Standalone, LV2) plus CLAP (CHOWKICK_BUILD_CLAP, on by default); AU is macOS
+# only, VST2 needs Steinberg's SDK (absent). CHOWKICK_BUILD_WITH_MTS (default on): the MTS-ESP client, which does
+# nothing unless an MTS-ESP master library is installed (cf. NOTES.md).
+# CMAKE_POLICY_VERSION_MINIMUM: this chowdsp_wdf asks for CMake 3.1, which CMake 4 no longer accepts.
+# CPU: no flags upstream; chowdsp's xsimd follows the compiler's target (SSE2 at -march=x86-64).
+%cmake -DCHOWKICK_BUILD_CLAP=ON -DCHOWKICK_BUILD_WITH_MTS=ON -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+# JUCE's plugin targets have no install rules: the artefacts are copied.
+a=build/ChowKick_artefacts/Release
+test -f $a/LV2/ChowKick.lv2/manifest.ttl && test -d $a/VST3/ChowKick.vst3 && test -f $a/CLAP/ChowKick.clap
+test -x $a/Standalone/ChowKick
+mkdir -p "$pkgdir/usr/lib/lv2" "$pkgdir/usr/lib/vst3" "$pkgdir/usr/lib/clap"
+cp -a $a/LV2/ChowKick.lv2 "$pkgdir/usr/lib/lv2/"
+cp -a $a/VST3/ChowKick.vst3 "$pkgdir/usr/lib/vst3/"
+install -Dm755 $a/CLAP/ChowKick.clap "$pkgdir/usr/lib/clap/ChowKick.clap"
+install -Dm755 $a/Standalone/ChowKick "$pkgdir/usr/bin/ChowKick"
+# desktop entry and icon for the standalone program (upstream ships none for Linux)
+install -Dm644 "$pkgfiles/chow-kick.desktop" "$pkgdir/usr/share/applications/chow-kick.desktop"
+install -Dm644 res/logo.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/chow-kick.svg"
+install -Dm644 "$pkgfiles/org.fenriros.plugins.ChowKick.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.ChowKick.metainfo.xml"
+install -Dm644 README.md "$pkgdir/usr/share/doc/chow-kick/README.md"
+install -Dm644 CHANGELOG.md "$pkgdir/usr/share/doc/chow-kick/CHANGELOG.md"
+l="$pkgdir/usr/share/licenses/chow-kick"
+install -Dm644 LICENSE "$l/LICENSE"
+install -Dm644 modules/JUCE/LICENSE.md "$l/JUCE-LICENSE.md"
+install -Dm644 modules/JUCE/modules/juce_audio_processors/format_types/VST3_SDK/LICENSE.txt "$l/VST3_SDK-LICENSE.txt"
+install -Dm644 modules/chowdsp_utils/LICENSE.md "$l/chowdsp_utils-LICENSE.md"
+install -Dm644 modules/chowdsp_wdf/LICENSE "$l/chowdsp_wdf-LICENSE"
+install -Dm644 modules/clap-juce-extensions/LICENSE.md "$l/clap-juce-extensions-LICENSE.md"
+install -Dm644 modules/clap-juce-extensions/clap-libs/clap/LICENSE "$l/clap-LICENSE"
+install -Dm644 modules/clap-juce-extensions/clap-libs/clap-helpers/LICENSE "$l/clap-helpers-LICENSE"
+install -Dm644 modules/foleys_gui_magic/LICENSE.md "$l/foleys_gui_magic-LICENSE.md"
+install -Dm644 modules/oddsound-mts/MTS-ESP/LICENSE "$l/MTS-ESP-LICENSE"
+install -Dm644 modules/tuning-library/LICENSE.md "$l/tuning-library-LICENSE.md"
+'''

@@ -1,0 +1,33 @@
+# dktest: what chow-tape-model must do on an installed system (docs/dktest.md). Run with `dktest chow-tape-model`.
+# ChowTapeModel is a window (standalone) and LV2/VST3/CLAP effects (JUCE 6.1). Carla's plugin scanner loads each
+# plugin without a display, runs it a little and prints what it found. The standalone needs a display.
+
+[[test]]
+name = "the LV2 bundle declares the plugin"
+run = '''
+mkdir lv2 && ln -s /usr/lib/lv2/CHOWTapeModel.lv2 lv2/
+LV2_PATH="$PWD/lv2" lv2ls
+'''
+expect = "https://github.com/jatinchowdhury18/AnalogTapeModel"
+needs = ["lilv"]
+
+[[test]]
+name = "the LV2 plugin loads and runs"
+run = "/usr/lib/carla/carla-discovery-native lv2 /usr/lib/lv2/CHOWTapeModel.lv2 | grep -e '::name::' -e '::error::'"
+expect = "carla-discovery::name::CHOWTapeModel"
+needs = ["carla"]
+timeout = 120
+
+[[test]]
+name = "the VST3 plugin loads and runs"
+run = "/usr/lib/carla/carla-discovery-native vst3 /usr/lib/vst3/CHOWTapeModel.vst3 | grep -e '::name::' -e '::error::'"
+expect = "carla-discovery::name::CHOWTapeModel"
+needs = ["carla"]
+timeout = 120
+
+[[test]]
+name = "the CLAP plugin loads and runs"
+run = "/usr/lib/carla/carla-discovery-native clap /usr/lib/clap/CHOWTapeModel.clap | grep -e '::name::' -e '::error::'"
+expect = "carla-discovery::name::CHOWTapeModel"
+needs = ["carla"]
+timeout = 120

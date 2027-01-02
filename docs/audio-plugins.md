@@ -331,7 +331,7 @@ redistribution grant.
 
 | Package | What it is | Upstream | Licence | Latest release | Status | Missing deps |
 |---|---|---|---|---|---|---|
-| chow-phaser | ChowPhaser, LV2/VST3 | https://github.com/jatinchowdhury18/ChowPhaser | BSD-3-Clause | v1.1.1 2021-04-23 | to write; unmaintained | none |
+| chow-phaser | ChowPhaser, VST3 only (JUCE 6.0.7 has no LV2) | https://github.com/jatinchowdhury18/ChowPhaser | BSD-3-Clause | v1.1.1 2021-04-23 | written (2027-01-02); unmaintained | none |
 | mcp-plugins | Fons Moog filters, phasers, chorus, LADSPA | https://kokkinizita.linuxaudio.org/linuxaudio/ladspa/ | GPL-2.0-or-later | 0.4.0 2009-04-26 | to write | none |
 | wah-plugins | Fons wah, LADSPA | https://kokkinizita.linuxaudio.org/linuxaudio/ladspa/ | GPL-2.0-or-later | 0.1.0 2014-03-09 | to write | none |
 | stone-phaser | analogue phaser (Faust), LV2/VST2 | https://github.com/jpcima/stone-phaser | BSL-1.0 | v0.1.2 2019-09-28 | to write; unmaintained | none |
@@ -350,7 +350,7 @@ redistribution grant.
 | Package | What it is | Upstream | Licence | Latest release | Status | Missing deps |
 |---|---|---|---|---|---|---|
 | chow-tape-model | ChowTapeModel analogue tape, LV2/VST3/CLAP/standalone | https://github.com/jatinchowdhury18/AnalogTapeModel | GPL-3.0 | v2.11.4 2023-11-05 | to write | none |
-| chow-centaur | ChowCentaur Klon pedal (RNN + WDF), LV2/VST3 | https://github.com/jatinchowdhury18/KlonCentaur | BSD-3-Clause | v1.4.0 2021-05-26 | to write; unmaintained | none |
+| chow-centaur | ChowCentaur Klon pedal (RNN + WDF), LV2/VST3 | https://github.com/jatinchowdhury18/KlonCentaur | BSD-3-Clause | v1.4.0 2021-05-26 | not written: its toms917 (ACM TOMS Algorithm 917) code states no licence; ACM's pre-2013 terms may bar commercial use | none |
 | wolf-shaper | waveshaper with a graph editor, LV2/VST3/DSSI/JACK | https://github.com/wolf-plugins/wolf-shaper | GPL-3.0-or-later | v1.0.2 2023-05-14 | to write | none |
 | bangr | sjaehn dynamic distortion, LV2 | https://github.com/sjaehn/BAngr | GPL-3.0 | 1.6.4 2026-03-07 | to write | none |
 | fire | multiband distortion | https://github.com/jerryuhoo/Fire | AGPL-3.0 | v2.1.1 2026-12-11 | to write | none |
@@ -463,7 +463,7 @@ redistribution grant.
 | python-praat-parselmouth | Praat in Python | — | GPL-3.0-or-later | — | in tree | none |
 | praat-vocal-toolkit | Praat plugin: voice effects, pitch and formant change, syllable nuclei, voice reports | https://www.praatvocaltoolkit.com/ | no licence file: "free and can be used for any purpose" | one unversioned zip (files dated 2026-02-18, 2.9 MB) | decision: unversioned, informal licence | none |
 | sppas | SPPAS automatic annotation: alignment, syllables, Momel/INTSINT intonation | https://sppas.org/ | GPL-3.0-or-later | 5.2 2026-12-17 (91.5 MB) | to write (Python; wxPython GUI) | julius (for alignment) |
-| voicelab | voice-analysis GUI built on parselmouth | https://github.com/Voice-Lab/VoiceLab | MIT | v2.0.0 2023-06-15 | to write, blocked: pins Python ≤3.11.3 and llvmlite 0.42 | python-librosa, python-numba, python-llvmlite, python-seaborn, python-qdarkstyle, python-soundfile |
+| voicelab | voice-analysis GUI built on parselmouth | https://github.com/Voice-Lab/VoiceLab | MIT | v2.0.0 2023-06-15 | written (2027-01-02): pins relaxed (the maintainer), three numpy 2 fixes | python-seaborn, python-qdarkstyle (both written) |
 | prosodypro | Yi Xu's prosody-analysis script | https://www.homepages.ucl.ac.uk/~uclyyix/ProsodyPro/ | all rights reserved | 5.8.0 2026-10-14 | not packageable: no licence | — |
 | praat-momel-intsint, easyalign | intonation and alignment plugins | no official download found | unknown | — | not packageable: no source or licence found (Momel/INTSINT is in SPPAS) | — |
 | voicesauce | UCLA voice-quality analysis | https://phonetics.ucla.edu/voicesauce | — | — | not packageable: MATLAB | — |
@@ -636,6 +636,6 @@ sfz-vsco2-ce ~2.3 GB, vamp-plugin-whisper models ~1.3 GB, sfz-virtuosity-drums 1
 sfz-salamander-grand-piano 742 MB, drumlabooh-kits ~320 MB, gxplugins-lv2 source 63 MB.
 
 **Other choices**: a2jmidid and qjackctl (little use with PipeWire), the AudioSR "speech" model for audacity3-openvino (its
-upstream checkpoint states no licence), voicelab (pins Python 3.11), vocproc (needs gtkmm2.4 and lv2-c++-tools only for itself), the IRCAM
+upstream checkpoint states no licence), vocproc (needs gtkmm2.4 and lv2-c++-tools only for itself), the IRCAM
 TensorFlow Lite plugins (crepe, basic-pitch: ~10 nested pinned sources each), and whether rubberband's recipe
 should switch its plugin options from `auto` to `enabled`.

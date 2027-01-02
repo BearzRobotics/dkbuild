@@ -1,0 +1,134 @@
+# cf. NOTES.md
+name = "chow-multitool"
+version = "1.1.0"
+release = 1
+summary = "ChowMultiTool: EQ, filters, band splitter, brickwall, waveshaper and signal generator in one plugin (LV2, VST3, CLAP, standalone)"
+license = "GPL-3.0-only AND BSD-3-Clause AND MIT AND BSL-1.0 AND Apache-2.0 AND BSD-2-Clause AND ISC AND Zlib AND Libpng AND IJG"
+homepage = "https://chowdsp.com/products.html#multitool"
+hostdeps = ["cmake", "ninja", "perl", "pkgconf"]
+# eigen: Eigen's CMake package (Eigen3::Eigen); eigen-devel: its headers (the system's instead of the submodule, setup)
+builddeps = ["alsa-lib-devel", "eigen", "eigen-devel", "fontconfig-devel", "freetype-devel", "libx11-devel",
+             "libxcomposite-devel", "libxcursor-devel", "libxext-devel", "libxinerama-devel", "libxrandr-devel",
+             "libxrender-devel", "linux-headers", "pipewire-devel"]
+# pipewire-libs: PipeWire's libjack.so.0, which JUCE opens with dlopen for its JACK device type (JUCE_JACK=1 upstream;
+# the default device type is ALSA's "default", i.e. PipeWire; cf. NOTES.md)
+# libx11 ... libxrandr: JUCE opens them with dlopen (juce_XSymbols_linux.h), which the library scan does not see
+rundeps = ["pipewire-libs", "libx11", "libxext", "libxcursor", "libxinerama", "libxrender", "libxrandr"]
+# no test suite upstream (its CI runs pluginval on Windows and macOS only); a JUCE plugin compiled once per format
+options = ["!check", "jobs:8"]
+
+source = [
+    # tag v1.1.0 (2024-02-13), the latest release; its GitHub assets are installers. The tag's git submodules (empty
+    # directories in the archive) follow, each at the commit the tag records; modules/melatonin_inspector (a UI
+    # debugging tool, CHOWMULTITOOL_BUILD_UI_INSPECTOR) is left out, and modules/eigen is the system's (setup).
+    { url = "https://github.com/Chowdhury-DSP/ChowMultiTool/archive/refs/tags/v1.1.0.tar.gz", sha256 = "a1ffcfce4f33a816fe38861a09f367011f0fee84261cdd8621a4b0bacf0cb62e" },
+    # modules/JUCE: JUCE's tag 7.0.5's commit
+    { url = "https://github.com/juce-framework/JUCE/archive/69795dc8e589a9eb5df251b6dd994859bf7b3fab.tar.gz", sha256 = "d81a078d529f744fe0993fc3648532eb07a6c904a9cb6aeefec8c0586758b19a" },
+    # chowdsp_utils 2.1.0's development tree
+    { url = "https://github.com/Chowdhury-DSP/chowdsp_utils/archive/eda8931719dde558bed10f4010fb3e5b2c67ec71.tar.gz", sha256 = "78bad62687a4b203b4ceeca9ff2d5fca484e74c91b7de71e861202616b02099d" },
+    { url = "https://github.com/Chowdhury-DSP/chowdsp_wdf/archive/36b5775555af21f0f417d2bc866ba7b4b2788614.tar.gz", sha256 = "f31cac07bb79409d8e20c5b8ab1e19852eb3dc0e5a33358a843bd7b3aa9ed058" },
+    { url = "https://github.com/free-audio/clap-juce-extensions/archive/e72d59a870ab6dea156d4912cbd004b715fca5f7.tar.gz", sha256 = "2aafb33335bf2e60a401d4b0a17f20b5267e4bd964dcd69edcdc6c21e45d47f2" },
+    # clap-juce-extensions' own submodules clap-libs/clap and clap-libs/clap-helpers, at the commits that commit pins
+    { url = "https://github.com/free-audio/clap/archive/df8f16c69ba1c1a15fb105f0c5a2e5b9ac6be742.tar.gz", sha256 = "8d683a56092447b3be59e794e693dee61e2965fb4fbbeb2f97888389a6454818" },
+    { url = "https://github.com/free-audio/clap-helpers/archive/7b53a685e11465154b4ccba3065224dbcbf8a893.tar.gz", sha256 = "eaf5869b2b40dcfc71a1e3f73167a2255c2fc2d53f553f813b6c051e54df1374" },
+]
+
+environment = '''
+# libc++ does not give <type_traits> through the headers JUCE 7 includes (std::alignment_of_v in
+# juce_AudioSampleBuffer.h): include it in every C++ file (as the proteus and vaporizer2 recipes).
+export CXXFLAGS="$CXXFLAGS -include type_traits"
+'''
+setup = '''
+# the submodules (empty directories in the tag archive) from their own archives; modules/melatonin_inspector (a UI
+# debugging tool, only with CHOWMULTITOOL_BUILD_UI_INSPECTOR) is left out, and modules/eigen is the system's (below)
+for d in JUCE chowdsp_utils chowdsp_wdf clap-juce-extensions; do
+    rm -rf "modules/$d"
+done
+cp -a ../JUCE-69795dc8e589a9eb5df251b6dd994859bf7b3fab modules/JUCE
+cp -a ../chowdsp_utils-eda8931719dde558bed10f4010fb3e5b2c67ec71 modules/chowdsp_utils
+cp -a ../chowdsp_wdf-36b5775555af21f0f417d2bc866ba7b4b2788614 modules/chowdsp_wdf
+cp -a ../clap-juce-extensions-e72d59a870ab6dea156d4912cbd004b715fca5f7 modules/clap-juce-extensions
+rm -rf modules/clap-juce-extensions/clap-libs/clap modules/clap-juce-extensions/clap-libs/clap-helpers
+cp -a ../clap-df8f16c69ba1c1a15fb105f0c5a2e5b9ac6be742 modules/clap-juce-extensions/clap-libs/clap
+cp -a ../clap-helpers-7b53a685e11465154b4ccba3065224dbcbf8a893 modules/clap-juce-extensions/clap-libs/clap-helpers
+test -f modules/JUCE/CMakeLists.txt && test -f modules/chowdsp_utils/CMakeLists.txt
+test -f modules/chowdsp_wdf/CMakeLists.txt && test -f modules/clap-juce-extensions/CMakeLists.txt
+test -f modules/clap-juce-extensions/clap-libs/clap/include/clap/clap.h
+test -f modules/clap-juce-extensions/clap-libs/clap-helpers/CMakeLists.txt
+
+# The system's Eigen (5.0.1) instead of the eigen submodule (a 2023 development commit, 3.4.90): the plugin and
+# LBFGSpp use Eigen/Core only (VectorXf, Index), and Eigen's CMake package gives the same target, Eigen3::Eigen.
+sed -i 's/^add_subdirectory(eigen)$/find_package(Eigen3 REQUIRED NO_MODULE)/' modules/CMakeLists.txt
+grep -q '^find_package(Eigen3 REQUIRED NO_MODULE)$' modules/CMakeLists.txt
+
+m=modules/JUCE/modules/juce_core
+# JUCE 7.0.5 on musl (the same changes as the proteus and vaporizer2 recipes). JUCE's files have CRLF line ends: the
+# patterns match the \r before the end of the line.
+# musl has no <execinfo.h> (backtrace()): include it only where it exists, and say so instead of printing frames
+# (as JUCE 8 does).
+sed -i 's/^ #if ! (JUCE_ANDROID || JUCE_WASM)\r$/ #if ! (JUCE_ANDROID || JUCE_WASM) \&\& __has_include (<execinfo.h>)\r/' $m/juce_core.cpp
+grep -q '^ #if ! (JUCE_ANDROID || JUCE_WASM) && __has_include (<execinfo.h>)' $m/juce_core.cpp
+perl -0pi -e 's/   #else(\r?\n)    void\* stack\[128\];/   #elif ! __has_include (<execinfo.h>)$1    result << "(no stack trace on this system)" << newLine;$1   #else$1    void* stack[128];/' $m/system/juce_SystemStats.cpp
+grep -q 'no stack trace on this system' $m/system/juce_SystemStats.cpp
+# struct stat64 is glibc's large-file name (musl's stat is 64-bit and has stat64 only with _LARGEFILE64_SOURCE): plain
+# stat except with glibc (as JUCE 8 does).
+sed -i 's/^   #if JUCE_LINUX || (JUCE_IOS /   #if (JUCE_LINUX \&\& defined (__GLIBC__)) || (JUCE_IOS /' $m/native/juce_posix_SharedCode.h
+grep -q '^   #if (JUCE_LINUX && defined (__GLIBC__)) || (JUCE_IOS' $m/native/juce_posix_SharedCode.h
+# The user's language and region come from glibc-only nl_langinfo keys (_NL_IDENTIFICATION_*): elsewhere take JUCE's
+# own BSD branch (the language from $LANG, no region), as JUCE 8 does on non-glibc systems.
+f=$m/native/juce_linux_SystemStats.cpp
+sed -i '/^String SystemStats::getUserLanguage()\r$/,/^String SystemStats::getDisplayLanguage()/s/^   #if JUCE_BSD\r$/   #if JUCE_BSD || ! defined (__GLIBC__)\r/' "$f"
+test "$(grep -c '^   #if JUCE_BSD || ! defined (__GLIBC__)' "$f")" = 2
+# AudioPluginInstance's template constructor from a short[][2] array calls an AudioProcessor constructor that does
+# not exist; clang 19 and later reject it although nothing uses it (JUCE 8 removed it): remove it.
+f=modules/JUCE/modules/juce_audio_processors/processors/juce_AudioPluginInstance.h
+sed -i '/^    template <size_t numLayouts>\r$/{N;/\n    AudioPluginInstance (const short channelLayoutList\[numLayouts\]\[2\]) : AudioProcessor (channelLayoutList) {}\r$/d}' "$f"
+test -z "$(grep 'AudioPluginInstance (const short channelLayoutList' "$f")"
+grep -q 'AudioPluginInstance (const BusesProperties& ioLayouts)' "$f"
+
+
+# chowdsp_utils' Rectangle::removeFromTop and removeFromLeft read members that do not exist (r.h and r.w, for height
+# and width): harmless while nothing instantiated the template, but current clang looks names of the current
+# instantiation up at once and rejects them. The intended members (as the rest of the struct uses them).
+f=modules/chowdsp_utils/modules/common/chowdsp_core/DataStructures/chowdsp_GraphicsHelpers.h
+sed -i 's/ r\.h;$/ r.height;/; s/ r\.w;$/ r.width;/' "$f"
+test -z "$(grep -e ' r\.h;' -e ' r\.w;' "$f")"
+grep -q '^        height -= r.height;$' "$f" && grep -q '^        width -= r.width;$' "$f"
+
+# Formats: upstream's Linux list (VST3, Standalone, LV2) plus CLAP (CHOWMULTITOOL_BUILD_CLAP, on by default); AU is
+# macOS only, VST2 and AAX need Steinberg's and Avid's SDKs (absent).
+# CMAKE_POLICY_VERSION_MINIMUM: modules/LBFGSpp (in the tag) asks for CMake 3.3, which CMake 4 no longer accepts.
+# CPU: no flags; Eigen (header-only here) and chowdsp's SIMD follow the compiler's target (SSE2 at -march=x86-64).
+%cmake -DCHOWMULTITOOL_BUILD_CLAP=ON -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+# JUCE's plugin targets have no install rules (the only CMake install rules are LBFGSpp's headers, not this
+# package's): the artefacts are copied.
+a=build/ChowMultiTool_artefacts/Release
+test -f $a/LV2/ChowMultiTool.lv2/manifest.ttl && test -d $a/VST3/ChowMultiTool.vst3 && test -f $a/CLAP/ChowMultiTool.clap
+test -x $a/Standalone/ChowMultiTool
+mkdir -p "$pkgdir/usr/lib/lv2" "$pkgdir/usr/lib/vst3" "$pkgdir/usr/lib/clap"
+cp -a $a/LV2/ChowMultiTool.lv2 "$pkgdir/usr/lib/lv2/"
+cp -a $a/VST3/ChowMultiTool.vst3 "$pkgdir/usr/lib/vst3/"
+install -Dm755 $a/CLAP/ChowMultiTool.clap "$pkgdir/usr/lib/clap/ChowMultiTool.clap"
+install -Dm755 $a/Standalone/ChowMultiTool "$pkgdir/usr/bin/ChowMultiTool"
+# desktop entry and icon for the standalone program (upstream ships none for Linux)
+install -Dm644 "$pkgfiles/chow-multitool.desktop" "$pkgdir/usr/share/applications/chow-multitool.desktop"
+install -Dm644 res/gui_assets/logo.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/chow-multitool.svg"
+install -Dm644 "$pkgfiles/org.fenriros.plugins.ChowMultiTool.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.ChowMultiTool.metainfo.xml"
+install -Dm644 README.md "$pkgdir/usr/share/doc/chow-multitool/README.md"
+install -Dm644 CHANGELOG.md "$pkgdir/usr/share/doc/chow-multitool/CHANGELOG.md"
+l="$pkgdir/usr/share/licenses/chow-multitool"
+install -Dm644 LICENSE "$l/LICENSE"
+install -Dm644 modules/JUCE/LICENSE.md "$l/JUCE-LICENSE.md"
+install -Dm644 modules/JUCE/modules/juce_audio_processors/format_types/VST3_SDK/LICENSE.txt "$l/VST3_SDK-LICENSE.txt"
+install -Dm644 modules/chowdsp_utils/LICENSE.md "$l/chowdsp_utils-LICENSE.md"
+install -Dm644 modules/chowdsp_wdf/LICENSE "$l/chowdsp_wdf-LICENSE"
+install -Dm644 modules/clap-juce-extensions/LICENSE.md "$l/clap-juce-extensions-LICENSE.md"
+install -Dm644 modules/clap-juce-extensions/clap-libs/clap/LICENSE "$l/clap-LICENSE"
+install -Dm644 modules/clap-juce-extensions/clap-libs/clap-helpers/LICENSE "$l/clap-helpers-LICENSE"
+install -Dm644 modules/LBFGSpp/LICENSE.md "$l/LBFGSpp-LICENSE.md"
+'''

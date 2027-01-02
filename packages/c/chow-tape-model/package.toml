@@ -1,0 +1,146 @@
+# cf. NOTES.md
+name = "chow-tape-model"
+version = "2.11.4"
+release = 1
+summary = "ChowTapeModel: physical model of an analogue reel-to-reel tape machine (LV2, VST3, CLAP, standalone)"
+license = "GPL-3.0-only AND BSD-3-Clause AND MIT AND BSL-1.0 AND Apache-2.0 AND BSD-2-Clause AND ISC AND Zlib AND Libpng AND IJG"
+homepage = "https://chowdsp.com/products.html#tape"
+hostdeps = ["cmake", "ninja", "perl", "pkgconf"]
+# lv2-devel: the LV2 porting project's JUCE fork includes the system's LV2 headers (by their old lv2plug.in paths)
+builddeps = ["alsa-lib-devel", "fontconfig-devel", "freetype-devel", "libx11-devel", "libxcomposite-devel",
+             "libxcursor-devel", "libxext-devel", "libxinerama-devel", "libxrandr-devel", "libxrender-devel",
+             "linux-headers", "lv2-devel", "pipewire-devel"]
+# pipewire-libs: PipeWire's libjack.so.0, which JUCE opens with dlopen for its JACK device type (JUCE_JACK=1 upstream;
+# the default device type is ALSA's "default", i.e. PipeWire; cf. NOTES.md)
+# libx11 ... libxrandr: JUCE opens them with dlopen (juce_linux_X11_Symbols.h), which the library scan does not see
+rundeps = ["pipewire-libs", "libx11", "libxext", "libxcursor", "libxinerama", "libxrender", "libxrandr"]
+# a JUCE plugin compiled once per format, plus the headless test program
+options = ["jobs:8"]
+
+source = [
+    # tag v2.11.4 (2023-11-05), the latest release; its GitHub assets are installers. The tag's git submodules (empty
+    # directories in the archive, under Plugin/modules) follow, each at the commit the tag records.
+    { url = "https://github.com/jatinchowdhury18/AnalogTapeModel/archive/refs/tags/v2.11.4.tar.gz", sha256 = "f774593ec46f2a7d9aec901aedece0aabb6fff591ca152e49a51f9c7482678e4" },
+    # Plugin/modules/JUCE: the LV2 porting project's JUCE fork (JUCE 6.1.6 with an LV2 wrapper)
+    { url = "https://github.com/lv2-porting-project/JUCE/archive/ebbe26fd877ac7248c9bb800b56a4786bf538cdb.tar.gz", sha256 = "b9f56be0195a11419f45e8ac924e70fee890e8459559424944f0c3dff668d0c3" },
+    { url = "https://github.com/jatinchowdhury18/RTNeural/archive/0ec5023fb6e3d5060613705ad0f9c31956a52680.tar.gz", sha256 = "e098735d011fc7425e0b1d380e7ca62d2fbb9b8ea3735176d30aec256d3f2b68" },
+    # RTNeural's own submodule modules/xsimd, at the commit that RTNeural commit pins
+    { url = "https://github.com/xtensor-stack/xsimd/archive/31298c883bda0f3dfcf44170f45be242deb78f1a.tar.gz", sha256 = "cda3615e2b13be7c3969f72ad380b01ddb296b221ec5639cab3feb0ff84b151c" },
+    # chowdsp_utils 1.3.0's development tree
+    { url = "https://github.com/Chowdhury-DSP/chowdsp_utils/archive/39851f124e26c1d5ef92a298a5e0973650075b57.tar.gz", sha256 = "0e019957ffdf89683d7a2b71a61a10c2c8c9c247b065be200ed640afa8196936" },
+    { url = "https://github.com/free-audio/clap-juce-extensions/archive/5f369ad244e4b1ccd2eb943bd6dac993fb444262.tar.gz", sha256 = "0461b1dc04df8efd370f0509f1d14c3912013ca1c939714a272befb83242d5fb" },
+    # clap-juce-extensions' own submodules clap-libs/clap and clap-libs/clap-helpers, at the commits that commit pins
+    { url = "https://github.com/free-audio/clap/archive/41964fa3f44fdbf6feb20df528a9cdf2cc3b05ba.tar.gz", sha256 = "34bab5c07fddbc2ccc5e5d5177b67abd835a9b9af845f50f154a59622f227891" },
+    { url = "https://github.com/free-audio/clap-helpers/archive/41e1086488f5cd27da871d07edb8eccea99e556d.tar.gz", sha256 = "49b3d5a3813c73ba023e7d3e0702dd70b51706a0e556d9f0639cc18b6f388cfa" },
+    # Plugin/modules/foleys_gui_magic: Chowdhury's fork of Foleys' GUI builder (licence: cf. NOTES.md)
+    { url = "https://github.com/Chowdhury-DSP/foleys_gui_magic/archive/bf56946522cffa84e124dacd24240d156d83e7f7.tar.gz", sha256 = "6b7e32848914d141af9686d78e261139ad477579cba76290969735df3da4b8b5" },
+]
+
+environment = '''
+# libc++ does not give <type_traits> through the headers JUCE 6 includes (std::alignment_of in
+# juce_AudioSampleBuffer.h): include it in every C++ file (as the proteus and vitalium recipes).
+export CXXFLAGS="$CXXFLAGS -include type_traits"
+'''
+setup = '''
+# the submodules (empty directories in the tag archive) from their own archives. The CMake project is in Plugin/
+cd Plugin
+for d in JUCE RTNeural chowdsp_utils clap-juce-extensions foleys_gui_magic; do
+    rm -rf "modules/$d"
+done
+cp -a ../../JUCE-ebbe26fd877ac7248c9bb800b56a4786bf538cdb modules/JUCE
+cp -a ../../RTNeural-0ec5023fb6e3d5060613705ad0f9c31956a52680 modules/RTNeural
+rm -rf modules/RTNeural/modules/xsimd
+cp -a ../../xsimd-31298c883bda0f3dfcf44170f45be242deb78f1a modules/RTNeural/modules/xsimd
+cp -a ../../chowdsp_utils-39851f124e26c1d5ef92a298a5e0973650075b57 modules/chowdsp_utils
+cp -a ../../clap-juce-extensions-5f369ad244e4b1ccd2eb943bd6dac993fb444262 modules/clap-juce-extensions
+rm -rf modules/clap-juce-extensions/clap-libs/clap modules/clap-juce-extensions/clap-libs/clap-helpers
+cp -a ../../clap-41964fa3f44fdbf6feb20df528a9cdf2cc3b05ba modules/clap-juce-extensions/clap-libs/clap
+cp -a ../../clap-helpers-41e1086488f5cd27da871d07edb8eccea99e556d modules/clap-juce-extensions/clap-libs/clap-helpers
+cp -a ../../foleys_gui_magic-bf56946522cffa84e124dacd24240d156d83e7f7 modules/foleys_gui_magic
+test -f modules/JUCE/CMakeLists.txt && test -f modules/RTNeural/CMakeLists.txt
+test -f modules/RTNeural/modules/xsimd/include/xsimd/xsimd.hpp && test -f modules/chowdsp_utils/CMakeLists.txt
+test -f modules/clap-juce-extensions/CMakeLists.txt && test -f modules/clap-juce-extensions/clap-libs/clap/include/clap/clap.h
+test -f modules/clap-juce-extensions/clap-libs/clap-helpers/CMakeLists.txt
+test -f modules/foleys_gui_magic/foleys_gui_magic.h
+
+m=modules/JUCE/modules/juce_core
+# JUCE 6.1.6 (the LV2 porting project's fork) on musl: the same changes as the proteus and vitalium recipes.
+# JUCE's files have CRLF line ends: the patterns match the \r before the end of the line.
+# musl has no <execinfo.h> (backtrace()): include it only where it exists, and say so instead of printing frames
+# (as JUCE 8 does).
+sed -i 's/^ #if ! (JUCE_ANDROID || JUCE_WASM)\r$/ #if ! (JUCE_ANDROID || JUCE_WASM) \&\& __has_include (<execinfo.h>)\r/' $m/juce_core.cpp
+grep -q '^ #if ! (JUCE_ANDROID || JUCE_WASM) && __has_include (<execinfo.h>)' $m/juce_core.cpp
+perl -0pi -e 's/   #else(\r?\n)    void\* stack\[128\];/   #elif ! __has_include (<execinfo.h>)$1    result << "(no stack trace on this system)" << newLine;$1   #else$1    void* stack[128];/' $m/system/juce_SystemStats.cpp
+grep -q 'no stack trace on this system' $m/system/juce_SystemStats.cpp
+# struct stat64 is glibc's large-file name (musl's stat is 64-bit and has stat64 only with _LARGEFILE64_SOURCE): plain
+# stat except with glibc (as JUCE 8 does).
+sed -i 's/^   #if JUCE_LINUX || (JUCE_IOS /   #if (JUCE_LINUX \&\& defined (__GLIBC__)) || (JUCE_IOS /' $m/native/juce_posix_SharedCode.h
+grep -q '^   #if (JUCE_LINUX && defined (__GLIBC__)) || (JUCE_IOS' $m/native/juce_posix_SharedCode.h
+# The user's language and region come from glibc-only nl_langinfo keys (_NL_IDENTIFICATION_*): elsewhere take JUCE's
+# own BSD branch (the language from $LANG, no region), as JUCE 8 does on non-glibc systems.
+f=$m/native/juce_linux_SystemStats.cpp
+sed -i '/^String SystemStats::getUserLanguage()\r$/,/^String SystemStats::getDisplayLanguage()/s/^   #if JUCE_BSD\r$/   #if JUCE_BSD || ! defined (__GLIBC__)\r/' "$f"
+test "$(grep -c '^   #if JUCE_BSD || ! defined (__GLIBC__)' "$f")" = 2
+# AudioPluginInstance's template constructor from a short[][2] array calls an AudioProcessor constructor that does
+# not exist; clang 19 and later reject it although nothing uses it (JUCE 8 removed it): remove it.
+f=modules/JUCE/modules/juce_audio_processors/processors/juce_AudioPluginInstance.h
+sed -i '/^    template <size_t numLayouts>\r$/{N;/\n    AudioPluginInstance (const short channelLayoutList\[numLayouts\]\[2\]) : AudioProcessor (channelLayoutList) {}\r$/d}' "$f"
+test -z "$(grep 'AudioPluginInstance (const short channelLayoutList' "$f")"
+grep -q 'AudioPluginInstance (const BusesProperties& ioLayouts)' "$f"
+
+# Upstream's update check (CHOWDSP_AUTO_UPDATE=1): on opening the editor the plugin asks api.github.com for the latest
+# release and offers upstream's download page. Packages are updated by apk and nothing is sent without the user
+# asking: build without it (upstream's own switch; cf. NOTES.md).
+sed -i 's/^        CHOWDSP_AUTO_UPDATE=1$/        CHOWDSP_AUTO_UPDATE=0/' CMakeLists.txt
+grep -q '^        CHOWDSP_AUTO_UPDATE=0$' CMakeLists.txt
+
+# Formats: upstream's Linux list (VST3, Standalone, LV2) plus CLAP (CHOWTAPE_BUILD_CLAP, on by default); AU is macOS
+# only, VST2 and AAX need Steinberg's and Avid's SDKs (absent). BUILD_HEADLESS: the headless test program (check), as
+# upstream's CI builds it; not installed.
+# CMAKE_POLICY_VERSION_MINIMUM: this RTNeural asks for CMake 3.1, which CMake 4 no longer accepts.
+# CPU: no flags upstream; RTNeural's xsimd backend (forced on upstream) follows the compiler's target (SSE2 at
+# -march=x86-64).
+%cmake -DCHOWTAPE_BUILD_CLAP=ON -DBUILD_HEADLESS=ON -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+'''
+build = '''
+cd Plugin
+%cmake_build
+'''
+# upstream's CI runs `--unit-tests --all`; all but SpeedTest here, which fails when 500 blocks of 512 samples take more
+# than 5 s, a wall-clock limit a busy build machine may not meet. A throwaway HOME for the plugin's settings.
+check = '''
+cd Plugin
+mkdir -p "$srcdir/check-home"
+HOME="$srcdir/check-home" build/ChowTapeModel --unit-tests HysteresisOpsTest MixGroupsTest MultiChannelTest STNTest PresetLevelTest
+'''
+install = '''
+cd Plugin
+# JUCE's plugin targets have no install rules: the artefacts are copied.
+a=build/CHOWTapeModel_artefacts/Release
+test -f $a/LV2/CHOWTapeModel.lv2/manifest.ttl && test -d $a/VST3/CHOWTapeModel.vst3 && test -f $a/CLAP/CHOWTapeModel.clap
+test -x $a/Standalone/CHOWTapeModel
+mkdir -p "$pkgdir/usr/lib/lv2" "$pkgdir/usr/lib/vst3" "$pkgdir/usr/lib/clap"
+cp -a $a/LV2/CHOWTapeModel.lv2 "$pkgdir/usr/lib/lv2/"
+cp -a $a/VST3/CHOWTapeModel.vst3 "$pkgdir/usr/lib/vst3/"
+install -Dm755 $a/CLAP/CHOWTapeModel.clap "$pkgdir/usr/lib/clap/CHOWTapeModel.clap"
+install -Dm755 $a/Standalone/CHOWTapeModel "$pkgdir/usr/bin/CHOWTapeModel"
+# desktop entry and icon for the standalone program (upstream ships none for Linux)
+install -Dm644 "$pkgfiles/chow-tape-model.desktop" "$pkgdir/usr/share/applications/chow-tape-model.desktop"
+install -Dm644 Source/GUI/Assets/logo.png "$pkgdir/usr/share/pixmaps/chow-tape-model.png"
+install -Dm644 "$pkgfiles/org.fenriros.plugins.ChowTapeModel.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.ChowTapeModel.metainfo.xml"
+d="$pkgdir/usr/share/doc/chow-tape-model"
+install -Dm644 ../README.md "$d/README.md"
+install -Dm644 ../CHANGELOG.md "$d/CHANGELOG.md"
+install -Dm644 ../Manual/ChowTapeManual.pdf "$d/ChowTapeManual.pdf"
+l="$pkgdir/usr/share/licenses/chow-tape-model"
+install -Dm644 ../LICENSE "$l/LICENSE"
+install -Dm644 modules/JUCE/LICENSE.md "$l/JUCE-LICENSE.md"
+install -Dm644 modules/JUCE/modules/juce_audio_processors/format_types/VST3_SDK/LICENSE.txt "$l/VST3_SDK-LICENSE.txt"
+install -Dm644 modules/RTNeural/LICENSE "$l/RTNeural-LICENSE"
+install -Dm644 modules/RTNeural/modules/xsimd/LICENSE "$l/xsimd-LICENSE"
+install -Dm644 modules/chowdsp_utils/LICENSE.md "$l/chowdsp_utils-LICENSE.md"
+install -Dm644 modules/clap-juce-extensions/LICENSE.md "$l/clap-juce-extensions-LICENSE.md"
+install -Dm644 modules/clap-juce-extensions/clap-libs/clap/LICENSE "$l/clap-LICENSE"
+install -Dm644 modules/clap-juce-extensions/clap-libs/clap-helpers/LICENSE "$l/clap-helpers-LICENSE"
+install -Dm644 modules/foleys_gui_magic/LICENSE.md "$l/foleys_gui_magic-LICENSE.md"
+'''

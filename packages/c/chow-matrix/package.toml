@@ -1,0 +1,115 @@
+# cf. NOTES.md
+name = "chow-matrix"
+version = "1.3.0"
+release = 1
+summary = "ChowMatrix: delay effect made of a growable tree of delay lines (LV2, VST3, standalone)"
+license = "BSD-3-Clause AND GPL-3.0-only AND LGPL-3.0-only AND MIT AND ISC AND Zlib AND Libpng AND IJG"
+homepage = "https://chowdsp.com/products.html#matrix"
+hostdeps = ["cmake", "ninja", "perl", "pkgconf"]
+# lv2-devel: the LV2 porting project's JUCE fork includes the system's LV2 headers (by their old lv2plug.in paths)
+# libglvnd-devel: upstream links juce_opengl on Linux (an OpenGL context for the GUI)
+builddeps = ["alsa-lib-devel", "fontconfig-devel", "freetype-devel", "libglvnd-devel", "libx11-devel",
+             "libxcomposite-devel", "libxcursor-devel", "libxext-devel", "libxinerama-devel", "libxrandr-devel",
+             "libxrender-devel", "linux-headers", "lv2-devel", "pipewire-devel"]
+# pipewire-libs: PipeWire's libjack.so.0, which JUCE opens with dlopen for its JACK device type (JUCE_JACK=1 upstream;
+# the default device type is ALSA's "default", i.e. PipeWire; cf. NOTES.md)
+# libx11 ... libxrandr: JUCE opens them with dlopen (juce_linux_X11_Symbols.h), which the library scan does not see
+rundeps = ["pipewire-libs", "libx11", "libxext", "libxcursor", "libxinerama", "libxrender", "libxrandr"]
+# a JUCE plugin compiled once per format, plus the headless test program
+options = ["jobs:8"]
+
+source = [
+    # tag v1.3.0 (2021-12-21), the latest release; its GitHub assets are installers. The tag's git submodules (empty
+    # directories in the archive) follow, each at the commit the tag records.
+    { url = "https://github.com/Chowdhury-DSP/ChowMatrix/archive/refs/tags/v1.3.0.tar.gz", sha256 = "62cad24487a0aeb03111e94a144ee9282c9d739f6b2dacf30ba342cae105c810" },
+    # modules/JUCE: the LV2 porting project's JUCE fork (JUCE 6.1.2 with an LV2 wrapper)
+    { url = "https://github.com/lv2-porting-project/JUCE/archive/f7eb3b4681c1fb4735bcd388d7a5ed10ccd24aba.tar.gz", sha256 = "f2ea6bd8b989ba853955e155c7639459266aa2dba5a1de57fa757838cd27fdf4" },
+    { url = "https://github.com/Chowdhury-DSP/chowdsp_utils/archive/c34df5539c97412988d2ad2ca59c357032c99cd4.tar.gz", sha256 = "c8bf761d81bf447b719c530689b257f04c9e63dfc9169728831c655ce0a96946" },
+    # modules/foleys_gui_magic: Chowdhury's fork of Foleys' GUI builder (licence: cf. NOTES.md)
+    { url = "https://github.com/Chowdhury-DSP/foleys_gui_magic/archive/3f0188fff160881e3ba30c3405d72a6fd419d98c.tar.gz", sha256 = "799d7fe686a560211d6867a06e871496ef4832c765ab3f9226570af49e8b496a" },
+]
+
+environment = '''
+# libc++ does not give <type_traits> through the headers JUCE 6 includes (std::alignment_of in
+# juce_AudioSampleBuffer.h): include it in every C++ file (as the proteus and vitalium recipes).
+export CXXFLAGS="$CXXFLAGS -include type_traits"
+'''
+setup = '''
+# the submodules (empty directories in the tag archive) from their own archives
+for d in JUCE chowdsp_utils foleys_gui_magic; do
+    rm -rf "modules/$d"
+done
+cp -a ../JUCE-f7eb3b4681c1fb4735bcd388d7a5ed10ccd24aba modules/JUCE
+cp -a ../chowdsp_utils-c34df5539c97412988d2ad2ca59c357032c99cd4 modules/chowdsp_utils
+cp -a ../foleys_gui_magic-3f0188fff160881e3ba30c3405d72a6fd419d98c modules/foleys_gui_magic
+test -f modules/JUCE/CMakeLists.txt && test -f modules/chowdsp_utils/modules/chowdsp_dsp/chowdsp_dsp.h
+test -f modules/foleys_gui_magic/foleys_gui_magic.h
+
+m=modules/JUCE/modules/juce_core
+# JUCE 6.1.2 (the LV2 porting project's fork) on musl: the same changes as the proteus and vitalium recipes.
+# JUCE's files have CRLF line ends: the patterns match the \r before the end of the line.
+# musl has no <execinfo.h> (backtrace()): include it only where it exists, and say so instead of printing frames
+# (as JUCE 8 does).
+sed -i 's/^ #if ! (JUCE_ANDROID || JUCE_WASM)\r$/ #if ! (JUCE_ANDROID || JUCE_WASM) \&\& __has_include (<execinfo.h>)\r/' $m/juce_core.cpp
+grep -q '^ #if ! (JUCE_ANDROID || JUCE_WASM) && __has_include (<execinfo.h>)' $m/juce_core.cpp
+perl -0pi -e 's/   #else(\r?\n)    void\* stack\[128\];/   #elif ! __has_include (<execinfo.h>)$1    result << "(no stack trace on this system)" << newLine;$1   #else$1    void* stack[128];/' $m/system/juce_SystemStats.cpp
+grep -q 'no stack trace on this system' $m/system/juce_SystemStats.cpp
+# struct stat64 is glibc's large-file name (musl's stat is 64-bit and has stat64 only with _LARGEFILE64_SOURCE): plain
+# stat except with glibc (as JUCE 8 does).
+sed -i 's/^   #if JUCE_LINUX || (JUCE_IOS /   #if (JUCE_LINUX \&\& defined (__GLIBC__)) || (JUCE_IOS /' $m/native/juce_posix_SharedCode.h
+grep -q '^   #if (JUCE_LINUX && defined (__GLIBC__)) || (JUCE_IOS' $m/native/juce_posix_SharedCode.h
+# The user's language and region come from glibc-only nl_langinfo keys (_NL_IDENTIFICATION_*): elsewhere take JUCE's
+# own BSD branch (the language from $LANG, no region), as JUCE 8 does on non-glibc systems.
+f=$m/native/juce_linux_SystemStats.cpp
+sed -i '/^String SystemStats::getUserLanguage()\r$/,/^String SystemStats::getDisplayLanguage()/s/^   #if JUCE_BSD\r$/   #if JUCE_BSD || ! defined (__GLIBC__)\r/' "$f"
+test "$(grep -c '^   #if JUCE_BSD || ! defined (__GLIBC__)' "$f")" = 2
+# AudioPluginInstance's template constructor from a short[][2] array calls an AudioProcessor constructor that does
+# not exist; clang 19 and later reject it although nothing uses it (JUCE 8 removed it): remove it.
+f=modules/JUCE/modules/juce_audio_processors/processors/juce_AudioPluginInstance.h
+sed -i '/^    template <size_t numLayouts>\r$/{N;/\n    AudioPluginInstance (const short channelLayoutList\[numLayouts\]\[2\]) : AudioProcessor (channelLayoutList) {}\r$/d}' "$f"
+test -z "$(grep 'AudioPluginInstance (const short channelLayoutList' "$f")"
+grep -q 'AudioPluginInstance (const BusesProperties& ioLayouts)' "$f"
+
+# Upstream's update check (CHOWDSP_AUTO_UPDATE=1): on opening the editor the plugin asks api.github.com for the latest
+# release and offers upstream's download page. Packages are updated by apk and nothing is sent without the user
+# asking: build without it (upstream's own switch; cf. NOTES.md).
+sed -i 's/^    CHOWDSP_AUTO_UPDATE=1$/    CHOWDSP_AUTO_UPDATE=0/' CMakeLists.txt
+grep -q '^    CHOWDSP_AUTO_UPDATE=0$' CMakeLists.txt
+
+# Formats: upstream's Linux list (AU is macOS only; VST2 and AAX need Steinberg's and Avid's SDKs, absent): VST3,
+# Standalone, LV2. ChowMatrix has no CLAP build. BUILD_HEADLESS: the headless test program (check), as upstream's CI
+# builds it; not installed.
+%cmake -DBUILD_HEADLESS=ON
+'''
+build = '''
+%cmake_build
+'''
+# upstream's CI runs `--unit-tests --all`; all but the Performance and Save/Load Speed tests here, which compare
+# wall-clock times with fixed limits a busy build machine may not meet. A throwaway HOME for the plugin's settings.
+check = '''
+mkdir -p "$srcdir/check-home"
+HOME="$srcdir/check-home" build/ChowMatrix --unit-tests "Delay Clear Test" "Host Control Test"
+'''
+install = '''
+# JUCE's plugin targets have no install rules: the artefacts are copied.
+a=build/ChowMatrix_artefacts/Release
+test -f $a/LV2/ChowMatrix.lv2/manifest.ttl && test -d $a/VST3/ChowMatrix.vst3 && test -x $a/Standalone/ChowMatrix
+mkdir -p "$pkgdir/usr/lib/lv2" "$pkgdir/usr/lib/vst3"
+cp -a $a/LV2/ChowMatrix.lv2 "$pkgdir/usr/lib/lv2/"
+cp -a $a/VST3/ChowMatrix.vst3 "$pkgdir/usr/lib/vst3/"
+install -Dm755 $a/Standalone/ChowMatrix "$pkgdir/usr/bin/ChowMatrix"
+# desktop entry and icon for the standalone program (upstream ships none for Linux)
+install -Dm644 "$pkgfiles/chow-matrix.desktop" "$pkgdir/usr/share/applications/chow-matrix.desktop"
+install -Dm644 res/logo.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/chow-matrix.svg"
+install -Dm644 "$pkgfiles/org.fenriros.plugins.ChowMatrix.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.ChowMatrix.metainfo.xml"
+d="$pkgdir/usr/share/doc/chow-matrix"
+install -Dm644 README.md "$d/README.md"
+install -Dm644 CHANGELOG.md "$d/CHANGELOG.md"
+install -Dm644 manual/ChowMatrixManual.pdf "$d/ChowMatrixManual.pdf"
+l="$pkgdir/usr/share/licenses/chow-matrix"
+install -Dm644 LICENSE "$l/LICENSE"
+install -Dm644 modules/JUCE/LICENSE.md "$l/JUCE-LICENSE.md"
+install -Dm644 modules/JUCE/modules/juce_audio_processors/format_types/VST3_SDK/LICENSE.txt "$l/VST3_SDK-LICENSE.txt"
+install -Dm644 modules/chowdsp_utils/LICENSE "$l/chowdsp_utils-LICENSE"
+install -Dm644 modules/foleys_gui_magic/LICENSE.md "$l/foleys_gui_magic-LICENSE.md"
+'''

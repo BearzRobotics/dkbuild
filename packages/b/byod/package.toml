@@ -1,0 +1,176 @@
+# cf. NOTES.md
+name = "byod"
+version = "1.3.0"
+release = 1
+summary = "ChowDSP BYOD: build-your-own guitar distortion from a board of effect modules (LV2, VST3, CLAP, standalone)"
+license = "GPL-3.0-only AND BSD-3-Clause AND MIT AND BSL-1.0 AND Apache-2.0 AND BSD-2-Clause AND ISC AND Zlib AND Libpng AND IJG"
+homepage = "https://chowdsp.com/products.html#byod"
+hostdeps = ["cmake", "ninja", "perl", "pkgconf"]
+builddeps = ["alsa-lib-devel", "fontconfig-devel", "freetype-devel", "libx11-devel", "libxcomposite-devel",
+             "libxcursor-devel", "libxext-devel", "libxinerama-devel", "libxrandr-devel", "libxrender-devel",
+             "linux-headers", "pipewire-devel"]
+# pipewire-libs: PipeWire's libjack.so.0, which JUCE opens with dlopen for its JACK device type (JUCE_JACK=1 upstream;
+# the default device type is ALSA's "default", i.e. PipeWire; cf. NOTES.md)
+# libx11 ... libxrandr: JUCE opens them with dlopen (juce_XSymbols_linux.h), which the library scan does not see
+rundeps = ["pipewire-libs", "libx11", "libxext", "libxcursor", "libxinerama", "libxrender", "libxrandr"]
+# a JUCE plugin compiled once per format, plus the headless test program
+options = ["jobs:8"]
+
+source = [
+    # tag v1.3.0 (2024-03-16), the latest release; its GitHub assets are installers. The tag's git submodules (empty
+    # directories in the archive) follow, each at the commit the tag records; modules/melatonin_perfetto (a profiling
+    # build only) is left out.
+    { url = "https://github.com/Chowdhury-DSP/BYOD/archive/refs/tags/v1.3.0.tar.gz", sha256 = "81e1dde797da105212a63aea815fa053328033dde916aa73bd995c819c291769" },
+    # modules/JUCE: JUCE's tag 7.0.10's commit
+    { url = "https://github.com/juce-framework/JUCE/archive/a8ae6edda6d3be78a139ec5e429dc57ef047e82a.tar.gz", sha256 = "c023637a062f0413dde4a6864e60974ebd4f642c50f94947ade691d98b6230e8" },
+    { url = "https://github.com/jatinchowdhury18/RTNeural/archive/04cb333bc4b174760958a77c7ce076eae38fe8e4.tar.gz", sha256 = "6edb89306b4ee4613f582519a484972981db0e4d2d17f1f81572410f0dca5cdf" },
+    # RTNeural's own submodule modules/xsimd, at the commit that RTNeural commit pins
+    { url = "https://github.com/xtensor-stack/xsimd/archive/a00c81f7b9e808a42aedcf7da2fbb1f9a636da34.tar.gz", sha256 = "f1c485107ae0b29069a88bf9619d2d93eaed8321ae03a83d7fc437da85d5b9fd" },
+    # chowdsp_utils 2.2.0's development tree
+    { url = "https://github.com/Chowdhury-DSP/chowdsp_utils/archive/b1ac3eb802171e65d22151fbadce81d1f300616d.tar.gz", sha256 = "464b00b28f2876fcd6ef101667f53508b202dc9a46521008bd86cdf0ee7d51e3" },
+    { url = "https://github.com/Chowdhury-DSP/chowdsp_wdf/archive/7a3c85e47346af7765c23c8855b032f6c0bcdedb.tar.gz", sha256 = "aace4c88fa44679c1caf9cf861a21219c8e1be1826a17c8ee97dbfdc7c190654" },
+    { url = "https://github.com/jatinchowdhury18/clap-juce-extensions/archive/f417137a5132dfe9274a926a4f21dfc56e363d5d.tar.gz", sha256 = "c8eaabc2427b25c2ce3687604869f4a18e860930e69aab392e4196035123c2f1" },
+    # clap-juce-extensions' own submodules clap-libs/clap and clap-libs/clap-helpers, at the commits that commit pins
+    { url = "https://github.com/free-audio/clap/archive/e292447bd0dbb265ef091178bfed9e29617ebb5b.tar.gz", sha256 = "8e290ba00b5569d4be3f5a1837301bea2b892b2eab31173f1abdffa242cd357f" },
+    { url = "https://github.com/free-audio/clap-helpers/archive/8626fdfb0921a070ac2f6aff35b61ea338cf555b.tar.gz", sha256 = "35c33ef785473ba7a3ce5def4bb7d55c1ce2f86513fc70a7c3816499eff76542" },
+    # modules/ea_variant (Eyal Amir's Variant)
+    { url = "https://github.com/eyalamirmusic/Variant/archive/3fce49cfca50ba3b05026d41ffc4911a8e653378.tar.gz", sha256 = "95749de852b5ecf5fb797a93d61c18fb640d28b62e2b9658b43ed579271d9888" },
+    { url = "https://github.com/Neargye/magic_enum/archive/1b1194bcd5e0f62047a43161689bae593b12e607.tar.gz", sha256 = "b31e74e3d2fb07f9e2ef92b62c0c50fd42ccb89b9b974582e660d3b97911709e" },
+    { url = "https://github.com/Chowdhury-DSP/math_approx/archive/0c68d4d17242d707ba07fa7f1901692b7ed72d58.tar.gz", sha256 = "bfa00c6208780c8b2b5ef5abe4791b1ef080202dbceef7c298d64d14a2035824" },
+    { url = "https://github.com/surge-synthesizer/sst-cpputils/archive/5bdc7f885a96e93e8fdf929f5464058ade3384a3.tar.gz", sha256 = "1728001283138aef9e0c21d71dd68a93d673ff5e3a6d11a2d1e23ef3b5bf9076" },
+]
+
+environment = '''
+# libc++ does not give <type_traits> through the headers JUCE 7 includes (std::alignment_of in
+# juce_AudioSampleBuffer.h): include it in every C++ file (as the proteus and vaporizer2 recipes).
+export CXXFLAGS="$CXXFLAGS -include type_traits"
+'''
+setup = '''
+# the submodules (empty directories in the tag archive) from their own archives; modules/melatonin_perfetto is left
+# out (only for BYOD_PERFETTO_PROFILE, a profiling build, which downloads Perfetto itself)
+for d in JUCE RTNeural chowdsp_utils chowdsp_wdf clap-juce-extensions ea_variant magic_enum math_approx sst-cpputils; do
+    rm -rf "modules/$d"
+done
+cp -a ../JUCE-a8ae6edda6d3be78a139ec5e429dc57ef047e82a modules/JUCE
+cp -a ../RTNeural-04cb333bc4b174760958a77c7ce076eae38fe8e4 modules/RTNeural
+rm -rf modules/RTNeural/modules/xsimd
+cp -a ../xsimd-a00c81f7b9e808a42aedcf7da2fbb1f9a636da34 modules/RTNeural/modules/xsimd
+cp -a ../chowdsp_utils-b1ac3eb802171e65d22151fbadce81d1f300616d modules/chowdsp_utils
+cp -a ../chowdsp_wdf-7a3c85e47346af7765c23c8855b032f6c0bcdedb modules/chowdsp_wdf
+cp -a ../clap-juce-extensions-f417137a5132dfe9274a926a4f21dfc56e363d5d modules/clap-juce-extensions
+rm -rf modules/clap-juce-extensions/clap-libs/clap modules/clap-juce-extensions/clap-libs/clap-helpers
+cp -a ../clap-e292447bd0dbb265ef091178bfed9e29617ebb5b modules/clap-juce-extensions/clap-libs/clap
+cp -a ../clap-helpers-8626fdfb0921a070ac2f6aff35b61ea338cf555b modules/clap-juce-extensions/clap-libs/clap-helpers
+cp -a ../Variant-3fce49cfca50ba3b05026d41ffc4911a8e653378 modules/ea_variant
+cp -a ../magic_enum-1b1194bcd5e0f62047a43161689bae593b12e607 modules/magic_enum
+cp -a ../math_approx-0c68d4d17242d707ba07fa7f1901692b7ed72d58 modules/math_approx
+cp -a ../sst-cpputils-5bdc7f885a96e93e8fdf929f5464058ade3384a3 modules/sst-cpputils
+test -f modules/JUCE/CMakeLists.txt && test -f modules/RTNeural/CMakeLists.txt
+test -f modules/RTNeural/modules/xsimd/include/xsimd/xsimd.hpp && test -f modules/chowdsp_utils/CMakeLists.txt
+test -f modules/chowdsp_wdf/CMakeLists.txt && test -f modules/clap-juce-extensions/CMakeLists.txt
+test -f modules/clap-juce-extensions/clap-libs/clap/include/clap/clap.h
+test -f modules/clap-juce-extensions/clap-libs/clap-helpers/CMakeLists.txt
+test -f modules/ea_variant/CMakeLists.txt && test -f modules/magic_enum/include/magic_enum.hpp
+test -f modules/math_approx/CMakeLists.txt && test -f modules/sst-cpputils/CMakeLists.txt
+
+m=modules/JUCE/modules/juce_core
+# JUCE 7.0.10 on musl (the same changes as the vaporizer2 recipe, JUCE 7.0.9). JUCE's files have CRLF line ends: the
+# patterns match the \r before the end of the line.
+# musl has no <execinfo.h> (backtrace()): include it only where it exists, and say so instead of printing frames
+# (as JUCE 8 does).
+sed -i 's/^ #if ! (JUCE_ANDROID || JUCE_WASM)\r$/ #if ! (JUCE_ANDROID || JUCE_WASM) \&\& __has_include (<execinfo.h>)\r/' $m/juce_core.cpp
+grep -q '^ #if ! (JUCE_ANDROID || JUCE_WASM) && __has_include (<execinfo.h>)' $m/juce_core.cpp
+perl -0pi -e 's/   #else(\r?\n)    void\* stack\[128\];/   #elif ! __has_include (<execinfo.h>)$1    result << "(no stack trace on this system)" << newLine;$1   #else$1    void* stack[128];/' $m/system/juce_SystemStats.cpp
+grep -q 'no stack trace on this system' $m/system/juce_SystemStats.cpp
+# struct stat64 is glibc's large-file name (musl's stat is 64-bit and has stat64 only with _LARGEFILE64_SOURCE): plain
+# stat except with glibc (as JUCE 8 does).
+sed -i 's/^   #if JUCE_LINUX || (JUCE_IOS \&\& (! TARGET_OS_MACCATALYST) \&\& (! __DARWIN_ONLY_64_BIT_INO_T))/   #if (JUCE_LINUX \&\& defined (__GLIBC__)) || (JUCE_IOS \&\& (! TARGET_OS_MACCATALYST) \&\& (! __DARWIN_ONLY_64_BIT_INO_T))/' $m/native/juce_SharedCode_posix.h
+grep -q '^   #if (JUCE_LINUX && defined (__GLIBC__)) || (JUCE_IOS' $m/native/juce_SharedCode_posix.h
+# The user's language and region come from glibc-only nl_langinfo keys (_NL_ADDRESS_LANG_AB, _NL_ADDRESS_COUNTRY_AB2):
+# elsewhere take JUCE's own BSD branch (the language from $LANG, no region), as JUCE 8 does on non-glibc systems.
+f=$m/native/juce_SystemStats_linux.cpp
+sed -i '/^String SystemStats::getUserLanguage()\r$/,/^String SystemStats::getDisplayLanguage()/s/^   #if JUCE_BSD\r$/   #if JUCE_BSD || ! defined (__GLIBC__)\r/' "$f"
+test "$(grep -c '^   #if JUCE_BSD || ! defined (__GLIBC__)' "$f")" = 2
+# AudioPluginInstance's template constructor from a short[][2] array calls an AudioProcessor constructor that does
+# not exist; clang 19 and later reject it although nothing uses it (JUCE 8 removed it): remove it.
+f=modules/JUCE/modules/juce_audio_processors/processors/juce_AudioPluginInstance.h
+sed -i '/^    template <size_t numLayouts>\r$/{N;/\n    AudioPluginInstance (const short channelLayoutList\[numLayouts\]\[2\]) : AudioProcessor (channelLayoutList) {}\r$/d}' "$f"
+test -z "$(grep 'AudioPluginInstance (const short channelLayoutList' "$f")"
+grep -q 'AudioPluginInstance (const BusesProperties& ioLayouts)' "$f"
+
+
+# chowdsp_utils' Rectangle::removeFromTop and removeFromLeft read members that do not exist (r.h and r.w, for height
+# and width): harmless while nothing instantiated the template, but current clang looks names of the current
+# instantiation up at once and rejects them. The intended members (as the rest of the struct uses them).
+f=modules/chowdsp_utils/modules/common/chowdsp_core/DataStructures/chowdsp_GraphicsHelpers.h
+sed -i 's/ r\.h;$/ r.height;/; s/ r\.w;$/ r.width;/' "$f"
+test -z "$(grep -e ' r\.h;' -e ' r\.w;' "$f")"
+grep -q '^        height -= r.height;$' "$f" && grep -q '^        width -= r.width;$' "$f"
+
+# Krusher's portable implementation (the one used on Linux: upstream's Jai build is for macOS and Windows) calls
+# alloca() and std::fill without their headers, which glibc's stdlib.h and libstdc++ happen to bring in; musl and libc++
+# do not. Include <alloca.h> and <algorithm>.
+f=src/processors/other/krusher/krusher_fallback_impl.h
+perl -pi -e 's/^#include <span>$/#include <span>\n#include <algorithm>\n#include <alloca.h>/' "$f"
+grep -q '^#include <alloca.h>$' "$f" && grep -q '^#include <algorithm>$' "$f"
+# chowdsp_utils bundles spdlog 1.13 with fmt 9.1.0. Its compile-time format string check converts the string to a view
+# twice (str_ and the checker's copy) and then subtracts pointers from one view from pointers of the other; current
+# clang treats each evaluation of the string literal as its own object and rejects the subtraction in a constant
+# expression. Give the checker the same view (str_), which is what it was converted from.
+f=modules/chowdsp_utils/modules/common/chowdsp_logging/third_party/spdlog/include/spdlog/fmt/bundled/core.h
+sed -i 's/^            detail::parse_format_string<true>(str_, checker(s, {}));$/            detail::parse_format_string<true>(str_, checker(str_, {}));/' "$f"
+grep -q '^            detail::parse_format_string<true>(str_, checker(str_, {}));$' "$f"
+
+# Formats: upstream's list on Linux is VST3, Standalone and LV2, plus CLAP (BYOD_BUILD_CLAP, default on; AU is macOS
+# only; VST2 and AAX only with Steinberg's and Avid's SDKs, absent). BUILD_RELEASE stays off, upstream's default, so
+# the headless program (its unit tests, run in check) is built too. BYOD_BUILD_PRESET_SERVER stays off (upstream's
+# default): no preset-sharing server account in the plugin.
+# CPU: no flags for the plugin. One library (processors/drive/neural_utils/RNNAccelerated.cpp) is compiled twice, once
+# plainly and once with -mavx -mfma, and the plugin picks the AVX one at run time only when
+# juce::SystemStats::hasAVX() && hasFMA3() (GuitarMLAmp.cpp, ResampledRNNAccelerated.cpp): a dispatched copy, kept.
+# Upstream's Release flags add -Ofast (ConfigFlags.cmake), left as upstream.
+%cmake -DBYOD_BUILD_CLAP=ON
+'''
+build = '''
+%cmake_build
+'''
+# upstream's CI runs these on Linux: JUCE unit tests over every processor (presets, NaN/silence, stereo, parameter
+# smoothing, undo/redo, amp IRs). A throwaway HOME: they save and load user presets and settings there.
+check = '''
+mkdir -p "$srcdir/check-home"
+HOME="$srcdir/check-home" build/BYOD --unit-tests --all
+'''
+install = '''
+# JUCE's plugin targets have no install rules: the artefacts are copied.
+a=build/BYOD_artefacts/Release
+test -f $a/LV2/BYOD.lv2/manifest.ttl && test -d $a/VST3/BYOD.vst3 && test -f $a/CLAP/BYOD.clap
+test -x $a/Standalone/BYOD
+mkdir -p "$pkgdir/usr/lib/lv2" "$pkgdir/usr/lib/vst3" "$pkgdir/usr/lib/clap"
+cp -a $a/LV2/BYOD.lv2 "$pkgdir/usr/lib/lv2/"
+cp -a $a/VST3/BYOD.vst3 "$pkgdir/usr/lib/vst3/"
+install -Dm755 $a/CLAP/BYOD.clap "$pkgdir/usr/lib/clap/BYOD.clap"
+install -Dm755 $a/Standalone/BYOD "$pkgdir/usr/bin/BYOD"
+# desktop entry and icon for the standalone program (upstream ships none for Linux)
+install -Dm644 "$pkgfiles/byod.desktop" "$pkgdir/usr/share/applications/byod.desktop"
+install -Dm644 res/logo.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/byod.svg"
+install -Dm644 "$pkgfiles/org.fenriros.plugins.BYOD.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.BYOD.metainfo.xml"
+install -Dm644 README.md "$pkgdir/usr/share/doc/byod/README.md"
+install -Dm644 manual/Manual.md "$pkgdir/usr/share/doc/byod/Manual.md"
+install -Dm644 CHANGELOG.md "$pkgdir/usr/share/doc/byod/CHANGELOG.md"
+l="$pkgdir/usr/share/licenses/byod"
+install -Dm644 LICENSE "$l/LICENSE"
+install -Dm644 docs/Licensing.md "$l/Licensing.md"
+install -Dm644 modules/JUCE/LICENSE.md "$l/JUCE-LICENSE.md"
+install -Dm644 modules/JUCE/modules/juce_audio_processors/format_types/VST3_SDK/LICENSE.txt "$l/VST3_SDK-LICENSE.txt"
+install -Dm644 modules/RTNeural/LICENSE "$l/RTNeural-LICENSE"
+install -Dm644 modules/RTNeural/modules/xsimd/LICENSE "$l/xsimd-LICENSE"
+install -Dm644 modules/chowdsp_utils/LICENSE.md "$l/chowdsp_utils-LICENSE.md"
+install -Dm644 modules/chowdsp_wdf/LICENSE "$l/chowdsp_wdf-LICENSE"
+install -Dm644 modules/clap-juce-extensions/LICENSE.md "$l/clap-juce-extensions-LICENSE.md"
+install -Dm644 modules/clap-juce-extensions/clap-libs/clap/LICENSE "$l/clap-LICENSE"
+install -Dm644 modules/clap-juce-extensions/clap-libs/clap-helpers/LICENSE "$l/clap-helpers-LICENSE"
+install -Dm644 modules/ea_variant/LICENSE "$l/ea_variant-LICENSE"
+install -Dm644 modules/magic_enum/LICENSE "$l/magic_enum-LICENSE"
+install -Dm644 modules/math_approx/LICENSE "$l/math_approx-LICENSE"
+install -Dm644 modules/sst-cpputils/LICENSE.md "$l/sst-cpputils-LICENSE.md"
+'''
