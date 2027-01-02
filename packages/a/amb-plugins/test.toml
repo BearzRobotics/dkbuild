@@ -1,0 +1,13 @@
+# dktest: what amb-plugins must do on an installed system (docs/dktest.md). Run with `dktest amb-plugins`.
+# ffmpeg's ladspa filter is the host: the first order mono panner turns a 1 s 220 Hz sine into four B-format
+# channels (W, X, Y, Z), and volumedetect shows that sound comes out.
+
+[[test]]
+name = "the first order mono panner pans a sine into B-format"
+run = '''
+ffmpeg -nostats -f lavfi -i sine=frequency=220:duration=1 \
+    -af 'ladspa=f=ambisonic1:p=Ambisonics-11-mono-panner,volumedetect' -f null - 2>&1 |
+    awk '/max_volume/ { print ($5 > -60 ? "sound" : "silence") }'
+'''
+expect = "sound"
+needs = ["ffmpeg", "gawk"]

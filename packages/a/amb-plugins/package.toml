@@ -1,0 +1,31 @@
+# cf. NOTES.md
+name = "amb-plugins"
+version = "0.8.1"
+release = 1
+summary = "Fons Adriaensen's Ambisonic panners, rotators, decoders and UHJ coders, LADSPA plugins"
+license = "GPL-2.0-or-later"
+homepage = "https://kokkinizita.linuxaudio.org/linuxaudio/ladspa/"
+# no test suite upstream
+options = ["!check"]
+
+source = [
+    { url = "https://kokkinizita.linuxaudio.org/linuxaudio/downloads/AMB-plugins-0.8.1.tar.bz2", sha256 = "f44a60b782948662537c0cb14befa6678d6dce790c64dc2c9058eab849a58b74" },
+]
+
+setup = '''
+# the plugins are linked with a hard-coded `g++` (not in a clang toolchain) and without LDFLAGS: $(CXX) with the
+# LDFLAGS every package is linked with
+sed -i 's/^\tg++ /\t$(CXX) $(LDFLAGS) /' Makefile
+test -z "$(grep -e 'g++' Makefile)"
+grep -q '$(CXX) $(LDFLAGS) -shared' Makefile
+'''
+build = '''
+%make
+'''
+install = '''
+install -Dm755 -t "$pkgdir/usr/lib/ladspa" ambisonic0.so ambisonic1.so ambisonic2.so ambisonic3.so
+install -Dm644 -t "$pkgdir/usr/share/doc/$name" AUTHORS README
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/$name/COPYING"
+# AppStream add-on: offered on the pages of the hosts that load LADSPA plugins (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.ladspa.AMB.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.ladspa.AMB.metainfo.xml"
+'''

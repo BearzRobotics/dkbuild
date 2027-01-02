@@ -1,0 +1,31 @@
+# cf. NOTES.md
+name = "rev-plugins"
+version = "0.8.1"
+release = 1
+summary = "zita-reverb: Fons Adriaensen's zita-rev1 reverb as LADSPA plugins (stereo and first-order Ambisonic)"
+license = "GPL-3.0-or-later"
+homepage = "https://kokkinizita.linuxaudio.org/linuxaudio/ladspa/"
+# no test suite upstream
+options = ["!check"]
+
+source = [
+    { url = "https://kokkinizita.linuxaudio.org/linuxaudio/downloads/REV-plugins-0.8.1.tar.bz2", sha256 = "83149c9ffbab9706b052cb399bfd7338f4f5296ca80b0ba2051993909fdc16fa" },
+]
+
+setup = '''
+# the plugin is linked with `$(CXX) -shared` alone: without LDFLAGS, the linker and link flags every package is linked
+# with
+sed -i 's/^\t$(CXX) -shared /\t$(CXX) $(LDFLAGS) -shared /' source/Makefile
+grep -q '$(CXX) $(LDFLAGS) -shared' source/Makefile
+'''
+build = '''
+%make -C source
+'''
+install = '''
+install -Dm755 source/zita-reverbs.so "$pkgdir/usr/lib/ladspa/zita-reverbs.so"
+install -Dm644 -t "$pkgdir/usr/share/doc/$name" AUTHORS README
+# the tarball has no COPYING: README holds the licence grant (GPL-3.0-or-later)
+install -Dm644 README "$pkgdir/usr/share/licenses/$name/README"
+# AppStream add-on: offered on the pages of the hosts that load LADSPA effects (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.ladspa.REV.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.ladspa.REV.metainfo.xml"
+'''

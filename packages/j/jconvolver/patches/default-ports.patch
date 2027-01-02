@@ -1,0 +1,35 @@
+FenrirOS: connect each output the configuration gives no destination to the playback port of the same number of
+the first physical device, found with jack_get_ports(), so jconvolver plays to the default output under PipeWire;
+inputs stay unconnected (cf. NOTES.md).
+
+--- a/source/jclient.cc
++++ b/source/jclient.cc
+@@ -251,6 +251,28 @@
+ 	sprintf (s, "%s:%s", _jname, name);
+ 	jack_connect (_jack_client, s, conn);
+     }
++    else
++    {
++        // FenrirOS: an output the configuration gives no destination is
++        // connected to the playback port of the same number of the first
++        // physical device, found with jack_get_ports() instead of jackd's
++        // system:playback_N names: PipeWire's JACK lists the default sink's
++        // ports first, so a stereo reverb plays on the desktop's default
++        // output. Outputs beyond that device's ports (not spilled onto the
++        // next device), and all inputs, stay unconnected (a microphone
++        // straight through to the speakers would howl). Upstream connects
++        // only what the configuration names.
++        const char **pla = jack_get_ports (_jack_client, 0, JACK_DEFAULT_AUDIO_TYPE, JackPortIsPhysical | JackPortIsInput);
++        unsigned int k;
++        for (k = 0; pla && pla [k] && k < _nout; k++);
++        if (pla && pla [k])
++        {
++            // the device is the client part of the port name, up to the ':'
++            size_t n = strcspn (pla [0], ":") + 1;
++            if (! strncmp (pla [0], pla [k], n)) jack_connect (_jack_client, jack_port_name (_jack_outpp [_nout]), pla [k]);
++        }
++        if (pla) jack_free (pla);
++    }
+     return _nout++;
+ }
+ 

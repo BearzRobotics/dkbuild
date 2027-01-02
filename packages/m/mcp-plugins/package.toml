@@ -1,0 +1,31 @@
+# cf. NOTES.md
+name = "mcp-plugins"
+version = "0.4.0"
+release = 1
+summary = "Fons Adriaensen's LADSPA Moog ladder filters, phasers and choruses"
+license = "GPL-2.0-or-later"
+homepage = "https://kokkinizita.linuxaudio.org/linuxaudio/ladspa/"
+# no test suite upstream
+options = ["!check"]
+
+source = [
+    { url = "https://kokkinizita.linuxaudio.org/linuxaudio/downloads/MCP-plugins-0.4.0.tar.bz2", sha256 = "6c5bba81251ea03538ac3978279fea4065342b4267b0cd023dafca8268c84919" },
+]
+
+setup = '''
+# the plugins are linked with a hard-coded `g++` (not in a clang toolchain) and without LDFLAGS: $(CXX) with the
+# LDFLAGS every package is linked with
+sed -i 's/^\tg++ /\t$(CXX) $(LDFLAGS) /' Makefile
+test -z "$(grep -e 'g++' Makefile)"
+grep -q '$(CXX) $(LDFLAGS) -shared' Makefile
+'''
+build = '''
+%make
+'''
+install = '''
+install -Dm755 -t "$pkgdir/usr/lib/ladspa" mvclpf24.so mvchpf24.so cs_phaser.so cs_chorus.so
+install -Dm644 -t "$pkgdir/usr/share/doc/$name" AUTHORS README
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/$name/COPYING"
+# AppStream add-on: offered on the pages of the hosts that load LADSPA effects (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.ladspa.MCP.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.ladspa.MCP.metainfo.xml"
+'''

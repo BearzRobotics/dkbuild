@@ -1,0 +1,23 @@
+# dktest: what swh-lv2 must do on an installed system (docs/dktest.md). Run with `dktest swh-lv2`.
+# ffmpeg's lv2 filter is the host. The plate reverb gets a 1 s 220 Hz sine and volumedetect shows that sound comes
+# out. The FFT pitch shifter (linked with fftw) shifts a 220 Hz sine by a factor of 2: in the second second of its
+# output, raw 16-bit samples, the upward zero crossings are counted, about 440 of them.
+
+[[test]]
+name = "the plate reverb processes a sine"
+run = '''
+ffmpeg -nostats -f lavfi -i sine=frequency=220:duration=1 -af 'lv2=p=http\\://plugin.org.uk/swh-plugins/plate,volumedetect' -f null - 2>&1 |
+    awk '/max_volume/ { print ($5 > -60 ? "sound" : "silence") }'
+'''
+expect = "sound"
+needs = ["ffmpeg", "gawk"]
+
+[[test]]
+name = "the pitch shifter shifts 220 Hz up an octave to 440 Hz"
+run = '''
+ffmpeg -v error -f lavfi -i sine=frequency=220:duration=2 \
+    -af 'lv2=p=http\\://plugin.org.uk/swh-plugins/pitchScaleHQ:c=mult=2,atrim=start=1' -f s16le -ac 1 - |
+    od -An -v -td2 -w2 | awk 'p < 0 && $1 >= 0 { n++ } { p = $1 } END { print (n > 420 && n < 460 ? "about 440 Hz" : n) }'
+'''
+expect = "about 440 Hz"
+needs = ["ffmpeg", "gawk", "coreutils"]

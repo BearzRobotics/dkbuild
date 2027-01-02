@@ -1,0 +1,13 @@
+# dktest: what vco-plugins must do on an installed system (docs/dktest.md). Run with `dktest vco-plugins`.
+# ffmpeg's ladspa filter is the host. Saw-VCO has four audio inputs (frequency, two FM inputs and sync), which get
+# a second of silence each: the oscillator runs at the pitch of its octave and tune controls, and volumedetect shows
+# that sound comes out.
+
+[[test]]
+name = "the sawtooth oscillator makes a sound"
+run = '''
+ffmpeg -nostats -f lavfi -i 'aevalsrc=0|0|0|0:d=1' -af 'ladspa=f=blvco:p=Saw-VCO,volumedetect' -f null - 2>&1 |
+    awk '/max_volume/ { print ($5 > -60 ? "sound" : "silence") }'
+'''
+expect = "sound"
+needs = ["ffmpeg", "gawk"]

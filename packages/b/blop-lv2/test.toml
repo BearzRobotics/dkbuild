@@ -1,0 +1,12 @@
+# dktest: what blop-lv2 must do on an installed system (docs/dktest.md). Run with `dktest blop-lv2`.
+# ffmpeg's lv2 filter is the host. The sawtooth oscillator has no audio input, so ffmpeg runs it as a source for
+# 1 s (440 Hz by default; its wavetables are in sawtooth_data.so), and volumedetect shows that sound comes out.
+
+[[test]]
+name = "the band-limited sawtooth oscillator makes a sound"
+run = '''
+ffmpeg -nostats -f lavfi -i 'lv2=p=http\\://drobilla.net/plugins/blop/sawtooth:d=1' -af volumedetect -f null - 2>&1 |
+    awk '/max_volume/ { print ($5 > -60 ? "sound" : "silence") }'
+'''
+expect = "sound"
+needs = ["ffmpeg", "gawk"]

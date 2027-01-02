@@ -1,0 +1,31 @@
+# cf. NOTES.md
+name = "g2reverb"
+version = "0.7.1"
+release = 1
+summary = "Fons Adriaensen's stereo reverb after greverb (room size, reverb time, damping), a LADSPA plugin"
+license = "GPL-2.0-or-later"
+homepage = "https://kokkinizita.linuxaudio.org/linuxaudio/ladspa/"
+# no test suite upstream
+options = ["!check"]
+
+source = [
+    { url = "https://kokkinizita.linuxaudio.org/linuxaudio/downloads/g2reverb-0.7.1.tar.bz2", sha256 = "32f3b98024db4111d4694bf2e1aaa6f763141757646873327dc5cf19e4468ba3" },
+]
+
+setup = '''
+# the plugin is linked with a hard-coded `g++` (not in a clang toolchain) and without LDFLAGS: $(CXX) with the
+# LDFLAGS every package is linked with
+sed -i 's/^\tg++ /\t$(CXX) $(LDFLAGS) /' Makefile
+test -z "$(grep -e 'g++' Makefile)"
+grep -q '$(CXX) $(LDFLAGS) -shared' Makefile
+'''
+build = '''
+%make
+'''
+install = '''
+install -Dm755 g2reverb.so "$pkgdir/usr/lib/ladspa/g2reverb.so"
+install -Dm644 -t "$pkgdir/usr/share/doc/$name" AUTHORS README
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/$name/COPYING"
+# AppStream add-on: offered on the pages of the hosts that load LADSPA effects (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.ladspa.G2reverb.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.ladspa.G2reverb.metainfo.xml"
+'''

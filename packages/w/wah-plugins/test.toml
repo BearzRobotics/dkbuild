@@ -1,0 +1,12 @@
+# dktest: what wah-plugins must do on an installed system (docs/dktest.md). Run with `dktest wah-plugins`.
+# ffmpeg's ladspa filter is the host: a 1 s 220 Hz sine goes through the auto-wah, and volumedetect shows that sound
+# comes out.
+
+[[test]]
+name = "the auto-wah processes a sine"
+run = '''
+ffmpeg -nostats -f lavfi -i sine=frequency=220:duration=1 -af 'ladspa=f=autowah:p=autowah,volumedetect' -f null - 2>&1 |
+    awk '/max_volume/ { print ($5 > -60 ? "sound" : "silence") }'
+'''
+expect = "sound"
+needs = ["ffmpeg", "gawk"]

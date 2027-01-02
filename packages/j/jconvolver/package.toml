@@ -1,0 +1,45 @@
+# cf. NOTES.md
+name = "jconvolver"
+version = "1.1.0"
+release = 1
+summary = "Fons Adriaensen's convolution engine: JACK convolution reverb (jconvolver) and its file version (fconvolver)"
+license = "GPL-2.0-or-later"
+homepage = "https://kokkinizita.linuxaudio.org/linuxaudio/"
+hostdeps = ["pkgconf"]
+# pipewire-devel: PipeWire's jack.pc and libjack
+builddeps = ["clthreads-devel", "fftw-devel", "libsndfile-devel", "pipewire-devel", "zita-convolver-devel"]
+patches = ["default-ports.patch"]
+# no test suite upstream
+options = ["!check"]
+
+source = [
+    { url = "https://kokkinizita.linuxaudio.org/linuxaudio/downloads/jconvolver-1.1.0.tar.bz2", sha256 = "ac5a11372d7325929c86966c7d2288a9276e65c43b29a50017c37a5e660ed80d" },
+]
+
+setup = '''
+# the patch (cf. NOTES.md): outputs the configuration gives no destination go to the default output, inputs to
+# nothing (no microphone straight to the speakers)
+grep -q 'JackPortIsPhysical | JackPortIsInput' source/jclient.cc
+test -z "$(grep -e 'JackPortIsPhysical | JackPortIsOutput' source/jclient.cc)"
+# -march=native would tune the programs to the build machine's CPU, which a package for other machines must not do
+sed -i '/^CXXFLAGS += -march=native$/d' source/Makefile
+test -z "$(grep -e '-march=native' source/Makefile)"
+'''
+build = '''
+%make -C source PREFIX=/usr
+'''
+install = '''
+%make -C source PREFIX=/usr DESTDIR="$pkgdir" install
+test -x "$pkgdir/usr/bin/jconvolver"
+test -x "$pkgdir/usr/bin/fconvolver"
+test -x "$pkgdir/usr/bin/makemulti"
+# the example configurations, with the impulse responses some of them use (street2-*.wav, the octave-band filters):
+# data the programs read, not documentation (cf. NOTES.md)
+install -d "$pkgdir/usr/share/$name"
+cp -R config-files "$pkgdir/usr/share/$name/config-files"
+# readable by everyone: one file in the tarball is mode 600
+find "$pkgdir/usr/share/$name" -type d -exec chmod 755 {} +
+find "$pkgdir/usr/share/$name" -type f -exec chmod 644 {} +
+install -Dm644 -t "$pkgdir/usr/share/doc/$name" AUTHORS README README.CONFIG
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/$name/COPYING"
+'''

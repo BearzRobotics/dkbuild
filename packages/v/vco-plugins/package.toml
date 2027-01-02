@@ -1,0 +1,33 @@
+# cf. NOTES.md
+name = "vco-plugins"
+version = "0.3.0"
+release = 1
+summary = "Fons Adriaensen's anti-aliased pulse, sawtooth and rectangle oscillators, LADSPA plugins"
+license = "GPL-2.0-or-later"
+homepage = "https://kokkinizita.linuxaudio.org/linuxaudio/ladspa/"
+# no test suite upstream
+options = ["!check"]
+
+source = [
+    { url = "https://kokkinizita.linuxaudio.org/linuxaudio/downloads/VCO-plugins-0.3.0.tar.bz2", sha256 = "f4e93c22535fa9309577a322b1a7dbbd257ac6592bf90238ff271fb0c66bf8f7" },
+]
+
+setup = '''
+# the plugin is linked with a hard-coded `g++` (not in a clang toolchain) and without LDFLAGS: $(CXX) with the
+# LDFLAGS every package is linked with
+sed -i 's/^\tg++ /\t$(CXX) $(LDFLAGS) /' Makefile
+test -z "$(grep -e 'g++' Makefile)"
+grep -q '$(CXX) $(LDFLAGS) -shared' Makefile
+'''
+build = '''
+%make
+'''
+install = '''
+# only blvco.so: upstream's install also copies it to vco_sawpulse.so (an old name), which would show every
+# plugin twice, under the same ids, in the hosts (cf. NOTES.md)
+install -Dm755 blvco.so "$pkgdir/usr/lib/ladspa/blvco.so"
+install -Dm644 -t "$pkgdir/usr/share/doc/$name" AUTHORS README
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/$name/COPYING"
+# AppStream add-on: offered on the pages of the hosts that load LADSPA plugins (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.ladspa.VCO.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.ladspa.VCO.metainfo.xml"
+'''

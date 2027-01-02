@@ -1,0 +1,25 @@
+# dktest: what jconvolver must do on an installed system (docs/dktest.md). Run with `dktest jconvolver`.
+# jconvolver needs a JACK server (PipeWire), which a test has not; fconvolver runs the same engine and
+# configuration on files. A 0.5 s 220 Hz sine at 48 kHz (the impulse responses' rate), followed by 1 s of silence,
+# goes through the shipped street.conf (the echoes of a street, street2-L/R.wav); the output after 0.8 s, where the
+# input is silent, must still have sound: the street's echoes. The configuration reads its impulse files from the
+# current directory, so the program runs in the examples' directory and writes its output back here.
+
+[[test]]
+name = "fconvolver convolves a tone with the street demo's impulse responses"
+run = '''
+ffmpeg -v error -f lavfi -i 'sine=frequency=220:duration=0.5:sample_rate=48000,apad=pad_dur=1' in.wav
+here=$(pwd)
+(cd /usr/share/jconvolver/config-files/demo-reverbs && fconvolver street.conf "$here/in.wav" "$here/out.wav") > /dev/null 2>&1
+ffmpeg -nostats -i out.wav -af 'atrim=start=0.8,volumedetect' -f null - 2>&1 |
+    awk '/max_volume/ { print ($5 > -60 ? "sound" : "silence") }'
+'''
+expect = "sound"
+needs = ["ffmpeg", "gawk"]
+
+[[test]]
+name = "jconvolver starts and prints its options"
+run = '''
+jconvolver -h 2>&1 | grep -c 'Usage: jconvolver'
+'''
+expect = "1"

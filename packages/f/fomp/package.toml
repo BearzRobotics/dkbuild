@@ -1,0 +1,30 @@
+# cf. NOTES.md
+name = "fomp"
+version = "1.2.4"
+release = 1
+summary = "Fons Adriaensen's Moog filters, phasers, choruses, oscillators, EQ, auto-wah and reverbs as LV2 plugins"
+license = "GPL-2.0-or-later"
+homepage = "https://gitlab.com/drobilla/fomp"
+hostdeps = ["pkgconf", "meson"]
+builddeps = ["lv2"]
+# the only test is autoship's check of the release metadata (a lint of the source tree, and autoship is not packaged)
+options = ["!check"]
+
+source = [
+    { url = "https://download.drobilla.net/fomp-1.2.4.tar.xz", sha256 = "43805c9708442d8e56a62b65be1ad8991ca3c90636740d7722455506078ca779" },
+]
+
+setup = '''
+%meson -Dlv2dir=/usr/lib/lv2 -Dtests=disabled
+'''
+build = '''
+%meson_build
+'''
+install = '''
+%meson_install
+test -f "$pkgdir/usr/lib/lv2/fomp.lv2/manifest.ttl"
+test -f "$pkgdir/usr/lib/lv2/fomp.lv2/reverbs.so"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/$name/COPYING"
+# AppStream add-on: offered on the pages of the hosts that load LV2 effects (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.lv2.fomp.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.lv2.fomp.metainfo.xml"
+'''

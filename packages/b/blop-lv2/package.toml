@@ -1,0 +1,31 @@
+# cf. NOTES.md
+name = "blop-lv2"
+version = "1.0.4"
+release = 1
+summary = "BLOP as LV2: band-limited oscillators, ADSR envelopes, filters, sequencers and quantisers for modular synthesis"
+license = "GPL-3.0-or-later"
+homepage = "https://gitlab.com/drobilla/blop-lv2"
+hostdeps = ["pkgconf", "meson"]
+builddeps = ["lv2"]
+# the only test is autoship's check of the release metadata (a lint of the source tree, and autoship is not packaged)
+options = ["!check"]
+
+source = [
+    { url = "https://download.drobilla.net/blop-lv2-1.0.4.tar.xz", sha256 = "a06b8ac17f2c993fa903351cf1ec1c16409b3d19ef1858c36e05dfcbd35b28a0" },
+]
+
+setup = '''
+%meson -Dlv2dir=/usr/lib/lv2 -Dtests=disabled
+'''
+build = '''
+%meson_build
+'''
+install = '''
+%meson_install
+test -f "$pkgdir/usr/lib/lv2/blop.lv2/manifest.ttl"
+# the band-limited wavetables the build generates (wavegen) and the oscillators load
+test -f "$pkgdir/usr/lib/lv2/blop.lv2/sawtooth_data.so"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/$name/COPYING"
+# AppStream add-on: offered on the pages of the hosts that load LV2 plugins (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.lv2.blop.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.lv2.blop.metainfo.xml"
+'''

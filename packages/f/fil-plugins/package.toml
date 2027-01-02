@@ -1,0 +1,31 @@
+# cf. NOTES.md
+name = "fil-plugins"
+version = "0.3.0"
+release = 1
+summary = "Fons Adriaensen's four-band parametric equalizer, a LADSPA plugin"
+license = "GPL-2.0-or-later"
+homepage = "https://kokkinizita.linuxaudio.org/linuxaudio/ladspa/"
+# no test suite upstream
+options = ["!check"]
+
+source = [
+    { url = "https://kokkinizita.linuxaudio.org/linuxaudio/downloads/FIL-plugins-0.3.0.tar.bz2", sha256 = "1c0bf271211965f670a15a7783b4167307db77264ac1624a06e5667964da8ee9" },
+]
+
+setup = '''
+# the plugin is linked with a hard-coded `g++` (not in a clang toolchain) and without LDFLAGS: $(CXX) with the
+# LDFLAGS every package is linked with
+sed -i 's/^\tg++ /\t$(CXX) $(LDFLAGS) /' Makefile
+test -z "$(grep -e 'g++' Makefile)"
+grep -q '$(CXX) $(LDFLAGS) -shared' Makefile
+'''
+build = '''
+%make
+'''
+install = '''
+install -Dm755 filters.so "$pkgdir/usr/lib/ladspa/filters.so"
+install -Dm644 -t "$pkgdir/usr/share/doc/$name" AUTHORS README
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/$name/COPYING"
+# AppStream add-on: offered on the pages of the hosts that load LADSPA effects (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.ladspa.FIL.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.ladspa.FIL.metainfo.xml"
+'''

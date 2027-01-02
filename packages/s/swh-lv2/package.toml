@@ -1,0 +1,32 @@
+# cf. NOTES.md
+name = "swh-lv2"
+version = "1.0.16"
+release = 1
+summary = "Steve Harris' SWH plugins as LV2: about 90 effects (reverbs, delays, EQ, compressors, pitch shifters, distortion)"
+license = "GPL-3.0-only AND GPL-2.0-or-later"
+homepage = "https://github.com/swh/lv2"
+# xsltproc (libxslt) generates each plugin's C source and Turtle files from its plugin.xml
+hostdeps = ["libxslt", "pkgconf"]
+builddeps = ["fftw-devel", "lv2"]
+# no test suite upstream
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/swh/lv2/archive/refs/tags/v1.0.16.tar.gz", sha256 = "bc24512de6e2fb7a493226e2e01a80ba8462a318b15c3b0fd0cd914b018c3548" },
+]
+
+build = '''
+# `all` lists the shared objects in util/ and gverb/ before the plugins that link them, but nothing orders them in a
+# parallel make: they are built first, then the rest
+%make util gverb
+%make
+'''
+install = '''
+%make INSTALL_DIR="$pkgdir/usr/lib/lv2" install-system
+test -f "$pkgdir/usr/lib/lv2/plate-swh.lv2/manifest.ttl"
+test -f "$pkgdir/usr/lib/lv2/pitch_scale-swh.lv2/plugin-Linux.so"
+install -Dm644 README "$pkgdir/usr/share/doc/$name/README"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/$name/COPYING"
+# AppStream add-on: offered on the pages of the hosts that load LV2 effects (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.lv2.swh.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.lv2.swh.metainfo.xml"
+'''

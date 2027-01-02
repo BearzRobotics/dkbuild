@@ -1,0 +1,13 @@
+# dktest: what g2reverb must do on an installed system (docs/dktest.md). Run with `dktest g2reverb`.
+# ffmpeg's ladspa filter is the host. A 0.5 s 220 Hz sine followed by 1 s of silence goes through the reverb; the
+# part after 0.8 s, where the dry sound is silent, must still have sound: the reverb's tail.
+
+[[test]]
+name = "G2reverb leaves a reverb tail after a tone"
+run = '''
+ffmpeg -nostats -f lavfi -i 'sine=frequency=220:duration=0.5,apad=pad_dur=1' -ac 2 \
+    -af 'ladspa=f=g2reverb:p=G2reverb,atrim=start=0.8,volumedetect' -f null - 2>&1 |
+    awk '/max_volume/ { print ($5 > -60 ? "sound" : "silence") }'
+'''
+expect = "sound"
+needs = ["ffmpeg", "gawk"]
