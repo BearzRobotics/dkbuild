@@ -1,0 +1,113 @@
+# cf. NOTES.md
+name = "helm-synth"
+version = "0.9.0"
+release = 1
+summary = "Helm polyphonic synthesizer (standalone, LV2, VST2) with its factory patches"
+license = "GPL-3.0-or-later AND GPL-3.0-only AND ISC AND BSD-2-Clause AND BSD-3-Clause AND Zlib AND Libpng AND IJG AND Apache-2.0 AND CC-BY-4.0"
+homepage = "https://tytel.org/helm/"
+hostdeps = ["pkgconf"]
+builddeps = ["alsa-lib-devel", "freetype-devel", "libglvnd-devel", "libx11-devel", "libxcursor-devel", "libxext-devel",
+             "libxinerama-devel", "linux-headers", "pipewire-devel"]
+# pipewire-libs: PipeWire's libjack.so.0, which JUCE opens with dlopen; the standalone's first device type is JACK
+# (cf. NOTES.md, default audio)
+rundeps = ["pipewire-libs"]
+# no test suite upstream
+options = ["!check"]
+
+source = [
+    # the last release (upstream marks every GitHub release "pre-release"; 0.9.0 is the final version, cf. NOTES.md).
+    # JUCE 5.0, mopo and concurrentqueue are in the tree.
+    { url = "https://github.com/mtytel/helm/archive/refs/tags/v0.9.0.tar.gz", sha256 = "4004c11fd1d773cc2a12adb5336873bc86c5ecbd370b8da2820fed6ef5ec58ad" },
+]
+
+setup = '''
+# JUCE's sources have CRLF line ends: the seds below keep the \r.
+# musl has no <execinfo.h> (glibc's backtrace()): include it, and build getStackBacktrace() (used only by the crash
+# handler) with it, where the header exists; elsewhere getStackBacktrace() returns nothing, as on Android.
+f=JUCE/modules/juce_core/juce_core.cpp
+sed -i 's/^ #if ! JUCE_ANDROID\r$/ #if ! JUCE_ANDROID \&\& __has_include(<execinfo.h>)\r/' "$f"
+grep -q '^ #if ! JUCE_ANDROID && __has_include(<execinfo.h>)' "$f"
+f=JUCE/modules/juce_core/system/juce_SystemStats.cpp
+sed -i 's/^   #if JUCE_ANDROID || JUCE_MINGW\r$/   #if JUCE_ANDROID || JUCE_MINGW || (JUCE_LINUX \&\& ! __has_include(<execinfo.h>))\r/' "$f"
+grep -q '^   #if JUCE_ANDROID || JUCE_MINGW || (JUCE_LINUX && ! __has_include(<execinfo.h>))' "$f"
+# musl's nl_langinfo() has no glibc _NL_IDENTIFICATION_LANGUAGE/_TERRITORY: without glibc the user's language and
+# region come from LC_ALL, LC_MESSAGES or LANG ("de_AT.UTF-8" gives "de" and "AT").
+f=JUCE/modules/juce_core/native/juce_linux_SystemStats.cpp
+sed -i -e 's/^String SystemStats::getUserLanguage()    { return getLocaleValue (_NL_IDENTIFICATION_LANGUAGE); }\r$/#ifdef __GLIBC__\n&/' \
+    -e 's/^String SystemStats::getUserRegion()      { return getLocaleValue (_NL_IDENTIFICATION_TERRITORY); }\r$/&\n#else\nstatic String getLocaleName() { for (auto* v : { "LC_ALL", "LC_MESSAGES", "LANG" }) if (auto* s = getenv (v)) if (*s) return String::fromUTF8 (s).upToFirstOccurrenceOf (".", false, false).upToFirstOccurrenceOf ("@", false, false); return {}; }\nString SystemStats::getUserLanguage()    { return getLocaleName().upToFirstOccurrenceOf ("_", false, false); }\nString SystemStats::getUserRegion()      { return getLocaleName().fromFirstOccurrenceOf ("_", false, false); }\n#endif/' "$f"
+grep -q '^#ifdef __GLIBC__$' "$f"
+grep -q '^static String getLocaleName()' "$f"
+# FreeType 2.13.3 made FT_Outline's contours and tags unsigned (unsigned short*, unsigned char*), which JUCE 5's
+# `const short*`/`const char*` variables no longer take: `auto`, as JUCE 6 writes them.
+f=JUCE/modules/juce_graphics/native/juce_freetype_Fonts.cpp
+sed -i -e 's/^        const short\* const contours = outline\.contours;\r$/        const auto* const contours = outline.contours;\r/' \
+    -e 's/^        const char\* const tags = outline\.tags;\r$/        const auto* const tags = outline.tags;\r/' "$f"
+grep -q '^        const auto\* const contours = outline\.contours;' "$f"
+grep -q '^        const auto\* const tags = outline\.tags;' "$f"
+# AudioPluginInstance's template constructor from a channel-layout array calls an AudioProcessor constructor that
+# does not exist; older compilers never looked because nothing instantiates it, clang 19+ rejects it in the template
+# itself. Nothing uses it (later JUCE removed it): deleted.
+f=JUCE/modules/juce_audio_processors/processors/juce_AudioPluginInstance.h
+sed -i '/^    template <int numLayouts>\r$/{N;/AudioPluginInstance (const short channelLayoutList\[numLayouts\]\[2\]) : AudioProcessor (channelLayoutList) {}/d;}' "$f"
+test -z "$(grep 'channelLayoutList\[numLayouts\]' "$f")"
+# The Makefiles ask pkg-config for libcurl and link it, but JUCE_USE_CURL is off (JUCE's default; AppConfig.h leaves
+# it commented out), so nothing uses it: not linked (as Arch does).
+sed -i 's/libcurl //g' builds/linux/LV2/Makefile.binary builds/linux/VST/Makefile standalone/builds/linux/Makefile
+test -z "$(grep libcurl builds/linux/LV2/Makefile.binary builds/linux/VST/Makefile standalone/builds/linux/Makefile)"
+'''
+build = '''
+# JUCE's POSIX code uses struct stat64/stat64(), which musl declares only with _LARGEFILE64_SOURCE (the Makefiles
+# add $(CPPFLAGS) to every compile line).
+export CPPFLAGS="${CPPFLAGS:+$CPPFLAGS }-D_LARGEFILE64_SOURCE"
+# SIMDFLAGS= : the top Makefile picks CPU flags by `uname -m` (-msse2 on x86_64, the baseline anyway; on ARM
+# -march=armv8-a -mtune=cortex-a53 and NEON/hard-float flags): empty, so our CFLAGS decide. CONFIG=Release: -O3, no
+# debug defines. vst: the VST2 plugin, built from JUCE 5's own VST interface header (no Steinberg SDK).
+%make CONFIG=Release SIMDFLAGS= standalone lv2 vst
+'''
+install = '''
+# upstream's install_* targets rebuild and gzip the changelog in the tree; the files are installed here instead, as
+# they do, except for the renamed program (cf. NOTES.md: /usr/bin/helm is the Kubernetes tool).
+install -Dm755 standalone/builds/linux/build/helm "$pkgdir/usr/bin/helm-synth"
+test -f builds/linux/LV2/helm.lv2/manifest.ttl
+install -dm755 "$pkgdir/usr/lib/lv2/helm.lv2"
+install -m644 builds/linux/LV2/helm.lv2/* "$pkgdir/usr/lib/lv2/helm.lv2/"
+install -Dm644 builds/linux/VST/build/helm.so "$pkgdir/usr/lib/vst/helm.so"
+# factory patches: the programs look for them in /usr/share/helm/patches (src/common/load_save.cpp)
+install -dm755 "$pkgdir/usr/share/helm"
+cp -r patches "$pkgdir/usr/share/helm/patches"
+rm -f "$pkgdir/usr/share/helm/patches/.gitignore"
+# 274 patches in v0.9.0
+test "$(find "$pkgdir/usr/share/helm/patches" -name '*.helm' | wc -l)" -eq 274
+# desktop entry: the program is helm-synth here; Keywords (none upstream) for the software centre's search
+f="$pkgdir/usr/share/applications/helm.desktop"
+install -Dm644 standalone/helm.desktop "$f"
+sed -i 's/^Exec=helm$/Exec=helm-synth/' "$f"
+grep -q '^Exec=helm-synth$' "$f"
+if grep -q '^Keywords=' "$f"; then
+    sed -i -e '/^Keywords=/s/[^;]$/&;/' -e '/^Keywords=/s/$/synthesizer;synth;music;MIDI;plugin;/' "$f"
+else
+    sed -i '/^\[Desktop Entry\]$/a Keywords=synthesizer;synth;music;MIDI;plugin;' "$f"
+fi
+grep -q '^Keywords=.*synthesizer;synth;music;MIDI;plugin;' "$f"
+for s in 16 22 24 32 48 128 256; do
+    install -Dm644 "images/helm_icon_${s}_1x.png" "$pkgdir/usr/share/icons/hicolor/${s}x${s}/apps/helm.png"
+done
+install -Dm644 images/helm_icon_32_2x.png "$pkgdir/usr/share/icons/hicolor/64x64/apps/helm.png"
+install -Dm644 images/helm_icon_512_1x.png "$pkgdir/usr/share/icons/hicolor/512x512/apps/helm.png"
+# upstream's man page, named after the installed program
+zcat docs/helm.1.gz | sed -e 's/^helm \\- /helm-synth \\- /' -e 's/^\.B helm$/.B helm-synth/' > helm-synth.1
+grep -q '^helm-synth \\- ' helm-synth.1
+install -Dm644 helm-synth.1 "$pkgdir/usr/share/man/man1/helm-synth.1"
+install -Dm644 changelog "$pkgdir/usr/share/doc/helm-synth/changelog"
+install -Dm644 docs/helm_manual.pdf "$pkgdir/usr/share/doc/helm-synth/helm_manual.pdf"
+# AppStream add-on: offered on the pages of the hosts that load its LV2/VST2 plugin (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.Helm.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.Helm.metainfo.xml"
+l="$pkgdir/usr/share/licenses/helm-synth"
+install -Dm644 COPYING "$l/COPYING"
+install -Dm644 "patches/Factory Presets/LICENSE" "$l/factory-presets-LICENSE"
+install -Dm644 fonts/LICENSE "$l/fonts-LICENSE"
+install -Dm644 concurrentqueue/LICENSE.md "$l/concurrentqueue-LICENSE.md"
+install -Dm644 JUCE/README.md "$l/JUCE-README.md"
+install -Dm644 JUCE/modules/juce_graphics/image_formats/pnglib/LICENSE "$l/pnglib-LICENSE"
+install -Dm644 JUCE/modules/juce_audio_formats/codecs/oggvorbis/libvorbis-1.3.2/COPYING "$l/libvorbis-COPYING"
+'''

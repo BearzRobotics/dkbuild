@@ -1,0 +1,125 @@
+# cf. NOTES.md
+name = "odin2"
+version = "2.4.2"
+release = 1
+summary = "Odin 2 semi-modular synthesizer (standalone, LV2, VST3, CLAP) with its factory presets"
+license = "GPL-3.0-or-later AND GPL-3.0-only AND ISC AND MIT AND OFL-1.1 AND BSD-3-Clause AND Libpng AND IJG AND Zlib"
+homepage = "https://thewavewarden.com/odin2"
+hostdeps = ["cmake", "ninja", "pkgconf"]
+builddeps = ["alsa-lib-devel", "freetype-devel", "libglvnd-devel", "libx11-devel", "libxcursor-devel", "libxext-devel",
+             "libxinerama-devel", "libxrandr-devel", "libxrender-devel", "linux-headers", "lv2-devel"]
+# JUCE 6.1 opens libX11, libXext, libXcursor, libXinerama and libXrandr with dlopen (juce_linux_X11_Symbols.h), so
+# nothing links them: named here. libXrender is not opened (JUCE_USE_XRENDER is off).
+rundeps = ["libx11", "libxext", "libxcursor", "libxinerama", "libxrandr"]
+# no test suite upstream
+options = ["!check"]
+
+source = [
+    # the tag's archive: upstream's release has no source asset, and the archive has empty libs/ submodule folders
+    { url = "https://github.com/TheWaveWarden/odin2/archive/refs/tags/v2.4.2.tar.gz", sha256 = "9a35d1fdce334d02af568804540b33a4590e059e1c0d8acabee725871f2323ec" },
+    # the git submodules, each at the commit the v2.4.2 tag records (cf. NOTES.md). libs/JUCE is not needed on
+    # Linux (CMakeLists.txt uses libs/JUCELV2 there) and is left out.
+    # libs/JUCELV2: the LV2 porting project's JUCE 6.1.6 fork
+    { url = "https://github.com/lv2-porting-project/JUCE/archive/e825ad977cf4499a7bfa05b97b208236f8fd253b.tar.gz", sha256 = "b29323bfeb6599a6fbcf26ffa1d3d531df98ef336b0be7a419a7d77e6ee05acc" },
+    # libs/clap-juce-extensions, and its own submodules clap-libs/clap and clap-libs/clap-helpers
+    { url = "https://github.com/free-audio/clap-juce-extensions/archive/f11e8c3284e7ff2629534148cbd98da9f602bfea.tar.gz", sha256 = "cde52a4f16743aeca96481639bd1328159dcad830ddc62ac3b1f509843529f8b" },
+    { url = "https://github.com/free-audio/clap/archive/84ad6fe9739d3070ed0eb05c24be303a899ab813.tar.gz", sha256 = "87699efad3af3a96d291c73785fae30bcde72ab4a994549940d1cc18901ac05f" },
+    { url = "https://github.com/free-audio/clap-helpers/archive/2bb43c18788c689708ead6f127a2d75e772ab389.tar.gz", sha256 = "13cd0106ffb4ecd764d9355d46342a79d87e0ea037e5f129fe4bd29a542d6c95" },
+    # libs/json (nlohmann/json) and libs/tuning-library
+    { url = "https://github.com/nlohmann/json/archive/960b763ecd144f156d05ec61f577b04107290137.tar.gz", sha256 = "ba6e7817353793d13e5214ed819ea5b0defc0ffb2a348f4e34b10ac6f1c50154" },
+    { url = "https://github.com/surge-synthesizer/tuning-library/archive/8eb7232ac24ac2f97a052063161c0c4f5fd763e3.tar.gz", sha256 = "a4f03d0d0ee6d7712fe47cd27b6006a32dc20387b35a2e4ebe7e7339e748a249" },
+]
+
+setup = '''
+# the submodules into the tag's empty folders
+rmdir libs/JUCELV2 libs/clap-juce-extensions libs/json libs/tuning-library
+mv /build/JUCE-e825ad977cf4499a7bfa05b97b208236f8fd253b libs/JUCELV2
+mv /build/clap-juce-extensions-f11e8c3284e7ff2629534148cbd98da9f602bfea libs/clap-juce-extensions
+rmdir libs/clap-juce-extensions/clap-libs/clap libs/clap-juce-extensions/clap-libs/clap-helpers
+mv /build/clap-84ad6fe9739d3070ed0eb05c24be303a899ab813 libs/clap-juce-extensions/clap-libs/clap
+mv /build/clap-helpers-2bb43c18788c689708ead6f127a2d75e772ab389 libs/clap-juce-extensions/clap-libs/clap-helpers
+mv /build/json-960b763ecd144f156d05ec61f577b04107290137 libs/json
+mv /build/tuning-library-8eb7232ac24ac2f97a052063161c0c4f5fd763e3 libs/tuning-library
+test -f libs/JUCELV2/modules/juce_audio_plugin_client/LV2/juce_LV2_Wrapper.cpp
+test -f libs/clap-juce-extensions/clap-libs/clap/include/clap/clap.h
+test -f libs/clap-juce-extensions/clap-libs/clap-helpers/include/clap/helpers/plugin.hxx
+test -f libs/json/include/nlohmann/json.hpp
+test -f libs/tuning-library/include/Tunings.h
+
+# Source edits (cf. NOTES.md, musl / libc++). JUCE's files have CRLF line ends: the seds keep the \r.
+j=libs/JUCELV2/modules
+# musl has no <execinfo.h> (glibc's backtrace()): include it, and build getStackBacktrace() (used only by the crash
+# handler) with it, where the header exists; elsewhere getStackBacktrace() returns nothing, as on Android.
+f=$j/juce_core/juce_core.cpp
+sed -i 's/^ #if ! (JUCE_ANDROID || JUCE_WASM)\r$/ #if ! (JUCE_ANDROID || JUCE_WASM) \&\& __has_include(<execinfo.h>)\r/' "$f"
+grep -q '^ #if ! (JUCE_ANDROID || JUCE_WASM) && __has_include(<execinfo.h>)' "$f"
+f=$j/juce_core/system/juce_SystemStats.cpp
+sed -i 's/^   #if JUCE_ANDROID || JUCE_MINGW || JUCE_WASM\r$/   #if JUCE_ANDROID || JUCE_MINGW || JUCE_WASM || (JUCE_LINUX \&\& ! __has_include(<execinfo.h>))\r/' "$f"
+grep -q '^   #if JUCE_ANDROID || JUCE_MINGW || JUCE_WASM || (JUCE_LINUX && ! __has_include(<execinfo.h>))' "$f"
+# musl's nl_langinfo() has no glibc _NL_IDENTIFICATION_LANGUAGE/_TERRITORY: without glibc, take JUCE's own BSD path
+# (the language from LANG, no region).
+f=$j/juce_core/native/juce_linux_SystemStats.cpp
+sed -i -e '/^String SystemStats::getUserLanguage()\r$/,/^}\r$/s/^   #if JUCE_BSD\r$/   #if JUCE_BSD || ! defined (__GLIBC__)\r/' \
+    -e '/^String SystemStats::getUserRegion()\r$/,/^}\r$/s/^   #if JUCE_BSD\r$/   #if JUCE_BSD || ! defined (__GLIBC__)\r/' "$f"
+test "$(grep -c '^   #if JUCE_BSD || ! defined (__GLIBC__)' "$f")" = 2
+# AudioPluginInstance's template constructor from a channel-layout array calls an AudioProcessor constructor that
+# does not exist; nothing instantiates it, but clang 19+ rejects it in the template itself. Deleted (JUCE 7 did too).
+f=$j/juce_audio_processors/processors/juce_AudioPluginInstance.h
+sed -i '/^    template <size_t numLayouts>\r$/{N;/AudioPluginInstance (const short channelLayoutList\[numLayouts\]\[2\]) : AudioProcessor (channelLayoutList) {}/d;}' "$f"
+test -z "$(grep 'channelLayoutList\[numLayouts\]' "$f")"
+# libc++ does not bring <type_traits> in through JUCE's other standard headers (std::alignment_of in
+# juce_AudioSampleBuffer.h): included with the others, as JUCE 7 does.
+f=$j/juce_core/system/juce_StandardHeader.h
+sed -i 's/^#include <typeindex>\r$/&\n#include <type_traits>\r/' "$f"
+grep -q '^#include <type_traits>' "$f"
+# The VST3 SDK (3.7.2) uses C's <stdatomic.h> on Linux with libc++, which libc++ refuses beside <atomic> before
+# C++23; its one use, atomicAdd(), becomes the compiler's builtin (the same sequentially consistent add-and-fetch).
+f=$j/juce_audio_processors/format_types/VST3_SDK/pluginterfaces/base/funknown.cpp
+sed -i -e '/^#include <stdatomic.h>$/d' \
+    -e 's/^\treturn atomic_fetch_add (reinterpret_cast<atomic_int_least32_t\*> (&var), d) + d;$/\treturn __atomic_add_fetch (\&var, d, __ATOMIC_SEQ_CST);/' "$f"
+test -z "$(grep 'stdatomic.h>$\|atomic_int_least32_t' "$f")"
+grep -q '^	return __atomic_add_fetch (&var, d, __ATOMIC_SEQ_CST);$' "$f"
+# clap-helpers calls std::terminate without <exception>, which libc++ does not include through <iostream>/<sstream>.
+h=libs/clap-juce-extensions/clap-libs/clap-helpers/include/clap/helpers
+sed -i '0,/^#include <cassert>$/s//#include <cassert>\n#include <exception>/' $h/plugin.hxx $h/host-proxy.hxx
+test "$(grep -c '^#include <exception>$' $h/plugin.hxx $h/host-proxy.hxx | grep -c ':1$')" = 2
+
+# JUCE's POSIX code uses struct stat64/stat64(), which musl declares only with _LARGEFILE64_SOURCE.
+export CFLAGS="$CFLAGS -D_LARGEFILE64_SOURCE" CXXFLAGS="$CXXFLAGS -D_LARGEFILE64_SOURCE"
+# ODIN2_COPY_PLUGIN_AFTER_BUILD=OFF: upstream's default ON copies each built plugin into the builder's ~/.vst3, ~/.lv2
+# and ~/.clap. Git: CMakeLists.txt writes `git rev-parse` into GitCommitId.h, which nothing reads; without git it
+# writes "deadbeef", the same in every build.
+%cmake \
+    -DODIN2_COPY_PLUGIN_AFTER_BUILD=OFF \
+    -DCMAKE_DISABLE_FIND_PACKAGE_Git=ON
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+# upstream's CMake install rule: the standalone program, the LV2 and VST3 bundles and the CLAP plugin
+%cmake_install
+test -x "$pkgdir/usr/bin/Odin2"
+test -f "$pkgdir/usr/lib/lv2/Odin2.lv2/manifest.ttl"
+test -f "$pkgdir/usr/lib/lv2/Odin2.lv2/Odin2.so"
+# JUCE names the VST3 bundle's folder after the build machine (x86_64-linux, aarch64-linux)
+test -f "$pkgdir/usr/lib/vst3/Odin2.vst3/Contents/$(uname -m)-linux/Odin2.so"
+test -f "$pkgdir/usr/lib/clap/Odin2.clap"
+# desktop entry (upstream ships none) and upstream's logo as its icon (600x515, not square: pixmaps, not hicolor)
+install -Dm644 "$pkgfiles/odin2.desktop" "$pkgdir/usr/share/applications/odin2.desktop"
+install -Dm644 manual/graphics/logo.png "$pkgdir/usr/share/pixmaps/odin2.png"
+# AppStream add-on: offered on the pages of the hosts that load its LV2/VST3/CLAP plugins (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.Odin2.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.Odin2.metainfo.xml"
+install -Dm644 manual/manual.pdf "$pkgdir/usr/share/doc/odin2/manual.pdf"
+install -Dm644 change_log.md "$pkgdir/usr/share/doc/odin2/change_log.md"
+l="$pkgdir/usr/share/licenses/odin2"
+install -Dm644 LICENSE "$l/LICENSE"
+install -Dm644 assets/font/OFL.txt "$l/Aldrich-OFL.txt"
+install -Dm644 libs/JUCELV2/LICENSE.md "$l/JUCE-LICENSE.md"
+install -Dm644 libs/JUCELV2/modules/juce_audio_processors/format_types/VST3_SDK/LICENSE.txt "$l/VST3_SDK-LICENSE.txt"
+install -Dm644 libs/clap-juce-extensions/LICENSE.md "$l/clap-juce-extensions-LICENSE.md"
+install -Dm644 libs/clap-juce-extensions/clap-libs/clap/LICENSE "$l/clap-LICENSE"
+install -Dm644 libs/clap-juce-extensions/clap-libs/clap-helpers/LICENSE "$l/clap-helpers-LICENSE"
+install -Dm644 libs/json/LICENSE.MIT "$l/json-LICENSE.MIT"
+install -Dm644 libs/tuning-library/LICENSE.md "$l/tuning-library-LICENSE.md"
+'''
