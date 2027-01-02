@@ -1,0 +1,18 @@
+# dktest: what patchage must do on an installed system (docs/dktest.md). Run with `dktest patchage`.
+# Patchage initialises GTK 2 before it reads its options, so without a display not even --help runs (dktest has no
+# display). What it loads at start is checked instead: the window description in /usr/share/patchage, which
+# UIFile.hpp looks up there (PATCHAGE_DATA_DIR), and its desktop entry.
+
+[[test]]
+name = "the interface file Patchage loads at start is installed"
+run = '''
+grep -c 'id="main_win"' /usr/share/patchage/patchage.ui
+'''
+expect = "1"
+
+[[test]]
+name = "the desktop entry starts /usr/bin/patchage"
+run = '''
+grep -x 'Exec=/usr/bin/patchage' /usr/share/applications/patchage.desktop
+'''
+expect = "Exec=/usr/bin/patchage"

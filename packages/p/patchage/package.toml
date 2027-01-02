@@ -1,0 +1,56 @@
+# cf. NOTES.md
+name = "patchage"
+version = "1.0.10"
+release = 1
+summary = "Patchage: patch bay that shows and connects JACK/PipeWire audio and MIDI ports and ALSA MIDI ports"
+license = "GPL-3.0-or-later AND MIT"
+homepage = "https://drobilla.net/software/patchage.html"
+# gettext: msgfmt for the translations (de, fr, ko)
+hostdeps = ["gettext", "meson", "ninja", "pkgconf"]
+# pipewire-devel: JACK's headers and PipeWire's libjack; alsa-lib: the ALSA sequencer (MIDI) ports
+builddeps = ["alsa-lib-devel", "ganv-devel", "glibmm2.4-devel", "gtkmm2.4-devel", "pipewire-devel"]
+# upstream's only tests are REUSE and release-metadata lints, run when those tools are installed
+options = ["!check"]
+
+source = [
+    { url = "https://download.drobilla.net/patchage-1.0.10.tar.xz", sha256 = "00612a9ecb4130d98e20e820be6a1241ba81e3d06dd76dfb29799ebd671687d4" },
+]
+
+setup = '''
+# jack: through libjack (PipeWire's). jack_dbus (jackdbus's D-Bus control) is only used when there is no libjack
+# (meson.build prefers libjack when both are found), and PipeWire has no jackdbus service.
+# fmt: meson.build accepts fmt 9.0.0 to 10.0.0 only; the tree has 12, so meson uses the copy of fmt 9.0.0 in
+# subprojects/fmt (part of the release tarball; --wrap-mode=nodownload allows a subproject that is present).
+%meson \
+    -Djack=enabled \
+    -Djack_dbus=disabled \
+    -Dalsa=enabled
+'''
+build = '''
+%meson_build
+'''
+install = '''
+%meson_install
+test -x "$pkgdir/usr/bin/patchage" && test -f "$pkgdir/usr/share/patchage/patchage.ui"
+test -f "$pkgdir/usr/share/icons/hicolor/scalable/apps/patchage.svg"
+# the JACK driver, not the stub: PipeWire's libjack
+llvm-readelf -d "$pkgdir/usr/bin/patchage" | grep -q 'NEEDED.*libjack'
+llvm-readelf -d "$pkgdir/usr/bin/patchage" | grep -q 'NEEDED.*libasound'
+# Search words for the software centre (dkde matches desktop Keywords, dkde issue #4): upstream's say music, midi,
+# alsa, jack; people look for a patch bay, routing, connections, PipeWire. Added to its Keywords line.
+f="$pkgdir/usr/share/applications/patchage.desktop"
+if grep -q '^Keywords=' "$f"; then
+    sed -i -e '/^Keywords=/s/[^;]$/&;/' -e '/^Keywords=/s/$/patchbay;routing;connections;pipewire;audio;/' "$f"
+else
+    sed -i '/^\[Desktop Entry\]$/a Keywords=patchbay;routing;connections;pipewire;audio;' "$f"
+fi
+grep -q '^Keywords=.*patchbay;routing;connections;pipewire;audio;' "$f"
+install -Dm644 README.md "$pkgdir/usr/share/doc/patchage/README.md"
+install -Dm644 NEWS "$pkgdir/usr/share/doc/patchage/NEWS"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/patchage/COPYING"
+for f in LICENSES/*.txt; do install -Dm644 "$f" "$pkgdir/usr/share/licenses/patchage/$(basename "$f")"; done
+# the bundled fmt 9.0.0 (linked in): its MIT licence is the comment at the top of format.h
+sed -n '1,31p' subprojects/fmt/include/fmt/format.h > fmt-LICENSE
+grep -q 'Permission is hereby granted' fmt-LICENSE
+install -Dm644 fmt-LICENSE "$pkgdir/usr/share/licenses/patchage/fmt-LICENSE"
+'''

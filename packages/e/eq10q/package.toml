@@ -1,0 +1,54 @@
+# cf. NOTES.md
+name = "eq10q"
+version = "2.3"
+release = 1
+summary = "EQ10Q: parametric equalizers (1 to 10 bands), compressor, gate, bass enhancer, mid/side matrix (LV2)"
+license = "GPL-3.0-or-later AND ISC"
+homepage = "https://github.com/sapista/eq10q"
+hostdeps = ["cmake", "ninja", "pkgconf"]
+# gtkmm2.4: the plugins' editors; gtk+2, lilv, X11: the helper program that shows them in hosts without GTK 2 (the
+# UI bridge); fftw: the equalizers' spectrum
+builddeps = ["fftw-devel", "gtk+2-devel", "gtkmm2.4-devel", "libx11-devel", "lilv-devel", "lv2-devel"]
+# no test suite upstream
+options = ["!check"]
+
+source = [
+    # release 2.3 (2026-09-26, the latest; GitHub sapista/eq10q): its tag is named "eq10q", so the archive is taken by
+    # the commit that tag points to (1cac482), which a moved tag cannot change
+    { url = "https://github.com/sapista/eq10q/archive/1cac4827a35cfbe7aeeb9441ea91544452be00a5.tar.gz", sha256 = "18a947c95c871650def403128f4313bc793cba1ddeab2d081877c23686df20c0" },
+]
+
+setup = '''
+# The top CMakeLists.txt sets CMAKE_C_FLAGS and CMAKE_CXX_FLAGS outright, which drops ours (-march=x86-64, -O2,
+# hardening): keep them in front. Its own -O3 -msse -mfpmath=sse stay (SSE is part of x86-64).
+sed -i -e 's/^set(CMAKE_C_FLAGS "-Wall /set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wall /' \
+       -e 's/^set(CMAKE_CXX_FLAGS "-Wall /set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wall /' CMakeLists.txt
+grep -q '^set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wall -O3' CMakeLists.txt
+grep -q '^set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wall -fPIC' CMakeLists.txt
+%cmake
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+# Upstream has no install step: the build makes the bundle in bin/EQ10QPlugins.lv2 (readme.md: copy it into an LV2
+# directory). The GUI test program (eq10q_gui_tester) stays in the build tree.
+b=bin/EQ10QPlugins.lv2
+for p in eq1qm eq1qs eq4qm eq4qs eq6qm eq6qs eq10qm eq10qs gate gate_stereo compressor compressor_stereo \
+         compressor_sc compressor_stereo_sc bassup matrix_lr2ms matrix_ms2lr; do
+    test -f "$b/$p.so"
+done
+for g in eq10q_gui dynamics_gui bassup_gui matrix_ms_gui; do
+    test -f "$b/gui/$g.so"
+done
+test -f "$b/manifest.ttl" && test -f "$b/eq10q-gtk-ui-bridge.so" && test -x "$b/eq10q-gtk2-ui-bridge"
+test -d "$b/gui/knobs" && test -d "$b/gui/icons" && test -d "$b/gui/combopix"
+mkdir -p "$pkgdir/usr/lib/lv2"
+cp -r "$b" "$pkgdir/usr/lib/lv2/"
+chmod -R u+rwX,go+rX,go-w "$pkgdir/usr/lib/lv2/EQ10QPlugins.lv2"
+# AppStream add-on: offered on the pages of the hosts that load its plugins (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.lv2.EQ10Q.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.lv2.EQ10Q.metainfo.xml"
+install -Dm644 readme.md "$pkgdir/usr/share/doc/eq10q/readme.md"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/eq10q/COPYING"
+install -Dm644 lv2-gtk-ui-bridge/COPYING "$pkgdir/usr/share/licenses/eq10q/lv2-gtk-ui-bridge-COPYING"
+'''

@@ -1,0 +1,104 @@
+# cf. NOTES.md
+name = "faust"
+version = "2.95.5"
+release = 1
+summary = "Faust: functional language for audio DSP, with its compiler (LLVM backend), libfaust and architecture files"
+license = "LGPL-2.1-or-later AND GPL-3.0-or-later AND MIT AND LicenseRef-STK-4.3"
+homepage = "https://faust.grame.fr"
+# ninja: the generator; xxd is not needed (nothing embeds files at build time in this configuration)
+hostdeps = ["cmake", "ninja", "pkgconf"]
+# llvm-devel: the LLVM backend (libfaust's JIT, `faust -lang llvm`), against the system LLVM (23), linked as libLLVM.so.
+# libmicrohttpd: libHTTPDFaust; libsndfile: sound2faust/sound2file and soundfile support.
+builddeps = ["llvm-devel", "libmicrohttpd-devel", "libsndfile-devel", "zlib-ng-compat-devel", "zstd-devel"]
+# bash: the faust2* scripts (#!/bin/bash)
+rundeps = ["bash"]
+
+source = [
+    # the release tarball (2026-11-28, the latest), which, unlike the tag archive, has the libraries and tools/faust2ck
+    # submodules in it; the CLAP ones are empty directories and follow
+    { url = "https://github.com/grame-cncm/faust/releases/download/2.95.5/faust-2.95.5.tar.gz", sha256 = "0ae56172af8b44199b7cecf4ac96fc613a6ead69b8e244bd524464e5e4a1b98e" },
+    # external/clap-sdk and external/clap-helpers, at the commits tag 2.95.5 records: the headers faust2clap compiles
+    # plugins against, installed in /usr/share/faust/clap/include
+    { url = "https://github.com/free-audio/clap/archive/69a69252fdd6ac1d06e246d9a04c0a89d9607a17.tar.gz", sha256 = "a70449a8bc8101f02b785c51a1604888b701247ecafea621633e2633bd019724" },
+    { url = "https://github.com/free-audio/clap-helpers/archive/58ab81b1dc8219e859529c1306f364bb3aedf7d5.tar.gz", sha256 = "4363203f107f700eaf8d3d419708cbdfe4650ae61a2d12fc5ad5f5fbff5e02c8" },
+]
+
+setup = '''
+# the CLAP submodules (empty directories in the release tarball) from their own archives
+rmdir external/clap-sdk external/clap-helpers
+cp -a ../clap-69a69252fdd6ac1d06e246d9a04c0a89d9607a17 external/clap-sdk
+cp -a ../clap-helpers-58ab81b1dc8219e859529c1306f364bb3aedf7d5 external/clap-helpers
+test -f external/clap-sdk/include/clap/clap.h && test -d external/clap-helpers/include/clap/helpers
+test -f libraries/stdfaust.lib
+
+# Upstream's "all" configuration (every backend, the compiler, libfaust static and shared, the OSC, HTTPD and
+# interpreter ("machine") libraries, as Arch builds it), given after -C so that its FORCEd values are replaced:
+# - the system LLVM through its llvm-config, linked as the shared libLLVM (LINK_LLVM_STATIC=OFF); LLVM built with
+#   assertions is refused.
+# - INCLUDE_LLVM_STATIC_IN_ARCHIVE=OFF: libfaust.a is still made, without a copy of every LLVM archive merged into a
+#   libfaustwithllvm.a (hundreds of MB; llvm-static has them). A static user links libfaust.a with -lLLVM.
+# - INCLUDE_EMCC/INCLUDE_WASM_GLUE=OFF: the WebAssembly libfaust needs emscripten; those targets are outside "all"
+#   anyway, this only skips configuring them. The WASM backend (faust -lang wasm) is built.
+# The build directory is fb/: the source's own build/ holds the CMake project.
+cmake -S build -B fb -G Ninja -Wno-dev \
+    -C build/backends/all.cmake \
+    -C build/targets/all.cmake \
+    -DCMAKE_INSTALL_PREFIX=/usr \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DLLVM_CONFIG=/usr/bin/llvm-config \
+    -DLINK_LLVM_STATIC=OFF \
+    -DINCLUDE_LLVM_STATIC_IN_ARCHIVE=OFF \
+    -DLLVM_FORBID_ASSERTIONS=ON \
+    -DINCLUDE_EMCC=OFF \
+    -DINCLUDE_WASM_GLUE=OFF
+grep -q '^LINK_LLVM_STATIC:BOOL=OFF' fb/CMakeCache.txt
+grep -q '^INCLUDE_DYNAMIC:STRING=ON' fb/CMakeCache.txt
+'''
+build = '''
+ninja -C fb -j$jobs
+# sound2faust and sound2file (soundfiles to Faust code or raw data); upstream's CMake installs them only when they
+# exist at configure time, so they are built and installed with their own Makefile (as Arch does)
+make -C tools/sound2faust CXX="${CXX:-c++} $CXXFLAGS"
+'''
+check = '''
+# a smoke test of the built compiler and its libraries: C++, C and LLVM IR from an example that imports stdfaust.lib
+b=$PWD/build/bin/faust
+"$b" -I "$PWD/libraries" -lang cpp -a "$PWD/architecture/minimal.cpp" examples/filtering/lowCut.dsp -o "$PWD/t.cpp"
+grep -q 'class mydsp' t.cpp
+"$b" -I "$PWD/libraries" -lang c examples/generator/osc.dsp -o "$PWD/t.c"
+grep -q 'computemydsp' t.c
+"$b" -I "$PWD/libraries" -lang llvm examples/generator/osc.dsp -o "$PWD/t.ll"
+grep -q 'define' t.ll
+"$b" --version | grep -q 'Build with LLVM version'
+'''
+install = '''
+DESTDIR="$pkgdir" cmake --install fb
+make -C tools/sound2faust PREFIX=/usr DESTDIR="$pkgdir" install
+test -x "$pkgdir/usr/bin/faust" && test -x "$pkgdir/usr/bin/sound2faust" && test -x "$pkgdir/usr/bin/faust2lv2"
+test -e "$pkgdir/usr/lib/libfaust.so.2" && test -f "$pkgdir/usr/lib/libfaust.a"
+test -f "$pkgdir/usr/include/faust/dsp/llvm-dsp-c.h" && test -f "$pkgdir/usr/include/faust/gui/CInterface.h"
+test -f "$pkgdir/usr/share/faust/stdfaust.lib" && test -f "$pkgdir/usr/share/faust/lv2.cpp"
+test -f "$pkgdir/usr/share/faust/clap/include/clap/clap.h"
+test -z "$(find "$pkgdir" -name 'libfaustwithllvm.a')"
+# the LLVM backend uses the shared libLLVM
+llvm-readelf -d "$pkgdir/usr/bin/faust" | grep -q 'NEEDED.*libLLVM'
+d="$pkgdir/usr/share/doc/faust"
+install -Dm644 README.md "$d/README.md"
+install -Dm644 WHATSNEW.md "$d/WHATSNEW.md"
+# editor syntax files, where the editors look for them (Kate/KSyntaxHighlighting, nano, Vim)
+install -Dm644 syntax-highlighting/faust.xml "$pkgdir/usr/share/org.kde.syntax-highlighting/syntax/faust.xml"
+install -Dm644 syntax-highlighting/faust.nanorc "$pkgdir/usr/share/nano/faust.nanorc"
+install -Dm644 syntax-highlighting/faust.vim "$pkgdir/usr/share/vim/vimfiles/syntax/faust.vim"
+l="$pkgdir/usr/share/licenses/faust"
+install -Dm644 COPYING.txt "$l/COPYING.txt"
+install -Dm644 libraries/licenses/stk-4.3.0.md "$l/libraries-stk-4.3.0.md"
+install -Dm644 external/clap-sdk/LICENSE "$l/clap-LICENSE"
+install -Dm644 external/clap-helpers/LICENSE "$l/clap-helpers-LICENSE"
+'''
+
+# The architecture headers (/usr/include/faust) stay in the main package: the compiler reads them at run time
+# (`faust -i` inlines them; the faust2* scripts and libfaust's users compile generated code against them).
+[subpackages.devel]
+summary = "Development files for libfaust"
+paths = ["/usr/lib/*.so", "/usr/lib/pkgconfig", "/usr/lib/cmake"]
+depends = ["faust"]

@@ -1,0 +1,72 @@
+# cf. NOTES.md
+name = "lamb"
+version = "2.1.0"
+release = 1
+summary = "Lamb: lookahead compressor/limiter with shaped attack and release (VST3, CLAP, standalone JACK program)"
+license = "AGPL-3.0-only AND GPL-3.0-or-later AND ISC AND MPL-2.0 AND MIT AND (MIT OR Apache-2.0)"
+homepage = "https://github.com/magnetophon/lamb-rs"
+# patch: the JACK connection change in the vendored nih_plug
+hostdeps = ["patch", "pkgconf", "rust"]
+# alsa-lib: the standalone's ALSA backend (cpal, midir); X11, xcb, GL: the editor (baseview's xlib, xlib-xcb and GLX,
+# x11rb); pipewire-devel: libjack.so, which jack-sys 0.2 (faust-types' default "jack" feature) names at link time
+builddeps = ["alsa-lib-devel", "libglvnd-devel", "libx11-devel", "libxcb-devel", "pipewire-devel"]
+# the standalone's JACK backend opens libjack.so.0 with dlopen: PipeWire's, in pipewire-libs (cf. NOTES.md)
+rundeps = ["pipewire-libs"]
+# cyma-source.patch: the cyma git dependency moved; baseview-unify.patch: one baseview (vendor/baseview, below) for
+# the crates that pin two revisions of it, which cargo vendor refuses (cf. NOTES.md)
+patches = ["cyma-source.patch", "baseview-unify.patch"]
+# no tests upstream
+options = ["!check", "cargodeps",
+    "cargopath=vendor/baseview=abd386629a0d527c9e4cf64f824311af310cba85ad269c7c6b045d2612cf73b2"]
+
+source = [
+    # tag v2.1.0 (2024-09-18), the latest release; its GitHub assets are binaries. The Faust DSP's Rust output is in
+    # src/ (dsp_48k.rs ...); the dsp submodule (the .dsp sources) is only read with the faust-rebuild feature.
+    { url = "https://github.com/magnetophon/lamb-rs/archive/refs/tags/v2.1.0.tar.gz", sha256 = "4aa44d07705e2d64148eb00d97c698606193c1f74c5a5881e8b4eb5f2cfa0bd1" },
+    # baseview 579130e (2024-05-22), the revision nih_plug pins, laid in vendor/baseview for every baseview user
+    # (baseview-unify.patch); baseview has no releases
+    { url = "https://github.com/RustAudio/baseview/archive/579130ecb4f9f315ae52190af42f0ea46aeaa4a2.tar.gz", sha256 = "abd386629a0d527c9e4cf64f824311af310cba85ad269c7c6b045d2612cf73b2", unpack = false, name = "baseview.tar.gz" },
+]
+
+setup = '''
+# nih-plug's standalone JACK backend connects the outputs to jackd's port names "system:playback_N", which PipeWire's
+# JACK does not have, so the program made no sound: it now takes the physical playback ports JACK lists (PipeWire: the
+# default output first). Inputs stay unconnected, as upstream (no feedback). The crate is vendored, so its checksum
+# list is emptied for the changed file to be accepted (as the ion recipe does). vendor/nih_plug is a link into the
+# read-only crate store: it is replaced by a copy first.
+cp -RL vendor/nih_plug vendor/nih_plug.copy
+rm vendor/nih_plug
+mv vendor/nih_plug.copy vendor/nih_plug
+chmod -R u+w vendor/nih_plug
+test ! -L vendor/nih_plug
+patch -d vendor/nih_plug -p1 -i "$pkgfiles/nih-plug-jack-physical-ports.patch"
+grep -q 'jack::PortFlags::IS_PHYSICAL | jack::PortFlags::IS_INPUT' vendor/nih_plug/src/wrapper/standalone/backend/jack.rs
+test -z "$(grep 'format!("system:playback_' vendor/nih_plug/src/wrapper/standalone/backend/jack.rs)"
+sed -i 's/"files":{[^}]*}/"files":{}/' vendor/nih_plug/.cargo-checksum.json
+# anymap 1.0.0-beta.2 (nih_plug's) adds Send/Sync to a dyn pointer with `as`, which current Rust refuses (E0804, seen with 1.101): the
+# clone is of the same concrete Send/Sync type, so the marker is sound, and the compiler's suggested transmute (same
+# vtable) replaces the cast. Copied out of the crate store first, as nih_plug above.
+cp -RL vendor/anymap vendor/anymap.copy
+rm vendor/anymap
+mv vendor/anymap.copy vendor/anymap
+chmod -R u+w vendor/anymap
+sed -i 's/unsafe { Box::from_raw(raw as \*mut \$t) }/unsafe { Box::from_raw(core::mem::transmute::<*mut dyn CloneAny, *mut $t>(raw)) }/' vendor/anymap/src/any.rs
+grep -q 'Box::from_raw(core::mem::transmute::<\*mut dyn CloneAny, \*mut \$t>(raw))' vendor/anymap/src/any.rs
+test -z "$(grep 'raw as \*mut \$t' vendor/anymap/src/any.rs)"
+sed -i 's/"files":{[^}]*}/"files":{}/' vendor/anymap/.cargo-checksum.json
+'''
+build = '''
+# the plugin library (VST3 and CLAP entry points in one .so) and the standalone program; upstream's
+# `cargo xtask bundle` only copies these into bundles, done below
+cargo build --release --frozen --offline -j $jobs -p lamb --lib --bin lamb
+'''
+install = '''
+test -f target/release/liblamb.so && test -x target/release/lamb
+install -Dm755 target/release/lamb "$pkgdir/usr/bin/lamb"
+install -Dm755 target/release/liblamb.so "$pkgdir/usr/lib/clap/lamb.clap"
+install -Dm755 target/release/liblamb.so "$pkgdir/usr/lib/vst3/lamb.vst3/Contents/x86_64-linux/lamb.so"
+# AppStream add-on: offered on the pages of the hosts that load its plugins (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.Lamb.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.Lamb.metainfo.xml"
+install -Dm644 README.md "$pkgdir/usr/share/doc/lamb/README.md"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/lamb/LICENSE"
+'''

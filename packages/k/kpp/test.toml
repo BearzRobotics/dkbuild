@@ -1,0 +1,23 @@
+# dktest: what kpp must do on an installed system (docs/dktest.md). Run with `dktest kpp`.
+# ffmpeg is the host: a 1 s 220 Hz sine goes through the fuzz pedal as LV2 and as LADSPA, and volumedetect shows that
+# sound comes out. (tubeAmp needs a worker to load its profile, which ffmpeg's lv2 filter does not give.)
+
+[[test]]
+name = "the LV2 fuzz processes a sine"
+run = '''
+ffmpeg -nostats -f lavfi -i sine=frequency=220:duration=1 -af 'lv2=p=https\\://faustlv2.bitbucket.io/kpp_fuzz,volumedetect' -f null - 2>&1 |
+    awk '/max_volume/ { print ($5 > -60 ? "sound" : "silence") }'
+'''
+expect = "sound"
+needs = ["ffmpeg", "gawk"]
+timeout = 120
+
+[[test]]
+name = "the LADSPA fuzz has its own label and processes a sine"
+run = '''
+ffmpeg -nostats -f lavfi -i sine=frequency=220:duration=1 -af 'ladspa=f=kpp_fuzz:p=kpp_fuzz,volumedetect' -f null - 2>&1 |
+    awk '/max_volume/ { print ($5 > -60 ? "sound" : "silence") }'
+'''
+expect = "sound"
+needs = ["ffmpeg", "gawk"]
+timeout = 120

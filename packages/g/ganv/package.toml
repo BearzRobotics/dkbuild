@@ -1,0 +1,38 @@
+# cf. NOTES.md
+name = "ganv"
+version = "1.8.2"
+release = 1
+summary = "Interactive GTK 2 canvas widget for graph-based interfaces (patch bays, modular synths)"
+license = "GPL-3.0-or-later"
+homepage = "https://drobilla.net/software/ganv.html"
+# glib-devel: glib-genmarshal (the signal marshallers)
+hostdeps = ["glib-devel", "meson", "ninja", "pkgconf"]
+# graphviz: automatic layout of the graph (libgvc)
+builddeps = ["graphviz-devel", "gtk+2-devel", "gtkmm2.4-devel"]
+# no tests upstream (src/ganv_test.c is not built by meson.build)
+options = ["!check"]
+
+source = [
+    { url = "https://download.drobilla.net/ganv-1.8.2.tar.xz", sha256 = "bbb786dcd4b59c9bfb84c8a8a7da9e29faecb9dd16e066e82f7ac9c857f235f6" },
+]
+
+setup = '''
+# gir: GObject introspection data needs GTK 2's (Gtk-2.0.gir), and gtk+2 is built without introspection (its NOTES.md:
+# its typelib clashes with GTK 3's). nls stays automatic: musl has dgettext in libc (no libintl to link), and ganv
+# only uses it when the check compiles.
+%meson \
+    -Dgir=disabled \
+    -Dgraphviz=enabled \
+    -Dfdgl=enabled
+'''
+build = '''
+%meson_build
+'''
+install = '''
+%meson_install
+test -e "$pkgdir/usr/lib/libganv-1.so.1" && test -f "$pkgdir/usr/lib/libganv-1.a"
+test -f "$pkgdir/usr/lib/pkgconfig/ganv-1.pc" && test -f "$pkgdir/usr/include/ganv-1/ganv/Canvas.hpp"
+install -Dm644 README.md "$pkgdir/usr/share/doc/ganv/README.md"
+install -Dm644 NEWS "$pkgdir/usr/share/doc/ganv/NEWS"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/ganv/COPYING"
+'''

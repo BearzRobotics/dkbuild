@@ -1,0 +1,57 @@
+# cf. NOTES.md
+name = "mephisto-lv2"
+version = "0.18.2"
+release = 1
+summary = "Mephisto: write Faust DSP code live inside an LV2 plugin, compiled just in time (audio and CV, 1 to 8 channels)"
+license = "Artistic-2.0 AND ISC AND Zlib AND BSD-2-Clause AND MIT AND Unlicense AND CC0-1.0"
+homepage = "https://git.open-music-kontrollers.ch/~hp/mephisto.lv2"
+# faust: the tests check the bundled example programs with the compiler
+hostdeps = ["faust", "meson", "ninja", "pkgconf"]
+# faust-devel: libfaust with its LLVM JIT (llvm-dsp-c.h); libvterm: d2tk's terminal widget; GL, GLEW, GLU, X11: the
+# editor (d2tk on nanovg and pugl); fontconfig: finds the editor's fonts
+builddeps = ["faust-devel", "fontconfig-devel", "glew-devel", "glu-devel", "libglvnd-devel", "libvterm-devel",
+    "libx11-devel", "libxext-devel", "lv2-devel"]
+# The editor asks fontconfig for Fira Code (the code) and Fira Sans (labels; not in the tree: fontconfig gives the
+# nearest sans, DejaVu Sans, a TrueType font as d2tk's nanovg needs)
+rundeps = ["fonts-dejavu", "fonts-firacode-ttf"]
+
+source = [
+    # tag 0.18.2 (2022-04-15), the latest release; the archive has its meson subprojects (d2tk with pugl, nanovg and
+    # linenoise, varchunk, props.lv2, ser_atom.lv2, timely.lv2) in it
+    { url = "https://git.open-music-kontrollers.ch/~hp/mephisto.lv2/archive/0.18.2.tar.gz", sha256 = "fc503fb9e90c5c7ab7caa3aa767fd55788615ed01f19aa0f1c9caeecb0590b4c" },
+]
+
+setup = '''
+# upstream's defaults, named: the nanovg (OpenGL) backend on pugl (X11), fonts through fontconfig
+%meson \
+    -Duse-backend-nanovg=enabled \
+    -Duse-backend-cairo=disabled \
+    -Duse-frontend-pugl=enabled \
+    -Duse-fontconfig=enabled \
+    -Dbuild-tests=true
+'''
+build = '''
+%meson_build
+'''
+check = '''
+# mephisto's own tests (faust compiles the five example programs of its preset bank; props.lv2's unit test) and d2tk's
+# core and widget tests. d2tk's font tests are left out: they look for Fira Sans with fc-list, which the tree lacks.
+meson test -C build --print-errorlogs --no-suite d2tk
+meson test -C build --print-errorlogs 'd2tk:Test core' 'd2tk:Test base'
+'''
+install = '''
+%meson_install
+b="$pkgdir/usr/lib/lv2/mephisto.lv2"
+test -f "$b/manifest.ttl" && test -f "$b/mephisto.ttl" && test -f "$b/presets.ttl"
+test -f "$b/mephisto.so" && test -f "$b/mephisto_ui.so"
+# with fontconfig, no fonts are copied into the bundle
+test -z "$(find "$b" -name '*.ttf')"
+llvm-readelf -d "$b/mephisto.so" | grep -q 'NEEDED.*libfaust'
+# AppStream add-on: offered on the pages of the hosts that load its plugins (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.lv2.Mephisto.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.lv2.Mephisto.metainfo.xml"
+install -Dm644 README.md "$pkgdir/usr/share/doc/mephisto-lv2/README.md"
+install -Dm644 ChangeLog "$pkgdir/usr/share/doc/mephisto-lv2/ChangeLog"
+for f in LICENSES/*.txt; do
+    install -Dm644 "$f" "$pkgdir/usr/share/licenses/mephisto-lv2/$(basename "$f")"
+done
+'''

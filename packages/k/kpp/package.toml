@@ -1,0 +1,62 @@
+# cf. NOTES.md
+name = "kpp"
+version = "1.2.1"
+release = 1
+summary = "Kapitonov Plugins Pack: guitar tube amp, overdrive, distortion, fuzz, gate, octaver (LV2, LADSPA)"
+license = "GPL-3.0-or-later"
+homepage = "https://github.com/olegkapitonov/Kapitonov-Plugins-Pack"
+# faust: the plugins' DSP is compiled from the .dsp files at build time, with faust's lv2.cpp and ladspa.cpp
+# architecture files (which it inlines with -i)
+hostdeps = ["faust", "meson", "ninja", "pkgconf"]
+# boost: circular_buffer (header only), used by faust's lv2.cpp; zita-*: tubeAmp's cabinet convolution and resampling;
+# xcb, cairo: the editors of tubeAmp, Bluedream, Distruction and Fuzz
+builddeps = ["boost-devel", "cairo-devel", "ladspa-sdk-devel", "libxcb-devel", "lv2-devel", "xcb-util-devel",
+    "xcb-util-wm-devel", "zita-convolver-devel", "zita-resampler-devel"]
+# no test suite upstream
+options = ["!check"]
+
+source = [
+    # tag 1.2.1 (2020-05-25), the latest release; its GitHub assets are binaries
+    { url = "https://github.com/olegkapitonov/Kapitonov-Plugins-Pack/archive/refs/tags/1.2.1.tar.gz", sha256 = "056c152ee72c5a0cfd45ca0cd848ff13b098c8f58b14c26ad06d7ef49c792b40" },
+]
+
+setup = '''
+# The LV2 DSP libraries of the plugins without their own C++ (all but tubeAmp) have no sources, only the objects of a
+# static library built from faust's generated C++: meson does not count generator outputs of extracted objects when it
+# picks the linker, so it links them with the C driver, without libc++, and -Wl,--no-undefined fails (Arch adds
+# -lstdc++ to LDFLAGS for the same reason). Link them as C++.
+sed -i "s/^    dependencies: \[lv2\] + deps,\$/    dependencies: [lv2] + deps, link_language: 'cpp',/" LV2/meson.build
+grep -q "dependencies: \[lv2\] + deps, link_language: 'cpp'," LV2/meson.build
+# The LADSPA plugins are generated without a class name (the LV2 ones get -cn), so faust's ladspa.cpp gives all six
+# the label "mydsp" and the same unique ID (it derives both from the class name): a host sees one plugin six times.
+# With -cn each plugin is named after its file (kpp_fuzz, ...), as upstream fixed later (its PR #26, not released).
+sed -i "s|arguments: \['-i', '-a', faustarch / 'ladspa.cpp',|arguments: ['-i', '-a', faustarch / 'ladspa.cpp', '-cn', '@BASENAME@',|" LADSPA/meson.build
+grep -q "'ladspa.cpp', '-cn', '@BASENAME@'," LADSPA/meson.build
+%meson \
+    -Dlv2=enabled \
+    -Dladspa=enabled \
+    -Dgui=enabled
+'''
+build = '''
+%meson_build
+'''
+install = '''
+%meson_install
+for p in bluedream deadgate distruction fuzz octaver single2humbucker tubeamp; do
+    test -f "$pkgdir/usr/lib/lv2/kpp_$p.lv2/manifest.ttl"
+    test -f "$pkgdir/usr/lib/lv2/kpp_$p.lv2/kpp_$p.so"
+done
+for p in bluedream distruction fuzz tubeamp; do
+    test -f "$pkgdir/usr/lib/lv2/kpp_$p.lv2/kpp_${p}ui.so"
+done
+for p in bluedream deadgate distruction fuzz octaver single2humbucker; do
+    test -f "$pkgdir/usr/lib/ladspa/kpp_$p.so"
+done
+test -f "$pkgdir/usr/lib/lv2/kpp_tubeamp.lv2/profiles/British Crunch.tapf"
+# AppStream add-on: offered on the pages of the hosts that load its plugins (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.KPP.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.KPP.metainfo.xml"
+install -Dm644 README.md "$pkgdir/usr/share/doc/kpp/README.md"
+install -Dm644 guide.md "$pkgdir/usr/share/doc/kpp/guide.md"
+cp -r guide_img "$pkgdir/usr/share/doc/kpp/guide_img"
+install -Dm644 LICENSE.txt "$pkgdir/usr/share/licenses/kpp/LICENSE.txt"
+'''

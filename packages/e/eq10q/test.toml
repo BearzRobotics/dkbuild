@@ -1,0 +1,13 @@
+# dktest: what eq10q must do on an installed system (docs/dktest.md). Run with `dktest eq10q`.
+# ffmpeg's lv2 filter runs the mono 10-band equalizer over a 1 s 220 Hz sine (default settings: flat), and
+# volumedetect shows that sound comes out.
+
+[[test]]
+name = "the mono 10-band equalizer processes a sine"
+run = '''
+ffmpeg -nostats -f lavfi -i sine=frequency=220:duration=1 -af 'lv2=p=http\\://eq10q.sourceforge.net/eq/eq10qm,volumedetect' -f null - 2>&1 |
+    awk '/max_volume/ { print ($5 > -60 ? "sound" : "silence") }'
+'''
+expect = "sound"
+needs = ["ffmpeg", "gawk"]
+timeout = 120

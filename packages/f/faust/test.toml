@@ -1,0 +1,19 @@
+# dktest: what faust must do on an installed system (docs/dktest.md). Run with `dktest faust`.
+# The compiler turns an example that imports stdfaust.lib (the installed libraries) into C++ and into LLVM IR
+# (the LLVM backend, libLLVM).
+
+[[test]]
+name = "faust compiles a filter to C++ with the installed libraries"
+run = '''
+faust -lang cpp -a minimal.cpp /usr/share/faust/examples/filtering/lowCut.dsp -o lowcut.cpp
+grep -c 'class mydsp' lowcut.cpp
+'''
+expect = "1"
+
+[[test]]
+name = "faust's LLVM backend writes IR"
+run = '''
+faust -lang llvm /usr/share/faust/examples/generator/osc.dsp -o osc.ll
+grep -q '^define' osc.ll && echo ok
+'''
+expect = "ok"
