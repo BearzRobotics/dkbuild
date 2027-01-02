@@ -12,9 +12,6 @@ Requested software that is not a recipe yet, and what each needs (2026-11-10):
 - frida: its build downloads a prebuilt toolchain and SDK (glibc) from
   build.frida.re; on musl both have to be built from source first
   (releng/deps.py), as a snapshot.
-- anki: wip/anki (26.11, 2027-01-01): upstream's OFFLINE_BUILD mode wired to the stores (cargodeps, npmdeps +
-  yarnberry for its yarn 4 lock, pydeps for mypy-protobuf) with two small shims (uv, yarn). `check` passes; not
-  fetched (fetch only reads packages/) and not built. See wip/anki/NOTES.md, "What remains".
 - geogebra: written 2026-11-11 as packages/g/geogebra (Classic 5, Gradle, gradledeps) with apache-ant, jna, javagiac and jogamp for its native parts (musl builds on java.library.path instead of the glibc ones in its Maven jars).
 - euro-office: an OnlyOffice fork (~30 repositories; core builds V8 and Qt
   pieces with downloads). A snapshot of its build-tools checkout first.

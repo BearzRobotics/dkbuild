@@ -51,3 +51,4 @@ prepared Python environment in out/pyenv. The recipe meets those conditions with
 
 - 26.11 r1 (2027-01-01, package request: github.com/BearzRobotics/dkbuild/issues/1): written in wip/ as far as
   it goes without fetching or building; see "What remains".
+- (2027-01-02, the maintainer: move anki to packages/): moved from wip/ so its crates, npm packages and Python deps can be fetched and the world can try it. Not built.
