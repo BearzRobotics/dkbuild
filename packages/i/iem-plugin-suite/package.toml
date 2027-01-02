@@ -1,0 +1,76 @@
+# cf. NOTES.md
+name = "iem-plugin-suite"
+version = "1.16.0"
+release = 1
+summary = "IEM Plug-in Suite: 21 Ambisonic plugins up to 7th order (encoders, decoders, reverb, dynamics; LV2, VST3, standalone)"
+license = "GPL-3.0-or-later AND AGPL-3.0-only AND MIT AND Apache-2.0 AND ISC AND Zlib AND Libpng AND IJG"
+homepage = "https://plugins.iem.at"
+hostdeps = ["cmake", "ninja", "pkgconf"]
+# fftw-devel: BinauralDecoder's fast convolution (JUCE_DSP_USE_STATIC_FFTW, fftw3f); libglvnd-devel: juce_opengl
+# (gl.pc); pipewire-devel: <jack/jack.h> for the standalones' own JACK device type (libjack is opened with dlopen);
+# libxi-devel: JUCE 9's XInput2
+builddeps = ["alsa-lib-devel", "fftw-devel", "fontconfig-devel", "freetype-devel", "libglvnd-devel", "libx11-devel",
+             "libxcomposite-devel", "libxcursor-devel", "libxext-devel", "libxi-devel", "libxinerama-devel",
+             "libxrandr-devel", "libxrender-devel", "linux-headers", "pipewire-devel"]
+# libx11 ... libxi: JUCE opens them with dlopen (juce_XSymbols_linux.h; JUCE 9 added libXi.so.6 for XInput2);
+# pipewire-libs: PipeWire's libjack.so.0, opened with dlopen by the standalones' JACK device type
+rundeps = ["libx11", "libxext", "libxcursor", "libxinerama", "libxrender", "libxrandr", "libxi", "pipewire-libs"]
+# no test suite upstream; 21 JUCE plugins, each compiled in three formats
+options = ["!check", "jobs:8"]
+
+source = [
+    # tag v1.16.0 (2026-09-30), the latest release (git.iem.at is upstream's home). Its git submodules (empty
+    # directories in the archive) follow, at the commits the tag records.
+    { url = "https://git.iem.at/audioplugins/IEMPluginSuite/-/archive/v1.16.0/IEMPluginSuite-v1.16.0.tar.gz", sha256 = "849a7c4d1201bade22c7c272bc1e0d67c9fb95c6fa786057474662eefd9bfcc3" },
+    # JUCE: the commit the tag records, be29c814, is JUCE's tag 9.0.3
+    { url = "https://github.com/juce-framework/JUCE/archive/refs/tags/9.0.3.tar.gz", sha256 = "a81e5508b8a0efa483917794ebeaff56aed3075730c405a947734413f40c1aba" },
+    # resources/ht-api-juce: Supperware's head tracker API (SceneRotator reads the head tracker over MIDI)
+    { url = "https://github.com/fholzm/ht-api-juce/archive/f1f7b2a08117e3c22ca09fe1e45240f472d47689.tar.gz", sha256 = "5e0605f24911950a08e99d1281c06d38554d543e9b2407a04200b7da65fa8774" },
+]
+
+setup = '''
+# the submodules (empty directories in the tag archive) from their own archives
+rm -rf JUCE resources/ht-api-juce
+cp -a ../JUCE-9.0.3 JUCE
+cp -a ../ht-api-juce-f1f7b2a08117e3c22ca09fe1e45240f472d47689 resources/ht-api-juce
+test -f JUCE/CMakeLists.txt && test -f resources/ht-api-juce/supperware/Tracker.h
+
+# LV2, VST3 and the standalones (upstream builds only the standalones by default). VST2 and AAX need SDKs that are
+# not free software. IEM_POST_BUILD_INSTALL=NO: otherwise each plugin is copied into the build user's ~/.lv2 and
+# ~/.vst3 after it is linked. JUCE 9.0.3 handles musl itself; no CPU flags upstream (cf. NOTES.md).
+%cmake \
+    -DIEM_BUILD_VST3=ON \
+    -DIEM_BUILD_LV2=ON \
+    -DIEM_BUILD_STANDALONE=ON \
+    -DIEM_STANDALONE_JACK_SUPPORT=ON \
+    -DIEM_POST_BUILD_INSTALL=NO
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+# JUCE's plugin targets have no install rules: the artefacts are copied. VST3 bundles go to /usr/lib/vst3/IEM as
+# upstream's system-wide layout has them; the standalones get an "iem-" prefix (cf. NOTES.md).
+mkdir -p "$pkgdir/usr/lib/lv2" "$pkgdir/usr/lib/vst3/IEM" "$pkgdir/usr/bin"
+for p in AllRADecoder BinauralDecoder CoordinateConverter DirectionalCompressor DirectivityShaper \
+    DistanceCompensator DualDelay EnergyVisualizer FdnReverb GranularEncoder MatrixMultiplier MultiBandCompressor \
+    MultiEncoder MultiEQ OmniCompressor ProbeDecoder RoomEncoder SceneRotator SimpleDecoder StereoEncoder ToolBox
+do
+    a="build/$p/${p}_artefacts/Release"
+    test -f "$a/LV2/$p.lv2/manifest.ttl" && test -d "$a/VST3/$p.vst3" && test -x "$a/Standalone/$p"
+    cp -R "$a/LV2/$p.lv2" "$pkgdir/usr/lib/lv2/"
+    cp -R "$a/VST3/$p.vst3" "$pkgdir/usr/lib/vst3/IEM/"
+    install -m755 "$a/Standalone/$p" "$pkgdir/usr/bin/iem-$p"
+done
+test "$(ls "$pkgdir/usr/lib/lv2" | wc -l)" = 21
+# AppStream add-on: offered on the pages of the hosts that load its LV2 and VST3 plugins (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.IEMPluginSuite.metainfo.xml" \
+    "$pkgdir/usr/share/metainfo/org.fenriros.plugins.IEMPluginSuite.metainfo.xml"
+install -Dm644 README.md "$pkgdir/usr/share/doc/$name/README.md"
+install -Dm644 ChangeLog.md "$pkgdir/usr/share/doc/$name/ChangeLog.md"
+l="$pkgdir/usr/share/licenses/$name"
+install -Dm644 LICENSE "$l/LICENSE"
+install -Dm644 resources/ht-api-juce/supperware/LICENSE "$l/ht-api-juce-LICENSE"
+install -Dm644 JUCE/LICENSE.md "$l/JUCE-LICENSE.md"
+install -Dm644 JUCE/modules/juce_audio_processors_headless/format_types/VST3_SDK/LICENSE.txt "$l/VST3_SDK-LICENSE.txt"
+'''

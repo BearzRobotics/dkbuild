@@ -1,0 +1,23 @@
+# dktest: what ambix must do on an installed system (docs/dktest.md). Run with `dktest ambix`.
+# ffmpeg's lv2 filter cannot host these: JUCE's LV2 wrapper requires the options feature, which ffmpeg does not give,
+# and the plugins want 4 to 64 channels. Carla's plugin scanner loads a plugin without a display, runs it a little
+# and prints what it found. The standalone programs and the visualizer need a display.
+
+[[test]]
+name = "an LV2 plugin (the 5th-order rotator) loads and runs"
+run = "/usr/lib/carla/carla-discovery-native lv2 /usr/lib/lv2/ambix_rotator_o5.lv2 | grep -e '::name::' -e '::error::'"
+expect = "carla-discovery::name::ambix_rotator_o5"
+needs = ["carla"]
+timeout = 120
+
+[[test]]
+name = "a VST3 plugin (the binaural decoder, with FFTW) loads and runs"
+run = "/usr/lib/carla/carla-discovery-native vst3 /usr/lib/vst3/ambix_binaural.vst3 | grep -e '::name::' -e '::error::'"
+expect = "carla-discovery::name::ambix_binaural"
+needs = ["carla"]
+timeout = 120
+
+[[test]]
+name = "the binaural presets are where the plugins look for them"
+run = "ls /usr/share/ambix/binaural_presets/*/*.config | wc -l | awk '$1 > 5 { print \"presets\" }'"
+expect = "presets"

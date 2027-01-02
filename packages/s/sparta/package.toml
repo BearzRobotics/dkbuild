@@ -1,0 +1,111 @@
+# cf. NOTES.md
+name = "sparta"
+version = "1.8.2"
+release = 1
+summary = "SPARTA spatial audio plugins (Ambisonics, binaural, beamforming, room simulation, convolution; LV2, VST3)"
+license = "GPL-3.0-or-later AND ISC AND BSD-3-Clause AND BSD-2-Clause AND MIT AND Zlib AND OFL-1.1 AND AGPL-3.0-only AND Libpng AND IJG"
+homepage = "https://leomccormack.github.io/sparta-site/"
+# perl: one multi-line edit in JUCE (juce_SystemStats.cpp)
+hostdeps = ["cmake", "ninja", "perl", "pkgconf"]
+# openblas-devel: the Spatial_Audio_Framework's BLAS, LAPACK and LAPACKE (all three are in libopenblas);
+# fftw-devel: SAF's FFT (fftw3f)
+builddeps = ["alsa-lib-devel", "fftw-devel", "fontconfig-devel", "freetype-devel", "libx11-devel",
+             "libxcomposite-devel", "libxcursor-devel", "libxext-devel", "libxinerama-devel", "libxrandr-devel",
+             "libxrender-devel", "linux-headers", "openblas-devel"]
+# libx11 ... libxrandr: JUCE opens them with dlopen (juce_XSymbols_linux.h / juce_linux_X11_Symbols.h)
+rundeps = ["libx11", "libxext", "libxcursor", "libxinerama", "libxrender", "libxrandr"]
+# SAF's unit tests need a SOFA file from the author's own disk (test__sofa_reader_module.c); SPARTA has none. 17 JUCE
+# plugins, each compiled in two formats.
+options = ["!check", "jobs:8"]
+
+source = [
+    # tag v1.8.2 (release of 2026-01-25), the latest. Its git submodules (empty directories in the archive) follow,
+    # at the commits the tag records.
+    { url = "https://github.com/leomccormack/SPARTA/archive/refs/tags/v1.8.2.tar.gz", sha256 = "578654cfcb17c1ba461212d32dabee73f1ddd2199aa4ed51da8d03cc009013ae" },
+    # SDKs/JUCE: the commit the tag records, 29396c22, is JUCE's tag 8.0.12
+    { url = "https://github.com/juce-framework/JUCE/archive/refs/tags/8.0.12.tar.gz", sha256 = "dec1a8baee5aaec4502b717a421b850e257ab7e9c2efd03766185ec1957cf102" },
+    # SDKs/Spatial_Audio_Framework: the commit the tag records (18fd5aba, SAF 1.3.5 on its master branch; SAF's own
+    # tags stop at 1.3.4): the SAF this SPARTA release was made with (cf. NOTES.md)
+    { url = "https://github.com/leomccormack/Spatial_Audio_Framework/archive/18fd5aba46e20787b51f28f7197a68506c965c07.tar.gz", sha256 = "e8d16e2f110643424601d38e4ee91908e104b1bb36fd3d47e1af006a6dc73594" },
+]
+
+setup = '''
+# the submodules (empty directories in the tag archive) from their own archives
+rm -rf SDKs/JUCE SDKs/Spatial_Audio_Framework
+cp -a ../JUCE-8.0.12 SDKs/JUCE
+cp -a ../Spatial_Audio_Framework-18fd5aba46e20787b51f28f7197a68506c965c07 SDKs/Spatial_Audio_Framework
+test -f SDKs/JUCE/CMakeLists.txt && test -f SDKs/Spatial_Audio_Framework/framework/include/saf.h
+
+# Every plugin asks JUCE to copy itself into the build user's ~/.lv2 and ~/.vst3 after it is linked; the package
+# installs them itself.
+sed -i 's/^    COPY_PLUGIN_AFTER_BUILD     TRUE /    COPY_PLUGIN_AFTER_BUILD     FALSE/' audio_plugins/*/CMakeLists.txt
+test -z "$(grep 'COPY_PLUGIN_AFTER_BUILD *TRUE' audio_plugins/*/CMakeLists.txt)"
+
+# musl (JUCE 8.0.12 predates JUCE's own musl fixes of 8.0.13; the same changes as the qdelay, stochas and proteus
+# recipes). JUCE's files have CRLF line ends: the patterns match the \r before the end of the line.
+m=SDKs/JUCE/modules/juce_core
+# musl has no <execinfo.h> (backtrace()): include it only where it exists, and say so instead of printing frames.
+sed -i 's/^ #if ! (JUCE_ANDROID || JUCE_WASM)\r$/ #if ! (JUCE_ANDROID || JUCE_WASM) \&\& __has_include (<execinfo.h>)\r/' $m/juce_core.cpp
+grep -q '^ #if ! (JUCE_ANDROID || JUCE_WASM) && __has_include (<execinfo.h>)' $m/juce_core.cpp
+perl -0pi -e 's/   #else(\r?\n)    void\* stack\[128\];/   #elif ! __has_include (<execinfo.h>)$1    result << "(no stack trace on this system)" << newLine;$1   #else$1    void* stack[128];/' $m/system/juce_SystemStats.cpp
+grep -q 'no stack trace on this system' $m/system/juce_SystemStats.cpp
+# struct stat64 is glibc's large-file name (musl's stat is 64-bit and has stat64 only with _LARGEFILE64_SOURCE): plain
+# stat except with glibc.
+f=$m/native/juce_SharedCode_posix.h
+sed -i 's/^   #if JUCE_LINUX || (JUCE_IOS \&\& (! TARGET_OS_MACCATALYST)/   #if (JUCE_LINUX \&\& defined (__GLIBC__)) || (JUCE_IOS \&\& (! TARGET_OS_MACCATALYST)/' "$f"
+grep -q '^   #if (JUCE_LINUX && defined (__GLIBC__)) || (JUCE_IOS' "$f"
+# The user's language and region come from glibc-only nl_langinfo keys (_NL_ADDRESS_*): elsewhere take JUCE's own BSD
+# branch (the language from $LANG, no region).
+f=$m/native/juce_SystemStats_linux.cpp
+sed -i '/^String SystemStats::getUserLanguage()\r$/,/^String SystemStats::getDisplayLanguage()/s/^   #if JUCE_BSD\r$/   #if JUCE_BSD || ! defined (__GLIBC__)\r/' "$f"
+test "$(grep -c '^   #if JUCE_BSD || ! defined (__GLIBC__)' "$f")" = 2
+
+# LV2 and VST3, upstream's Linux release formats (VST2 needs Steinberg's VST2 SDK, not free software). SAF's
+# performance library: OpenBLAS with LAPACKE (both in libopenblas here), plus FFTW for the FFT, the combination SAF's
+# docs recommend short of Intel MKL/IPP (cf. NOTES.md). SAF_ENABLE_SIMD stays off: it compiles SAF with
+# -march=native. The SOFA reader (the binaural plugins' HRTF files) is on, as SPARTA sets it.
+%cmake \
+    -DBUILD_PLUGIN_FORMAT_VST2=OFF \
+    -DBUILD_PLUGIN_FORMAT_VST3=ON \
+    -DBUILD_PLUGIN_FORMAT_LV2=ON \
+    -DSAF_PERFORMANCE_LIB=SAF_USE_OPEN_BLAS_AND_LAPACKE \
+    -DOPENBLAS_LIBRARY=/usr/lib/libopenblas.so \
+    -DLAPACKE_LIBRARY=/usr/lib/libopenblas.so \
+    -DOPENBLAS_HEADER_PATH=/usr/include/openblas \
+    -DSAF_USE_FFTW=ON \
+    -DSAF_ENABLE_SIMD=OFF \
+    -DSAF_ENABLE_SOFA_READER_MODULE=ON \
+    -DSAF_BUILD_TESTS=OFF
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+# JUCE's plugin targets have no install rules: the artefacts are copied. 17 plugins: dirass, powermap and sldoa need
+# JUCE's CameraDevice, which JUCE does not have on Linux, so upstream leaves them out there.
+mkdir -p "$pkgdir/usr/lib/lv2" "$pkgdir/usr/lib/vst3"
+for a in build/audio_plugins/*/*_artefacts/Release; do
+    cp -R "$a"/LV2/*.lv2 "$pkgdir/usr/lib/lv2/"
+    cp -R "$a"/VST3/*.vst3 "$pkgdir/usr/lib/vst3/"
+done
+test "$(ls "$pkgdir/usr/lib/lv2" | wc -l)" = 17
+test "$(ls "$pkgdir/usr/lib/vst3" | wc -l)" = 17
+test -f "$pkgdir/usr/lib/lv2/sparta_binauraliser.lv2/manifest.ttl"
+# AppStream add-on: offered on the pages of the hosts that load its LV2 and VST3 plugins (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.sparta.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.sparta.metainfo.xml"
+install -Dm644 README.md "$pkgdir/usr/share/doc/$name/README.md"
+install -Dm644 SDKs/Spatial_Audio_Framework/README.md "$pkgdir/usr/share/doc/$name/README.saf.md"
+l="$pkgdir/usr/share/licenses/$name"
+install -Dm644 LICENSE "$l/LICENSE"
+install -Dm644 SDKs/Spatial_Audio_Framework/LICENSE.md "$l/Spatial_Audio_Framework-LICENSE.md"
+# the code SAF carries (its zlib copy's terms are in zlib.h)
+r=SDKs/Spatial_Audio_Framework/framework
+install -Dm644 $r/resources/afSTFT/LICENSE.txt "$l/afSTFT-LICENSE.txt"
+install -Dm644 $r/resources/md_malloc/LICENSE "$l/md_malloc-LICENSE"
+install -Dm644 $r/resources/speex_resampler/COPYING "$l/speex_resampler-COPYING"
+install -Dm644 $r/resources/convhull_3d/LICENSE "$l/convhull_3d-LICENSE"
+install -Dm644 $r/resources/kissFFT/COPYING.txt "$l/kissFFT-COPYING.txt"
+install -Dm644 $r/modules/saf_sofa_reader/libmysofa/LICENSE "$l/libmysofa-LICENSE"
+install -Dm644 SDKs/JUCE/LICENSE.md "$l/JUCE-LICENSE.md"
+install -Dm644 SDKs/JUCE/modules/juce_audio_processors_headless/format_types/VST3_SDK/LICENSE.txt "$l/VST3_SDK-LICENSE.txt"
+'''

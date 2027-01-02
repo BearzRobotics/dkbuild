@@ -1,0 +1,18 @@
+# dktest: what sparta must do on an installed system (docs/dktest.md). Run with `dktest sparta`.
+# ffmpeg's lv2 filter cannot host these: JUCE's LV2 wrapper requires the options feature, which ffmpeg does not give,
+# and most plugins want many channels. Carla's plugin scanner loads a plugin without a display, runs it a little and
+# prints what it found.
+
+[[test]]
+name = "an LV2 plugin (the binauraliser: SAF, OpenBLAS, FFTW, its built-in HRTFs) loads and runs"
+run = "/usr/lib/carla/carla-discovery-native lv2 /usr/lib/lv2/sparta_binauraliser.lv2 | grep -e '::name::' -e '::error::'"
+expect = "carla-discovery::name::sparta_binauraliser"
+needs = ["carla"]
+timeout = 120
+
+[[test]]
+name = "a VST3 plugin (the Ambisonic decoder) loads and runs"
+run = "/usr/lib/carla/carla-discovery-native vst3 /usr/lib/vst3/sparta_ambiDEC.vst3 | grep -e '::name::' -e '::error::'"
+expect = "carla-discovery::name::sparta_ambiDEC"
+needs = ["carla"]
+timeout = 120

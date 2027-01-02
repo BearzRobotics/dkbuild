@@ -1,0 +1,35 @@
+# dktest: what partiels must do on an installed system (docs/dktest.md). Run with `dktest partiels`.
+# Partiels' command line works without a display (upstream's CI runs it so): it lists the Vamp plugins it finds and
+# exports an analysis of a sound file with a template document.
+
+[[test]]
+name = "prints its version"
+run = "Partiels --version 2>&1 | grep -o '3\\.0\\.0' | head -n1"
+expect = "3.0.0"
+timeout = 120
+
+[[test]]
+name = "finds its own Vamp plugins and the system's"
+# vamp-plugin-sdk's example plugins are in /usr/lib/vamp, where the Vamp SDK looks by default
+run = '''
+Partiels --plugin-list --format=json > list.json 2>/dev/null
+grep -q 'partiels-vamp-plugins' list.json && echo embedded
+grep -q 'vamp-example-plugins' list.json && echo system
+'''
+expect = """
+embedded
+system"""
+needs = ["vamp-plugin-sdk"]
+timeout = 120
+
+[[test]]
+name = "exports an analysis of a sine to CSV with the factory template"
+# the factory template runs Partiels' own plugins (spectrum, centroid, amplitude follower, onsets)
+run = '''
+ffmpeg -v error -f lavfi -i sine=frequency=440:duration=2 a.wav
+Partiels --export --input=a.wav --template=/usr/lib/partiels/Templates/FactoryTemplate.ptldoc --output=out --format=csv >/dev/null 2>&1
+test "$(find out -name '*.csv' -size +0 | wc -l)" -gt 0 && echo csv
+'''
+expect = "csv"
+needs = ["ffmpeg"]
+timeout = 300

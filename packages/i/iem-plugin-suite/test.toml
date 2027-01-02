@@ -1,0 +1,18 @@
+# dktest: what iem-plugin-suite must do on an installed system (docs/dktest.md). Run with `dktest iem-plugin-suite`.
+# ffmpeg's lv2 filter cannot host these: JUCE's LV2 wrapper requires the options feature, which ffmpeg does not give,
+# and the plugins want 4 to 64 channels. Carla's plugin scanner loads a plugin without a display, runs it a little
+# and prints what it found. The standalone programs need a display.
+
+[[test]]
+name = "an LV2 plugin (the stereo encoder) loads and runs"
+run = "/usr/lib/carla/carla-discovery-native lv2 /usr/lib/lv2/StereoEncoder.lv2 | grep -e '::name::' -e '::error::'"
+expect = "carla-discovery::name::StereoEncoder"
+needs = ["carla"]
+timeout = 120
+
+[[test]]
+name = "a VST3 plugin (the binaural decoder, with FFTW) loads and runs"
+run = "/usr/lib/carla/carla-discovery-native vst3 /usr/lib/vst3/IEM/BinauralDecoder.vst3 | grep -e '::name::' -e '::error::'"
+expect = "carla-discovery::name::BinauralDecoder"
+needs = ["carla"]
+timeout = 120
