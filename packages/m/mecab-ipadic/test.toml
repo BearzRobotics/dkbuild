@@ -1,0 +1,16 @@
+# dktest: what mecab-ipadic must do on an installed system (docs/dktest.md). Run with `dktest mecab-ipadic`.
+
+[[test]]
+name = "the default dictionary is IPAdic in UTF-8"
+run = "mecab -D | grep -e '^filename:' -e '^charset:'"
+expect = "filename:\t/usr/lib/mecab/dic/ipadic/sys.dic\ncharset:\tutf8"
+
+[[test]]
+name = "natto-py (Lute's binding) parses Japanese"
+# natto-py finds libmecab with mecab-config and the charset with mecab -D, as Lute does
+run = '''
+python3 -c 'from natto import MeCab
+with MeCab("-Owakati") as nm: print(nm.parse("日本語を勉強しています"))'
+'''
+expect = "日本語 を 勉強 し て い ます"
+needs = ["python-natto-py"]

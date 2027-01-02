@@ -7,7 +7,7 @@ license = "Unlicense"
 homepage = "https://hugofara.github.io/lwt/"
 archs = ["x86_64", "aarch64"]
 hostdeps = ["php", "composer", "unzip", "python", "nodejs", "llvm-libunwind"]
-rundeps = ["php", "php-fpm", "nginx", "python-jieba"]
+rundeps = ["php", "php-fpm", "nginx", "python-jieba", "mecab-ipadic"]
 options = ["!check", "!strip", "npmdeps"]
 
 source = [
@@ -42,8 +42,9 @@ setup = '''
 # config/parsers.php points the Jieba (Chinese) parser at upstream's Docker
 # image paths (a venv in /opt/lwt-parsers, scripts in /opt/lwt/parsers). Here
 # Jieba is python-jieba and the scripts are in /usr/share/lwt/parsers. Only the
-# jieba entry is changed; the MeCab entries keep their paths (MeCab is not
-# packaged, so LWT reports them unavailable).
+# jieba entry is changed. The built-in MeCab parser runs `mecab` from PATH
+# (mecab-ipadic brings it); the external 'mecab-python' entry keeps its paths
+# (it needs the mecab-python3 module, not packaged).
 sed -i "/^    'jieba' => \\[$/,/^    \\],$/ { s|'/opt/lwt-parsers/bin/python3'|'/usr/bin/python3'|; s|'/opt/lwt/parsers/jieba_tokenize.py'|'/usr/share/lwt/parsers/jieba_tokenize.py'| }" config/parsers.php
 grep -q "^        'args' => \\['/usr/share/lwt/parsers/jieba_tokenize.py'\\],$" config/parsers.php
 node /dkbuild/npm-offline.js /tmp/npm-cache package-lock.json

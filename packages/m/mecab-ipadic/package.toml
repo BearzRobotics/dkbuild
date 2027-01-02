@@ -1,0 +1,40 @@
+# cf. NOTES.md
+name = "mecab-ipadic"
+version = "2.7.0.20070801"
+release = 1
+summary = "IPAdic: the default Japanese dictionary for MeCab, compiled to UTF-8"
+license = "NAIST-2003"
+homepage = "https://taku910.github.io/mecab/"
+hostdeps = ["mecab"]
+# the dictionary is read by MeCab; nothing here links it, so the scan finds no dependency
+rundeps = ["mecab"]
+# no test suite upstream (the dictionary is tested by mecab's test.toml); data: nothing to strip
+options = ["!check", "!strip"]
+
+source = [
+    # Upstream's tarball is on Google Drive, which has no stable direct URL; this is the same file (sha256 identical to
+    # the one Homebrew records for upstream's download) as Debian's orig tarball. cf. NOTES.md
+    { url = "https://deb.debian.org/debian/pool/main/m/mecab-ipadic/mecab-ipadic_2.7.0-20070801+main.orig.tar.gz", sha256 = "b62f527d881c504576baed9c6ef6561554658b175ce6ae0096a60307e49e3523" },
+]
+
+setup = '''
+# configure asks the installed mecab-config for the dictionary directory ($(mecab-config --dicdir)/ipadic, the
+# dicdir of mecab's /etc/mecabrc) and for mecab-dict-index. The sources are EUC-JP; --with-charset=utf8 compiles the
+# dictionary to UTF-8, the charset natto-py (Lute), LWT and today's text use.
+%configure --with-charset=utf8
+grep -q '^dicdir = /usr/lib/mecab/dic/ipadic$' Makefile
+'''
+build = '''
+%make
+'''
+install = '''
+%make_install
+d="$pkgdir/usr/lib/mecab/dic/ipadic"
+test -s "$d/sys.dic"
+test -f "$d/dicrc"
+# mecab -D reports the charset natto-py reads
+mecab -r /dev/null -d "$d" -D | grep -q '^charset:	utf8$'
+printf '%s\n' 'すもももももももものうち' | mecab -r /dev/null -d "$d" | grep -q '^すもも	名詞,一般,'
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/$name/COPYING"
+install -Dm644 README "$pkgdir/usr/share/doc/$name/README"
+'''

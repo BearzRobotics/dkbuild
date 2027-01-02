@@ -24,8 +24,10 @@ and dotfiles are not served, the legacy asset paths are rewritten, the rest goes
 cypress) not run (`!check`): they need a MariaDB server and browsers.
 
 Source change: config/parsers.php's Jieba entry points at /usr/bin/python3 and /usr/share/lwt/parsers (upstream's
-are its Docker image's /opt paths); python-jieba is a rundep. The MeCab parsers (Japanese) stay unavailable: MeCab
-is not packaged (no tagged upstream release; see python-natto-py's NOTES.md). The NLP container in services/nlp
+are its Docker image's /opt paths); python-jieba is a rundep. Japanese: LWT's built-in MeCab parser runs `mecab` found
+with `command -v mecab` (php-fpm clears the environment; dash's default PATH has /usr/bin); mecab-ipadic (the UTF-8
+dictionary /etc/mecabrc names; it brings mecab) is a rundep. The external 'mecab-python' parser in
+config/parsers.php keeps upstream's Docker paths: it needs the mecab-python3 module, which is not packaged. The NLP container in services/nlp
 (a separate Python service upstream runs in Docker) is not packaged.
 
 Installed inert (AGENTS.md rule 7): no service enabled, no nginx site, no database, no account. Upstream's
@@ -37,4 +39,5 @@ sha256) and package-lock.json (npmdeps fetches it).
 
 ## History (newest first)
 
+- 3.8.2 r1 (2027-01-02, the maintainer: MeCab for Japanese in Lute): mecab-ipadic added to rundeps, setup comment updated (not built yet, so no release bump). Not built.
 - 3.8.2 r1 (2027-01-01, package request: github.com/BearzRobotics/dkbuild/issues/1): written. Not built.

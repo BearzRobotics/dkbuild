@@ -26,13 +26,16 @@ meet (installed with --no-deps, APIs used look unchanged, not run): platformdirs
 PlatformDirs(...).user_data_dir) and waitress < 3 (tree: 3.0.2; Lute calls serve(app, host, port)). pyproject's
 `toml` is not imported by any module, so it is not a rundep.
 
-Japanese: Lute's Japanese parser needs MeCab (through natto-py), which is not in the tree (no tagged release
-upstream; see python-natto-py's NOTES.md). Without it Lute starts and the Japanese language is reported as not
-available. The Mandarin, Thai and Khmer parser plugins (separate PyPI packages, lute3-mandarin etc., in the
+Japanese: Lute's Japanese parser uses MeCab through natto-py (which finds libmecab with mecab-config; Lute's
+settings have a "MeCab path" field that sets MECAB_PATH, left empty it is not needed here). mecab-ipadic (the
+UTF-8 IPAdic dictionary, /etc/mecabrc's default; it brings mecab) is a rundep, so Japanese works out of the box.
+The tree has no optional-dependency field; ~50 MB for the dictionary was judged worth it, as python-jaconv and
+natto-py are already unconditional. The Mandarin, Thai and Khmer parser plugins (separate PyPI packages, lute3-mandarin etc., in the
 source's plugins/) are not packaged.
 
 Tests not run (`!check`): the suite needs pytest, pytest-bdd and Playwright (a browser).
 
 ## History (newest first)
 
+- 3.10.3 r1 (2027-01-02, the maintainer: MeCab for Japanese in Lute): mecab-ipadic added to rundeps (not built yet, so no release bump). Not built.
 - 3.10.3 r1 (2027-01-01, package request: github.com/BearzRobotics/dkbuild/issues/1): written. Not built.

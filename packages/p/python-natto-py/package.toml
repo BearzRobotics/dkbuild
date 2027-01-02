@@ -6,13 +6,20 @@ summary = "Python binding for the MeCab Japanese morphological analyser (cffi)"
 license = "BSD-2-Clause"
 homepage = "https://github.com/buruzaemon/natto-py"
 hostdeps = ["python", "python-setuptools"]
-rundeps = ["python", "python-cffi"]
+# mecab: libmecab (natto-py loads it with dlopen, so the scan cannot see it), mecab-config and mecab -D
+rundeps = ["python", "python-cffi", "mecab"]
 options = ["!check"]
 
 source = [
     { url = "https://files.pythonhosted.org/packages/18/b5/ce97638848783d99e36388aa3cf88df5e67fa491232630a647bd091ecf07/natto-py-1.0.1.tar.gz", sha256 = "760103bb397232ee033c9924d1357e32b142bbe132fc6a43b8cf82dd6b654e86" },
 ]
 
+setup = '''
+# natto-py asks mecab-config for the library directory and loads libmecab.so there: the development link, which is
+# in mecab-devel. The library's soname, libmecab.so.2 (mecab-libs), is what a program needs at run time.
+sed -i "s/^    _UNIXLIB_EXT = 'so'$/    _UNIXLIB_EXT = 'so.2'/" natto/environment.py
+grep -q "^    _UNIXLIB_EXT = 'so.2'$" natto/environment.py
+'''
 install = '''
 python3 -m pip install --no-deps --no-build-isolation --no-index --no-compile \
     --root "$pkgdir" --prefix /usr .

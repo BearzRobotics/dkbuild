@@ -1,0 +1,16 @@
+# dktest: what mecab must do on an installed system (docs/dktest.md). Run with `dktest mecab`.
+
+[[test]]
+name = "mecab-config names the library and the dictionary directory"
+run = 'mecab-config --libs --dicdir'
+expect = "-L/usr/lib -lmecab\n/usr/lib/mecab/dic"
+
+[[test]]
+name = "splits a Japanese sentence with the default dictionary"
+# /etc/mecabrc names /usr/lib/mecab/dic/ipadic; the classic example sentence, "plums and peaches are both kinds of peach"
+run = '''
+printf '%s\n' 'すもももももももものうち' | mecab -Owakati | sed 's/ $//'
+printf '%s\n' '東京に行きます' | mecab | head -n 1 | cut -d, -f1-2
+'''
+expect = "すもも も もも も もも の うち\n東京\t名詞,固有名詞"
+needs = ["mecab-ipadic"]

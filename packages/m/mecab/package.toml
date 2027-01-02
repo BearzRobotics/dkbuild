@@ -1,0 +1,60 @@
+# cf. NOTES.md
+name = "mecab"
+version = "0.996"
+release = 1
+summary = "MeCab: Japanese morphological analyser (splits Japanese text into words, with readings and parts of speech)"
+license = "GPL-2.0-only OR LGPL-2.1-only OR BSD-3-Clause"
+homepage = "https://taku910.github.io/mecab/"
+hostdeps = ["autoconf", "automake", "libtool"]
+
+source = [
+    # Upstream's tarball is on Google Drive, which has no stable direct URL; this is the same file (sha256 identical to
+    # the one Homebrew and Arch record for upstream's download) as Debian's orig tarball. cf. NOTES.md
+    { url = "https://deb.debian.org/debian/pool/main/m/mecab/mecab_0.996.orig.tar.gz", sha256 = "e073325783135b72e666145c781bb48fada583d5224fb2490fb6c1403ba69c59" },
+]
+
+setup = '''
+# C++17 (clang's default) removed the `register` storage class, and clang makes it an error (-Wregister); the
+# keyword is only a hint, so it is dropped from the three files that use it
+sed -i 's/\bregister //' src/darts.h src/char_property.h src/viterbi.cpp
+test -z "$(grep -w register src/darts.h src/char_property.h src/viterbi.cpp)"
+# std::binary_function was removed in C++17 (libc++ no longer has it); the comparator only inherited typedefs
+# nothing uses, so the base class goes
+sed -i 's/^struct pair_1st_cmp: public std::binary_function<bool, T1, T2> {$/struct pair_1st_cmp {/' src/dictionary.cpp
+grep -q '^struct pair_1st_cmp {$' src/dictionary.cpp
+# configure links -lstdc++ by name when a library of that name is found, and hands it on through mecab-config;
+# this system's C++ library is libc++, which clang++ (libtool links libmecab with it) adds by itself
+sed -i 's/^AC_CHECK_LIB(stdc++, main, MECAB_LIBS="-lstdc++")$/dnl FenrirOS: no -lstdc++, clang++ links libc++/' configure.in
+test -z "$(grep 'stdc++' configure.in)"
+# configure replaces CFLAGS/CXXFLAGS with "-O3 -Wall" under a GNU compiler, dropping ours (-march=x86-64, the
+# hardening flags); ours now come after upstream's, so our -O level wins
+sed -i 's/^   CFLAGS="-O3 -Wall "$/   CFLAGS="-O3 -Wall $CFLAGS"/; s/^   CXXFLAGS="-O3 -Wall "$/   CXXFLAGS="-O3 -Wall $CXXFLAGS"/' configure.in
+test "$(grep -c '^   C[X]*FLAGS="-O3 -Wall \$C[X]*FLAGS"$' configure.in)" = 2
+# The 2013 tarball's config.sub (2011) does not know *-linux-musl, and its libtool predates clang: regenerated from
+# configure.in and the Makefile.am files
+rm -f config.sub config.guess
+autoreconf --force --install
+grep -q 'musl' config.sub
+# /etc/mecabrc names the default dictionary, /usr/lib/mecab/dic/ipadic (mecab-ipadic); MeCab also converts between
+# the dictionary's and the input's charsets with iconv (musl's), so no --enable-utf8-only
+%configure
+'''
+build = '''
+%make
+'''
+check = '''
+# tests/: builds small dictionaries and checks parsing, evaluation and cost training against expected output
+make check
+'''
+install = '''
+%make_install
+grep -q '^dicdir = */usr/lib/mecab/dic/ipadic$' "$pkgdir/etc/mecabrc"
+test "$("$pkgdir/usr/bin/mecab-config" --dicdir)" = /usr/lib/mecab/dic
+test -x "$pkgdir/usr/libexec/mecab/mecab-dict-index"
+test -f "$pkgdir/usr/lib/libmecab.a"
+for f in COPYING BSD GPL LGPL; do
+    install -Dm644 "$f" "$pkgdir/usr/share/licenses/$name/$f"
+done
+install -d "$pkgdir/usr/share/doc/$name"
+install -m644 AUTHORS README doc/*.html doc/*.css doc/*.png "$pkgdir/usr/share/doc/$name/"
+'''
