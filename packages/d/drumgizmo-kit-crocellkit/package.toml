@@ -1,0 +1,40 @@
+# cf. NOTES.md
+name = "drumgizmo-kit-crocellkit"
+version = "1.1"
+release = 1
+summary = "CrocellKit drum kit for DrumGizmo: 15-channel metal and rock kit (the band Crocell's, double pedal)"
+license = "CC-BY-4.0"
+homepage = "https://www.drumgizmo.org/wiki/doku.php?id=kits:crocellkit"
+rundeps = ["drumgizmo"]
+# data only: no tests, nothing to strip
+options = ["!check", "!strip"]
+
+source = [
+    { url = "https://drumgizmo.org/kits/CrocellKit/CrocellKit1_1.zip", sha256 = "341d1f23e5867fd9d465bbcf3e4cd2f805bb7d7c4f519ba9ec73daae8161d5c6" },
+]
+
+install = '''
+# the zip's top directory CrocellKit/ is the build directory
+test -f CrocellKit_full.xml
+# the licence as recorded in NOTES.md (the kit's README.md, and the kit's page on drumgizmo.org)
+grep -q 'Creative Commons Attribution 4.0 International license (https://creativecommons.org/licenses/by/4.0/)' README.md
+grep -q '^\* Version: 1.1$' README.md
+dest="$pkgdir/usr/share/drumgizmo/kits/CrocellKit"
+mkdir -p "$dest" "$pkgdir/usr/share/licenses/$name"
+install -m644 README.md "$pkgdir/usr/share/licenses/$name/README.md"
+install -m644 "$pkgfiles/LICENSE" "$pkgdir/usr/share/licenses/$name/LICENSE"
+# the photos of the recording session (100 MB, not read by DrumGizmo) go with the documentation, in -doc
+mkdir -p "$pkgdir/usr/share/doc/$name"
+mv _pictures "$pkgdir/usr/share/doc/$name/pictures"
+# moved, not copied: 8.9 GB
+mv ./* "$dest/"
+find "$dest" "$pkgdir/usr/share/doc/$name" -type d -exec chmod 755 {} +
+find "$dest" "$pkgdir/usr/share/doc/$name" -type f -exec chmod 644 {} +
+for k in default full small tiny; do
+    test -f "$dest/CrocellKit_$k.xml"
+    test -f "$dest/Midimap_$k.xml"
+done
+test "$(find "$dest" -name '*.wav' | wc -l)" -eq 758
+install -Dm644 "$pkgfiles/org.fenriros.drumgizmo.CrocellKit.metainfo.xml" \
+    "$pkgdir/usr/share/metainfo/org.fenriros.drumgizmo.CrocellKit.metainfo.xml"
+'''

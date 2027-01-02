@@ -1,0 +1,34 @@
+# cf. NOTES.md
+name = "drumgizmo-kit-muldjordkit"
+version = "3.0"
+release = 1
+summary = "MuldjordKit drum kit for DrumGizmo: 16-channel metal and rock kit (Tama Superstar, two kick drums)"
+license = "CC-BY-4.0"
+homepage = "https://www.drumgizmo.org/wiki/doku.php?id=kits:muldjordkit"
+rundeps = ["drumgizmo"]
+# data only: no tests, nothing to strip
+options = ["!check", "!strip"]
+
+source = [
+    { url = "https://drumgizmo.org/kits/MuldjordKit/MuldjordKit3.zip", sha256 = "db94f910913185ee17c5abb77d285a27476dee979db0ccebdc7ed68404514c96" },
+]
+
+install = '''
+# the zip's top directory MuldjordKit3/ is the build directory
+test -f MuldjordKit3.xml
+# the licence and version as recorded in NOTES.md (the kit's README.TXT, and the kit's page on drumgizmo.org)
+grep -q 'Creative Commons Attribution 4.0 International License. (http://creativecommons.org/licenses/by/4.0/)' README.TXT
+grep -q '^Version: 3.0, released' README.TXT
+dest="$pkgdir/usr/share/drumgizmo/kits/MuldjordKit3"
+mkdir -p "$dest" "$pkgdir/usr/share/licenses/$name"
+install -m644 README.TXT "$pkgdir/usr/share/licenses/$name/README.TXT"
+install -m644 "$pkgfiles/LICENSE" "$pkgdir/usr/share/licenses/$name/LICENSE"
+# moved, not copied: 3.9 GB
+mv ./* "$dest/"
+find "$dest" -type d -exec chmod 755 {} +
+find "$dest" -type f -exec chmod 644 {} +
+test -f "$dest/Midimap.xml"
+test "$(find "$dest" -name '*.wav' | wc -l)" -eq 302
+install -Dm644 "$pkgfiles/org.fenriros.drumgizmo.MuldjordKit.metainfo.xml" \
+    "$pkgdir/usr/share/metainfo/org.fenriros.drumgizmo.MuldjordKit.metainfo.xml"
+'''

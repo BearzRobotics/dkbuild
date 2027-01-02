@@ -1,0 +1,36 @@
+# cf. NOTES.md
+name = "drumgizmo-kit-aasimonster"
+version = "2.1"
+release = 1
+summary = "The Aasimonster drum kit for DrumGizmo: 16-channel death metal kit (two kick drums, chinas, zilbel)"
+license = "CC-BY-4.0"
+homepage = "https://www.drumgizmo.org/wiki/doku.php?id=kits:the_aasimonster"
+rundeps = ["drumgizmo"]
+# data only: no tests, nothing to strip
+options = ["!check", "!strip"]
+
+source = [
+    { url = "https://drumgizmo.org/kits/Aasimonster/aasimonster2_1.zip", sha256 = "e0eb6337dae3602c8a4f735e6b5245cf35e1e4909242cfaf5517eb2d725207df" },
+]
+
+install = '''
+# the zip's top directory aasimonster2/ is the build directory
+test -f aasimonster.xml
+# the licence and version as recorded in NOTES.md (the kit's README.md, and the kit's page on drumgizmo.org)
+grep -q 'Creative Commons Attribution 4.0 International license (https://creativecommons.org/licenses/by/4.0/)' README.md
+grep -q '^\* Version: 2.1$' README.md
+dest="$pkgdir/usr/share/drumgizmo/kits/aasimonster2"
+mkdir -p "$dest" "$pkgdir/usr/share/licenses/$name"
+install -m644 README.md "$pkgdir/usr/share/licenses/$name/README.md"
+install -m644 "$pkgfiles/LICENSE" "$pkgdir/usr/share/licenses/$name/LICENSE"
+# moved, not copied: 3.2 GB
+mv ./* "$dest/"
+find "$dest" -type d -exec chmod 755 {} +
+find "$dest" -type f -exec chmod 644 {} +
+test -f "$dest/aasimonster-minimal.xml"
+test -f "$dest/midimap.xml"
+test -f "$dest/midimap-minimal.xml"
+test "$(find "$dest" -name '*.wav' | wc -l)" -eq 536
+install -Dm644 "$pkgfiles/org.fenriros.drumgizmo.Aasimonster.metainfo.xml" \
+    "$pkgdir/usr/share/metainfo/org.fenriros.drumgizmo.Aasimonster.metainfo.xml"
+'''
