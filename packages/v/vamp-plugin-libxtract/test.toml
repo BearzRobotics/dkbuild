@@ -1,0 +1,23 @@
+# dktest: what vamp-plugin-libxtract must do on an installed system (docs/dktest.md). Run with
+# `dktest vamp-plugin-libxtract`. The inputs are sines made with ffmpeg.
+
+[[test]]
+name = "the f0 plugin hears 440 Hz"
+# the "f0" output: "time: Hz", one line per block
+run = '''
+ffmpeg -v error -f lavfi -i sine=frequency=440:duration=1 a.wav
+vamp-simple-host vamp-libxtract:f0:f0 a.wav 2>/dev/null | sed -n 3p | awk -F': ' '{ printf "%.0f\n", $2 }'
+'''
+expect = "440"
+needs = ["vamp-plugin-sdk", "ffmpeg", "gawk"]
+
+[[test]]
+name = "the spectral centroid of a 1 kHz sine is near 1 kHz"
+# about 1010 Hz in the trial run (the window's leakage)
+run = '''
+ffmpeg -v error -f lavfi -i sine=frequency=1000:duration=1 b.wav
+vamp-simple-host vamp-libxtract:spectral_centroid:spectral_centroid b.wav 2>/dev/null | sed -n 3p |
+    awk -F': ' '{ print ($2 > 950 && $2 < 1050) ? "ok" : $2 }'
+'''
+expect = "ok"
+needs = ["vamp-plugin-sdk", "ffmpeg", "gawk"]

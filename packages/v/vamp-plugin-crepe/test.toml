@@ -1,0 +1,14 @@
+# dktest: what vamp-plugin-crepe must do on an installed system (docs/dktest.md). Run with `dktest vamp-plugin-crepe`.
+# The input is a sine made with ffmpeg; the plugin runs with its default model (medium) on the CPU.
+
+[[test]]
+name = "hears 440 Hz"
+# the "pitch" output: "time: Hz", one line per 10 ms frame; a frame in the middle, as a range (CREPE's bins are
+# 20 cents apart)
+run = '''
+ffmpeg -v error -f lavfi -i sine=frequency=440:duration=1 -ar 16000 a.wav
+vamp-simple-host ircamcrepe:crepe:pitch a.wav 2>/dev/null | grep ':' | sed -n 50p |
+    awk -F': ' '{ print ($2 > 430 && $2 < 450) ? "ok" : $2 }'
+'''
+expect = "ok"
+needs = ["vamp-plugin-sdk", "ffmpeg", "gawk"]

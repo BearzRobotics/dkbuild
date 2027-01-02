@@ -1,0 +1,52 @@
+# cf. NOTES.md
+name = "libxtract"
+version = "1.6.0"
+release = 1
+summary = "LibXtract: a library of audio feature extraction functions (spectral, pitch, statistics, MFCC)"
+license = "Zlib AND MIT AND CC0-1.0 AND LicenseRef-Ooura-FFT"
+homepage = "https://github.com/jamiebullock/LibXtract"
+hostdeps = ["cmake", "ninja"]
+
+source = [
+    { url = "https://github.com/jamiebullock/LibXtract/archive/refs/tags/v1.6.0.tar.gz", sha256 = "046ee98e3bb9177e61a30b2ab048663fd33eb970bcb3d3fb465dbd8ad82b6846" },
+]
+
+# Two build trees, as in packages/a/ada: BUILD_SHARED_LIBS picks one kind of library, so the shared one first, then a
+# static one whose libxtract.a is installed by hand. The Python, Java and Node.js modules (SWIG) are off: upstream's
+# CMake builds them only for its own tests and has no install rule for them (swig/CMakeLists.txt). The examples are
+# not installed either.
+setup = '''
+%cmake \
+    -DBUILD_SHARED_LIBS=ON \
+    -DXTRACT_BUILD_TESTS=ON \
+    -DXTRACT_BUILD_EXAMPLES=OFF \
+    -DXTRACT_BUILD_PYTHON=OFF \
+    -DXTRACT_BUILD_JAVA=OFF \
+    -DXTRACT_BUILD_NODE=OFF
+cmake -B build-static -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \
+    -DCMAKE_INSTALL_LIBDIR=lib -DBUILD_SHARED_LIBS=OFF \
+    -DXTRACT_BUILD_TESTS=OFF -DXTRACT_BUILD_EXAMPLES=OFF \
+    -DXTRACT_BUILD_PYTHON=OFF -DXTRACT_BUILD_JAVA=OFF -DXTRACT_BUILD_NODE=OFF
+'''
+build = '''
+%cmake_build
+cmake --build build-static
+'''
+check = '''
+# xttest: every feature function against reference values
+ctest --test-dir build --output-on-failure
+'''
+install = '''
+%cmake_install
+install -Dm644 build-static/src/libxtract.a "$pkgdir/usr/lib/libxtract.a"
+test -e "$pkgdir/usr/lib/libxtract.so.1.6" && test -f "$pkgdir/usr/lib/pkgconfig/xtract.pc" && test -f "$pkgdir/usr/include/xtract/libxtract.h"
+l="$pkgdir/usr/share/licenses/libxtract"
+install -Dm644 LICENSE "$l/LICENSE"
+# the terms of the code compiled in: Ooura's FFT, dywapitchtrack (MIT, its notice must follow binaries), c-ringbuf
+install -Dm644 DEPENDENCIES.md "$l/DEPENDENCIES.md"
+sed -n '1,/^\*\/$/p' src/dywapitchtrack/dywapitchtrack.c > "$l/dywapitchtrack.txt"
+grep -q 'Copyright (c) 2010 Antoine Schmitt' "$l/dywapitchtrack.txt"
+d="$pkgdir/usr/share/doc/libxtract"
+install -Dm644 README.md "$d/README.md"
+install -Dm644 CHANGELOG.md "$d/CHANGELOG.md"
+'''

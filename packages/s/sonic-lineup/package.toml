@@ -1,0 +1,73 @@
+# cf. NOTES.md
+name = "sonic-lineup"
+version = "1.1"
+release = 1
+summary = "Sonic Lineup: compare many recordings of one piece side by side, aligned, with pitch and chroma views"
+license = "GPL-2.0-or-later AND MIT AND BSD-3-Clause"
+homepage = "https://www.sonicvisualiser.org/sonic-lineup/"
+hostdeps = ["pkgconf", "capnproto", "qt5-qtbase"]
+# the same libraries as Sonic Visualiser 1.x's svcore (configure.ac), Qt 5, and Boost for the NNLS Chroma plugin
+# inside; pipewire-devel: <jack/jack.h> for the JACK driver, which is opened with dlopen (DYNAMIC_JACK)
+builddeps = ["qt5-qtbase-devel", "qt5-qtsvg-devel", "capnproto-devel", "bzip2-devel", "fftw-devel", "libsndfile-devel",
+             "libsamplerate-devel", "rubberband-devel", "serd-devel", "sord-devel", "lrdf-devel", "liboggz-devel",
+             "libfishsound-devel", "libmad-devel", "libid3tag-devel", "opusfile-devel", "liblo-devel",
+             "portaudio-devel", "pipewire-devel", "libpulse-devel", "alsa-lib-devel", "libx11-devel", "boost-devel"]
+rundeps = ["qt5-qtsvg", "hicolor-icon-theme"]
+
+# The release asset, not GitHub's tag archive: the tag has only the main directory, and its repoint script clones
+# svcore, svgui, svapp, the bq* libraries, dataquay, piper, piper-vamp-cpp, checker, the Vamp SDK and the plugins
+# (MATCH, pYIN, NNLS Chroma, QM, Azi, Tuning Difference) at build time. The asset has them all.
+source = [
+    { url = "https://github.com/sonic-visualiser/sonic-lineup/releases/download/v1.1/sonic-lineup-1.1.tar.gz", sha256 = "30e1c5f6f17827ebc03b8c7526e6a9481ecedf05a017e07dd1a432ae5c9a854c" },
+]
+
+setup = '''
+# C++17, not upstream's C++14: Cap'n Proto 1.x's headers (kj/common.h) refuse anything older. The code has none of
+# what C++17 removed (auto_ptr, random_shuffle, bind2nd, dynamic throw specifications, register), and Sonic
+# Visualiser 5, built from newer copies of the same libraries, is C++17. configure is the shipped, generated one.
+sed -i 's/^CXXSTANDARD=c++14$/CXXSTANDARD=c++17/' configure configure.ac
+grep -q '^CXXSTANDARD=c++17$' configure && grep -q '^CXXSTANDARD=c++17$' configure.ac
+# configure writes config.pri, then runs qmake -r; Qt 5's qmake by its versioned name (qmake may be Qt 6's)
+QMAKE=qmake-qt5 %configure
+'''
+# The build links and runs svcore's four QtTest suites (QMAKE_POST_LINK of the test-svcore-* programs): a failing
+# test stops the build. Qt needs no display for them, but a platform plugin may be asked for.
+build = '''
+export QT_QPA_PLATFORM=offscreen
+%make
+test -x sonic-lineup && test -x checker/vamp-plugin-load-checker && test -f pyin.so
+'''
+install = '''
+# vectapp.pro's INSTALLS: /usr/bin/sonic-lineup, its own Vamp plugins and the plugin checker in /usr/lib/sonic-lineup
+# (it sets VAMP_PATH to that folder; not /usr/lib/vamp: the app loads only its own plugins), the desktop file, the icon
+make install INSTALL_ROOT="$pkgdir"
+test -x "$pkgdir/usr/bin/sonic-lineup" && test -x "$pkgdir/usr/lib/sonic-lineup/vamp-plugin-load-checker"
+for p in azi match-vamp-plugin nnls-chroma pyin qm-vamp-plugins tuning-difference; do
+    test -f "$pkgdir/usr/lib/sonic-lineup/$p.so"
+done
+test -f "$pkgdir/usr/share/icons/hicolor/scalable/apps/sonic-lineup-icon.svg"
+l="$pkgdir/usr/share/licenses/sonic-lineup"
+install -Dm644 COPYING "$l/COPYING"
+# the libraries and plugins inside, each with its own terms (GPL-2.0-or-later or MIT; kissfft, BSD-3-Clause, is in
+# the Vamp SDK's and qm-dsp's files)
+for d in azi bqaudioio bqaudiostream bqfft bqresample bqthingfactory bqvec checker constant-q-cpp dataquay match \
+    nnls-chroma piper piper-vamp-cpp pyin qm-vamp-plugins svapp svcore svgui tuning-difference vamp-plugin-sdk; do
+    install -Dm644 "$d/COPYING" "$l/COPYING.$d"
+done
+d="$pkgdir/usr/share/doc/sonic-lineup"
+install -Dm644 README.md "$d/README.md"
+install -Dm644 CHANGELOG "$d/CHANGELOG"
+# default audio driver: PulseAudio (the system's default output); cf. files/audio-default.conf and NOTES.md.
+# QSettings' system-wide file: /etc/xdg/<organization>/<application>.conf (main.cpp's names).
+install -Dm644 "$pkgfiles/audio-default.conf" "$pkgdir/etc/xdg/sonic-visualiser/Sonic Lineup.conf"
+# Search words for the software centre (dkde matches desktop Keywords, dkde issue #4): upstream's say what it is
+# (audio, sound, visualiser) but not what it is for. Added to its Keywords line, or a Keywords line in [Desktop Entry]
+# when it has none.
+f="$pkgdir/usr/share/applications/sonic-lineup.desktop"
+if grep -q '^Keywords=' "$f"; then
+    sed -i -e '/^Keywords=/s/[^;]$/&;/' -e '/^Keywords=/s/$/compare;alignment;recordings;performance;pitch;chroma;/' "$f"
+else
+    sed -i '/^\[Desktop Entry\]$/a Keywords=compare;alignment;recordings;performance;pitch;chroma;' "$f"
+fi
+grep -q '^Keywords=.*compare;alignment;recordings;performance;pitch;chroma;' "$f"
+'''

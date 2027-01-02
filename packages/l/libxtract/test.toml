@@ -1,0 +1,28 @@
+# dktest: what libxtract must do on an installed system (docs/dktest.md). Run with `dktest libxtract`.
+
+# libxtract has no programs: a small one takes the mean of four numbers and the pitch of a 440 Hz sine (wavelet f0)
+[[test]]
+name = "mean of 1 2 3 4 and the pitch of a 440 Hz sine"
+run = '''
+cat > x.c <<'END'
+#include <math.h>
+#include <stdio.h>
+#include <xtract/libxtract.h>
+
+int main(void)
+{
+    double d[] = { 1, 2, 3, 4 }, mean, f0, sr = 44100, s[2048];
+    xtract[XTRACT_MEAN](d, 4, NULL, &mean);
+    for (int i = 0; i < 2048; i++) s[i] = sin(2 * M_PI * 440 * i / sr);
+    xtract[XTRACT_WAVELET_F0](s, 2048, &sr, &f0);
+    printf("mean %.2f\nf0 %.0f\n", mean, f0);
+    return 0;
+}
+END
+clang -o x x.c $(pkg-config --cflags --libs xtract) -lm
+./x
+'''
+expect = """
+mean 2.50
+f0 440"""
+needs = ["llvm-clang", "libxtract-devel", "pkgconf"]

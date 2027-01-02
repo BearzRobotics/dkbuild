@@ -1,0 +1,55 @@
+# cf. NOTES.md
+name = "vamp-plugin-libxtract"
+version = "0.6.6.20121204_git20240731"
+release = 1
+summary = "LibXtract Vamp plugins: about 45 low-level features (spectral shape, pitch, MFCC, loudness, tonality)"
+license = "GPL-2.0-or-later AND MIT AND LicenseRef-Ooura-FFT"
+homepage = "https://github.com/c4dm/vamp-libxtract-plugins"
+builddeps = ["vamp-plugin-sdk-devel", "vamp-plugin-sdk-static"]
+# no test suite
+options = ["!check"]
+
+# A git snapshot, not a release: opted in by the maintainer (2027-01-01, all snapshot-only plugins of
+# docs/audio-plugins.md). The only release, 0.6.6.20121204, is written for LibXtract 0.6's float API; the 2013
+# port to LibXtract's double API and later fixes are only on the default branch, whose head is 8b5af325
+# (2024-07-31, the commit the Vamp Plugin Pack builds). Its LibXtract submodule is pinned at f5423497 (2014-03-27),
+# the second source, compiled into the plugin as upstream's Makefile does (the tree's libxtract 1.6 has a larger
+# feature enum the plugin would expose unchecked; cf. NOTES.md).
+source = [
+    { url = "https://github.com/c4dm/vamp-libxtract-plugins/archive/8b5af3256a0e9c1616abfbba267ced85eef62483.tar.gz", sha256 = "deba4a5b2e6ad7837df428397b5924ae5e3263ad4b93cc366c167cfb4dedb02e" },
+    { url = "https://github.com/jamiebullock/LibXtract/archive/f5423497d2d4718fc3385003329a135ee8078615.tar.gz", sha256 = "01a36f8ad4c4f4c3e9446a69e3cd24404f3d992ac5225e0d590e7250906afa09" },
+]
+
+setup = '''
+# the LibXtract submodule (an empty directory in the archive) from its own archive
+rmdir LibXtract
+ln -s ../LibXtract-f5423497d2d4718fc3385003329a135ee8078615 LibXtract
+test -f LibXtract/src/ooura/fftsg.c
+# LibXtract's load-time constructor prints "LibXtract compiled with ooura FFT" to stdout, inside whichever host
+# loads the plugin: it lands in the results of hosts that write them to stdout (vamp-simple-host, sonic-annotator
+# --csv-stdout). The line goes; LibXtract itself dropped such prints in 1.2.
+sed -i '/printf("LibXtract compiled with ooura FFT\\n");/d' LibXtract/src/init.c
+test -z "$(grep 'compiled with ooura FFT' LibXtract/src/init.c)"
+'''
+# The Makefile's PLUGIN_LIBS is "-Wl,-Bstatic -lvamp-sdk -lfftw3f -Wl,-Bdynamic": FFTW is a leftover (USE_OOURA is
+# set, no file uses FFTW), so the system's libvamp-sdk.a is given alone (Vamp plugins carry the SDK). The file's
+# -O3 -ffast-math add no CPU flags. No file of the build is edited.
+build = '''
+%make PLUGIN_LIBS=/usr/lib/libvamp-sdk.a
+test -f vamp-libxtract.so
+'''
+install = '''
+install -Dm755 vamp-libxtract.so "$pkgdir/usr/lib/vamp/vamp-libxtract.so"
+install -Dm644 vamp-libxtract.cat "$pkgdir/usr/lib/vamp/vamp-libxtract.cat"
+install -Dm644 vamp-libxtract.n3 "$pkgdir/usr/lib/vamp/vamp-libxtract.n3"
+l="$pkgdir/usr/share/licenses/vamp-plugin-libxtract"
+install -Dm644 COPYING "$l/COPYING"
+install -Dm644 LibXtract/LICENSE "$l/LICENSE.LibXtract"
+# dywapitchtrack (MIT): its notice must follow binaries; the header comment of the file
+sed -n '1,/^\*\/$/p' LibXtract/src/dywapitchtrack/dywapitchtrack.c > "$l/dywapitchtrack.txt"
+grep -q 'Copyright (c) 2010 Antoine Schmitt' "$l/dywapitchtrack.txt"
+d="$pkgdir/usr/share/doc/vamp-plugin-libxtract"
+install -Dm644 README "$d/README"
+install -Dm644 STATUS "$d/STATUS"
+install -Dm644 "$pkgfiles/org.fenriros.vamp.libxtract.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.vamp.libxtract.metainfo.xml"
+'''

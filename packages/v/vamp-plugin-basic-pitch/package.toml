@@ -1,0 +1,126 @@
+# cf. NOTES.md
+name = "vamp-plugin-basic-pitch"
+version = "1.1.0"
+release = 1
+summary = "IRCAM's Basic Pitch Vamp plugin: Spotify's neural network note transcription, polyphonic, any instrument"
+license = "MIT AND Apache-2.0 AND MPL-2.0 AND BSD-3-Clause AND BSD-2-Clause AND LicenseRef-Ooura-FFT"
+homepage = "https://github.com/Ircam-Partiels/basic-pitch-vamp-plugin"
+# python: XNNPACK generates its list of micro-kernels with a script while configuring
+hostdeps = ["cmake", "ninja", "python"]
+# the upstream test downloads a prebuilt vamp-plugin-tester (glibc); test.toml runs the plugin instead.
+# jobs: TensorFlow Lite with XNNPACK is a few thousand files, some of them large
+options = ["!check", "jobs:12"]
+
+source = [
+    { url = "https://github.com/Ircam-Partiels/basic-pitch-vamp-plugin/archive/refs/tags/1.1.0.tar.gz", sha256 = "3400e99db1860b604721c485f24dc1fa41164dee9cecbb3fc240d09203581551" },
+    # submodules at the commits the tag records: ircam-vamp-extension (IVE, MIT), vamp-plugin-packager (the CMake
+    # functions that make the plugin target, MIT), tensorflow (below)
+    { url = "https://github.com/Ircam-Partiels/ircam-vamp-extension/archive/7c6b44bd0bbe3ade708c0ea10c714e056e80b33f.tar.gz", sha256 = "fa3c061201d63b2ddbd8127cadebf1283ad02f2dc47cdd03b5fc09273ba50dba" },
+    { url = "https://github.com/Ircam-Partiels/vamp-plugin-packager/archive/64e43e400cb02ba12c431137709f38041b340556.tar.gz", sha256 = "8a237364ca13ea6158ff6e4c86a2dbc24cd797043d946d1b741e31c3f1b903e1" },
+    # IVE compiles the plugin side of the Vamp SDK from a source tree (VAMP_SDK_PATH; otherwise it clones commit
+    # d7ceb7d1): the 2.10 release, the tree's vamp-plugin-sdk source (cf. NOTES.md)
+    { url = "https://github.com/vamp-plugins/vamp-plugin-sdk/archive/refs/tags/vamp-plugin-sdk-v2.10.tar.gz", sha256 = "b552bc91817294c7f90ea07d70938642ebf15d5e3bafc81cf7d55efab9995399" },
+    # TensorFlow at the commit of the tag's submodule, a481b102: the v2.21.0 release tag
+    { url = "https://github.com/tensorflow/tensorflow/archive/refs/tags/v2.21.0.tar.gz", sha256 = "ef3568bb4865d6c1b2564fb5689c19b6b9a5311572cd1f2ff9198636a8520921" },
+    # TensorFlow Lite's CMake fetches these while configuring (tensorflow/lite/tools/cmake/modules/*.cmake, the
+    # commits TensorFlow 2.21.0 pins; fft2d and neon2sse from the mirror URLs and checksums it names); XNNPACK's
+    # own CMake fetches cpuinfo, pthreadpool and FXdiv, TensorFlow Lite's FP16 (cmake/Download*.cmake)
+    { url = "https://github.com/abseil/abseil-cpp/archive/d38452e1ee03523a208362186fd42248ff2609f6.tar.gz", sha256 = "d1abe9da2003e6cbbd7619b0ced3e52047422f4f4ac6c66a9bef5d2e99fea837" },
+    { url = "https://gitlab.com/libeigen/eigen/-/archive/dcbaf2d608f306450f1e74949eb87e9a22a7ef4b/eigen-dcbaf2d608f306450f1e74949eb87e9a22a7ef4b.tar.gz", sha256 = "a71517b3815984c1a8174db1ebc58a17d4f5c23c06e377bbc4a5dfc85855a516" },
+    { url = "https://github.com/google/farmhash/archive/0d859a811870d10f53a594927d0d0b97573ad06d.tar.gz", sha256 = "18392cf0736e1d62ecbb8d695c31496b6507859e8c75541d7ad0ba092dc52115" },
+    { url = "https://storage.googleapis.com/mirror.tensorflow.org/github.com/petewarden/OouraFFT/archive/v1.0.tar.gz", sha256 = "5f4dabc2ae21e1f537425d58a49cdca1c49ea11db0d6271e2a4b27e9697548eb" },
+    { url = "https://github.com/google/flatbuffers/archive/refs/tags/v25.9.23.tar.gz", sha256 = "9102253214dea6ae10c2ac966ea1ed2155d22202390b532d1dea64935c518ada" },
+    { url = "https://github.com/google/gemmlowp/archive/16e8662c34917be0065110bfcd9cc27d30f52fdf.tar.gz", sha256 = "c3feb896a1b42595cf9a508ed64ed0dc3cd84fffdb8eed790d02d0534ab322ce" },
+    { url = "https://github.com/jax-ml/ml_dtypes/archive/00d98cd92ade342fef589c0470379abb27baebe9.tar.gz", sha256 = "f6e5880666661351e6cd084ac4178ddc4dabcde7e9a73722981c0d1500cf5937" },
+    { url = "https://storage.googleapis.com/mirror.tensorflow.org/github.com/intel/ARM_NEON_2_x86_SSE/archive/a15b489e1222b2087007546b4912e21293ea86ff.tar.gz", sha256 = "019fbc7ec25860070a1d90e12686fc160cfb33e22aa063c80f52b363f1361e9d" },
+    { url = "https://github.com/google/ruy/archive/3286a34cc8de6149ac6844107dfdffac91531e72.tar.gz", sha256 = "7c6f82bb6243befdd34472d631db8c18f22eeddf78608f082e5dd72ecb22b3a3" },
+    { url = "https://github.com/google/XNNPACK/archive/25b42dfddb0ee22170d73ff0d4b333ea1e6edfeb.tar.gz", sha256 = "e43c5b7b2d4749ae9bac10363597122648b4534410eaa1f8058da64fcd7afc25" },
+    { url = "https://github.com/pytorch/cpuinfo/archive/8a9210069b5a37dd89ed118a783945502a30a4ae.tar.gz", sha256 = "ffc1aea17a580ae5de75ac3762128824eeb869aa3b2cc5c0e167cd192e3eacf6" },
+    { url = "https://github.com/google/pthreadpool/archive/0e6ca13779b57d397a5ba6bfdcaa8a275bc8ea2e.tar.gz", sha256 = "16b9df3699e594235518877dc31def523a1d363e5d88f7e7a46854eba319cde6" },
+    { url = "https://github.com/Maratyszcza/FXdiv/archive/b408327ac2a15ec3e43352421954f5b1967701d1.tar.gz", sha256 = "9ccf554541666b5c089ad5dd465141d671c99971f36d72f313652f5c49ffce14" },
+    { url = "https://github.com/Maratyszcza/FP16/archive/0a92994d729ff76a58f692d3028ca1b64b145d91.tar.gz", sha256 = "a91f4770ff9c39f4d72e339c379f566b3bbb359fa66122d85fc0bae3dde7abc7" },
+    # the Basic Pitch model (Spotify, Apache-2.0) as the plugin's CMake downloads it: basic-pitch v0.4.0's
+    # saved_models/icassp_2022/nmp.tflite
+    { url = "https://github.com/spotify/basic-pitch/raw/v0.4.0/basic_pitch/saved_models/icassp_2022/nmp.tflite", sha256 = "3db297d54af8e01c6e5618245c956b1d71b6a2b978cb2dedb527173186552676" },
+]
+
+setup = '''
+b=$(cd .. && pwd)
+rmdir ircam-vamp-extension vamp-plugin-packager tensorflow
+ln -s ../ircam-vamp-extension-7c6b44bd0bbe3ade708c0ea10c714e056e80b33f ircam-vamp-extension
+ln -s ../vamp-plugin-packager-64e43e400cb02ba12c431137709f38041b340556 vamp-plugin-packager
+ln -s ../tensorflow-2.21.0 tensorflow
+ln -s ../vamp-plugin-sdk-vamp-plugin-sdk-v2.10 vamp-plugin-sdk
+test -f ircam-vamp-extension/Source/IvePluginAdapter.cpp && test -f vamp-plugin-packager/vamp-plugin-packager.cmake
+test -f vamp-plugin-sdk/src/vamp-sdk/PluginAdapter.cpp && test -f tensorflow/tensorflow/lite/CMakeLists.txt
+
+# TensorFlow 2.21's tensorflow/lite/CMakeLists.txt adds four directories that need Protocol Buffers (the profiling
+# and benchmark result protos, TensorFlow's example protos and the benchmark_model tool); its FindProtobuf.cmake
+# always fetches protobuf's sources, so configuring stops offline. The TensorFlow Lite library uses none of them
+# (no source of it includes their generated headers), so the four add_subdirectory lines go.
+t=tensorflow/tensorflow/lite/CMakeLists.txt
+sed -i -e '/^add_subdirectory(${TFLITE_SOURCE_DIR}\/profiling\/proto)$/d' \
+    -e '/^add_subdirectory(${TFLITE_SOURCE_DIR}\/tools\/benchmark\/proto)$/d' \
+    -e '/^add_subdirectory(${TF_SOURCE_DIR}\/core\/example ${CMAKE_BINARY_DIR}\/example_proto_generated)$/d' \
+    -e '/^add_subdirectory(${TFLITE_SOURCE_DIR}\/tools\/benchmark)$/d' "$t"
+test -z "$(grep 'profiling/proto)$\|benchmark/proto)$\|example_proto_generated\|tools/benchmark)$' "$t")"
+
+# The model: CMake downloads nmp.tflite into build/models while configuring unless it is there; it is the source
+# above (copied to /build/sources), so it is put there first.
+mkdir -p build/models
+ln -s /build/sources/nmp.tflite build/models/nmp.tflite
+# The plugin looks for its model in Resources/models of its Vamp bundle, found from the library's own path
+# (dladdr, two directories up). Vamp hosts other than Partiels only load plugins lying directly in a Vamp
+# directory, not bundles, so the library is installed as /usr/lib/vamp/ircambasicpitch.so and the model in
+# /usr/share/vamp-plugin-basic-pitch/models.
+sed -i 's|getContentsDir() / "Resources" / "models"|std::filesystem::path("/usr/share/vamp-plugin-basic-pitch/models")|' source/bpvp.cpp
+grep -q 'std::filesystem::path("/usr/share/vamp-plugin-basic-pitch/models")' source/bpvp.cpp
+
+# BPVP_TESTER_ENABLE: the test downloads a prebuilt vamp-plugin-tester while configuring. BPVP_ENABLE_DEBUG: a
+# debug scheme that starts Partiels. CMAKE_POLICY_VERSION_MINIMUM: ARM_NEON_2_x86_SSE asks for CMake 3.0, which
+# CMake 4 refuses. FETCHCONTENT_SOURCE_DIR_*, *_SOURCE_DIR: the sources above instead of the downloads.
+%cmake \
+    -DVAMP_SDK_PATH="$PWD/vamp-plugin-sdk" \
+    -DBPVP_TESTER_ENABLE=OFF \
+    -DBPVP_ENABLE_DEBUG=OFF \
+    -DBPVP_USE_SCCACHE=OFF \
+    -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+    -DFETCHCONTENT_FULLY_DISCONNECTED=ON \
+    -DFETCHCONTENT_SOURCE_DIR_ABSEIL-CPP="$b/abseil-cpp-d38452e1ee03523a208362186fd42248ff2609f6" \
+    -DFETCHCONTENT_SOURCE_DIR_EIGEN="$b/eigen-dcbaf2d608f306450f1e74949eb87e9a22a7ef4b" \
+    -DFETCHCONTENT_SOURCE_DIR_FARMHASH="$b/farmhash-0d859a811870d10f53a594927d0d0b97573ad06d" \
+    -DFETCHCONTENT_SOURCE_DIR_FFT2D="$b/OouraFFT-1.0" \
+    -DFETCHCONTENT_SOURCE_DIR_FLATBUFFERS="$b/flatbuffers-25.9.23" \
+    -DFETCHCONTENT_SOURCE_DIR_GEMMLOWP="$b/gemmlowp-16e8662c34917be0065110bfcd9cc27d30f52fdf" \
+    -DFETCHCONTENT_SOURCE_DIR_ML_DTYPES="$b/ml_dtypes-00d98cd92ade342fef589c0470379abb27baebe9" \
+    -DFETCHCONTENT_SOURCE_DIR_NEON2SSE="$b/ARM_NEON_2_x86_SSE-a15b489e1222b2087007546b4912e21293ea86ff" \
+    -DFETCHCONTENT_SOURCE_DIR_RUY="$b/ruy-3286a34cc8de6149ac6844107dfdffac91531e72" \
+    -DFETCHCONTENT_SOURCE_DIR_XNNPACK="$b/XNNPACK-25b42dfddb0ee22170d73ff0d4b333ea1e6edfeb" \
+    -DFETCHCONTENT_SOURCE_DIR_CPUINFO="$b/cpuinfo-8a9210069b5a37dd89ed118a783945502a30a4ae" \
+    -DPTHREADPOOL_SOURCE_DIR="$b/pthreadpool-0e6ca13779b57d397a5ba6bfdcaa8a275bc8ea2e" \
+    -DFXDIV_SOURCE_DIR="$b/FXdiv-b408327ac2a15ec3e43352421954f5b1967701d1" \
+    -DFP16_SOURCE_DIR="$b/FP16-0a92994d729ff76a58f692d3028ca1b64b145d91"
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+# the plugin's Vamp bundle in the build tree: ircambasicpitch.vamp/Contents/x86_64-linux/ircambasicpitch.so, and beside it
+# Resources/licenses, where the build gathers the licence of every component inside
+c=$(find build -type d -path '*/ircambasicpitch.vamp/Contents')
+test "$(echo "$c" | wc -l)" -eq 1 && test -f "$c/x86_64-linux/ircambasicpitch.so"
+install -Dm755 "$c/x86_64-linux/ircambasicpitch.so" "$pkgdir/usr/lib/vamp/ircambasicpitch.so"
+install -Dm644 resource/ircambasicpitch.cat "$pkgdir/usr/lib/vamp/ircambasicpitch.cat"
+install -Dm644 /build/sources/nmp.tflite "$pkgdir/usr/share/vamp-plugin-basic-pitch/models/nmp.tflite"
+l="$pkgdir/usr/share/licenses/vamp-plugin-basic-pitch"
+mkdir -p "$l"
+cp "$c"/Resources/licenses/* "$l/"
+test -f "$l/ThirdPartyNotices.txt" && test -f "$l/tensorflow.txt" && test -f "$l/xnnpack.txt"
+chmod 644 "$l"/*
+d="$pkgdir/usr/share/doc/vamp-plugin-basic-pitch"
+install -Dm644 README.md "$d/README.md"
+install -Dm644 resource/About.txt "$d/About.txt"
+install -Dm644 resource/ChangeLog.txt "$d/ChangeLog.txt"
+install -Dm644 docs/basicpitch-manual.md "$d/basicpitch-manual.md"
+install -Dm644 "$pkgfiles/org.fenriros.vamp.basicpitch.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.vamp.basicpitch.metainfo.xml"
+'''

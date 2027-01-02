@@ -1,0 +1,23 @@
+# dktest: what sonic-lineup must do on an installed system (docs/dktest.md). Run with `dktest sonic-lineup`.
+# The window needs a display; the program, its plugin checker and its own Vamp plugins are tested without one.
+
+[[test]]
+name = "starts and knows its version"
+run = "sonic-lineup --version 2>&1"
+expect = "1.1"
+
+[[test]]
+name = "the plugin checker loads its pYIN"
+# the helper Sonic Lineup runs on each plugin library before loading it into the window's process
+run = "echo /usr/lib/sonic-lineup/pyin.so | /usr/lib/sonic-lineup/vamp-plugin-load-checker vampGetPluginDescriptor"
+expect = "SUCCESS|/usr/lib/sonic-lineup/pyin.so|"
+
+[[test]]
+name = "its pYIN hears 220 Hz"
+# its plugins are found through VAMP_PATH, as the app sets it; a sung note made with ffmpeg (cf. vamp-plugin-pyin)
+run = '''
+ffmpeg -v error -f lavfi -i 'sine=frequency=220:duration=1,volume=4,vibrato=f=5:d=0.05' a.wav
+VAMP_PATH=/usr/lib/sonic-lineup vamp-simple-host pyin:pyin:notes a.wav 2>/dev/null | awk -F': ' '{ printf "%.0f\n", $2 }'
+'''
+expect = "220"
+needs = ["vamp-plugin-sdk", "ffmpeg", "gawk"]

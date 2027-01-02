@@ -1,0 +1,14 @@
+# dktest: what vamp-plugin-whisper must do on an installed system (docs/dktest.md). Run with `dktest vamp-plugin-whisper`.
+# The speech is made with espeak-ng; the plugin runs with its default model (whisper.cpp-model-base-q5-1) on the CPU.
+
+[[test]]
+name = "transcribes a spoken sentence"
+# the "token" output: one line per phrase (the default split mode), "time, duration: text"; the words are checked,
+# not the exact spelling and punctuation
+run = '''
+espeak-ng -w s.wav "Hello world. The weather is nice today."
+vamp-simple-host ircamwhisper:whisper:token s.wav 2>/dev/null | tr 'A-Z' 'a-z' > out.txt
+grep -q 'hello' out.txt && grep -q 'weather' out.txt && echo ok || cat out.txt
+'''
+expect = "ok"
+needs = ["vamp-plugin-sdk", "espeak-ng"]

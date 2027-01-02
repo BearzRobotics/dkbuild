@@ -1,0 +1,87 @@
+# cf. NOTES.md
+name = "vamp-plugin-whisper"
+version = "5.1.0"
+release = 1
+summary = "IRCAM's Whisper Vamp plugin: speech to text, as time-aligned markers of phrases, words or tokens"
+license = "MIT AND BSD-3-Clause AND ISC"
+homepage = "https://github.com/Ircam-Partiels/whisper-vamp-plugin"
+hostdeps = ["cmake", "ninja", "pkgconf"]
+builddeps = ["whisper.cpp-devel"]
+# the default model (the first the plugin lists); the other four are packages of their own (cf. NOTES.md)
+rundeps = ["whisper.cpp-model-base-q5-1"]
+# the upstream test downloads a prebuilt vamp-plugin-tester (glibc); test.toml runs the plugin instead
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/Ircam-Partiels/whisper-vamp-plugin/archive/refs/tags/5.1.0.tar.gz", sha256 = "033f2f7bcaafc224f2769a8d7ed101e48fcb31a033c6cf349e7145def9a2267d" },
+    # submodules at the commits the tag records: ircam-vamp-extension (IVE, MIT) and vamp-plugin-packager (the CMake
+    # functions that make the plugin target, MIT). whisper.cpp is the third; the tree's whisper.cpp 1.9.6 is used.
+    { url = "https://github.com/Ircam-Partiels/ircam-vamp-extension/archive/7c6b44bd0bbe3ade708c0ea10c714e056e80b33f.tar.gz", sha256 = "fa3c061201d63b2ddbd8127cadebf1283ad02f2dc47cdd03b5fc09273ba50dba" },
+    { url = "https://github.com/Ircam-Partiels/vamp-plugin-packager/archive/64e43e400cb02ba12c431137709f38041b340556.tar.gz", sha256 = "8a237364ca13ea6158ff6e4c86a2dbc24cd797043d946d1b741e31c3f1b903e1" },
+    # IVE compiles the plugin side of the Vamp SDK from a source tree (VAMP_SDK_PATH; otherwise it clones commit
+    # d7ceb7d1): the 2.10 release, the tree's vamp-plugin-sdk source, whose plugin sources and headers are the same
+    # as d7ceb7d1's (cf. NOTES.md)
+    { url = "https://github.com/vamp-plugins/vamp-plugin-sdk/archive/refs/tags/vamp-plugin-sdk-v2.10.tar.gz", sha256 = "b552bc91817294c7f90ea07d70938642ebf15d5e3bafc81cf7d55efab9995399" },
+]
+
+setup = '''
+rmdir ircam-vamp-extension vamp-plugin-packager whisper.cpp
+ln -s ../ircam-vamp-extension-7c6b44bd0bbe3ade708c0ea10c714e056e80b33f ircam-vamp-extension
+ln -s ../vamp-plugin-packager-64e43e400cb02ba12c431137709f38041b340556 vamp-plugin-packager
+ln -s ../vamp-plugin-sdk-vamp-plugin-sdk-v2.10 vamp-plugin-sdk
+test -f ircam-vamp-extension/Source/IvePluginAdapter.cpp && test -f vamp-plugin-packager/vamp-plugin-packager.cmake
+test -f vamp-plugin-sdk/src/vamp-sdk/PluginAdapter.cpp
+
+# whisper.cpp: the tree's shared libwhisper (pkg-config whisper) instead of the submodule built into the plugin.
+# The submodule is 5eaee0cc, the commit just before whisper.cpp's v1.9.6 tag, which the tree packages; the system's
+# library also brings ggml's run-time CPU variants and its Vulkan and BLAS backends, where the submodule would be
+# built for one CPU level. The ggml settings above that line only apply to the submodule and stay unused.
+sed -i 's|^add_subdirectory(whisper.cpp EXCLUDE_FROM_ALL)$|find_package(PkgConfig REQUIRED)\npkg_check_modules(WHISPER REQUIRED IMPORTED_TARGET whisper)|' CMakeLists.txt
+sed -i 's|^target_link_libraries(wvp PRIVATE whisper)$|target_link_libraries(wvp PRIVATE PkgConfig::WHISPER)|' CMakeLists.txt
+# the bundle's licence folder copies whisper.cpp/LICENSE from the submodule, which is not there; the package
+# installs its licences itself
+sed -i '/whisper\.cpp\/LICENSE/d' CMakeLists.txt
+# The models: CMake would download the five ggml models named in resource/models.txt while configuring, to copy
+# them into the bundle. They are packages of their own (whisper.cpp-model-*), so nothing is downloaded.
+sed -i 's|^file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/resource/models.txt" WVP_MODEL_CAPACITIES)$|set(WVP_MODEL_CAPACITIES "")|' CMakeLists.txt
+grep -q '^pkg_check_modules(WHISPER REQUIRED IMPORTED_TARGET whisper)$' CMakeLists.txt
+grep -q '^target_link_libraries(wvp PRIVATE PkgConfig::WHISPER)$' CMakeLists.txt
+test -z "$(grep 'whisper\.cpp/LICENSE\|^add_subdirectory(whisper\.cpp' CMakeLists.txt)"
+grep -q '^set(WVP_MODEL_CAPACITIES "")$' CMakeLists.txt
+# The plugin looks for its models in Resources/models of its Vamp bundle, found from the library's own path
+# (dladdr, two directories up). Vamp hosts other than Partiels only load plugins lying directly in a Vamp
+# directory, not bundles, so the library is installed as /usr/lib/vamp/ircamwhisper.so and the models' folder
+# is the one the whisper.cpp-model-* packages install into.
+sed -i 's|getContentsDir() / "Resources" / "models"|std::filesystem::path("/usr/share/whisper.cpp/models")|' source/wvp.cpp
+grep -q 'auto const modelsDir = std::filesystem::path("/usr/share/whisper.cpp/models");' source/wvp.cpp
+
+# WVP_TESTER_ENABLE: the test downloads a prebuilt vamp-plugin-tester while configuring. WVP_ENABLE_DEBUG: a debug
+# scheme that starts Partiels from the build tree.
+%cmake \
+    -DVAMP_SDK_PATH="$PWD/vamp-plugin-sdk" \
+    -DWVP_TESTER_ENABLE=OFF \
+    -DWVP_ENABLE_DEBUG=OFF \
+    -DWVP_USE_SCCACHE=OFF
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+# the plugin's Vamp bundle in the build tree: ircamwhisper.vamp/Contents/x86_64-linux/ircamwhisper.so
+so=$(find build -path '*/ircamwhisper.vamp/Contents/x86_64-linux/ircamwhisper.so')
+test "$(echo "$so" | wc -l)" -eq 1 && test -f "$so"
+install -Dm755 "$so" "$pkgdir/usr/lib/vamp/ircamwhisper.so"
+install -Dm644 resource/ircamwhisper.cat "$pkgdir/usr/lib/vamp/ircamwhisper.cat"
+l="$pkgdir/usr/share/licenses/vamp-plugin-whisper"
+install -Dm644 LICENSE "$l/LICENSE"
+# the notices of everything inside: whisper.cpp and ggml, the Vamp SDK, IVE, JUCE's interpolator (ISC), the models
+install -Dm644 resource/ThirdPartyNotices.txt "$l/ThirdPartyNotices.txt"
+install -Dm644 ircam-vamp-extension/LICENSE "$l/LICENSE.ircam-vamp-extension"
+install -Dm644 vamp-plugin-sdk/COPYING "$l/COPYING.vamp-plugin-sdk"
+d="$pkgdir/usr/share/doc/vamp-plugin-whisper"
+install -Dm644 README.md "$d/README.md"
+install -Dm644 resource/About.txt "$d/About.txt"
+install -Dm644 resource/ChangeLog.txt "$d/ChangeLog.txt"
+install -Dm644 docs/whisper-manual.md "$d/whisper-manual.md"
+install -Dm644 "$pkgfiles/org.fenriros.vamp.whisper.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.vamp.whisper.metainfo.xml"
+'''

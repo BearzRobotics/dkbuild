@@ -1,0 +1,15 @@
+# dktest: what vamp-plugin-basic-pitch must do on an installed system (docs/dktest.md). Run with
+# `dktest vamp-plugin-basic-pitch`. The input is made with ffmpeg: A4 for one second, a tone with eight decaying
+# harmonics (a note, as an instrument plays it).
+
+[[test]]
+name = "transcribes an A4"
+# the "pitch" output (the lowest voice): "time, duration: Hz" per note; the first note's pitch, as a range
+run = '''
+h() { s=""; for k in 1 2 3 4 5 6 7 8; do s="$s+sin(2*PI*$k*$1*t)/$k*exp(-2*t)"; done; echo "0.3*($s)"; }
+ffmpeg -v error -f lavfi -i "aevalsrc='$(h 440)':d=1:s=22050" a4.wav
+vamp-simple-host ircambasicpitch:basicpitch:pitch a4.wav 2>/dev/null | grep ':' | head -n 1 |
+    awk -F': ' '{ print ($2 > 430 && $2 < 450) ? "ok" : $0 }'
+'''
+expect = "ok"
+needs = ["vamp-plugin-sdk", "ffmpeg", "gawk"]
