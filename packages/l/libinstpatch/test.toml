@@ -1,0 +1,26 @@
+# dktest: what libinstpatch must do on an installed system (docs/dktest.md). Run with `dktest libinstpatch`.
+
+[[test]]
+name = "identifies a WAV file as an audio sample"
+# ipatch_file_identify_name() asks every file type; a WAV file is read through libsndfile (IpatchSndFile)
+run = '''
+ffmpeg -v error -f lavfi -i sine=frequency=220:duration=1 a.wav
+cat > id.c <<'END'
+#include <stdio.h>
+#include <libinstpatch/libinstpatch.h>
+
+int main(void)
+{
+    GError *err = NULL;
+    GType t;
+    ipatch_init();
+    t = ipatch_file_identify_name("a.wav", &err);
+    puts(t ? g_type_name(t) : "unknown");
+    return 0;
+}
+END
+clang -o id id.c $(pkg-config --cflags --libs libinstpatch-1.0)
+./id
+'''
+expect = "IpatchSndFile"
+needs = ["llvm-clang", "libinstpatch-devel", "pkgconf", "ffmpeg"]

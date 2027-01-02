@@ -1,0 +1,41 @@
+# cf. NOTES.md
+name = "drumlabooh-kits"
+version = "8.0.0"
+release = 1
+summary = "Public-domain drum kits for Drumlabooh: acoustic jazz kit, tabla, Tamil percussion and synthesized kits"
+license = "CC0-1.0 AND LicenseRef-Public-Domain"
+homepage = "https://github.com/psemiletov/drum_sklad"
+options = ["!check", "!strip"]
+
+source = [
+    # the drum_sklad 8.0.0 tag archive (227 MB, 38 kits, about 300 MB unpacked); only the kits whose samples are
+    # clearly public domain or CC0 are installed (cf. NOTES.md)
+    { url = "https://github.com/psemiletov/drum_sklad/archive/refs/tags/8.0.0.tar.gz", sha256 = "42a92b2b2914b3d36940a6545dce44a23bcba67d0be7645885153fd04b083c6d" },
+]
+
+install = '''
+# Installed kits and why (cf. NOTES.md): Jazzkit (freesound CC0 packs), Tabla (freesound CC0), Tamil and
+# TamilMultiLayered (freesound public domain), Wooden (the author's, freesound public domain samples), Avangard
+# (the author's, synthesized), OM Kit and RITM (the author's, Drumlabooh's own synthesis).
+dest="$pkgdir/usr/share/drumlabooh-kits"
+mkdir -p "$dest"
+for k in Avangard Jazzkit "OM Kit" RITM Tabla Tamil TamilMultiLayered Wooden; do
+    test -d "$k"
+    cp -R "$k" "$dest/"
+done
+grep -q 'Creative Commons 0' Jazzkit/info.txt
+grep -q 'Creative Commons 0' Tabla/info.txt
+grep -q 'Public domain' Tamil/info.txt
+find "$dest" -type d -exec chmod 755 {} +
+find "$dest" -type f -exec chmod 644 {} +
+test "$(find "$dest" -mindepth 1 -maxdepth 1 -type d | wc -l)" = 8
+# the docs are the synthesis ("formula") presets' descriptions, by the author
+mkdir -p "$pkgdir/usr/share/doc/$name"
+cp -R docs "$pkgdir/usr/share/doc/$name/"
+install -Dm644 README.md "$pkgdir/usr/share/doc/$name/README.md"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$name/LICENSE"
+install -Dm644 Jazzkit/bass/freesound_readme.txt "$pkgdir/usr/share/licenses/$name/Jazzkit-bass-freesound_readme.txt"
+install -Dm644 Jazzkit/cymbals/freesound_readme.txt "$pkgdir/usr/share/licenses/$name/Jazzkit-cymbals-freesound_readme.txt"
+install -Dm644 "$pkgfiles/org.fenriros.plugins.DrumlaboohKits.metainfo.xml" \
+    "$pkgdir/usr/share/metainfo/org.fenriros.plugins.DrumlaboohKits.metainfo.xml"
+'''

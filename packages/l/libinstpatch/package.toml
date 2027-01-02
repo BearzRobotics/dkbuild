@@ -1,0 +1,41 @@
+# cf. NOTES.md
+name = "libinstpatch"
+version = "1.1.8"
+release = 1
+summary = "Instrument file library: SoundFont 2, DLS, GigaSampler and SLI files as GObject trees"
+license = "LGPL-2.1-only"
+homepage = "https://github.com/swami/libinstpatch"
+# glib (glib-genmarshal, glib-mkenums) makes marshals.c and the enum files; gobject-introspection: Ipatch-1.1.gir
+# and its typelib
+hostdeps = ["cmake", "ninja", "pkgconf", "glib", "gobject-introspection"]
+builddeps = ["glib-devel", "libsndfile-devel", "gobject-introspection-devel"]
+
+source = [
+    { url = "https://github.com/swami/libinstpatch/archive/refs/tags/v1.1.8.tar.gz", sha256 = "7edb57f29b475711ac2c0046262d5df0e4c2b9ddbc1b448605a2bb16c94b303d" },
+]
+
+# CMake builds one kind of library per tree: build-static holds libinstpatch-1.0.a (no introspection there: it
+# needs the shared library), build the shared library with the GObject introspection data.
+setup = '''
+cmake -S . -B build-static -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib \
+    -DBUILD_SHARED_LIBS=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DINTROSPECTION_ENABLED=OFF
+%cmake \
+    -DBUILD_SHARED_LIBS=ON \
+    -DINTROSPECTION_ENABLED=ON
+'''
+build = '''
+cmake --build build-static -j$jobs
+%cmake_build
+'''
+install = '''
+%cmake_install
+install -Dm644 build-static/libinstpatch/libinstpatch-1.0.a "$pkgdir/usr/lib/libinstpatch-1.0.a"
+test -f "$pkgdir/usr/lib/libinstpatch-1.0.so.2.2.2"
+test -f "$pkgdir/usr/lib/pkgconfig/libinstpatch-1.0.pc"
+test -f "$pkgdir/usr/include/libinstpatch-2/libinstpatch/libinstpatch.h"
+test -n "$(find "$pkgdir/usr" -name 'Ipatch-1.1.typelib')"
+test -n "$(find "$pkgdir/usr" -name 'Ipatch-1.1.gir')"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/$name/COPYING"
+install -Dm644 README.md "$pkgdir/usr/share/doc/$name/README.md"
+install -Dm644 ChangeLog "$pkgdir/usr/share/doc/$name/ChangeLog"
+'''

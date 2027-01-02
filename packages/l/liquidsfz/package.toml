@@ -1,0 +1,57 @@
+# cf. NOTES.md
+name = "liquidsfz"
+version = "0.4.2"
+release = 1
+summary = "SFZ and Hydrogen drum kit sampler: a library, an LV2 instrument and a JACK command-line player"
+license = "MPL-2.0 AND MIT AND ISC AND Bitstream-Vera"
+homepage = "https://github.com/swesterfeld/liquidsfz"
+hostdeps = ["pkgconf"]
+# pipewire-devel: PipeWire's jack.pc and libjack for the liquidsfz program; libglvnd-devel: gl.pc for the plugin's GUI
+builddeps = ["libsndfile-devel", "lv2", "libglvnd-devel", "libx11-devel", "libxext-devel", "libxrandr-devel",
+             "libxcursor-devel", "pipewire-devel", "readline-devel"]
+# zenity: the plugin GUI's "Load" button runs kdialog, zenity or yad as its file chooser (none: no file dialog)
+rundeps = ["zenity"]
+patches = ["jack-default-output.patch"]
+
+source = [
+    # the release's own archive (configure is generated in it)
+    { url = "https://github.com/swesterfeld/liquidsfz/releases/download/0.4.2/liquidsfz-0.4.2.tar.bz2", sha256 = "fd93c122e3f92c83e82cd76050416d4e77c7bab3a91c84315bc249618d3d6e6e" },
+]
+
+setup = '''
+# the JACK program connects its outputs to the default output (patches/jack-default-output.patch, cf. NOTES.md)
+grep -q 'JackPortIsPhysical | JackPortIsInput' src/liquidsfz.cc
+# libc++ does not bring in <cstdlib> through <string>/<vector>: argparser.cc calls atoi and atof without it
+# ("use of undeclared identifier 'atoi'", checked with clang++ -fsyntax-only)
+sed -i 's|^#include "argparser.hh"$|&\n#include <cstdlib>|' lib/argparser.cc
+grep -q '^#include <cstdlib>$' lib/argparser.cc
+# configure.ac has AC_DISABLE_SHARED (upstream ships a static library for its plugin and binaries): both are built
+# here. With the static one enabled, the LV2 plugin links libliquidsfz.a (pic-only), so it needs no libliquidsfz.so.
+%configure \
+    --enable-shared \
+    --enable-static \
+    --with-jack \
+    --with-lv2
+'''
+build = '''
+%make
+'''
+check = '''
+%make check
+'''
+install = '''
+%make_install
+test -x "$pkgdir/usr/bin/liquidsfz"
+test -f "$pkgdir/usr/lib/libliquidsfz.a"
+test -n "$(find "$pkgdir/usr/lib" -name 'libliquidsfz.so.*')"
+test -f "$pkgdir/usr/include/liquidsfz.hh"
+test -f "$pkgdir/usr/lib/pkgconfig/liquidsfz.pc"
+test -f "$pkgdir/usr/lib/lv2/liquidsfz.lv2/liquidsfz_lv2.so"
+test -f "$pkgdir/usr/lib/lv2/liquidsfz.lv2/manifest.ttl"
+rm -f "$pkgdir"/usr/lib/*.la
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$name/LICENSE"
+install -Dm644 README.md "$pkgdir/usr/share/doc/$name/README.md"
+install -Dm644 NEWS "$pkgdir/usr/share/doc/$name/NEWS"
+install -Dm644 "$pkgfiles/org.fenriros.plugins.liquidsfz.metainfo.xml" \
+    "$pkgdir/usr/share/metainfo/org.fenriros.plugins.liquidsfz.metainfo.xml"
+'''

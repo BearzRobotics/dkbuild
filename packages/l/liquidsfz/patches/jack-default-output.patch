@@ -1,0 +1,24 @@
+FenrirOS: the JACK program connects its outputs to the default output (the first two
+physical playback ports, jack_get_ports) at start; upstream connects nothing (cf. NOTES.md).
+
+--- a/src/liquidsfz.cc	2027-01-02 00:40:52.948490466 -0500
++++ b/src/liquidsfz.cc	2027-01-02 00:40:53.048286700 -0500
+@@ -217,6 +217,18 @@
+         fprintf (stderr, "cannot activate client");
+         exit (1);
+       }
++    // FenrirOS: connect the two outputs to the first two physical playback
++    // ports (PipeWire's JACK lists the default output's first; under jackd
++    // they are system:playback_1/2). Upstream connects nothing. A mono device
++    // gets both outputs on its one port.
++    const char **playback = jack_get_ports (client, nullptr, JACK_DEFAULT_AUDIO_TYPE, JackPortIsPhysical | JackPortIsInput);
++    if (playback && playback[0])
++      {
++        jack_connect (client, jack_port_name (audio_left), playback[0]);
++        jack_connect (client, jack_port_name (audio_right), playback[1] ? playback[1] : playback[0]);
++      }
++    if (playback)
++      jack_free (playback);
+ 
+     string history_file = path_join (liquidsfz_user_data_dir(), "history");
+     read_history (history_file.c_str());

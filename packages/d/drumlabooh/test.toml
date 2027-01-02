@@ -1,0 +1,28 @@
+# dktest: what drumlabooh must do on an installed system (docs/dktest.md). Run with `dktest drumlabooh`.
+# Drumlabooh is LV2 and VST3 instruments (no program). Carla's plugin scanner loads each plugin without a display,
+# runs it a little and prints what it found.
+
+[[test]]
+name = "the LV2 bundles declare the stereo and the multi-channel plugin"
+run = '''
+mkdir lv2 && ln -s /usr/lib/lv2/drumlabooh.lv2 /usr/lib/lv2/drumlabooh-multi.lv2 lv2/
+LV2_PATH="$PWD/lv2" lv2ls
+'''
+expect = """
+https://github.com/psemiletov/drumlabooh
+https://github.com/psemiletov/drumlabooh-multi"""
+needs = ["lilv"]
+
+[[test]]
+name = "the LV2 plugin loads and runs"
+run = "/usr/lib/carla/carla-discovery-native lv2 /usr/lib/lv2/drumlabooh.lv2 | grep -e '::name::' -e '::error::'"
+expect = "carla-discovery::name::drumlabooh"
+needs = ["carla"]
+timeout = 120
+
+[[test]]
+name = "the VST3 plugin loads and runs"
+run = "/usr/lib/carla/carla-discovery-native vst3 /usr/lib/vst3/drumlabooh.vst3 | grep -e '::name::' -e '::error::'"
+expect = "carla-discovery::name::drumlabooh"
+needs = ["carla"]
+timeout = 120

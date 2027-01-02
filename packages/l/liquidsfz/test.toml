@@ -1,0 +1,52 @@
+# dktest: what liquidsfz must do on an installed system (docs/dktest.md). Run with `dktest liquidsfz`.
+# The liquidsfz program plays only through JACK (no file output), so a small program renders a note through the
+# library, and lilv reads the LV2 plugin's bundle.
+
+[[test]]
+name = "the library plays a note of an SFZ instrument"
+# the instrument's one sample is a 1 s 220 Hz sine from ffmpeg; silence would sum to 0
+run = '''
+ffmpeg -v error -f lavfi -i sine=frequency=220:duration=1 s.wav
+printf '<region> sample=s.wav\n' > s.sfz
+cat > play.cc <<'END'
+#include <liquidsfz.hh>
+#include <cmath>
+#include <cstdio>
+
+int main()
+{
+    LiquidSFZ::Synth synth;
+    synth.set_sample_rate(44100);
+    if (!synth.load("s.sfz"))
+        return 1;
+    synth.add_event_note_on(0, 0, 60, 100);
+    float l[512], r[512];
+    float *out[2] = { l, r };
+    double sum = 0;
+    for (int b = 0; b < 40; b++) {
+        synth.process(out, 512);
+        for (int i = 0; i < 512; i++)
+            sum += std::fabs(l[i]) + std::fabs(r[i]);
+    }
+    std::puts(sum > 100 ? "sound" : "silence");
+    return 0;
+}
+END
+clang++ -std=c++17 -o play play.cc $(pkg-config --cflags --libs liquidsfz)
+./play
+'''
+expect = "sound"
+needs = ["llvm-clang", "liquidsfz-devel", "pkgconf", "ffmpeg"]
+
+[[test]]
+name = "lilv finds the LV2 plugin"
+run = '''
+lv2info http://spectmorph.org/plugins/liquidsfz | grep -m1 -E '^ *Name:' | tr -s ' \t' ' '
+'''
+expect = " Name: liquidsfz"
+needs = ["lilv"]
+
+[[test]]
+name = "prints its version"
+run = "liquidsfz --version"
+matches = "^liquidsfz [0-9]"

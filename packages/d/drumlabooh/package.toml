@@ -1,0 +1,57 @@
+# cf. NOTES.md
+name = "drumlabooh"
+version = "15.0.0"
+release = 1
+summary = "Drum sampler for Hydrogen, SFZ and Drumlabooh kits, as LV2 and VST3 plugins (stereo and 36-channel)"
+license = "GPL-3.0-only AND AGPL-3.0-only AND MIT AND BSD-3-Clause AND ISC"
+homepage = "https://psemiletov.github.io/drumlabooh/"
+hostdeps = ["cmake", "ninja", "pkgconf"]
+# openmp-devel: kits.cpp loads a kit's samples with `#pragma omp parallel for` (upstream's find_package(OpenMP))
+builddeps = ["alsa-lib-devel", "fontconfig-devel", "freetype-devel", "libx11-devel", "libxcomposite-devel",
+             "libxcursor-devel", "libxext-devel", "libxinerama-devel", "libxrandr-devel", "libxrender-devel",
+             "linux-headers", "openmp-devel"]
+# libx11 ... libxrandr: JUCE opens them with dlopen (juce_XSymbols_linux.h / juce_linux_X11_Symbols.h)
+rundeps = ["libx11", "libxext", "libxcursor", "libxinerama", "libxrender", "libxrandr"]
+# no test suite upstream; a JUCE plugin compiled once per format
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/psemiletov/drumlabooh/archive/refs/tags/15.0.0.tar.gz", sha256 = "3bf63805a7264bb9b563f83a20087f10f7559a8ebddbccfa0439cff153607714" },
+    # JUCE 9.0.7: the tag archive upstream's CMakeLists.txt fetches on Linux (JUCETAG 9.0.7)
+    { url = "https://github.com/juce-framework/JUCE/archive/refs/tags/9.0.7.tar.gz", sha256 = "3c05d36036cd218d4102183e202175a73560b97b083ae3b31a39e02ea012d4d9" },
+]
+
+# FETCHCONTENT_SOURCE_DIR_JUCE: the JUCE source above instead of upstream's download at configure time.
+# INSTALLKITS=OFF: upstream would also download drum_sklad (the kits, ~230 MB) and install it in
+# /usr/share/drumlabooh-kits; that is the separate package drumlabooh-kits (cf. NOTES.md).
+# MULTI (the 36-channel drumlabooh-multi) is on by upstream's default.
+setup = '''
+test -f ../JUCE-9.0.7/CMakeLists.txt
+%cmake \
+    -DFETCHCONTENT_FULLY_DISCONNECTED=ON \
+    -DFETCHCONTENT_SOURCE_DIR_JUCE="$PWD/../JUCE-9.0.7" \
+    -DINSTALLKITS=OFF \
+    -DMULTI=ON \
+    -DLOCALINSTALL=OFF \
+    -DJUCE_COPY_PLUGIN_AFTER_BUILD=OFF
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+%cmake_install
+for p in drumlabooh drumlabooh-multi; do
+    test -f "$pkgdir/usr/lib/lv2/$p.lv2/manifest.ttl"
+    test -d "$pkgdir/usr/lib/vst3/$p.vst3"
+done
+test ! -e "$pkgdir/usr/share/drumlabooh-kits"
+install -Dm644 "$pkgfiles/org.fenriros.plugins.Drumlabooh.metainfo.xml" \
+    "$pkgdir/usr/share/metainfo/org.fenriros.plugins.Drumlabooh.metainfo.xml"
+install -Dm644 README.md "$pkgdir/usr/share/doc/$name/README.md"
+install -Dm644 NEWS "$pkgdir/usr/share/doc/$name/NEWS"
+l="$pkgdir/usr/share/licenses/$name"
+install -Dm644 LICENSE "$l/LICENSE"
+install -Dm644 Source/resampler-license.txt "$l/resampler-license.txt"
+install -Dm644 ../JUCE-9.0.7/LICENSE.md "$l/JUCE-LICENSE.md"
+install -Dm644 ../JUCE-9.0.7/modules/juce_audio_processors_headless/format_types/VST3_SDK/LICENSE.txt "$l/VST3_SDK-LICENSE.txt"
+'''

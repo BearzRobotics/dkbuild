@@ -1,0 +1,102 @@
+# cf. NOTES.md
+name = "polyphone"
+version = "2.8.0"
+release = 1
+summary = "SoundFont editor (sf2, sf3, sfz, dls) and its soundfont player plugin (LV2, VST3, CLAP)"
+license = "GPL-3.0-or-later AND BSD-3-Clause AND AGPL-3.0-only AND MIT AND ISC"
+homepage = "https://www.polyphone.io"
+# qt6-qttools: lrelease for the translations; python: packaging/linux/mime_icons.py (the file-type icons)
+hostdeps = ["cmake", "ninja", "pkgconf", "qt6-qttools", "python"]
+# rtaudio/rtmidi: the system's (upstream's Linux default, POLYPHONE_LOCAL_RTAUDIO/RTMIDI off); pipewire-devel:
+# PipeWire's jack.pc and libjack. freetype ... libxrender: JUCE, for the plugin
+builddeps = ["qt6-qtbase-devel", "qt6-qtsvg-devel", "qt6-qttools-devel", "alsa-lib-devel", "pipewire-devel",
+             "zlib-ng-compat-devel", "libogg-devel", "libvorbis-devel", "libsndfile-devel", "openssl-devel",
+             "rtaudio-devel", "rtmidi-devel", "fontconfig-devel", "freetype-devel", "libx11-devel",
+             "libxcomposite-devel", "libxcursor-devel", "libxext-devel", "libxinerama-devel", "libxrandr-devel",
+             "libxrender-devel", "linux-headers"]
+# libx11 ... libxrandr: JUCE (the plugin) opens them with dlopen (juce_XSymbols_linux.h / juce_linux_X11_Symbols.h)
+rundeps = ["hicolor-icon-theme", "libx11", "libxext", "libxcursor", "libxinerama", "libxrender", "libxrandr"]
+# the synth core's tests (tests/synth_core) need soundfonts that are not in the source (cf. NOTES.md)
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/davy7125/polyphone/archive/refs/tags/2.8.0.tar.gz", sha256 = "0d1d4c340ce15927229d37de6463cbb1da3c729eead95d98b361d027174838f6" },
+    # the plugin's JUCE and clap-juce-extensions, at what sources/plugin/CMakeLists.txt fetches (JUCE tag 9.0.4,
+    # clap-juce-extensions 6bde1083), and that commit's submodules clap-libs/clap and clap-libs/clap-helpers
+    { url = "https://github.com/juce-framework/JUCE/archive/refs/tags/9.0.4.tar.gz", sha256 = "e2bee25d5c776118aea550ad168a3dc9520c0669a79bd9f5a72b9f404ee1c40a" },
+    { url = "https://github.com/free-audio/clap-juce-extensions/archive/6bde108329ff9fc24404b79b8b397261a75cf6a8.tar.gz", sha256 = "23e4594ecb5f76b1b121d2746c0e68e9e484134e495d8e0a894f8f5a0a9c54ae" },
+    { url = "https://github.com/free-audio/clap/archive/29ffcc273be7c7c651f6c9953b99e69700e2387a.tar.gz", sha256 = "f8c9aaf318b00e989111630b4cf1118b235bec2059904c3cd1806e71b8e37ff0" },
+    { url = "https://github.com/free-audio/clap-helpers/archive/a61bcdf0ecc2c8db1e80bfe8bf9cb7e8d9fd2bbc.tar.gz", sha256 = "48d24c9ad5e22b36040c500198a979aa25d2d7005d76f98a9edbbee0b86a102d" },
+]
+
+setup = '''
+# the tag's sources/version.txt still says "2.7.1-BETA": upstream's release workflow writes the tag into it with
+# packaging/set_version.py before building. Written here the same way (the script itself also stamps today's date
+# into the metainfo file, so it is not run); without it the program calls itself 2.7.1 BETA.
+printf '2.8.0\n' > sources/version.txt
+grep -qx '2.8.0' sources/version.txt
+# the metainfo's release list stops at 2.7.3; set_version.py would add 2.8 with the build date: the release date
+f=packaging/io.polyphone.polyphone.metainfo.xml
+sed -i 's|^   <release type="stable" version="2.7.3" date="2026-11-24" />$|   <release type="stable" version="2.8" date="2027-01-01" />\n&|' "$f"
+grep -q '<release type="stable" version="2.8" date="2027-01-01" />' "$f"
+
+# clap-juce-extensions' submodules (empty directories in its archive) from their own archives
+c=../clap-juce-extensions-6bde108329ff9fc24404b79b8b397261a75cf6a8
+rm -rf "$c/clap-libs/clap" "$c/clap-libs/clap-helpers"
+cp -a ../clap-29ffcc273be7c7c651f6c9953b99e69700e2387a "$c/clap-libs/clap"
+cp -a ../clap-helpers-a61bcdf0ecc2c8db1e80bfe8bf9cb7e8d9fd2bbc "$c/clap-libs/clap-helpers"
+test -f "$c/clap-libs/clap/include/clap/clap.h" && test -f "$c/clap-libs/clap-helpers/CMakeLists.txt"
+test -f ../JUCE-9.0.4/CMakeLists.txt
+
+# The editor and the plugin (POLYPHONE_BUILD_PLUGIN, off by upstream's default) in one tree, with the local JUCE and
+# clap-juce-extensions instead of their download. POLYPHONE_OFFICIAL_BUILD stays off (upstream: "not for the package
+# of a distribution": no new-version notices).
+%cmake -S sources \
+    -DPOLYPHONE_QT_VERSION=6 \
+    -DPOLYPHONE_BUILD_EDITOR=ON \
+    -DPOLYPHONE_BUILD_PLUGIN=ON \
+    -DPOLYPHONE_JUCE_DIR="$PWD/../JUCE-9.0.4" \
+    -DPOLYPHONE_CLAP_JUCE_EXTENSIONS_DIR="$PWD/$c" \
+    -DPOLYPHONE_OFFICIAL_BUILD=OFF \
+    -DPOLYPHONE_LOCAL_RTAUDIO=OFF \
+    -DPOLYPHONE_LOCAL_RTMIDI=OFF \
+    -DFETCHCONTENT_FULLY_DISCONNECTED=ON
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+%cmake_install
+test -x "$pkgdir/usr/bin/polyphone"
+test -f "$pkgdir/usr/share/applications/io.polyphone.polyphone.desktop"
+test -f "$pkgdir/usr/share/metainfo/io.polyphone.polyphone.metainfo.xml"
+test -f "$pkgdir/usr/share/mime/packages/polyphone.xml"
+test -f "$pkgdir/usr/share/man/man1/polyphone.1"
+# the plugin: upstream has no install rule for it (its own packages ship it in a separate archive). The standalone
+# "polyphone-player" JUCE also builds is not installed: upstream does not distribute it (plugin/README.md).
+a=build/plugin/PolyphonePlugin_artefacts/Release
+test -f "$a/LV2/Polyphone.lv2/manifest.ttl"
+mkdir -p "$pkgdir/usr/lib/lv2" "$pkgdir/usr/lib/vst3" "$pkgdir/usr/lib/clap"
+cp -R "$a/LV2/Polyphone.lv2" "$pkgdir/usr/lib/lv2/"
+cp -R "$a/VST3/Polyphone.vst3" "$pkgdir/usr/lib/vst3/"
+install -Dm755 "$a/CLAP/Polyphone.clap" "$pkgdir/usr/lib/clap/Polyphone.clap"
+install -Dm644 "$pkgfiles/org.fenriros.plugins.Polyphone.metainfo.xml" \
+    "$pkgdir/usr/share/metainfo/org.fenriros.plugins.Polyphone.metainfo.xml"
+# Search words for the software centre (dkde matches desktop Keywords, dkde issue #4): upstream's do not say it is
+# about MIDI instruments or samples for a synthesizer.
+f="$pkgdir/usr/share/applications/io.polyphone.polyphone.desktop"
+if grep -q '^Keywords=' "$f"; then
+    sed -i -e '/^Keywords=/s/[^;]$/&;/' -e '/^Keywords=/s/$/midi;samples;synthesizer;music;sound font;/' "$f"
+else
+    sed -i '/^\[Desktop Entry\]$/a Keywords=midi;samples;synthesizer;music;sound font;' "$f"
+fi
+grep -q '^Keywords=.*midi;samples;synthesizer;music;sound font;' "$f"
+l="$pkgdir/usr/share/licenses/$name"
+install -Dm644 LICENSE.txt "$l/LICENSE.txt"
+install -Dm644 ../JUCE-9.0.4/LICENSE.md "$l/JUCE-LICENSE.md"
+install -Dm644 ../JUCE-9.0.4/modules/juce_audio_processors_headless/format_types/VST3_SDK/LICENSE.txt "$l/VST3_SDK-LICENSE.txt"
+c=../clap-juce-extensions-6bde108329ff9fc24404b79b8b397261a75cf6a8
+install -Dm644 "$c/LICENSE.md" "$l/clap-juce-extensions-LICENSE.md"
+install -Dm644 "$c/clap-libs/clap/LICENSE" "$l/clap-LICENSE"
+install -Dm644 "$c/clap-libs/clap-helpers/LICENSE" "$l/clap-helpers-LICENSE"
+'''

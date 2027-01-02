@@ -1,0 +1,23 @@
+# dktest: what drumlabooh-kits must do on an installed system (docs/dktest.md). Run with `dktest drumlabooh-kits`.
+# Drumlabooh itself is a plugin with no program that loads a kit without a host, so the test checks that the kits are
+# where it looks (/usr/share/drumlabooh-kits) and that every sample a kit file names decodes.
+
+[[test]]
+name = "the Jazzkit's samples decode"
+run = '''
+cd /usr/share/drumlabooh-kits/Jazzkit
+n=0
+for f in $(sed -n 's/^[^=]*=//p' drumkit.txt | tr ',' '\n'); do
+    test -n "$f" || continue
+    ffmpeg -v error -i "$f" -f null - || echo "bad: $f"
+    n=$((n + 1))
+done
+test "$n" -gt 5 && echo decoded
+'''
+expect = "decoded"
+needs = ["ffmpeg"]
+
+[[test]]
+name = "eight kits are installed"
+run = "find /usr/share/drumlabooh-kits -mindepth 1 -maxdepth 1 -type d | wc -l"
+expect = "8"
