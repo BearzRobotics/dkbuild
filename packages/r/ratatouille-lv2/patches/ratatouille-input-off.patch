@@ -1,0 +1,42 @@
+FenrirOS: the standalone starts with its power switch off, and under PortAudio the default input is
+not passed to the output while the switch is off (outputs-only rule; cf. NOTES.md).
+
+--- a/Ratatouille/standalone/Ratatouille.cc
++++ b/Ratatouille/standalone/Ratatouille.cc
+@@ -92,6 +92,11 @@
+         adj_set_value(ui->widget[10]->adj, static_cast<float>(on));
+     }
+ 
++    // FenrirOS: whether the power switch is on (the PortAudio callback in main.cpp reads it)
++    bool isEngineEnabled() const {
++        return engine.bypass != 0;
++    }
++
+     inline void process(uint32_t n_samples, float* output) {
+         engine.process(n_samples, output);
+     }
+--- a/Ratatouille/standalone/main.cpp
++++ b/Ratatouille/standalone/main.cpp
+@@ -49,7 +49,11 @@
+     const float* input = ((const float**)inputBuffer)[0];
+     float* output = ((float**)outputBuffer)[0];
+ 
+-    if(output != input)
++    // FenrirOS: the input reaches the chain (and the speakers) only while the power switch is on; while it is
++    // off the output is silent instead of the dry input (see the recipe's NOTES.md).
++    if (!r->isEngineEnabled())
++        memset(output, 0, nframes*sizeof(float));
++    else if(output != input)
+         memcpy(output, input, nframes*sizeof(float));
+ 
+     r->process(nframes, output);
+@@ -112,6 +116,9 @@
+         r->initEngine(xpa.getSampleRate(), 25, 1);
+         r->enableEngine(1);
+         r->readConfig();
++        // FenrirOS: start with the power switch off, so the default input is not played through the amp to the
++        // default output until the user switches it on (readConfig restores the last session's switch too)
++        r->enableEngine(0);
+         if(!xpa.startStream()) r->quitGui();
+     }
+     #else

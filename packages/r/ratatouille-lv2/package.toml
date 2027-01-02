@@ -13,8 +13,9 @@ builddeps = ["cairo-devel", "eigen-devel", "libsndfile-devel", "libx11-devel", "
              "pipewire-devel", "portaudio-devel"]
 # no test suite upstream
 options = ["!check"]
-# the standalone's JACK path connects its output to the default output (NOTES.md, "Default audio")
-patches = ["ratatouille-jack-outputs.patch"]
+# the standalone's JACK path connects its output to the default output; it starts with its input off (the power
+# switch off, and no dry input under PortAudio while it is off) (NOTES.md, "Default audio")
+patches = ["ratatouille-jack-outputs.patch", "ratatouille-input-off.patch"]
 
 source = [
     # the release's source asset: the v0.9.12 tag with its submodules (libxputty, NeuralAmpModelerCore with its Eigen
@@ -48,8 +49,10 @@ grep -q '^// FenrirOS: <xmmintrin.h> at file scope (see the recipe)$' FFTConvolv
 # messages are printed.
 sed -i -e 's|^        stderr = fp;$|#if defined(__GLIBC__)\n&\n#endif|' -e 's|^        stderr = old;$|#if defined(__GLIBC__)\n&\n#endif|' Ratatouille/standalone/xpa.h
 test "$(grep -c '^#if defined(__GLIBC__)$' Ratatouille/standalone/xpa.h)" = 2
-# the patch took effect
+# the patches took effect
 grep -q 'JackPortIsPhysical | JackPortIsInput' Ratatouille/standalone/jack.cc
+grep -q '^        r->enableEngine(0);$' Ratatouille/standalone/main.cpp
+grep -q '^    if (!r->isEngineEnabled())$' Ratatouille/standalone/main.cpp
 '''
 build = '''
 # SSE_CFLAGS (given on the command line, so the makefile's `+=` to it is ignored too): libxputty/Build/Makefile.base

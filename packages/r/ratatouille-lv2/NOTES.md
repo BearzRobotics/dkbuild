@@ -48,10 +48,20 @@ resource headers, which only the build makes. CLAP and VST2 were not checked pas
 
 With PortAudio (built in here), the standalone first asks PortAudio for a device named "system" (jackd's, through
 PortAudio's JACK host API), then "default" (ALSA), then "pulse". Under PipeWire there is no "system" device, so it
-opens ALSA's "default" PCM, i.e. PipeWire's default source and sink, for input and output (48 kHz, 256 frames):
-upstream's behaviour, not changed. It therefore does use the system's default input and output out of the box; an amp
-simulator needs its input, but note that a laptop microphone with speakers will feed back. **Maintainer's decision**
-whether to keep it (the x42 decision "outputs only" was about JACK auto-connection).
+opens ALSA's "default" PCM, i.e. PipeWire's default source and sink, for input and output (48 kHz, 256 frames).
+Upstream then switches its engine on and copies the input into the chain, so the default capture (a laptop
+microphone) would be played through the amp to the speakers at once.
+
+**Input off at start** (the outputs-only rule from the x42 decision; 2027-01-02, the maintainer):
+patches/ratatouille-input-off.patch uses upstream's own power switch (the on/off switch at the top of the window,
+LV2 port 14, engine.bypass, where 0 means off). After the engine is set up and the saved settings are read (which
+also restores the last session's switch), the standalone turns the switch off (`r->enableEngine(0)`), and the
+PortAudio callback writes silence instead of the dry input while the switch is off (upstream passed the dry input
+through when off). So it opens the default output, plays nothing, and the input reaches the chain only when the
+user switches the power on. The PortAudio stream still opens the input device (opening it with no input channels
+would leave no way to turn it on); it is just not used while the switch is off. A small accessor,
+`isEngineEnabled()`, is added to the standalone's Ratatouille class for the callback. The setup step checks both
+changes. Syntax-checked, not tested on a running system.
 
 Under jackd (PortAudio finds "system"), it runs as a JACK client instead, which upstream leaves unconnected.
 patches/ratatouille-jack-outputs.patch connects its mono output `out_0` to the first two physical playback ports
@@ -76,4 +86,6 @@ org.audacityteam.Audacity, org.audacityteam.Audacity3 and org.zrythm.Zrythm.
 
 ## History (newest first)
 
+- 0.9.12 r1 (2027-01-02, the maintainer): ratatouille-input-off.patch, the standalone starts with its input off (no
+  release bump: not built yet). Not built.
 - 0.9.12 r1 (2027-01-01, the user: every plugin for the audio apps): written. Not built.
