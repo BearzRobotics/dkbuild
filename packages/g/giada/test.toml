@@ -1,0 +1,21 @@
+# dktest: what giada must do on an installed system (docs/dktest.md). Run with `dktest giada`.
+# Giada is an FLTK window on a sound server; a test has neither. With a configuration that logs to standard output it
+# reads the configuration, starts JUCE and the audio engine (RtAudio finds no device and no server) and stops when
+# FLTK cannot open a display. The log shows the engine got that far.
+
+[[test]]
+name = "reads its configuration and starts the audio engine without a display or sound server"
+run = '''
+mkdir -p cfg/Giada
+printf '{"log_mode":1}\n' > cfg/Giada/giada.conf
+env -u DISPLAY -u WAYLAND_DISPLAY XDG_CONFIG_HOME="$PWD/cfg" giada > log 2>&1 || true
+cat log
+'''
+contains = ["[KA] using API"]
+timeout = 60
+
+[[test]]
+name = "the program exports fl_disable_wayland, so FLTK keeps to X11 (cf. the recipe)"
+# the binary is stripped: the name is in it only as an exported (dynamic) symbol
+run = "grep -q fl_disable_wayland /usr/bin/giada && echo exported"
+expect = "exported"

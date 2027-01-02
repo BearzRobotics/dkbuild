@@ -1,0 +1,25 @@
+# dktest: what ysfx must do on an installed system (docs/dktest.md). Run with `dktest ysfx`.
+# ysfx_tool compiles a JSFX with the EEL2 compiler (x86-64 code generated at run time, the same one the plugins use)
+# and prints what it declares. The plugins are checked with Carla's scanner, which loads each one without a display.
+
+[[test]]
+name = "ysfx_tool compiles a JSFX effect"
+run = '''
+printf '%s\n' 'desc:dktest gain' 'slider1:0<-12,12,1>Gain (dB)' '@sample' 'spl0 *= 2^(slider1/6);' 'spl1 *= 2^(slider1/6);' > gain.jsfx
+ysfx_tool --no-gfx gain.jsfx | grep -e '^Name:' -e '^Sliders:' -e '^--- success ---'
+'''
+expect = "Name: dktest gain\nSliders: 1\n--- success ---"
+
+[[test]]
+name = "the VST3 effect loads and runs"
+run = "/usr/lib/carla/carla-discovery-native vst3 '/usr/lib/vst3/ysfx-s FX.vst3' | grep -e '::name::' -e '::error::'"
+expect = "carla-discovery::name::ysfx-s FX"
+needs = ["carla"]
+timeout = 120
+
+[[test]]
+name = "the CLAP effect loads and runs"
+run = "/usr/lib/carla/carla-discovery-native clap '/usr/lib/clap/ysfx-s FX.clap' | grep -e '::name::' -e '::error::'"
+expect = "carla-discovery::name::ysfx-s FX"
+needs = ["carla"]
+timeout = 120

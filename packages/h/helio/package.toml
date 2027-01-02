@@ -1,0 +1,115 @@
+# cf. NOTES.md
+name = "helio"
+version = "3.18"
+release = 1
+summary = "Helio music sequencer for MIDI composition; hosts LV2, VST3 and VST instruments"
+license = "GPL-3.0-or-later AND GPL-3.0-only AND GPL-2.0-or-later AND ISC AND MIT AND BSD-3-Clause AND Zlib AND IJG AND Libpng AND CC-BY-4.0 AND OFL-1.1"
+homepage = "https://helio.fm"
+hostdeps = ["pkgconf"]
+# alsa-lib, freetype: the Makefile's pkg-config; libglvnd: -lGL and GL/glx.h (juce_opengl); the X11 headers for
+# juce_gui_basics (the libraries themselves are opened with dlopen)
+builddeps = ["alsa-lib-devel", "freetype-devel", "libglvnd-devel", "libx11-devel", "libxcursor-devel", "libxext-devel",
+             "libxinerama-devel", "libxrandr-devel", "libxrender-devel", "linux-headers"]
+# libx11 ... libxrandr: JUCE opens them with dlopen (juce_linux_X11_Symbols.h), which the library scan cannot see.
+# pipewire-libs: PipeWire's libjack.so.0, which JUCE opens with dlopen for its JACK device type (the default device
+# type is ALSA's "default", cf. NOTES.md). hicolor-icon-theme: the icons' directories.
+rundeps = ["pipewire-libs", "hicolor-icon-theme", "libx11", "libxext", "libxcursor", "libxinerama", "libxrender",
+           "libxrandr"]
+# the unit tests are built into the GUI program (CONFIG=Tests) and run when its window opens: no display here
+options = ["!check"]
+
+source = [
+    # tag 3.18 (upstream tags its releases without a GitHub release object; a tag counts as the release). The
+    # archive has empty ThirdParty/JUCE and ThirdParty/HopscotchMap submodule folders.
+    { url = "https://github.com/helio-fm/helio-sequencer/archive/refs/tags/3.18.tar.gz", sha256 = "35804fc9ed059f05013c539eae4a36b8c16c6ecf71f23c0c996000d2bf887de5" },
+    # ThirdParty/JUCE at the commit the tag records: helio's JUCE 7.0.2 fork (cf. NOTES.md)
+    { url = "https://github.com/helio-fm/JUCE/archive/d504fdd2f8f851a682cc2602c6584887c5365426.tar.gz", sha256 = "00d2dcdc8b70f664a3cf4433cbf81d6b8e4fe691c438bb5ebfa080ee5c5b5ba5" },
+    # ThirdParty/HopscotchMap (Tessil's hopscotch-map, header-only) at the commit the tag records
+    { url = "https://github.com/Tessil/hopscotch-map/archive/d1b6779e717729b9505d0cca8102e2f30131dfe4.tar.gz", sha256 = "4f173dd51df06c2b90c06c390af10dbf392d1182e4bf67f05b492a4e7bd1e764" },
+]
+
+setup = '''
+# the submodules into the tag's empty folders
+rmdir ThirdParty/JUCE ThirdParty/HopscotchMap
+mv ../JUCE-d504fdd2f8f851a682cc2602c6584887c5365426 ThirdParty/JUCE
+mv ../hopscotch-map-d1b6779e717729b9505d0cca8102e2f30131dfe4 ThirdParty/HopscotchMap
+test -f ThirdParty/JUCE/modules/juce_core/juce_core.h
+test -f ThirdParty/HopscotchMap/include/tsl/hopscotch_map.h
+
+# Source edits (cf. NOTES.md: musl, libc++, clang). JUCE's files have CRLF line ends: the seds keep the \r.
+j=ThirdParty/JUCE/modules
+# musl has no <execinfo.h> (glibc's backtrace()): include it, and build getStackBacktrace() (used only by the crash
+# handler) with it, where the header exists; elsewhere getStackBacktrace() returns nothing, as on Android.
+f=$j/juce_core/juce_core.cpp
+sed -i 's/^ #if ! (JUCE_ANDROID || JUCE_WASM)\r$/ #if ! (JUCE_ANDROID || JUCE_WASM) \&\& __has_include(<execinfo.h>)\r/' "$f"
+grep -q '^ #if ! (JUCE_ANDROID || JUCE_WASM) && __has_include(<execinfo.h>)' "$f"
+f=$j/juce_core/system/juce_SystemStats.cpp
+sed -i 's/^   #if JUCE_ANDROID || JUCE_MINGW || JUCE_WASM\r$/   #if JUCE_ANDROID || JUCE_MINGW || JUCE_WASM || (JUCE_LINUX \&\& ! __has_include(<execinfo.h>))\r/' "$f"
+grep -q '^   #if JUCE_ANDROID || JUCE_MINGW || JUCE_WASM || (JUCE_LINUX && ! __has_include(<execinfo.h>))' "$f"
+# musl's nl_langinfo() has no glibc _NL_IDENTIFICATION_LANGUAGE/_TERRITORY: without glibc, take JUCE's own BSD path
+# (the language from LANG, no region). Helio picks its translation itself, from its settings.
+f=$j/juce_core/native/juce_linux_SystemStats.cpp
+sed -i -e '/^String SystemStats::getUserLanguage()\r$/,/^}\r$/s/^   #if JUCE_BSD\r$/   #if JUCE_BSD || ! defined (__GLIBC__)\r/' \
+    -e '/^String SystemStats::getUserRegion()\r$/,/^}\r$/s/^   #if JUCE_BSD\r$/   #if JUCE_BSD || ! defined (__GLIBC__)\r/' "$f"
+test "$(grep -c '^   #if JUCE_BSD || ! defined (__GLIBC__)' "$f")" = 2
+# AudioPluginInstance's template constructor from a channel-layout array calls an AudioProcessor constructor that
+# does not exist; nothing instantiates it, but clang 19+ rejects it in the template itself (the error was seen with
+# clang 23 -fsyntax-only on Helio's UnityBuild.cpp). Deleted, as the odin2 and helm-synth recipes do.
+f=$j/juce_audio_processors/processors/juce_AudioPluginInstance.h
+sed -i '/^    template <size_t numLayouts>\r$/{N;/AudioPluginInstance (const short channelLayoutList\[numLayouts\]\[2\]) : AudioProcessor (channelLayoutList) {}/d;}' "$f"
+test -z "$(grep 'channelLayoutList\[numLayouts\]' "$f")"
+# libc++ does not bring <type_traits> in through JUCE's other standard headers (std::alignment_of in
+# juce_AudioSampleBuffer.h): included with the others.
+f=$j/juce_core/system/juce_StandardHeader.h
+sed -i 's/^#include <typeindex>\r$/&\n#include <type_traits>\r/' "$f"
+grep -q '^#include <type_traits>' "$f"
+# The VST3 SDK uses C's <stdatomic.h> on Linux with libc++, which libc++ refuses beside <atomic> before C++23; its
+# one use, atomicAdd(), becomes the compiler's builtin (the same sequentially consistent add-and-fetch). This file
+# has LF line ends.
+f=$j/juce_audio_processors/format_types/VST3_SDK/pluginterfaces/base/funknown.cpp
+sed -i -e '/^#include <stdatomic.h>$/d' \
+    -e 's/^\treturn atomic_fetch_add (reinterpret_cast<atomic_int_least32_t\*> (&var), d) + d;$/\treturn __atomic_add_fetch (\&var, d, __ATOMIC_SEQ_CST);/' "$f"
+test -z "$(grep 'stdatomic.h>$\|atomic_int_least32_t' "$f")"
+grep -q '^	return __atomic_add_fetch (&var, d, __ATOMIC_SEQ_CST);$' "$f"
+
+# The Projucer Makefile's release configuration adds -flto to compiling and linking: our flags decide optimisation,
+# and LTO objects need a linker that reads LLVM bitcode (the build root links with mold). Removed; -O3 stays.
+f=Projects/LinuxMakefile/Makefile
+sed -i 's/ -flto//g' "$f"
+test -z "$(grep -- '-flto' "$f")"
+grep -q -- ' -O3 -fpermissive ' "$f"
+'''
+build = '''
+# JUCE's POSIX code uses struct stat64/stat64(), which musl declares only with _LARGEFILE64_SOURCE (the Makefile
+# adds $(CPPFLAGS) to every compile line). CONFIG=Release64: upstream's release build (-O3, NDEBUG; -m64). No CPU
+# flags in the Makefile (no -march/-msse): ours decide.
+export CPPFLAGS="${CPPFLAGS:+$CPPFLAGS }-D_LARGEFILE64_SOURCE"
+%make -C Projects/LinuxMakefile CONFIG=Release64 V=1 all
+'''
+install = '''
+# no install rule upstream: its deploy script (Projects/Deployment/Travis/deploy-linux.sh) lays out the .deb by hand
+install -Dm755 Projects/LinuxMakefile/build/helio "$pkgdir/usr/bin/helio"
+d=Projects/Deployment/Linux
+# The desktop file is installed under the metainfo's id (fm.helio.Workstation), so the AppStream component and the
+# catalog entry have one stable id that add-ons can name in <extends> (upstream calls it Helio.desktop; cf. NOTES.md).
+install -Dm644 "$d/Debian/x64/usr/share/applications/Helio.desktop" "$pkgdir/usr/share/applications/fm.helio.Workstation.desktop"
+install -Dm644 "$d/fm.helio.Workstation.metainfo.xml" "$pkgdir/usr/share/metainfo/fm.helio.Workstation.metainfo.xml"
+for s in 16 32 48 128 256; do
+    install -Dm644 "$d/Debian/x64/usr/share/icons/hicolor/${s}x${s}/apps/helio-workstation.png" \
+        "$pkgdir/usr/share/icons/hicolor/${s}x${s}/apps/helio-workstation.png"
+done
+# Search words for the software centre (dkde matches desktop Keywords, dkde issue #4): upstream's desktop file has
+# none. Added to a Keywords line, or a Keywords line in [Desktop Entry] when there is none.
+f="$pkgdir/usr/share/applications/fm.helio.Workstation.desktop"
+if grep -q '^Keywords=' "$f"; then
+    sed -i -e '/^Keywords=/s/[^;]$/&;/' -e '/^Keywords=/s/$/midi;sequencer;composition;composer;music;piano roll;daw;/' "$f"
+else
+    sed -i '/^\[Desktop Entry\]$/a Keywords=midi;sequencer;composition;composer;music;piano roll;daw;' "$f"
+fi
+grep -q '^Keywords=.*midi;sequencer;composition;composer;music;piano roll;daw;' "$f"
+l="$pkgdir/usr/share/licenses/helio"
+install -Dm644 LICENSE "$l/LICENSE"
+install -Dm644 ThirdParty/JUCE/LICENSE.md "$l/JUCE-LICENSE.md"
+install -Dm644 ThirdParty/JUCE/modules/juce_audio_processors/format_types/VST3_SDK/LICENSE.txt "$l/VST3_SDK-LICENSE.txt"
+install -Dm644 ThirdParty/HopscotchMap/LICENSE "$l/hopscotch-map-LICENSE"
+'''

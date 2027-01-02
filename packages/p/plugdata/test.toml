@@ -1,0 +1,29 @@
+# dktest: what plugdata must do on an installed system (docs/dktest.md). Run with `dktest plugdata`.
+# The program is a GUI; the plugins are checked headless: lilv lists both LV2 plugins, Carla's discovery tool loads
+# the effect, and ffmpeg's lv2 filter runs the effect over a 1 s sine (its default patch has no objects, so the test
+# asks only that it runs, not that sound comes out).
+
+[[test]]
+name = "the LV2 bundles list the instrument and the effect"
+run = '''
+lv2ls > all
+grep -qx 'https://github.com/timothyschoen/plugdata' all || echo "missing plugdata"
+grep -qx 'https://github.com/timothyschoen/plugdata-fx' all || echo "missing plugdata-fx"
+echo done
+'''
+expect = "done"
+needs = ["lilv"]
+
+[[test]]
+name = "the LV2 effect loads"
+run = "/usr/lib/carla/carla-discovery-native lv2 /usr/lib/lv2/plugdata-fx.lv2 | grep -e '::name::' -e '::error::'"
+contains = "carla-discovery::name::plugdata-fx"
+needs = ["carla"]
+timeout = 120
+
+[[test]]
+name = "the LV2 effect runs over a sine"
+run = '''ffmpeg -v error -f lavfi -i sine=frequency=220:duration=1 -af 'lv2=p=https\\://github.com/timothyschoen/plugdata-fx' -f null - && echo ran'''
+expect = "ran"
+needs = ["ffmpeg"]
+timeout = 120

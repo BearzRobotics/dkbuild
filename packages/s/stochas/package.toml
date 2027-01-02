@@ -1,0 +1,108 @@
+# cf. NOTES.md
+name = "stochas"
+version = "1.4.0"
+release = 1
+summary = "Probability-driven MIDI step sequencer (standalone, LV2, VST3, CLAP)"
+license = "GPL-3.0-only AND AGPL-3.0-only AND MIT AND ISC AND Apache-2.0 AND Zlib AND Libpng"
+homepage = "https://stochas.org"
+hostdeps = ["cmake", "ninja", "perl", "pkgconf"]
+builddeps = ["alsa-lib-devel", "fontconfig-devel", "freetype-devel", "libx11-devel", "libxcomposite-devel",
+             "libxcursor-devel", "libxext-devel", "libxinerama-devel", "libxrandr-devel", "libxrender-devel",
+             "linux-headers", "pipewire-devel"]
+# pipewire-libs: PipeWire's libjack.so.0, which JUCE opens with dlopen for its JACK device type (the default device
+# type is ALSA's "default", cf. NOTES.md); libx11 ... libxrandr: JUCE opens them with dlopen (juce_XSymbols_linux.h /
+# juce_linux_X11_Symbols.h); hicolor-icon-theme: the icon's directories
+rundeps = ["pipewire-libs", "libx11", "libxext", "libxcursor", "libxinerama", "libxrender", "libxrandr",
+           "hicolor-icon-theme"]
+# upstream has no tests
+options = ["!check"]
+
+source = [
+    # the release's own source archive: the git tree with its submodules (JUCE 8.0.6, clap-juce-extensions with clap
+    # and clap-helpers, sst-plugininfra). Its entries have no top directory, so $srcdir is /build. The sha256 matches
+    # upstream's artifact_sha256sum.txt.
+    { url = "https://github.com/surge-synthesizer/stochas/releases/download/v1.4.0/stochas-source-bd4e22c.tar.gz", sha256 = "444a6121cc34632ba9444020d2a64dfc6286e45c516095bb086c9afa84ad1f6f" },
+]
+
+setup = '''
+# The version string (About box, settings tab) comes from cmake/versiontools.cmake, which asks git for the branch
+# and commit. The release archive is not a checkout: with git absent it says "git-not-present", with git present its
+# empty answers break the script's if(). Use git only in a checkout, and otherwise what upstream's own release build
+# (a detached checkout of the tag) writes: branch "HEAD", commit bd4e22c (the archive's name).
+f=cmake/versiontools.cmake
+sed -i -e 's/^if( Git_FOUND )$/if( Git_FOUND AND EXISTS "${STOCHASSRC}\/.git" )/' \
+    -e 's/^  set( GIT_BRANCH "git-not-present" )$/  set( GIT_BRANCH "HEAD" )/' \
+    -e 's/^  set( GIT_COMMIT_HASH "git-not-present" )$/  set( GIT_COMMIT_HASH "bd4e22c" )/' "$f"
+grep -q '^if( Git_FOUND AND EXISTS "${STOCHASSRC}/.git" )$' "$f"
+grep -q '^  set( GIT_BRANCH "HEAD" )$' "$f"
+grep -q '^  set( GIT_COMMIT_HASH "bd4e22c" )$' "$f"
+test -z "$(grep 'git-not-present' "$f")"
+
+# LV2 as well (upstream lists VST3, AU, Standalone; CLAP comes from clap-juce-extensions): JUCE 8 builds LV2 from the
+# same code, and Ardour, Qtractor and Carla load it. JUCE needs an LV2URI; upstream sets no COMPANY_WEBSITE to derive
+# one from, so it is named after Surge XT's (https://surge-synthesizer.github.io/lv2/surge-xt), cf. NOTES.md.
+sed -i -e 's/^    FORMATS VST3 ${VST2} AU Standalone /    FORMATS VST3 ${VST2} AU LV2 Standalone /' \
+    -e 's|^    PLUGIN_CODE Stoc$|&\n    LV2URI "https://surge-synthesizer.github.io/lv2/stochas"|' CMakeLists.txt
+grep -q '^    FORMATS VST3 ${VST2} AU LV2 Standalone ' CMakeLists.txt
+grep -q '^    LV2URI "https://surge-synthesizer.github.io/lv2/stochas"$' CMakeLists.txt
+
+# musl (JUCE 8.0.6 predates JUCE's own musl fixes of 8.0.17; the same changes as the proteus and vaporizer2 recipes).
+# JUCE's files have CRLF line ends: the patterns match the \r before the end of the line.
+m=lib/JUCE/modules/juce_core
+# musl has no <execinfo.h> (backtrace()): include it only where it exists, and say so instead of printing frames.
+sed -i 's/^ #if ! (JUCE_ANDROID || JUCE_WASM)\r$/ #if ! (JUCE_ANDROID || JUCE_WASM) \&\& __has_include (<execinfo.h>)\r/' $m/juce_core.cpp
+grep -q '^ #if ! (JUCE_ANDROID || JUCE_WASM) && __has_include (<execinfo.h>)' $m/juce_core.cpp
+perl -0pi -e 's/   #else(\r?\n)    void\* stack\[128\];/   #elif ! __has_include (<execinfo.h>)$1    result << "(no stack trace on this system)" << newLine;$1   #else$1    void* stack[128];/' $m/system/juce_SystemStats.cpp
+grep -q 'no stack trace on this system' $m/system/juce_SystemStats.cpp
+# struct stat64 is glibc's large-file name (musl's stat is 64-bit and has stat64 only with _LARGEFILE64_SOURCE): plain
+# stat except with glibc.
+f=$m/native/juce_SharedCode_posix.h
+sed -i 's/^   #if JUCE_LINUX || (JUCE_IOS \&\& (! TARGET_OS_MACCATALYST)/   #if (JUCE_LINUX \&\& defined (__GLIBC__)) || (JUCE_IOS \&\& (! TARGET_OS_MACCATALYST)/' "$f"
+grep -q '^   #if (JUCE_LINUX && defined (__GLIBC__)) || (JUCE_IOS' "$f"
+# The user's language and region come from glibc-only nl_langinfo keys (_NL_ADDRESS_*): elsewhere take JUCE's own BSD
+# branch (the language from $LANG, no region).
+f=$m/native/juce_SystemStats_linux.cpp
+sed -i '/^String SystemStats::getUserLanguage()\r$/,/^String SystemStats::getDisplayLanguage()/s/^   #if JUCE_BSD\r$/   #if JUCE_BSD || ! defined (__GLIBC__)\r/' "$f"
+test "$(grep -c '^   #if JUCE_BSD || ! defined (__GLIBC__)' "$f")" = 2
+# AudioPluginInstance's template constructor from a short[][2] array calls an AudioProcessor constructor that does
+# not exist; clang 19 and later reject it although nothing uses it (later JUCE removed it): remove it.
+f=lib/JUCE/modules/juce_audio_processors/processors/juce_AudioPluginInstance.h
+sed -i '/^    template <size_t numLayouts>\r$/{N;/\n    AudioPluginInstance (const short channelLayoutList\[numLayouts\]\[2\]) : AudioProcessor (channelLayoutList) {}\r$/d}' "$f"
+test -z "$(grep 'AudioPluginInstance (const short channelLayoutList' "$f")"
+grep -q 'AudioPluginInstance (const BusesProperties& ioLayouts)' "$f"
+
+# No CPU flags: upstream and JUCE add none (JUCE's SIMD code follows the compiler's target, SSE2 here).
+# STOCHAS_VERSION: the CMake project version (upstream's default is 1.3.10; its release build passes the tag).
+%cmake -DSTOCHAS_VERSION=1.4.0
+'''
+build = '''
+# every format: Standalone, VST3, LV2 (juce_add_plugin) and CLAP (clap-juce-extensions), as upstream's
+# scripts/linux-build.sh builds them
+%cmake_build
+'''
+install = '''
+# upstream has no install rules on Linux (its release archive is the artefacts copied by scripts/linux-build.sh)
+a=build/stochas_artefacts/Release
+test -x "$a/Standalone/Stochas"
+test -f "$a/LV2/Stochas.lv2/manifest.ttl"
+test -d "$a/VST3/Stochas.vst3"
+test -f "$a/CLAP/Stochas.clap"
+install -Dm755 "$a/Standalone/Stochas" "$pkgdir/usr/bin/Stochas"
+mkdir -p "$pkgdir/usr/lib/lv2" "$pkgdir/usr/lib/vst3"
+cp -R "$a/LV2/Stochas.lv2" "$pkgdir/usr/lib/lv2/"
+cp -R "$a/VST3/Stochas.vst3" "$pkgdir/usr/lib/vst3/"
+install -Dm755 "$a/CLAP/Stochas.clap" "$pkgdir/usr/lib/clap/Stochas.clap"
+# Desktop entry (upstream ships none; with the search words for the software centre) and the icon
+install -Dm644 "$pkgfiles/stochas.desktop" "$pkgdir/usr/share/applications/stochas.desktop"
+install -Dm644 image/app_logo_512.png "$pkgdir/usr/share/icons/hicolor/512x512/apps/stochas.png"
+# AppStream add-on: offered on the pages of the hosts that load its LV2/VST3/CLAP plugins (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.Stochas.metainfo.xml" \
+    "$pkgdir/usr/share/metainfo/org.fenriros.plugins.Stochas.metainfo.xml"
+l="$pkgdir/usr/share/licenses/stochas"
+install -Dm644 COPYING "$l/COPYING"
+install -Dm644 lib/JUCE/LICENSE.md "$l/JUCE-LICENSE.md"
+install -Dm644 lib/JUCE/modules/juce_audio_processors/format_types/VST3_SDK/LICENSE.txt "$l/VST3_SDK-LICENSE.txt"
+install -Dm644 lib/clap-juce-extensions/LICENSE.md "$l/clap-juce-extensions-LICENSE.md"
+install -Dm644 lib/clap-juce-extensions/clap-libs/clap/LICENSE "$l/clap-LICENSE"
+install -Dm644 lib/clap-juce-extensions/clap-libs/clap-helpers/LICENSE "$l/clap-helpers-LICENSE"
+'''

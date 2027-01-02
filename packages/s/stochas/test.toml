@@ -1,0 +1,25 @@
+# dktest: what stochas must do on an installed system (docs/dktest.md). Run with `dktest stochas`.
+# Stochas is a MIDI step sequencer: it takes no audio and makes MIDI notes, so ffmpeg's lv2 filter (audio in, audio
+# out) has nothing to run. Carla's scanner loads each plugin, instantiates it and runs it a little, without a display.
+
+[[test]]
+name = "the LV2 plugin loads and runs"
+run = '''
+/usr/lib/carla/carla-discovery-native lv2 /usr/lib/lv2/Stochas.lv2 > out
+grep -x 'carla-discovery::name::Stochas' out
+grep '::error::' out || true
+'''
+expect = "carla-discovery::name::Stochas"
+needs = ["carla"]
+timeout = 120
+
+[[test]]
+name = "the VST3 plugin loads and runs"
+run = '''
+/usr/lib/carla/carla-discovery-native vst3 /usr/lib/vst3/Stochas.vst3 > out
+grep -x 'carla-discovery::name::Stochas' out
+grep '::error::' out || true
+'''
+expect = "carla-discovery::name::Stochas"
+needs = ["carla"]
+timeout = 120

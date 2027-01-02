@@ -1,0 +1,128 @@
+# cf. NOTES.md
+name = "ysfx"
+version = "0.0.47"
+release = 1
+summary = "JSFX host: run REAPER-style JSFX effects as a VST3 and CLAP plugin; its library and checker tool"
+license = "Apache-2.0 AND AGPL-3.0-only AND GPL-3.0-only AND Zlib AND MIT AND (Unlicense OR MIT-0) AND Libpng AND IJG"
+homepage = "https://github.com/JoepVanlier/ysfx"
+# perl: one multi-line edit in JUCE (juce_SystemStats.cpp)
+hostdeps = ["cmake", "ninja", "perl", "pkgconf"]
+# fontconfig, freetype: JUCE and ysfx's own gfx (LICE/SWELL) text; libglvnd: juce_opengl (gl.pc); libsndfile: the
+# test suite's audio file tests
+builddeps = ["alsa-lib-devel", "fontconfig-devel", "freetype-devel", "libglvnd-devel", "libsndfile-devel",
+             "libx11-devel", "libxcomposite-devel", "libxcursor-devel", "libxext-devel", "libxinerama-devel",
+             "libxrandr-devel", "libxrender-devel", "linux-headers"]
+# libx11 ... libxrandr: JUCE opens them with dlopen (juce_XSymbols_linux.h / juce_linux_X11_Symbols.h)
+rundeps = ["libx11", "libxext", "libxcursor", "libxinerama", "libxrender", "libxrandr"]
+
+source = [
+    # tag v0.0.47 (2026-08-19). Every ysfx release is marked a pre-release on GitHub (0.0.x), none is a plain
+    # release: the newest tag is taken as the release (cf. NOTES.md, maintainer's call). Its git submodules (empty
+    # directories in the archive) follow, at the commits the tag records.
+    { url = "https://github.com/JoepVanlier/ysfx/archive/refs/tags/v0.0.47.tar.gz", sha256 = "3635965b6d4ab99510ddd3cb2497665bd5f697b7f3cd064eae117928b0cd2e04" },
+    # thirdparty/dr_libs (dr_wav, dr_flac: JSFX file_open of audio files)
+    { url = "https://github.com/mackron/dr_libs/archive/f13cbcfd06afe7287f99b1bb5982cefdf3d6a974.tar.gz", sha256 = "cc2695dbdd4902bed9bc8b7f7a0275fe53d657126f732bd28cfb2bd20cbb2701" },
+    # thirdparty/clap-juce-extensions, and its own submodules clap-libs/clap and clap-libs/clap-helpers
+    { url = "https://github.com/free-audio/clap-juce-extensions/archive/24e70f7f7cde2842528bb66ff50260b1dc0f4dae.tar.gz", sha256 = "d622d7f3b16c706c2229f1906663cfd92efc2d93d09ce9195352d78f0526b1b3" },
+    { url = "https://github.com/free-audio/clap/archive/df8f16c69ba1c1a15fb105f0c5a2e5b9ac6be742.tar.gz", sha256 = "8d683a56092447b3be59e794e693dee61e2965fb4fbbeb2f97888389a6454818" },
+    { url = "https://github.com/free-audio/clap-helpers/archive/7b53a685e11465154b4ccba3065224dbcbf8a893.tar.gz", sha256 = "eaf5869b2b40dcfc71a1e3f73167a2255c2fc2d53f553f813b6c051e54df1374" },
+    # JUCE 8.0.6 and Catch2 2.13.7 (the tests): what cmake.plugin.txt and cmake.tests.txt fetch with FetchContent
+    # (their SHA512s there match these archives)
+    { url = "https://github.com/juce-framework/JUCE/archive/refs/tags/8.0.6.tar.gz", sha256 = "95752f8e8b37d802b4c10182bc757de7d88f0c8899e879afa8798589be306a11" },
+    { url = "https://github.com/catchorg/Catch2/archive/refs/tags/v2.13.7.tar.gz", sha256 = "3cdb4138a072e4c0290034fe22d9f0a80d3bcfb8d7a8a5c49ad75d3a5da24fae" },
+]
+
+setup = '''
+# the submodules (empty directories in the tag archive) from their own archives
+rm -rf thirdparty/dr_libs thirdparty/clap-juce-extensions
+cp -a ../dr_libs-f13cbcfd06afe7287f99b1bb5982cefdf3d6a974 thirdparty/dr_libs
+cp -a ../clap-juce-extensions-24e70f7f7cde2842528bb66ff50260b1dc0f4dae thirdparty/clap-juce-extensions
+c=thirdparty/clap-juce-extensions/clap-libs
+rm -rf "$c/clap" "$c/clap-helpers"
+cp -a ../clap-df8f16c69ba1c1a15fb105f0c5a2e5b9ac6be742 "$c/clap"
+cp -a ../clap-helpers-7b53a685e11465154b4ccba3065224dbcbf8a893 "$c/clap-helpers"
+test -f thirdparty/dr_libs/dr_wav.h && test -f "$c/clap/include/clap/clap.h" && test -f "$c/clap-helpers/CMakeLists.txt"
+
+# libc++: ysfx_utils.cpp calls atof() and strtod() but includes only <cstring>, which libstdc++ fills with <cstdlib>
+# and libc++ does not: include it.
+sed -i 's/^#include <cstring>$/&\n#include <cstdlib>/' sources/ysfx_utils.cpp
+grep -q '^#include <cstdlib>$' sources/ysfx_utils.cpp
+
+# JUCE 8.0.6 on musl and clang (the same changes as the vaporizer2 and stochas recipes; later JUCE 8 releases carry
+# them). JUCE's files have CRLF line ends: the patterns match the \r before the end of the line.
+m=../JUCE-8.0.6/modules/juce_core
+# musl has no <execinfo.h> (backtrace()): include it only where it exists, and say so instead of printing frames.
+sed -i 's/^ #if ! (JUCE_ANDROID || JUCE_WASM)\r$/ #if ! (JUCE_ANDROID || JUCE_WASM) \&\& __has_include (<execinfo.h>)\r/' $m/juce_core.cpp
+grep -q '^ #if ! (JUCE_ANDROID || JUCE_WASM) && __has_include (<execinfo.h>)' $m/juce_core.cpp
+perl -0pi -e 's/   #else(\r?\n)    void\* stack\[128\];(\r?\n)    auto frames = backtrace/   #elif ! __has_include (<execinfo.h>)$1    result << "(no stack trace on this system)" << newLine;$1   #else$1    void* stack[128];$2    auto frames = backtrace/' $m/system/juce_SystemStats.cpp
+grep -q 'no stack trace on this system' $m/system/juce_SystemStats.cpp
+# struct stat64 is glibc's large-file name (musl's stat is 64-bit and has stat64 only with _LARGEFILE64_SOURCE): plain
+# stat except with glibc.
+sed -i 's/^   #if JUCE_LINUX || (JUCE_IOS \&\& (! TARGET_OS_MACCATALYST) \&\& (! __DARWIN_ONLY_64_BIT_INO_T))/   #if (JUCE_LINUX \&\& defined (__GLIBC__)) || (JUCE_IOS \&\& (! TARGET_OS_MACCATALYST) \&\& (! __DARWIN_ONLY_64_BIT_INO_T))/' $m/native/juce_SharedCode_posix.h
+grep -q '^   #if (JUCE_LINUX && defined (__GLIBC__)) || (JUCE_IOS' $m/native/juce_SharedCode_posix.h
+# The user's language and region come from glibc-only nl_langinfo keys (_NL_ADDRESS_LANG_AB, _NL_ADDRESS_COUNTRY_AB2):
+# elsewhere take JUCE's own BSD branch (the language from $LANG, no region).
+f=$m/native/juce_SystemStats_linux.cpp
+sed -i '/^String SystemStats::getUserLanguage()\r$/,/^String SystemStats::getDisplayLanguage()/s/^   #if JUCE_BSD\r$/   #if JUCE_BSD || ! defined (__GLIBC__)\r/' "$f"
+test "$(grep -c '^   #if JUCE_BSD || ! defined (__GLIBC__)' "$f")" = 2
+# AudioPluginInstance's template constructor from a short[][2] array calls an AudioProcessor constructor that does
+# not exist; clang 19 and later reject it although nothing uses it (later JUCE removed it): remove it.
+f=../JUCE-8.0.6/modules/juce_audio_processors/processors/juce_AudioPluginInstance.h
+sed -i '/^    template <size_t numLayouts>\r$/{N;/\n    AudioPluginInstance (const short channelLayoutList\[numLayouts\]\[2\]) : AudioProcessor (channelLayoutList) {}\r$/d}' "$f"
+test -z "$(grep 'AudioPluginInstance (const short channelLayoutList' "$f")"
+grep -q 'AudioPluginInstance (const BusesProperties& ioLayouts)' "$f"
+
+# JUCE and Catch2 from the source list instead of FetchContent's download. YSFX_PLUGIN_COPY off: it would copy the
+# plugins into the build user's ~/.vst3 and ~/.clap. YSFX_TOOLS: ysfx_tool (compiles a JSFX and prints what it
+# declares). YSFX_TESTS: upstream's Catch2 suite. fts(3): musl has none; ysfx's CMake test then takes its own
+# opendir() walk (YSFX_NO_FTS), which does the same.
+%cmake \
+    -DFETCHCONTENT_SOURCE_DIR_JUCE="$PWD/../JUCE-8.0.6" \
+    -DFETCHCONTENT_SOURCE_DIR_CATCH="$PWD/../Catch2-2.13.7" \
+    -DFETCHCONTENT_FULLY_DISCONNECTED=ON \
+    -DYSFX_PLUGIN=ON \
+    -DYSFX_PLUGIN_COPY=OFF \
+    -DYSFX_TOOLS=ON \
+    -DYSFX_TESTS=ON
+'''
+build = '''
+%cmake_build
+'''
+check = '''
+ctest --test-dir build -j$jobs --output-on-failure
+'''
+install = '''
+# the library (static only upstream: libysfx.a and ysfx.h, in ysfx-devel) and ysfx_tool
+%cmake_install
+# The bundled libraries' install rules run too (EXCLUDE_FROM_ALL does not skip them): JUCE's CMake files, modules and
+# juceaide, clap's and clap-helpers' headers, CMake and pkg-config files (which would clash with a system clap
+# package). They are build inputs of ysfx, not part of it.
+rm -rf "$pkgdir/usr/include/clap" "$pkgdir/usr/include/JUCE-8.0.6" "$pkgdir/usr/bin/JUCE-8.0.6" \
+    "$pkgdir/usr/lib/cmake" "$pkgdir/usr/lib/pkgconfig"
+test "$(find "$pkgdir/usr" -mindepth 2 | sort | tr '\n' ' ')" = "$pkgdir/usr/bin/ysfx_tool $pkgdir/usr/include/ysfx.h $pkgdir/usr/lib/libysfx.a "
+# the plugins: upstream has no install rule for them. Two of each: "ysfx-s FX" (an effect) and "ysfx-s instrument"
+# (the same host registered as an instrument, for JSFX that make sound from MIDI).
+a=build/ysfx_plugin_artefacts/Release
+i=build/ysfx_plugin_instrument_artefacts/Release
+mkdir -p "$pkgdir/usr/lib/vst3" "$pkgdir/usr/lib/clap"
+cp -R "$a/VST3/ysfx-s FX.vst3" "$i/VST3/ysfx-s instrument.vst3" "$pkgdir/usr/lib/vst3/"
+install -Dm755 "$a/CLAP/ysfx-s FX.clap" "$pkgdir/usr/lib/clap/ysfx-s FX.clap"
+install -Dm755 "$i/CLAP/ysfx-s instrument.clap" "$pkgdir/usr/lib/clap/ysfx-s instrument.clap"
+test -f "$pkgdir/usr/lib/vst3/ysfx-s FX.vst3/Contents/x86_64-linux/ysfx-s FX.so"
+# AppStream add-on: offered on the pages of the hosts that load its VST3/CLAP plugins (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.ysfx.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.ysfx.metainfo.xml"
+install -Dm644 README.md "$pkgdir/usr/share/doc/$name/README.md"
+install -Dm644 plugin_license/README "$pkgdir/usr/share/doc/$name/README.plugin"
+l="$pkgdir/usr/share/licenses/$name"
+install -Dm644 LICENSE "$l/LICENSE"
+install -Dm644 plugin_license/LICENSE "$l/plugin-LICENSE"
+install -Dm644 thirdparty/WDL/LICENSE.txt "$l/WDL-LICENSE.txt"
+install -Dm644 thirdparty/dr_libs/LICENSE "$l/dr_libs-LICENSE"
+install -Dm644 thirdparty/stb/LICENSE "$l/stb-LICENSE"
+install -Dm644 ../JUCE-8.0.6/LICENSE.md "$l/JUCE-LICENSE.md"
+install -Dm644 ../JUCE-8.0.6/modules/juce_audio_processors/format_types/VST3_SDK/LICENSE.txt "$l/VST3_SDK-LICENSE.txt"
+c=thirdparty/clap-juce-extensions
+install -Dm644 "$c/LICENSE.md" "$l/clap-juce-extensions-LICENSE.md"
+install -Dm644 "$c/clap-libs/clap/LICENSE" "$l/clap-LICENSE"
+install -Dm644 "$c/clap-libs/clap-helpers/LICENSE" "$l/clap-helpers-LICENSE"
+'''

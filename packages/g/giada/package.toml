@@ -1,0 +1,88 @@
+# cf. NOTES.md
+name = "giada"
+version = "1.6.1"
+release = 1
+summary = "Loop machine, drum machine and live sampler that hosts LV2 and VST3 plugins"
+license = "GPL-3.0-or-later AND AGPL-3.0-only AND MIT AND ISC AND Zlib AND Libpng AND Apache-2.0 AND (BSD-2-Clause OR BSL-1.0)"
+homepage = "https://www.giadamusic.com"
+hostdeps = ["cmake", "ninja", "pkgconf"]
+# fltk-devel: the system's FLTK 1.4.5 (the release the source bundles, cf. NOTES.md); pipewire-devel: PipeWire's jack.pc
+# and libjack; freetype ... libxrandr: JUCE (plugin hosting and the plugins' editor windows)
+builddeps = ["fltk-devel", "rtmidi-devel", "rubberband-devel", "libsndfile-devel", "libsamplerate-devel", "fmt-devel",
+             "nlohmann-json-devel", "alsa-lib-devel", "libpulse-devel", "pipewire-devel", "fontconfig-devel",
+             "freetype-devel", "libx11-devel", "libxcomposite-devel", "libxcursor-devel", "libxext-devel",
+             "libxfixes-devel", "libxft-devel", "libxinerama-devel", "libxpm-devel", "libxrandr-devel",
+             "libxrender-devel", "linux-headers"]
+# libx11 ... libxrandr: JUCE opens them with dlopen (juce_XSymbols_linux.h / juce_linux_X11_Symbols.h)
+rundeps = ["hicolor-icon-theme", "libx11", "libxext", "libxcursor", "libxinerama", "libxrender", "libxrandr"]
+# the release's test suite is not wired into its CMake (WITH_TESTS adds no test sources; cf. NOTES.md)
+options = ["!check"]
+
+source = [
+    # the release's own source archive: the tag with its submodules (JUCE 8.0.12, RtAudio (monocasual's fork), FLTK
+    # 1.4.5, VST3 SDK, concurrentqueue, geompp, mcl-utils, mcl-audio-buffer, realtime-model)
+    { url = "https://github.com/monocasual/giada/releases/download/1.6.1/giada-1.6.1-src.tar.gz", sha256 = "4ffd216b219967bff3f777839336e8f89a9999d334a26424021784dca41f00c5" },
+]
+
+setup = '''
+# FLTK: upstream builds its bundled copy (src/deps/fltk, tag release-1.4.5) through FetchContent, with no switch for
+# the system's. The system's fltk is the same release: use it (its shared libraries) instead of a second copy linked
+# into the program. The build-order dependency on the bundled target goes with it.
+sed -i '/^include (FetchContent)$/,/^FetchContent_MakeAvailable(FLTK)$/c\find_package(FLTK 1.4 CONFIG REQUIRED)' CMakeLists.txt
+sed -i 's/^list(APPEND LIBRARIES fltk::fltk fltk::images)$/list(APPEND LIBRARIES fltk::fltk-shared fltk::images-shared)/' CMakeLists.txt
+sed -i '/^add_dependencies(giada fltk)/d' CMakeLists.txt
+grep -q '^find_package(FLTK 1.4 CONFIG REQUIRED)$' CMakeLists.txt
+grep -q '^list(APPEND LIBRARIES fltk::fltk-shared fltk::images-shared)$' CMakeLists.txt
+test -z "$(grep -e 'FetchContent' -e 'add_dependencies(giada fltk)' CMakeLists.txt)"
+# libstdc++fs is libstdc++'s old <filesystem> library; libc++ has <filesystem> in libc++ itself and no such library,
+# so -lstdc++fs would fail the link.
+sed -i 's/ pthread stdc++fs)$/ pthread)/' CMakeLists.txt
+test -z "$(grep 'stdc++fs' CMakeLists.txt)"
+# FLTK 1.4 is built with Wayland and X11 (hybrid) and takes Wayland in a Wayland session. Giada puts a plugin's JUCE
+# editor into its FLTK window by X11 window id (src/gui/dialogs/pluginWindowGUI.cpp: addToDesktop(0, fl_xid(this))),
+# which a Wayland window does not have. FLTK's documented switch (README.Wayland.txt) makes the program use X11
+# (XWayland) always: the executable defines fl_disable_wayland = true and exports it (ENABLE_EXPORTS below, -rdynamic).
+sed -i 's/^giada::v::Ui\*     g_ui     = nullptr;$/&\n\n\/\/ FenrirOS: X11 always, for the plugin editors (cf. the recipe)\nFL_EXPORT bool fl_disable_wayland = true;/' src/main.cpp
+sed -i 's|^#include "src/gui/ui.h"$|&\n#include <FL/Fl_Export.H>|' src/main.cpp
+grep -q '^FL_EXPORT bool fl_disable_wayland = true;$' src/main.cpp
+grep -q '^#include <FL/Fl_Export.H>$' src/main.cpp
+
+# WITH_VST3: JUCE's VST3 host (its bundled VST3 SDK, MIT); off by upstream's default. LV2 hosting is always on.
+# WITH_VST2 stays off: it needs Steinberg's withdrawn VST2 SDK. ALSA, PulseAudio and JACK: upstream's defaults, on.
+%cmake \
+    -DWITH_VST3=ON \
+    -DWITH_VST2=OFF \
+    -DWITH_ALSA=ON \
+    -DWITH_PULSE=ON \
+    -DWITH_JACK=ON \
+    -DWITH_TESTS=OFF \
+    -DCMAKE_ENABLE_EXPORTS=ON
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+%cmake_install
+test -x "$pkgdir/usr/bin/giada"
+test -f "$pkgdir/usr/share/metainfo/com.giadamusic.Giada.metainfo.xml"
+test -f "$pkgdir/usr/share/icons/hicolor/scalable/apps/com.giadamusic.Giada.svg"
+f="$pkgdir/usr/share/applications/com.giadamusic.Giada.desktop"
+# The desktop entry names the icon "giada", but the install rule installs it as com.giadamusic.Giada.svg: point the
+# entry at the installed name, or the menu shows no icon.
+sed -i 's/^Icon=giada$/Icon=com.giadamusic.Giada/' "$f"
+grep -q '^Icon=com.giadamusic.Giada$' "$f"
+# Search words for the software centre (dkde matches desktop Keywords, dkde issue #4): upstream's name the sound
+# systems, not what it is for.
+if grep -q '^Keywords=' "$f"; then
+    sed -i -e '/^Keywords=/s/[^;]$/&;/' -e '/^Keywords=/s/$/looper;sampler;drum machine;beats;live;dj;music;plugins;/' "$f"
+else
+    sed -i '/^\[Desktop Entry\]$/a Keywords=looper;sampler;drum machine;beats;live;dj;music;plugins;' "$f"
+fi
+grep -q '^Keywords=.*looper;sampler;drum machine;beats;live;dj;music;plugins;' "$f"
+l="$pkgdir/usr/share/licenses/$name"
+install -Dm644 COPYING "$l/COPYING"
+install -Dm644 src/deps/juce/LICENSE.md "$l/JUCE-LICENSE.md"
+install -Dm644 src/deps/juce/modules/juce_audio_processors_headless/format_types/VST3_SDK/LICENSE.txt "$l/VST3_SDK-LICENSE.txt"
+install -Dm644 src/deps/rtaudio/LICENSE "$l/RtAudio-LICENSE"
+install -Dm644 src/deps/concurrentqueue/LICENSE.md "$l/concurrentqueue-LICENSE.md"
+'''

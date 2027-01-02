@@ -1,0 +1,215 @@
+# cf. NOTES.md
+name = "plugdata"
+version = "0.9.4"
+release = 1
+summary = "Pure Data with a new interface, as a program and as LV2, VST3 and CLAP plugins"
+license = "GPL-3.0-only AND AGPL-3.0-only AND BSD-3-Clause AND WTFPL AND GPL-2.0-or-later AND GPL-3.0-or-later AND LGPL-2.1-or-later AND BSD-2-Clause AND MIT AND ISC AND Zlib AND Libpng AND FTL AND 0BSD AND Apache-2.0 AND OFL-1.1 AND Bitstream-Vera AND CC-BY-NC-ND-4.0"
+homepage = "https://plugdata.org"
+# bash: ELSE's build_ffmpeg.sh; make: LuaJIT's Makefile and FFmpeg's; python: the resource and GUI-struct scripts
+# run at configure time
+hostdeps = ["bash", "cmake", "ninja", "make", "pkgconf", "python"]
+# libglvnd-devel, glu-devel: Gem and JUCE's OpenGL module; curl-devel and libx11-devel: linked by plugdata itself;
+# the rest: JUCE (ALSA, fonts, X11 headers for the libraries it opens at run time)
+builddeps = ["alsa-lib-devel", "curl-devel", "fontconfig-devel", "freetype-devel", "glu-devel", "libglvnd-devel",
+             "libx11-devel", "libxcomposite-devel", "libxcursor-devel", "libxext-devel", "libxinerama-devel",
+             "libxrandr-devel", "libxrender-devel", "linux-headers", "zlib-ng-compat-devel"]
+# pipewire-libs: PipeWire's libjack.so.0, which JUCE opens with dlopen for its JACK device type (the first-run
+# device type is ALSA's "default", cf. NOTES.md). libx11 ... libxrandr: JUCE opens them with dlopen
+# (juce_XSymbols_linux.h / juce_linux_X11_Symbols.h), which the library scan cannot see.
+rundeps = ["hicolor-icon-theme", "pipewire-libs", "libx11", "libxext", "libxcursor", "libxinerama", "libxrender",
+           "libxrandr"]
+# upstream's tests (ENABLE_TESTING) drive the standalone's GUI and need a display; a JUCE app built three times
+# (standalone, instrument and effect plugins, each format) with Pd, ELSE, cyclone, Gem, sfizz and FFmpeg inside
+options = ["!check", "jobs:8"]
+
+source = [
+    # the tag's archive has empty directories for its 16 submodules (Libraries/*): each is a source of its own,
+    # pinned to the commit the tag records (gitlinks read from the tag's tree); the submodules' own submodules too.
+    { url = "https://github.com/plugdata-team/plugdata/archive/refs/tags/v0.9.4.tar.gz", sha256 = "0ee5faefd69822a00b55e7c67ba9037b51121c5cb073dcef1b980bc3d9e29dd0" },
+    # Libraries/JUCE: plugdata's JUCE fork (JUCE 9.0.7 with plugdata's changes)
+    { url = "https://github.com/plugdata-team/JUCE/archive/543a018ab973d3ef26e77cba0f8809938fd4a6ae.tar.gz", sha256 = "bb9a81e668228768bfb5118f26d4eb53447ff6c53dd7849db948d1c906270641" },
+    # Libraries/pure-data: plugdata's Pure Data fork (Pd 0.57-1 plus plugdata's changes, cf. NOTES.md)
+    { url = "https://github.com/plugdata-team/plugdata-pd/archive/886779fa3535a385ffbbc791fe8369cf36378adf.tar.gz", sha256 = "02289532006310cc4c174e50fe7b4ecbad89fde9a56ba7c1b14ef39ff0a708c0" },
+    # Libraries/heavylib
+    { url = "https://github.com/Wasted-Audio/heavylib/archive/01c91ac523f4c4e9be48906edc026700a8593d6a.tar.gz", sha256 = "1c9770e27358391b3dedc2cf14a16689e1ce67ace0ddf3679fd7eb5b328ea8dc" },
+    # Libraries/pd-lua, and its luas/lua-compat-5.3, luas/luajit, luas/lua
+    { url = "https://github.com/timothyschoen/pd-lua/archive/387944d789c3e10cc3a37fa0419a034679da4901.tar.gz", sha256 = "951c80893a381f667c9b265b74f3e35090a544cf9a7cf4ba038805780707cb15" },
+    { url = "https://github.com/lunarmodules/lua-compat-5.3/archive/9c6f75a88db1462ff655dc006588b25d3bc2a5be.tar.gz", sha256 = "1268bfdf5b8519f165ee832867e8fb39abe182dd3829cbcf4506b6d64eb3b5bd" },
+    { url = "https://github.com/LuaJIT/LuaJIT/archive/659a61693aa3b87661864ad0f12eee14c865cd7f.tar.gz", sha256 = "2988bb0609e24a65f87c37320873eda23170f004180e0318e8093cd0a8245216" },
+    { url = "https://github.com/lua/lua/archive/a5522f06d2679b8f18534fd6a9968f7eb539dc31.tar.gz", sha256 = "b85ede9dbc4a4292addcfefebe15168acc7f1d42c674cc297d74f0e8ff2f2dd8" },
+    # Libraries/clap-juce-extensions, and its clap-libs/clap, clap-libs/clap-helpers
+    { url = "https://github.com/free-audio/clap-juce-extensions/archive/cacbc07d54a86f35c2c4430ab37cdb57b6b746da.tar.gz", sha256 = "ab7242138944255c96a0899b12b435cf930f9c9727cb82acf4d56db3eb9812d1" },
+    { url = "https://github.com/free-audio/clap/archive/195b42a004144fab0b3cf95e9c067187d15365b7.tar.gz", sha256 = "30f68830ee462dbe86acf0cdb57743cfb9539c6f1fa0d3e2275aa1b06b179cca" },
+    { url = "https://github.com/free-audio/clap-helpers/archive/a380c978f429103e08afc1d17e9efbf3e3c96ee2.tar.gz", sha256 = "e902dd65e6b3996c656ece9dfb09e57d7cc28b118ba482cbdf61a1dbdf27abbf" },
+    # Libraries/pd-else (ELSE, with its bundled sfizz, FFmpeg 7.0.1 tarball, opus, aubio, FluidLite, ...)
+    { url = "https://github.com/timothyschoen/pd-else/archive/4884cfe793d16f5ec2f2eeb26b6c3d466266e846.tar.gz", sha256 = "0bca9de2d3baa72bf8259aabf2b0c9ab128573e4a96932da23ec84369038f0ed" },
+    # Libraries/readerwriterqueue, Libraries/concurrentqueue
+    { url = "https://github.com/cameron314/readerwriterqueue/archive/2dee33ae3edd1e454ac34fea0a27017613355eff.tar.gz", sha256 = "3d9a15f0f77b8eb8357f38ca70b89481d68f6b6fd73f071f47db1c03635b7c07" },
+    { url = "https://github.com/cameron314/concurrentqueue/archive/88ab4bdc3aa5be8ed9e5514759c55b3b6310930b.tar.gz", sha256 = "5f7e102aaed861d10d7570400d75711f38081f65a824cef506d2be89d3bd7321" },
+    # Libraries/Gem: plugdata's Gem fork, and its freetype and ftgl submodules (freetype's own subprojects/dlg is
+    # left out: only a FT_DEBUG_LOGGING build reads it, and Gem's freetype.cmake does not)
+    { url = "https://github.com/plugdata-team/plugdata-gem/archive/cead72116c283c809fcf0873cf30b57d3faf0ea5.tar.gz", sha256 = "bff614d6cd10d50c1f1254eac18faddc3b74738c3bf997dac4042fbd53f09a57" },
+    { url = "https://github.com/freetype/freetype/archive/7bac4d146a86482c154bf878221ff321faccac4c.tar.gz", sha256 = "5a0b6a7107dc96af8b4c27c6e198d412ee7b0ae2dfb008886f7b7b23d0fd79b5" },
+    { url = "https://github.com/ulrichard/ftgl/archive/16f7667cbd4b1e988ae24128c5dea54479926f85.tar.gz", sha256 = "465ab6bc8b52bf42d6f55740dacd0ec16891f0ab46bfae1139207151c91d80c8" },
+    # Libraries/ghc_filesystem, Libraries/nanovg, Libraries/pd-cyclone
+    { url = "https://github.com/gulrak/filesystem/archive/2fc4b463759e043476fc0036da094e5877e3dd50.tar.gz", sha256 = "3809f8a8534d0f983b56da497b692cbcb3efac40b90726abb26803a722f976b8" },
+    { url = "https://github.com/timothyschoen/nanovg/archive/9de41ee069891a4f509aaeafda9bd630d69d393a.tar.gz", sha256 = "80f653d687095e208281f0046da9eab64c6515a8850601593f626a2766c5b221" },
+    { url = "https://github.com/timothyschoen/pd-cyclone/archive/f98aaec093d7948f6c702a6f6173e26266133ee7.tar.gz", sha256 = "ccdfae15277183f5ffc73665368d1c18d29e64120aa5c0a676837c3c492395fc" },
+    # Libraries/fuzzysearchdatabase (Bitbucket)
+    { url = "https://bitbucket.org/j_norberg/fuzzysearchdatabase/get/23122d1ff60d936fd766361a30210c954e0c5449.tar.gz", sha256 = "debe938a3c102dee015f40765fe43053a4acfed32fe3ef03cb35537136e9db3c" },
+    # Libraries/melatonin_perfetto (only for ENABLE_PERFETTO, off; a submodule all the same)
+    { url = "https://github.com/sudara/melatonin_perfetto/archive/1fdceed03b3f83c983ab759e9b3e642792c0d0ed.tar.gz", sha256 = "2a5ada334ab2d025fdc5cc3a06438f86b3191d2352f7857dfaad13355a755ea9" },
+    # Libraries/libwebp, Libraries/xz
+    { url = "https://github.com/webmproject/libwebp/archive/8c815d82d71f4296150c03d98ee90430d3cf1213.tar.gz", sha256 = "b31595c5abaf84233b9e689d661477864464ebc16fef41ad594cac2601ebef6d" },
+    { url = "https://github.com/tukaani-project/xz/archive/dd4a1b259936880e04669b43e778828b60619860.tar.gz", sha256 = "9c4ef9225192ec7d56435682d339e890809de7802446b65588c67da6bd6ade82" },
+]
+
+environment = '''
+# LuaJIT's Makefile sets CC = gcc itself (an environment CC does not override it), and ELSE's build_ffmpeg.sh runs
+# FFmpeg's configure without --cc, whose default is gcc. The tree has clang and no gcc: a one-line `gcc` that runs
+# clang, first in PATH (as surge-xt's and ardour's recipes do).
+mkdir -p /tmp/shim
+printf '#!/bin/sh\nexec /usr/bin/clang "$@"\n' > /tmp/shim/gcc
+chmod 755 /tmp/shim/gcc
+export PATH=/tmp/shim:$PATH
+'''
+setup = '''
+# The submodules into their places (empty directories in the tag's archive).
+L=Libraries
+sub() {
+    rmdir "$2"
+    mv "../$1" "$2"
+}
+sub JUCE-543a018ab973d3ef26e77cba0f8809938fd4a6ae $L/JUCE
+sub plugdata-pd-886779fa3535a385ffbbc791fe8369cf36378adf $L/pure-data
+sub heavylib-01c91ac523f4c4e9be48906edc026700a8593d6a $L/heavylib
+sub pd-lua-387944d789c3e10cc3a37fa0419a034679da4901 $L/pd-lua
+sub lua-compat-5.3-9c6f75a88db1462ff655dc006588b25d3bc2a5be $L/pd-lua/luas/lua-compat-5.3
+sub LuaJIT-659a61693aa3b87661864ad0f12eee14c865cd7f $L/pd-lua/luas/luajit
+sub lua-a5522f06d2679b8f18534fd6a9968f7eb539dc31 $L/pd-lua/luas/lua
+sub clap-juce-extensions-cacbc07d54a86f35c2c4430ab37cdb57b6b746da $L/clap-juce-extensions
+sub clap-195b42a004144fab0b3cf95e9c067187d15365b7 $L/clap-juce-extensions/clap-libs/clap
+sub clap-helpers-a380c978f429103e08afc1d17e9efbf3e3c96ee2 $L/clap-juce-extensions/clap-libs/clap-helpers
+sub pd-else-4884cfe793d16f5ec2f2eeb26b6c3d466266e846 $L/pd-else
+sub readerwriterqueue-2dee33ae3edd1e454ac34fea0a27017613355eff $L/readerwriterqueue
+sub concurrentqueue-88ab4bdc3aa5be8ed9e5514759c55b3b6310930b $L/concurrentqueue
+sub plugdata-gem-cead72116c283c809fcf0873cf30b57d3faf0ea5 $L/Gem
+sub freetype-7bac4d146a86482c154bf878221ff321faccac4c $L/Gem/freetype
+sub ftgl-16f7667cbd4b1e988ae24128c5dea54479926f85 $L/Gem/ftgl
+sub filesystem-2fc4b463759e043476fc0036da094e5877e3dd50 $L/ghc_filesystem
+sub nanovg-9de41ee069891a4f509aaeafda9bd630d69d393a $L/nanovg
+sub pd-cyclone-f98aaec093d7948f6c702a6f6173e26266133ee7 $L/pd-cyclone
+sub j_norberg-fuzzysearchdatabase-23122d1ff60d $L/fuzzysearchdatabase
+sub melatonin_perfetto-1fdceed03b3f83c983ab759e9b3e642792c0d0ed $L/melatonin_perfetto
+sub libwebp-8c815d82d71f4296150c03d98ee90430d3cf1213 $L/libwebp
+sub xz-dd4a1b259936880e04669b43e778828b60619860 $L/xz
+test -f $L/JUCE/CMakeLists.txt && test -f $L/pure-data/src/m_pd.h && test -f $L/pd-lua/luas/luajit/src/Makefile
+test -f $L/clap-juce-extensions/clap-libs/clap/include/clap/clap.h && test -f $L/Gem/freetype/include/ft2build.h
+test -f $L/pd-else/Source/Shared/ffmpeg/ffmpeg-7.0.1.tar.bz2 && test -f $L/fuzzysearchdatabase/src/FuzzySearchDatabase.hpp
+# The version suffix: CMakeLists.txt asks git for the branch and, when it is not "main", adds the commit to the
+# version ("develop" builds). There is no checkout here, so GIT_BRANCH is empty and the unquoted
+# `if(NOT ${GIT_BRANCH} STREQUAL "main")` is a CMake syntax error. Quoted, an empty branch takes the same path, the
+# `git log` there fails, GIT_HASH stays empty and the program calls itself 0.9.4, as the release builds do.
+# (CMakeLists.txt has CRLF line ends: no $ anchor.)
+sed -i 's/^if(NOT ${GIT_BRANCH} STREQUAL "main")/if(NOT "${GIT_BRANCH}" STREQUAL "main")/' CMakeLists.txt
+grep -q '^if(NOT "${GIT_BRANCH}" STREQUAL "main")' CMakeLists.txt
+
+# Everything upstream builds by default: Gem, sfizz ([sfz~]) and FFmpeg (ELSE's and Gem's file and video objects)
+# stay on. The standalone, and the instrument and effect plugins as LV2, VST3 and CLAP (AU, AUv3 and AAX are not
+# built on Linux).
+%cmake \
+    -DENABLE_GEM=ON \
+    -DENABLE_SFIZZ=ON \
+    -DENABLE_FFMPEG=ON \
+    -DENABLE_TESTING=OFF
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+P=Plugins
+test -x "$P/Standalone/plugdata"
+test -f "$P/LV2/plugdata.lv2/manifest.ttl" && test -f "$P/LV2/plugdata-fx.lv2/manifest.ttl"
+test -d "$P/VST3/plugdata.vst3" && test -d "$P/VST3/plugdata-fx.vst3"
+test -f "$P/CLAP/plugdata.clap" && test -f "$P/CLAP/plugdata-fx.clap"
+# Each program and plugin reads plugdata-resources.bin (fonts, and the Pd documentation and libraries it unpacks
+# into the user's folder) from the directory of its own binary. One copy in /usr/share/plugdata and a link beside
+# each binary; upstream's Linux archive has one copy and hard links. 21 MB.
+r=/usr/share/plugdata/plugdata-resources.bin
+install -Dm644 build/BinaryData/plugdata-resources.bin "$pkgdir$r"
+# The program in /usr/lib/plugdata and a script in /usr/bin that starts it by its full path: JUCE finds its
+# executable's directory through dladdr(), which gives the path the program was started with (cf. NOTES.md).
+install -Dm755 "$P/Standalone/plugdata" "$pkgdir/usr/lib/plugdata/plugdata"
+ln -s "$r" "$pkgdir/usr/lib/plugdata/plugdata-resources.bin"
+mkdir -p "$pkgdir/usr/bin"
+printf '#!/bin/sh\nexec /usr/lib/plugdata/plugdata "$@"\n' > "$pkgdir/usr/bin/plugdata"
+chmod 755 "$pkgdir/usr/bin/plugdata"
+mkdir -p "$pkgdir/usr/lib/lv2" "$pkgdir/usr/lib/vst3" "$pkgdir/usr/lib/clap"
+for p in plugdata plugdata-fx; do
+    cp -R "$P/LV2/$p.lv2" "$pkgdir/usr/lib/lv2/"
+    rm -f "$pkgdir/usr/lib/lv2/$p.lv2/plugdata-resources.bin"
+    ln -s "$r" "$pkgdir/usr/lib/lv2/$p.lv2/plugdata-resources.bin"
+    cp -R "$P/VST3/$p.vst3" "$pkgdir/usr/lib/vst3/"
+    rm -f "$pkgdir/usr/lib/vst3/$p.vst3/Contents/x86_64-linux/plugdata-resources.bin"
+    ln -s "$r" "$pkgdir/usr/lib/vst3/$p.vst3/Contents/x86_64-linux/plugdata-resources.bin"
+    install -Dm755 "$P/CLAP/$p.clap" "$pkgdir/usr/lib/clap/$p.clap"
+done
+# the two CLAP plugins share /usr/lib/clap, and find the resources there
+ln -s "$r" "$pkgdir/usr/lib/clap/plugdata-resources.bin"
+test -f "$pkgdir/usr/lib/vst3/plugdata.vst3/Contents/x86_64-linux/plugdata.so"
+test -e "$pkgdir/usr/lib/lv2/plugdata-fx.lv2/plugdata-resources.bin"
+# the desktop entry and icon, as upstream's install rule does (Resources/Installer/plugdata.desktop)
+install -Dm644 Resources/Installer/plugdata.desktop "$pkgdir/usr/share/applications/plugdata.desktop"
+install -Dm644 Resources/Icons/plugdata_logo_linux.png "$pkgdir/usr/share/icons/hicolor/512x512/apps/plugdata.png"
+# Search words for the software centre (dkde matches desktop Keywords, dkde issue #4): upstream's do not say it is
+# Pure Data, or a patcher for music, MIDI and sound design.
+f="$pkgdir/usr/share/applications/plugdata.desktop"
+if grep -q '^Keywords=' "$f"; then
+    sed -i -e '/^Keywords=/s/[^;]$/&;/' -e '/^Keywords=/s/$/pure data;pd;patcher;music;midi;synthesizer;sound design;/' "$f"
+else
+    sed -i '/^\[Desktop Entry\]$/a Keywords=pure data;pd;patcher;music;midi;synthesizer;sound design;' "$f"
+fi
+grep -q '^Keywords=.*pure data;pd;patcher;music;midi;synthesizer;sound design;' "$f"
+# AppStream add-on: the plugins, offered on the pages of the hosts that load LV2/VST3/CLAP plugins (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.plugdata.metainfo.xml" \
+    "$pkgdir/usr/share/metainfo/org.fenriros.plugins.plugdata.metainfo.xml"
+
+l="$pkgdir/usr/share/licenses/$name"
+install -Dm644 LICENSE "$l/LICENSE"
+install -Dm644 Libraries/JUCE/LICENSE.md "$l/JUCE-LICENSE.md"
+install -Dm644 Libraries/pure-data/LICENSE.txt "$l/pure-data-LICENSE.txt"
+mkdir -p "$l/pd-else"
+cp -R Libraries/pd-else/LICENSE/. "$l/pd-else/"
+install -Dm644 Libraries/pd-else/License.txt "$l/pd-else/License.txt"
+install -Dm644 Libraries/pd-else/Source/Audio/sfz~/sfizz/LICENSE "$l/sfizz-LICENSE"
+install -Dm644 Libraries/pd-else/Source/Audio/sfont~/FluidLite/LICENSE "$l/FluidLite-LICENSE"
+install -Dm644 Libraries/pd-else/Source/Shared/aubio/COPYING "$l/aubio-COPYING"
+install -Dm644 Libraries/pd-else/Source/Shared/opus/COPYING "$l/opus-COPYING"
+install -Dm644 Libraries/pd-else/Source/Shared/vorbis/COPYING "$l/vorbis-COPYING"
+install -Dm644 Libraries/pd-cyclone/LICENSE.txt "$l/cyclone-LICENSE.txt"
+install -Dm644 Libraries/pd-lua/COPYING "$l/pd-lua-COPYING"
+install -Dm644 Libraries/pd-lua/luas/luajit/COPYRIGHT "$l/LuaJIT-COPYRIGHT"
+install -Dm644 Libraries/pd-lua/luas/lua-compat-5.3/LICENSE "$l/lua-compat-5.3-LICENSE"
+install -Dm644 Libraries/heavylib/LICENSE "$l/heavylib-LICENSE"
+install -Dm644 Libraries/Gem/COPYING.txt "$l/Gem-COPYING.txt"
+cp -R Libraries/Gem/LICENSES "$l/Gem-LICENSES"
+install -Dm644 Libraries/Gem/freetype/LICENSE.TXT "$l/freetype-LICENSE.TXT"
+install -Dm644 Libraries/Gem/freetype/docs/FTL.TXT "$l/freetype-FTL.TXT"
+install -Dm644 Libraries/Gem/ftgl/COPYING "$l/ftgl-COPYING"
+install -Dm644 Libraries/Gem/frei0r/COPYING "$l/frei0r-COPYING"
+install -Dm644 Libraries/Gem/src/plugins/ASSIMP3/assimp/LICENSE "$l/assimp-LICENSE"
+install -Dm644 Libraries/fftw3/COPYING "$l/fftw3-COPYING"
+install -Dm644 Libraries/libwebp/COPYING "$l/libwebp-COPYING"
+install -Dm644 Libraries/xz/COPYING "$l/xz-COPYING"
+install -Dm644 Libraries/nanovg/LICENSE.txt "$l/nanovg-LICENSE.txt"
+install -Dm644 Libraries/readerwriterqueue/LICENSE.md "$l/readerwriterqueue-LICENSE.md"
+install -Dm644 Libraries/concurrentqueue/LICENSE.md "$l/concurrentqueue-LICENSE.md"
+install -Dm644 Libraries/ghc_filesystem/LICENSE "$l/ghc_filesystem-LICENSE"
+install -Dm644 Libraries/clap-juce-extensions/LICENSE.md "$l/clap-juce-extensions-LICENSE.md"
+install -Dm644 Libraries/clap-juce-extensions/clap-libs/clap/LICENSE "$l/clap-LICENSE"
+install -Dm644 Libraries/clap-juce-extensions/clap-libs/clap-helpers/LICENSE "$l/clap-helpers-LICENSE"
+install -Dm644 Libraries/JUCE/modules/juce_audio_processors_headless/format_types/VST3_SDK/LICENSE.txt "$l/VST3_SDK-LICENSE.txt"
+ff=build/Libraries/pd-else/Source/Shared/ffmpeg/ffmpeg-7.0.1
+install -Dm644 "$ff/COPYING.LGPLv2.1" "$l/ffmpeg-COPYING.LGPLv2.1"
+install -Dm644 "$ff/LICENSE.md" "$l/ffmpeg-LICENSE.md"
+'''

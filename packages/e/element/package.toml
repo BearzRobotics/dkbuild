@@ -1,0 +1,111 @@
+# cf. NOTES.md
+name = "element"
+version = "1.2.0"
+release = 1
+summary = "Modular audio plugin host (LV2, VST3, CLAP) as a program and as LV2/VST3/CLAP plugins"
+license = "GPL-3.0-or-later AND AGPL-3.0-only AND MIT AND ISC AND Apache-2.0 AND Zlib AND Libpng AND CC0-1.0"
+homepage = "https://kushview.net/element"
+hostdeps = ["cmake", "ninja", "pkgconf"]
+# boost: headers only (and Boost.Test's header-only runner for the tests); pipewire-devel: PipeWire's jack.pc and
+# headers for Element's own JACK device type; curl-devel: JUCE's curl headers (libcurl is opened with dlopen);
+# alsa-lib ... libxrender: JUCE
+builddeps = ["boost-devel", "alsa-lib-devel", "pipewire-devel", "curl-devel", "fontconfig-devel", "freetype-devel",
+             "libx11-devel", "libxcomposite-devel", "libxcursor-devel", "libxext-devel", "libxinerama-devel",
+             "libxrandr-devel", "libxrender-devel", "linux-headers"]
+# pipewire-libs: PipeWire's libjack.so.0, which Element's JACK device type opens with dlopen; curl: libcurl, which JUCE
+# opens with dlopen (JUCE_LOAD_CURL_SYMBOLS_LAZILY); libx11 ... libxrandr: JUCE opens them with dlopen
+# (juce_XSymbols_linux.h / juce_linux_X11_Symbols.h); hicolor-icon-theme: the icon's directory
+rundeps = ["pipewire-libs", "curl", "hicolor-icon-theme", "libx11", "libxext", "libxcursor", "libxinerama",
+           "libxrender", "libxrandr"]
+# a JUCE app with its modules compiled for the program, three plugin formats twice and the test runner
+options = ["jobs:8"]
+
+source = [
+    { url = "https://github.com/kushview/element/archive/refs/tags/1.2.0.tar.gz", sha256 = "eb7822eb7bde5c0b8192092580f41947333f972143f5dccd3e395ade150bf288" },
+    # what cmake/FindJUCE.cmake fetches (ELEMENT_JUCE_VERSION 8.0.13)
+    { url = "https://github.com/juce-framework/JUCE/archive/refs/tags/8.0.13.tar.gz", sha256 = "6aedfcaf2474f6a1d841081f12a21e03035e4c39da5805d0c2b51d05da1373b7" },
+    # what cmake/FindSol2.cmake fetches (ELEMENT_SOL2_REVISION, sol2 4.0.0 in its CMakeLists; sol2 has no 4.x release:
+    # a commit upstream pins, as part of Element's release)
+    { url = "https://github.com/ThePhD/sol2/archive/c1f95a773c6f8f4fde8ca3efe872e7286afe4444.tar.gz", sha256 = "f3b7bff03c260c74c74bd55f812f7e174d5c357f576430ffaf12a206462d6356" },
+    # the submodule deps/clap-juce-extensions at the tag's commit, and that commit's submodules clap and clap-helpers
+    { url = "https://github.com/free-audio/clap-juce-extensions/archive/645ed2fd0949d36639e3d63333f26136df6df769.tar.gz", sha256 = "3b20073854c262f87f988a7c46da36128b46a8d75417f6ef83c64ec072f2698d" },
+    { url = "https://github.com/free-audio/clap/archive/df8f16c69ba1c1a15fb105f0c5a2e5b9ac6be742.tar.gz", sha256 = "8d683a56092447b3be59e794e693dee61e2965fb4fbbeb2f97888389a6454818" },
+    { url = "https://github.com/free-audio/clap-helpers/archive/7b53a685e11465154b4ccba3065224dbcbf8a893.tar.gz", sha256 = "eaf5869b2b40dcfc71a1e3f73167a2255c2fc2d53f553f813b6c051e54df1374" },
+]
+
+setup = '''
+# The submodule deps/clap-juce-extensions (empty in the tag's archive) and its own submodules, from their archives.
+# src/CMakeLists.txt names deps/clap-juce-extensions/clap-libs/... directly, so it goes into the tree.
+c=deps/clap-juce-extensions
+rm -rf "$c"
+cp -a ../clap-juce-extensions-645ed2fd0949d36639e3d63333f26136df6df769 "$c"
+rm -rf "$c/clap-libs/clap" "$c/clap-libs/clap-helpers"
+cp -a ../clap-df8f16c69ba1c1a15fb105f0c5a2e5b9ac6be742 "$c/clap-libs/clap"
+cp -a ../clap-helpers-7b53a685e11465154b4ccba3065224dbcbf8a893 "$c/clap-libs/clap-helpers"
+test -f "$c/clap-libs/clap/include/clap/clap.h" && test -f "$c/clap-libs/clap-helpers/CMakeLists.txt"
+test -f ../JUCE-8.0.13/CMakeLists.txt && test -f ../sol2-c1f95a773c6f8f4fde8ca3efe872e7286afe4444/CMakeLists.txt
+
+# JUCE and sol2 come from the local copies (FetchContent's FETCHCONTENT_SOURCE_DIR_<NAME>), nothing is downloaded.
+# ELEMENT_BUILD_PLUGINS (off by upstream's default): the LV2, VST3 and CLAP plugins "Element" and "Element FX"
+# (AU is macOS only: JUCE leaves it out here). The updater is off (upstream's default; Sparkle is macOS/Windows only).
+# Tests on (upstream's default).
+%cmake \
+    -DELEMENT_BUILD_PLUGINS=ON \
+    -DELEMENT_BUILD_TESTS=ON \
+    -DELEMENT_ENABLE_UPDATER=OFF \
+    -DFETCHCONTENT_SOURCE_DIR_JUCE="$PWD/../JUCE-8.0.13" \
+    -DFETCHCONTENT_SOURCE_DIR_SOL2="$PWD/../sol2-c1f95a773c6f8f4fde8ca3efe872e7286afe4444" \
+    -DFETCHCONTENT_FULLY_DISCONNECTED=ON \
+    -DSOL2_ENABLE_INSTALL=OFF
+'''
+build = '''
+%cmake_build
+'''
+# upstream's Boost.Test suite (46 tests: graphs, nodes, MIDI mapping, Lua DSP scripts, the plugin scanner with its
+# crashing and hanging fixture plugins), headless; it writes its settings under $HOME
+check = '''
+HOME=$PWD/build/test-home ctest --test-dir build -j$jobs --output-on-failure
+'''
+install = '''
+%cmake_install
+# The bundled libraries' install rules run too (EXCLUDE_FROM_ALL does not skip them): JUCE's CMake files, modules and
+# juceaide, clap's and clap-helpers' headers, CMake and pkg-config files (which would clash with a system clap
+# package). They are build inputs of Element, not part of it (sol2's own is off above, SOL2_ENABLE_INSTALL).
+rm -rf "$pkgdir/usr/include" "$pkgdir/usr/lib/cmake" "$pkgdir/usr/lib/pkgconfig" "$pkgdir/usr/bin/JUCE-8.0.13"
+test -z "$(find "$pkgdir/usr" -mindepth 1 -maxdepth 1 ! -name bin ! -name lib ! -name share)"
+test -z "$(find "$pkgdir/usr/bin" -mindepth 1 ! -name element)"
+test -z "$(find "$pkgdir/usr/lib" -mindepth 1 -maxdepth 1 ! -name lv2 ! -name vst3 ! -name clap)"
+test -x "$pkgdir/usr/bin/element"
+test -f "$pkgdir/usr/share/applications/element.desktop"
+test -f "$pkgdir/usr/share/icons/hicolor/512x512/apps/element.png"
+test -f "$pkgdir/usr/lib/lv2/KV-Element.lv2/manifest.ttl"
+test -f "$pkgdir/usr/lib/lv2/KV-Element-FX.lv2/manifest.ttl"
+test -d "$pkgdir/usr/lib/vst3/KV-Element.vst3"
+test -d "$pkgdir/usr/lib/vst3/KV-Element-FX.vst3"
+test -f "$pkgdir/usr/lib/clap/KV-Element.clap"
+test -f "$pkgdir/usr/lib/clap/KV-Element-FX.clap"
+# Search words for the software centre (dkde matches desktop Keywords, dkde issue #4): upstream's
+# (audio;midi;plugin;host;daw;vst;lv2;) lack CLAP, VST3 and what the host is used for.
+f="$pkgdir/usr/share/applications/element.desktop"
+if grep -q '^Keywords=' "$f"; then
+    sed -i -e '/^Keywords=/s/[^;]$/&;/' -e '/^Keywords=/s/$/clap;vst3;effects;instrument;modular;music;/' "$f"
+else
+    sed -i '/^\[Desktop Entry\]$/a Keywords=clap;vst3;effects;instrument;modular;music;' "$f"
+fi
+grep -q '^Keywords=.*clap;vst3;effects;instrument;modular;music;' "$f"
+# AppStream add-on: the plugin versions of Element, offered on the pages of the hosts that load them (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.Element.metainfo.xml" \
+    "$pkgdir/usr/share/metainfo/org.fenriros.plugins.Element.metainfo.xml"
+l="$pkgdir/usr/share/licenses/$name"
+for f in LICENSES/*.txt; do
+    install -Dm644 "$f" "$l/$(basename "$f")"
+done
+install -Dm644 REUSE.toml "$l/REUSE.toml"
+install -Dm644 ../JUCE-8.0.13/LICENSE.md "$l/JUCE-LICENSE.md"
+install -Dm644 ../JUCE-8.0.13/modules/juce_audio_processors_headless/format_types/VST3_SDK/LICENSE.txt "$l/VST3_SDK-LICENSE.txt"
+install -Dm644 ../sol2-c1f95a773c6f8f4fde8ca3efe872e7286afe4444/LICENSE.txt "$l/sol2-LICENSE.txt"
+c=deps/clap-juce-extensions
+install -Dm644 "$c/LICENSE.md" "$l/clap-juce-extensions-LICENSE.md"
+install -Dm644 "$c/clap-libs/clap/LICENSE" "$l/clap-LICENSE"
+install -Dm644 "$c/clap-libs/clap-helpers/LICENSE" "$l/clap-helpers-LICENSE"
+'''

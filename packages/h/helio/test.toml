@@ -1,0 +1,22 @@
+# dktest: what helio must do on an installed system (docs/dktest.md). Run with `dktest helio`.
+# Helio is a GUI program with no command-line mode, and its unit tests run only inside its window; a test has no
+# display, so it checks that the program's libraries resolve and that the X11 libraries JUCE opens with dlopen at
+# start are installed.
+
+[[test]]
+name = "helio's libraries resolve"
+run = '''
+# musl's ldd reports a missing library as "Error loading shared library"
+ldd /usr/bin/helio 2>&1 | grep 'Error loading shared library' || echo resolved
+'''
+expect = "resolved"
+
+[[test]]
+name = "the X11 libraries JUCE opens at run time are installed"
+run = '''
+for l in libX11.so.6 libXext.so.6 libXcursor.so.1 libXinerama.so.1 libXrender.so.1 libXrandr.so.2; do
+    test -e "/usr/lib/$l" || echo "missing $l"
+done
+echo done
+'''
+expect = "done"

@@ -1,0 +1,23 @@
+# dktest: what element must do on an installed system (docs/dktest.md). Run with `dktest element`.
+# The program is a GUI; the plugin versions are checked headless: both are listed by lilv, and ffmpeg's lv2 filter
+# (urid:map, options, a bounded block length, which JUCE's LV2 plugins need) loads and runs the effect over a sine.
+# Element FX's empty graph decides what comes out, so the test asks only that it runs.
+
+[[test]]
+name = "the LV2 bundles list both plugins"
+run = '''
+lv2ls > all
+for p in element element-fx; do
+    grep -qx "https://kushview.net/plugins/$p" all || echo "missing $p"
+done
+echo done
+'''
+expect = "done"
+needs = ["lilv"]
+
+[[test]]
+name = "the Element FX LV2 plugin loads and runs over a sine"
+run = '''ffmpeg -v error -f lavfi -i sine=frequency=220:duration=0.5 -af 'lv2=p=https\\://kushview.net/plugins/element-fx' -f null - && echo ran'''
+expect = "ran"
+needs = ["ffmpeg"]
+timeout = 120
