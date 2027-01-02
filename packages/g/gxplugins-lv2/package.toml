@@ -1,0 +1,47 @@
+# cf. NOTES.md
+name = "gxplugins-lv2"
+version = "1.0"
+release = 1
+summary = "43 guitar pedals and amplifiers from the Guitarix project as LV2 plugins (overdrives, fuzzes, amps, wah, chorus)"
+license = "GPL-2.0-or-later AND GPL-3.0-or-later"
+homepage = "https://github.com/brummer10/GxPlugins.lv2"
+# binutils: ld.bfd, for the UIs' images (build step)
+hostdeps = ["binutils", "pkgconf"]
+builddeps = ["cairo-devel", "libx11-devel", "lv2"]
+# no test suite upstream
+options = ["!check"]
+
+source = [
+    # the release's source asset (66 MB): the v1.0 tag with its 43 plugin submodules at the commits the tag records
+    { url = "https://github.com/brummer10/GxPlugins.lv2/releases/download/v1.0/gxplugins_1.0_src.tar.bz2", sha256 = "45ff765d7e4dbf2786af081ff115d59ebbb9a681a0158c521b9f1b9317512dc6" },
+]
+
+build = '''
+# Each plugin's Makefile (the top Makefile runs them all):
+# - LD: the UIs' PNG images become objects with `$(LD) -r -b binary x.png`, with errors ignored (`-cd ...`). lld stops
+#   there ("target emulation unknown"), and the UI link would then miss them; GNU ld takes its default emulation, as
+#   for guitarix.
+# - SSE_CFLAGS: read from /proc/cpuinfo (-msse3 -mfpmath=sse on most machines: the build machine's CPU). Empty here: our
+#   CFLAGS decide (-march=x86-64, which has SSE2).
+# - STRIP=true: no stripping in the build; the packager does it. INSTALL_DIR: /usr/lib/lv2 only when `whoami` is root.
+%make LD=ld.bfd SSE_CFLAGS= STRIP=true INSTALL_DIR=/usr/lib/lv2
+'''
+install = '''
+make install DESTDIR="$pkgdir" LD=ld.bfd SSE_CFLAGS= STRIP=true INSTALL_DIR=/usr/lib/lv2
+# all 43 bundles, each with its UI
+n=0
+for b in gx_AxisFace gx_bajatubedriver gx_blueamp gx_boobtube gx_bottlerocket gx_clubdrive gx_CreamMachine gx_DOP250 \
+         gx_epic gx_eternity gx_maestro_fz1b gx_maestro_fz1s gx_guvnor gx_Heathkit gx_hotbox gx_hyperion gx_KnightFuzz \
+         gx_liquiddrive gx_luna gx_MicroAmp gx_plexi gx_quack gx_sd1sim gx_sd2lead gx_ampegsvt gx_saturate gx_shakatube \
+         gx_sloopyblue gx_slowgear gx_SunFace gx_sfp gx_supersonic gx_vstb gx_timray gx_tonemachine gx_TubeDistortion \
+         gx_uvox gx_ultracab gx_voxbass gx_valvecaster gx_vfm gx_vmk2d gx_voodoo; do
+    test -f "$pkgdir/usr/lib/lv2/$b.lv2/manifest.ttl"
+    test -f "$pkgdir/usr/lib/lv2/$b.lv2/$b.so"
+    test -f "$pkgdir/usr/lib/lv2/$b.lv2/${b}_ui.so"
+    n=$((n + 1))
+done
+test "$n" = 43
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/gxplugins-lv2/LICENSE"
+install -Dm644 README.md "$pkgdir/usr/share/doc/gxplugins-lv2/README.md"
+install -Dm644 "$pkgfiles/org.fenriros.lv2.GxPlugins.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.lv2.GxPlugins.metainfo.xml"
+'''

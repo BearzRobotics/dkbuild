@@ -85,3 +85,4 @@ maintainer to opt it in (no tags or releases upstream):
   builds only against LLVM 22 (the tree has 23). See wip/vocalscope/NOTES.md.
 - vocaliscope: real-time vowel/formant/pitch visualizer, a Vite web app served
   to the browser on 127.0.0.1 by its launcher (Japanese interface).
+- tonetwistplugs: written 2027-01-02 (batch 5); held for the licence: no LICENSE file, only "GPL-2.0 license" SPDX headers, while it compiles in GPL-3.0-or-later zita-resampler. StompTuner (same author, same headers) ships a GPL-3.0-or-later LICENSE; a LICENSE file from upstream would settle it.

@@ -1,0 +1,37 @@
+# cf. NOTES.md
+name = "fluida-lv2"
+version = "0.9.6"
+release = 1
+summary = "FluidSynth soundfont (SF2) player as an LV2 instrument plugin"
+license = "GPL-2.0-or-later AND BSD-3-Clause AND MIT AND 0BSD AND Apache-2.0 AND (AFL-2.0 OR LGPL-2.0-or-later)"
+homepage = "https://github.com/brummer10/Fluida.lv2"
+# vim-xxd: libxputty embeds its images and font with `xxd -i`; which: how its Makefile looks for xxd (build step)
+hostdeps = ["pkgconf", "vim-xxd", "which"]
+builddeps = ["cairo-devel", "fluidsynth-devel", "freetype-devel", "libx11-devel", "lv2"]
+# no test suite upstream
+options = ["!check"]
+
+source = [
+    # the release's source asset: the v0.9.6 tag with its libxputty submodule (439d5cd5) included
+    { url = "https://github.com/brummer10/Fluida.lv2/releases/download/v0.9.6/Fluida.lv2-v0.9.6-src.tar.xz", sha256 = "c04dd66ac0aa90aafac8aa3f69818b294d1b2f6338c4bf390ef84593ad987602" },
+]
+
+build = '''
+# SSE_CFLAGS: Fluida/Makefile reads -msse3 (or -msse2/-msse) -mfpmath=sse -mfxsr from /proc/cpuinfo, the build
+# machine's CPU. Empty here: our CFLAGS decide (-march=x86-64, which has SSE2). STRIP=true: no stripping in the build;
+# the packager does it. INSTALL_DIR: the Makefile picks /usr/lib/lv2 only when `whoami` is root, else ~/.lv2.
+make SSE_CFLAGS= STRIP=true INSTALL_DIR=/usr/lib/lv2
+'''
+install = '''
+make install DESTDIR="$pkgdir" SSE_CFLAGS= STRIP=true INSTALL_DIR=/usr/lib/lv2
+test -f "$pkgdir/usr/lib/lv2/Fluida.lv2/manifest.ttl"
+test -f "$pkgdir/usr/lib/lv2/Fluida.lv2/Fluida.so"
+test -f "$pkgdir/usr/lib/lv2/Fluida.lv2/Fluida_ui.so"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/fluida-lv2/LICENSE"
+install -Dm644 LICENSE.txt "$pkgdir/usr/share/licenses/fluida-lv2/LICENSE.txt"
+install -Dm644 Fluida/libscala-file/LICENSE "$pkgdir/usr/share/licenses/fluida-lv2/libscala-file.LICENSE"
+install -Dm644 libxputty/LICENSE "$pkgdir/usr/share/licenses/fluida-lv2/libxputty.LICENSE"
+install -Dm644 libxputty/xputty/resources/LICENSE.txt "$pkgdir/usr/share/licenses/fluida-lv2/Roboto.LICENSE"
+install -Dm644 README.md "$pkgdir/usr/share/doc/fluida-lv2/README.md"
+install -Dm644 "$pkgfiles/org.fenriros.lv2.Fluida.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.lv2.Fluida.metainfo.xml"
+'''

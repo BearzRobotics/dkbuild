@@ -1,0 +1,53 @@
+# cf. NOTES.md
+name = "xtuner"
+version = "1.0"
+release = 1
+summary = "Tuner for instruments and voice, a JACK program (Guitarix's tuner, the successor of gxtuner)"
+license = "GPL-2.0-or-later AND 0BSD AND (AFL-2.0 OR LGPL-2.0-or-later)"
+homepage = "https://github.com/brummer10/XTuner"
+# binutils: ld.bfd, for libxputty's images (build step)
+hostdeps = ["binutils", "pkgconf"]
+builddeps = ["cairo-devel", "fftw-devel", "liblo-devel", "libsigc++2-devel", "libx11-devel", "pipewire-devel", "zita-resampler-devel"]
+# no test suite upstream
+options = ["!check"]
+# connects its input to the default audio input (NOTES.md)
+patches = ["xtuner-default-input.patch"]
+
+source = [
+    # the release asset: the v1.0 tag with its libxputty submodule (commit c976c226) included
+    { url = "https://github.com/brummer10/XTuner/releases/download/v1.0/XTuner_1.0.tar.gz", sha256 = "9da772b5dab2e5e87be79c2558b29174fed6228cb28ae961b5f62b41a75f7185" },
+]
+
+setup = '''
+grep -q '^    if (!nsmsig.nsm_session_control) {$' src/xtuner.cpp
+# low_high_cut.cc (included into xtuner.cpp) calls std::tan; xtuner.cpp includes only <math.h>, which declares it in
+# std:: with libstdc++ but not with libc++. <cmath> declares it.
+sed -i 's|^#include <math.h>$|&\n#include <cmath>|' src/xtuner.cpp
+grep -q '^#include <cmath>$' src/xtuner.cpp
+'''
+build = '''
+# LD: libxputty turns its images into objects with `$LD -r -b binary x.png` (libxputty/Build/Makefile). lld stops
+# there ("target emulation unknown: -m or at least one .o file required" when every input is binary); GNU ld takes
+# its default emulation, as for guitarix.
+# SSE_CFLAGS: src/Makefile reads -msse3 etc. from /proc/cpuinfo under `ifeq ($(UNAME), Linux)`; UNAME is never set,
+# so it is empty anyway; given empty here so a fixed Makefile would not pick up the build machine's CPU either.
+make LD=ld.bfd SSE_CFLAGS=
+'''
+install = '''
+# src only: the top Makefile would also run libxputty's (empty) install target
+make -C src install DESTDIR="$pkgdir" PREFIX=/usr
+test -x "$pkgdir/usr/bin/xtuner"
+# Search words for the software centre (dkde matches desktop Keywords, dkde issue #4): upstream's desktop file has
+# none. Added to its Keywords line, or a Keywords line in [Desktop Entry] when it has none.
+f="$pkgdir/usr/share/applications/XTuner.desktop"
+if grep -q '^Keywords=' "$f"; then
+    sed -i -e '/^Keywords=/s/[^;]$/&;/' -e '/^Keywords=/s/$/tuner;pitch;singing;voice;guitar;/' "$f"
+else
+    sed -i '/^\[Desktop Entry\]$/a Keywords=tuner;pitch;singing;voice;guitar;' "$f"
+fi
+grep -q '^Keywords=.*tuner;pitch;singing;voice;guitar;' "$f"
+test -f "$pkgdir/usr/share/pixmaps/XTuner.png"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/xtuner/LICENSE"
+install -Dm644 libxputty/LICENSE "$pkgdir/usr/share/licenses/xtuner/libxputty.LICENSE"
+install -Dm644 README.md "$pkgdir/usr/share/doc/xtuner/README.md"
+'''

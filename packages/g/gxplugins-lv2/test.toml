@@ -1,0 +1,18 @@
+# dktest: what gxplugins-lv2 must do on an installed system (docs/dktest.md). Run with `dktest gxplugins-lv2`.
+# ffmpeg's lv2 filter is the host: a 1 s 220 Hz sine goes through one pedal, and volumedetect shows that sound comes
+# out; lv2ls shows that all 43 plugins are found.
+
+[[test]]
+name = "the GxSD1 overdrive processes a sine"
+run = '''
+ffmpeg -nostats -f lavfi -i sine=frequency=220:duration=1 -af 'lv2=p=http\\://guitarix.sourceforge.net/plugins/gx_sd1sim_#_sd1sim_,volumedetect' -f null - 2>&1 |
+    awk '/max_volume/ { print ($5 > -60 ? "sound" : "silence") }'
+'''
+expect = "sound"
+needs = ["ffmpeg", "gawk"]
+
+[[test]]
+name = "lv2ls lists the 43 plugins"
+run = "lv2ls | grep -c '^http://guitarix.sourceforge.net/plugins/gx_.*_#_.*_$'"
+expect = "43"
+needs = ["lilv"]

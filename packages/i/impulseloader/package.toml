@@ -1,0 +1,43 @@
+# cf. NOTES.md
+name = "impulseloader"
+version = "0.4"
+release = 1
+summary = "Mono impulse response (IR) loader for cabinet and room convolution, as an LV2 plugin"
+license = "BSD-3-Clause AND 0BSD AND MIT AND GPL-2.0-or-later AND GPL-3.0-or-later AND (AFL-2.0 OR LGPL-2.0-or-later)"
+homepage = "https://github.com/brummer10/ImpulseLoader"
+# vim-xxd: libxputty embeds its images with `xxd -i`; which: how its Makefile looks for xxd (build step)
+hostdeps = ["pkgconf", "vim-xxd", "which"]
+builddeps = ["cairo-devel", "fftw-devel", "libsndfile-devel", "libx11-devel", "lv2"]
+# no test suite upstream
+options = ["!check"]
+
+source = [
+    # the release's source asset: the v0.4 tag with its submodules libxputty (9775b748) and FFTConvolver (f2cdeb04)
+    { url = "https://github.com/brummer10/ImpulseLoader/releases/download/v0.4/ImpulseLoader.lv2-v0.4-src.tar.xz", sha256 = "371cf42c0f6b6aaf7d3c70c62e2390e44391c7070bf949f71e0a0fb593cd90fd" },
+]
+
+setup = '''
+# FFTConvolver's Utilities.h includes <xmmintrin.h> inside `namespace fftconvolver` (on x86 it always does: __SSE__ is
+# defined). clang's xmmintrin.h includes <stdlib.h>, and libc++'s stdlib.h then declares C++ templates inside that
+# namespace and fails ("no template named 'is_integral'"). Included once at file scope first, its include guard makes
+# the inner #include empty.
+sed -i 's|^#include <new>$|&\n// FenrirOS: <xmmintrin.h> at file scope (see the recipe)\n#if defined(__SSE__)\n#include <xmmintrin.h>\n#endif|' FFTConvolver/Utilities.h
+grep -q '^// FenrirOS: <xmmintrin.h> at file scope (see the recipe)$' FFTConvolver/Utilities.h
+'''
+build = '''
+# SSE_CFLAGS: ImpulseLoader/makefile reads -msse3 (or -msse2/-msse) -mfpmath=sse -mfxsr from /proc/cpuinfo, the build
+# machine's CPU. Empty here: x86-64's baseline has SSE2 and FFTConvolver enables its SSE code by itself when __SSE__
+# is defined (it always is on x86-64). STRIP=true: no stripping in the build; the packager does it.
+# INSTALL_DIR: the makefile picks /usr/lib/lv2 only when `whoami` is root, else ~/.lv2.
+make SSE_CFLAGS= STRIP=true INSTALL_DIR=/usr/lib/lv2
+'''
+install = '''
+make install DESTDIR="$pkgdir" SSE_CFLAGS= STRIP=true INSTALL_DIR=/usr/lib/lv2
+test -f "$pkgdir/usr/lib/lv2/ImpulseLoader.lv2/manifest.ttl"
+test -f "$pkgdir/usr/lib/lv2/ImpulseLoader.lv2/ImpulseLoader.so"
+test -f "$pkgdir/usr/lib/lv2/ImpulseLoader.lv2/ImpulseLoader_ui.so"
+install -Dm644 FFTConvolver/COPYING.txt "$pkgdir/usr/share/licenses/impulseloader/FFTConvolver.COPYING"
+install -Dm644 libxputty/LICENSE "$pkgdir/usr/share/licenses/impulseloader/libxputty.LICENSE"
+install -Dm644 README.md "$pkgdir/usr/share/doc/impulseloader/README.md"
+install -Dm644 "$pkgfiles/org.fenriros.lv2.ImpulseLoader.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.lv2.ImpulseLoader.metainfo.xml"
+'''

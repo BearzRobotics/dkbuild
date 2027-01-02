@@ -1,0 +1,66 @@
+# cf. NOTES.md
+name = "stomptuner"
+version = "0.5"
+release = 1
+summary = "Strobe tuner in a stomp box, as LV2, VST2, VST3 and CLAP plugins and a JACK program"
+license = "GPL-3.0-or-later AND 0BSD AND ISC AND BSD-3-Clause AND MIT"
+homepage = "https://github.com/brummer10/StompTuner"
+hostdeps = ["bash", "pkgconf"]
+builddeps = ["alsa-lib-devel", "cairo-devel", "dbus-devel", "fftw-devel", "libglvnd-devel", "liblo-devel", "libpulse-devel", "libx11-devel", "libxcursor-devel", "libxext-devel", "libxrandr-devel", "pipewire-devel", "sdl2-compat-devel"]
+# no test suite upstream
+options = ["!check"]
+
+source = [
+    # the v0.5 tag (GitHub's release has only binaries)
+    { url = "https://github.com/brummer10/StompTuner/archive/f213394fbcd2e0bc76885ed6820c39568be0fbd0.tar.gz", sha256 = "03cdc430e27f32444eba9a062146a10b8f397f2e6d03b97bd9b6b38eeccaf467" },
+    # the tag's git submodule dpf (DISTRHO Plugin Framework, which has no releases) at the commit v0.5 pins, and DPF's
+    # own submodule dgl/src/pugl-upstream at the commit that DPF commit pins; the tag archive has both empty
+    { url = "https://github.com/DISTRHO/DPF/archive/51edc8b6e3c636f29b5fca801bfb2551b0634b91.tar.gz", sha256 = "57403e0190822f94a80bca84f99dc91b0caff5739366992d7aaa396840ec2332" },
+    { url = "https://github.com/DISTRHO/pugl/archive/e33b2f6b0cea6d6263990aa9abe6a69fdfba5973.tar.gz", sha256 = "7e813d35d619a0ba3e790be5e102cfd2dc7c1f7b99333c9aa0a8661ca8419e02" },
+]
+
+setup = '''
+# the submodules (empty directories in the tag archive) from their own archives
+rm -rf dpf
+cp -a ../DPF-51edc8b6e3c636f29b5fca801bfb2551b0634b91 dpf
+rm -rf dpf/dgl/src/pugl-upstream
+cp -a ../pugl-e33b2f6b0cea6d6263990aa9abe6a69fdfba5973 dpf/dgl/src/pugl-upstream
+test -f dpf/Makefile.plugins.mk && test -f dpf/dgl/src/pugl-upstream/src/x11.c
+# The top Makefile applies pugl.patch to pugl with `git apply` (no git repository here) before the build. It changes
+# only src/win_cairo.c, pugl's Windows backend, which a Linux build does not compile: its flag file is made instead.
+test "$(grep '^+++ ' pugl.patch)" = "+++ b/src/win_cairo.c"
+touch pugl_patch.flag
+# The standalone tuner (/usr/bin/stomptuner) is a JACK client that connects nothing, so it hears nothing until the user
+# connects it in a patchbay. files/dpf-jack-autoconnect.patch (NOTES.md) connects DPF's JACK ports to the first
+# physical ports when FENRIROS_JACK_AUTOCONNECT is defined (build step): here the input only.
+patch -d dpf -p1 < "$pkgfiles/dpf-jack-autoconnect.patch"
+grep -q '^       #ifdef FENRIROS_JACK_AUTOCONNECT$' dpf/distrho/src/DistrhoPluginJACK.cpp
+'''
+build = '''
+# FENRIROS_JACK_AUTOCONNECT=1: the tuner's input from the system's default input (PipeWire's libjack lists the default
+# source's ports first). Not its output: it passes the input through, and a microphone played to the speakers howls.
+export CXXFLAGS="$CXXFLAGS -DFENRIROS_JACK_AUTOCONNECT=1"
+# DPF's make variables (dpf/Makefile.base.mk): NOOPT=true replaces its -O3 -mtune=generic -msse -msse2 -mfpmath=sse
+# with "-O2 -ffast-math" and no CPU flags, so our CFLAGS decide; CLANG=true skips its compiler detection;
+# SKIP_STRIPPING=true leaves stripping to the packager. BUILD_AU=false: Audio Units are macOS-only (the plugin
+# Makefile builds them by default and would link with -framework AudioToolbox).
+%make PREFIX=/usr NOOPT=true CLANG=true SKIP_STRIPPING=true BUILD_AU=false
+'''
+install = '''
+make install DESTDIR="$pkgdir" PREFIX=/usr NOOPT=true CLANG=true SKIP_STRIPPING=true BUILD_AU=false
+test -f "$pkgdir/usr/lib/lv2/stomptuner.lv2/manifest.ttl"
+test -f "$pkgdir/usr/lib/lv2/stomptuner.lv2/stomptuner_ui.so"
+test -d "$pkgdir/usr/lib/vst3/stomptuner.vst3"
+test -f "$pkgdir/usr/lib/clap/stomptuner.clap"
+test -f "$pkgdir/usr/lib/vst/stomptuner-vst.so"
+test -x "$pkgdir/usr/bin/stomptuner"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/stomptuner/LICENSE"
+install -Dm644 dpf/LICENSE "$pkgdir/usr/share/licenses/stomptuner/DPF.LICENSE"
+install -Dm644 dpf/LICENSING.md "$pkgdir/usr/share/licenses/stomptuner/DPF.LICENSING.md"
+install -Dm644 dpf/dgl/src/pugl-upstream/COPYING "$pkgdir/usr/share/licenses/stomptuner/pugl.COPYING"
+install -Dm644 dpf/distrho/src/xaymar-vst2/LICENSE "$pkgdir/usr/share/licenses/stomptuner/vst2sdk.LICENSE"
+install -Dm644 dpf/distrho/src/jackbridge/rtaudio/LICENSE "$pkgdir/usr/share/licenses/stomptuner/rtaudio.LICENSE"
+install -Dm644 dpf/distrho/src/jackbridge/rtmidi/LICENSE "$pkgdir/usr/share/licenses/stomptuner/rtmidi.LICENSE"
+install -Dm644 README.md "$pkgdir/usr/share/doc/stomptuner/README.md"
+install -Dm644 "$pkgfiles/org.fenriros.plugins.StompTuner.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.StompTuner.metainfo.xml"
+'''

@@ -1,0 +1,19 @@
+--- a/src/xtuner.cpp
++++ b/src/xtuner.cpp
+@@ -388,6 +388,16 @@
+         quit(w);
+     }
+ 
++    // FenrirOS: with no session manager, take the input from the first physical capture port, the system's default
++    // input under PipeWire (see the recipe's NOTES.md). The output, the input passed through, stays unconnected.
++    if (!nsmsig.nsm_session_control) {
++        const char **ports = jack_get_ports(client, NULL, JACK_DEFAULT_AUDIO_TYPE, JackPortIsPhysical | JackPortIsOutput);
++        if (ports) {
++            if (ports[0]) jack_connect(client, ports[0], jack_port_name(in_port));
++            jack_free(ports);
++        }
++    }
++
+     if (!jack_is_realtime(client)) {
+         fprintf (stderr, "jack isn't running with realtime priority\n");
+     } else {

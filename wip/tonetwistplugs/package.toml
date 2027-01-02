@@ -1,0 +1,69 @@
+# cf. NOTES.md
+name = "tonetwistplugs"
+version = "0.8"
+release = 1
+summary = "Guitar pedals modelled by Guitarix's author (MetalTone, CollisionDrive, Rumor, TubeScreamer, ValveCaster, BoobTube) as LV2, VST2, VST3 and CLAP plugins"
+license = "GPL-2.0-only AND GPL-3.0-or-later AND 0BSD AND ISC AND BSD-3-Clause AND MIT"
+homepage = "https://github.com/brummer10/ToneTwistPlugs"
+hostdeps = ["bash", "pkgconf"]
+builddeps = ["alsa-lib-devel", "cairo-devel", "dbus-devel", "libglvnd-devel", "liblo-devel", "libpulse-devel", "libx11-devel", "libxcursor-devel", "libxext-devel", "libxrandr-devel", "pipewire-devel", "sdl2-compat-devel"]
+# no test suite upstream
+options = ["!check"]
+
+source = [
+    # the v0.8 tag (GitHub's release has only binaries)
+    { url = "https://github.com/brummer10/ToneTwistPlugs/archive/20bdbb868fd9b6a68f1752ccc09d253a59fba8aa.tar.gz", sha256 = "7d4fc9ea3ebd4e1a04f97f61bc52ccd75a6657ff624389f08ba20a87874c0025" },
+    # the tag's git submodule dpf (DISTRHO Plugin Framework, which has no releases) at the commit v0.8 pins, and DPF's
+    # own submodule dgl/src/pugl-upstream at the commit that DPF commit pins; the tag archive has both empty
+    { url = "https://github.com/DISTRHO/DPF/archive/29addec6f6e072162d0269fe8f1341b333c69e42.tar.gz", sha256 = "30ecd4b1174d80377a679040900329ce709465406fa86e935e1ff21dba5b1c23" },
+    { url = "https://github.com/DISTRHO/pugl/archive/e33b2f6b0cea6d6263990aa9abe6a69fdfba5973.tar.gz", sha256 = "7e813d35d619a0ba3e790be5e102cfd2dc7c1f7b99333c9aa0a8661ca8419e02" },
+]
+
+setup = '''
+# the submodules (empty directories in the tag archive) from their own archives
+rm -rf dpf
+cp -a ../DPF-29addec6f6e072162d0269fe8f1341b333c69e42 dpf
+rm -rf dpf/dgl/src/pugl-upstream
+cp -a ../pugl-e33b2f6b0cea6d6263990aa9abe6a69fdfba5973 dpf/dgl/src/pugl-upstream
+test -f dpf/Makefile.plugins.mk && test -f dpf/dgl/src/pugl-upstream/src/x11.c
+# The top Makefile applies pugl.patch to pugl with `git apply` (no git repository here) before the build. It changes
+# only src/win_cairo.c, pugl's Windows backend, which a Linux build does not compile: its flag file is made instead.
+test "$(grep '^+++ ' pugl.patch)" = "+++ b/src/win_cairo.c"
+touch pugl_patch.flag
+# The standalone pedals (/usr/bin/metaltone, ...) are JACK clients that connect nothing, so they are silent until the
+# user connects them in a patchbay. files/dpf-jack-autoconnect.patch (NOTES.md) connects DPF's JACK ports to the
+# first physical ports when FENRIROS_JACK_AUTOCONNECT is defined (build step): here the outputs only.
+patch -d dpf -p1 < "$pkgfiles/dpf-jack-autoconnect.patch"
+grep -q '^       #ifdef FENRIROS_JACK_AUTOCONNECT$' dpf/distrho/src/DistrhoPluginJACK.cpp
+'''
+build = '''
+# FENRIROS_JACK_AUTOCONNECT=2: the pedals' outputs to the system's default output (PipeWire's libjack lists the
+# default sink's ports first). Not the input: an effect fed from a microphone and played to the speakers howls; the
+# user connects the guitar's input (as the x42 programs, packages/x/x42-plugins).
+export CXXFLAGS="$CXXFLAGS -DFENRIROS_JACK_AUTOCONNECT=2"
+# DPF's make variables (dpf/Makefile.base.mk): NOOPT=true replaces its -O3 -mtune=generic -msse -msse2 -mfpmath=sse
+# with "-O2 -ffast-math" and no CPU flags, so our CFLAGS decide; CLANG=true skips its compiler detection;
+# SKIP_STRIPPING=true leaves stripping to the packager. BUILD_AU=false: Audio Units are macOS-only (the plugin
+# Makefiles build them by default and would link with -framework AudioToolbox).
+%make PREFIX=/usr NOOPT=true CLANG=true SKIP_STRIPPING=true BUILD_AU=false
+'''
+install = '''
+make install DESTDIR="$pkgdir" PREFIX=/usr NOOPT=true CLANG=true SKIP_STRIPPING=true BUILD_AU=false
+# the six pedals of the top Makefile in each format (plugins/NewPedal is a template, not built)
+for p in metaltone collisiondrive rumor tubescreamer valvecaster boobtube; do
+    test -f "$pkgdir/usr/lib/lv2/$p.lv2/manifest.ttl"
+    test -f "$pkgdir/usr/lib/lv2/$p.lv2/${p}_ui.so"
+    test -d "$pkgdir/usr/lib/vst3/$p.vst3"
+    test -f "$pkgdir/usr/lib/clap/$p.clap"
+    test -f "$pkgdir/usr/lib/vst/$p-vst.so"
+    test -x "$pkgdir/usr/bin/$p"
+done
+install -Dm644 dpf/LICENSE "$pkgdir/usr/share/licenses/tonetwistplugs/DPF.LICENSE"
+install -Dm644 dpf/LICENSING.md "$pkgdir/usr/share/licenses/tonetwistplugs/DPF.LICENSING.md"
+install -Dm644 dpf/dgl/src/pugl-upstream/COPYING "$pkgdir/usr/share/licenses/tonetwistplugs/pugl.COPYING"
+install -Dm644 dpf/distrho/src/xaymar-vst2/LICENSE "$pkgdir/usr/share/licenses/tonetwistplugs/vst2sdk.LICENSE"
+install -Dm644 dpf/distrho/src/jackbridge/rtaudio/LICENSE "$pkgdir/usr/share/licenses/tonetwistplugs/rtaudio.LICENSE"
+install -Dm644 dpf/distrho/src/jackbridge/rtmidi/LICENSE "$pkgdir/usr/share/licenses/tonetwistplugs/rtmidi.LICENSE"
+install -Dm644 README.md "$pkgdir/usr/share/doc/tonetwistplugs/README.md"
+install -Dm644 "$pkgfiles/org.fenriros.plugins.ToneTwistPlugs.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.ToneTwistPlugs.metainfo.xml"
+'''

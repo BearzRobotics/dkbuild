@@ -1,0 +1,13 @@
+# dktest: what stomptuner must do on an installed system (docs/dktest.md). Run with `dktest stomptuner`.
+# ffmpeg's lv2 filter is the host (DPF plugins need urid:map, options and a bounded block length, which lv2apply does
+# not give): a 1 s 220 Hz sine goes through the tuner, which passes its input through, and volumedetect shows that
+# sound comes out. The pitch it shows is a control output ffmpeg does not print.
+
+[[test]]
+name = "the StompTuner plugin runs and passes a sine through"
+run = '''
+ffmpeg -nostats -f lavfi -i sine=frequency=220:duration=1 -af 'lv2=p=urn\\:brummer10\\:stomptuner,volumedetect' -f null - 2>&1 |
+    awk '/max_volume/ { print ($5 > -60 ? "sound" : "silence") }'
+'''
+expect = "sound"
+needs = ["ffmpeg", "gawk"]
