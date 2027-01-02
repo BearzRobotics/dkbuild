@@ -1,0 +1,53 @@
+# cf. NOTES.md
+name = "libspecbleach"
+version = "0.5.0"
+release = 1
+summary = "Spectral noise reduction C library (noise-repellent's engine): learned noise profiles, adaptive denoising"
+license = "LGPL-2.1-or-later AND BSD-3-Clause"
+homepage = "https://github.com/lucianodato/libspecbleach"
+hostdeps = ["cmake", "ninja", "pkgconf"]
+# libsndfile: two of the tests read WAV files (without it they are left out)
+checkdeps = ["libsndfile-devel"]
+
+source = [
+    { url = "https://github.com/lucianodato/libspecbleach/archive/refs/tags/v0.5.0.tar.gz", sha256 = "984a3170581bc1aa5f520d7611b48c63831ab8d44cd08b856bfb6c6b6f4aef30" },
+]
+
+setup = '''
+# The AVX version of the NLM filter (chosen at run time with __builtin_cpu_supports("avx"), so the library runs on
+# any x86-64) is a separate static library that libspecbleach links PRIVATE. In the static build (BUILD_SHARED_LIBS
+# OFF) CMake then refuses to export libspecbleach ("requires target specbleach_avx that is not in any export set"):
+# make it an object library whose objects go into libspecbleach itself, in both builds.
+sed -i -e 's/^        add_library(specbleach_avx STATIC /        add_library(specbleach_avx OBJECT /' \
+    -e 's/^        target_link_libraries(libspecbleach PRIVATE specbleach_avx)$/        target_sources(libspecbleach PRIVATE $<TARGET_OBJECTS:specbleach_avx>)/' CMakeLists.txt
+grep -q '^        add_library(specbleach_avx OBJECT ' CMakeLists.txt
+grep -q '^        target_sources(libspecbleach PRIVATE $<TARGET_OBJECTS:specbleach_avx>)$' CMakeLists.txt
+# SPECBLEACH_BUILD_EXTRAS: libspecbleach_extras (stereo groups, profile migration) and specbleach-extras.pc, which
+# noise-repellent needs. CMake builds one kind of library per tree: the static archives come from build-static.
+cmake -S . -B build-static -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib \
+    -DBUILD_SHARED_LIBS=OFF \
+    -DSPECBLEACH_BUILD_EXTRAS=ON \
+    -DENABLE_TESTS=OFF
+%cmake \
+    -DBUILD_SHARED_LIBS=ON \
+    -DSPECBLEACH_BUILD_EXTRAS=ON \
+    -DENABLE_TESTS=ON
+'''
+build = '''
+cmake --build build-static -j"$jobs"
+%cmake_build
+'''
+check = '''
+ctest --test-dir build --output-on-failure -j"$jobs"
+'''
+install = '''
+%cmake_install
+# only the archives from the static tree: its CMake export files would replace the shared ones
+install -m644 build-static/libspecbleach.a build-static/libspecbleach_extras.a "$pkgdir/usr/lib/"
+test -f "$pkgdir/usr/lib/libspecbleach.so.0.5" && test -f "$pkgdir/usr/lib/libspecbleach_extras.so.0.5"
+test -f "$pkgdir/usr/lib/pkgconfig/specbleach.pc" && test -f "$pkgdir/usr/lib/pkgconfig/specbleach-extras.pc"
+install -Dm644 README.md "$pkgdir/usr/share/doc/libspecbleach/README.md"
+install -Dm644 CHANGELOG.md "$pkgdir/usr/share/doc/libspecbleach/CHANGELOG.md"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/libspecbleach/LICENSE"
+install -Dm644 thirdparty/pffft/LICENSE.txt "$pkgdir/usr/share/licenses/libspecbleach/pffft-LICENSE.txt"
+'''

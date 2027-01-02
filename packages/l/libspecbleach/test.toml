@@ -1,0 +1,56 @@
+# dktest: what libspecbleach must do on an installed system (docs/dktest.md). Run with `dktest libspecbleach`.
+
+# A small program learns the noise profile of a noisy 220 Hz tone's first blocks (as a user does with a recording's
+# pause), then reduces it by 20 dB: the rest comes out quieter than it went in.
+[[test]]
+name = "learns a noise profile and reduces the noise"
+run = '''
+cat > dn.c <<'END'
+#include <math.h>
+#include <stdio.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <specbleach_denoiser.h>
+
+static float sample(uint32_t i)
+{
+    return 0.25f * sinf(2.0f * 3.14159265f * 220.0f * (float)i / 48000.0f)
+        + 0.05f * ((float)rand() / (float)RAND_MAX - 0.5f);
+}
+
+int main(void)
+{
+    float in[512], out[512];
+    double ein = 0, eout = 0;
+    specbleach_denoiser *d = specbleach_denoiser_initialize(48000, 46.0f, 0);
+    SpecbleachDenoiserParameters p = specbleach_denoiser_get_default_parameters();
+    if (!d)
+        return 1;
+    srand(1);
+    p.learn_noise = SPECBLEACH_LEARN_ALL;
+    p.reduction_gain = 0.1f;
+    specbleach_denoiser_load_parameters(d, &p, sizeof p);
+    for (uint32_t b = 0; b < 64; b++) {
+        if (b == 8) {
+            p.learn_noise = SPECBLEACH_LEARN_OFF;
+            specbleach_denoiser_load_parameters(d, &p, sizeof p);
+        }
+        for (uint32_t n = 0; n < 512; n++)
+            in[n] = sample(b * 512 + n);
+        if (!specbleach_denoiser_process(d, 512, in, out))
+            return 1;
+        for (uint32_t n = 0; b >= 8 && n < 512; n++) {
+            ein += in[n] * in[n];
+            eout += out[n] * out[n];
+        }
+    }
+    specbleach_denoiser_free(d);
+    puts(eout > 0 && eout < ein ? "quieter" : "not quieter");
+    return 0;
+}
+END
+clang -o dn dn.c $(pkg-config --cflags --libs specbleach) -lm
+./dn
+'''
+expect = "quieter"
+needs = ["llvm-clang", "libspecbleach-devel", "pkgconf"]

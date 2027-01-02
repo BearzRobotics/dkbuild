@@ -1,0 +1,33 @@
+# cf. NOTES.md
+name = "autotalent"
+version = "0.2"
+release = 1
+summary = "Autotalent: Tom Baran's real-time autotune (pitch correction) LADSPA plugin for vocals"
+license = "GPL-2.0-or-later AND BSD-3-Clause AND LGPL-2.1-or-later"
+homepage = "http://tombaran.info/autotalent.html"
+# no test suite upstream
+options = ["!check"]
+
+source = [
+    # the author's site has no https
+    { url = "http://tombaran.info/autotalent-0.2.tar.gz", sha256 = "105e98a0d118c0ea78432d055b9afa478a7d541e5e3fe369498104674cc504d8" },
+]
+
+build = '''
+# Upstream's Makefile sets CC=gcc, CFLAGS (-O3 with -fstrength-reduce, which clang does not know) and LDFLAGS;
+# given on the command line they are replaced: our CC and CFLAGS (-O2, -march=x86-64) plus the flags the plugin
+# needs (-c: the rule compiles with $(CFLAGS) alone; -fPIC; upstream's -ffast-math -funroll-loops for its DSP).
+# The link keeps upstream's -nostartfiles: the plugin defines _init/_fini itself (run by the loader as DT_INIT and
+# DT_FINI, musl included), which would clash with crti's.
+%make \
+    CFLAGS="$CFLAGS -I. -Wall -ffast-math -funroll-loops -c -fPIC -DPIC" \
+    LDFLAGS="$LDFLAGS -nostartfiles -shared -Wl,-Bsymbolic -lc -lm"
+'''
+install = '''
+install -Dm755 autotalent.so "$pkgdir/usr/lib/ladspa/autotalent.so"
+install -Dm644 README "$pkgdir/usr/share/doc/autotalent/README"
+install -Dm644 COPYING "$pkgdir/usr/share/licenses/autotalent/COPYING"
+install -Dm644 COPYING-mayer_fft "$pkgdir/usr/share/licenses/autotalent/COPYING-mayer_fft"
+# AppStream add-on: offered on the pages of the hosts that load LADSPA effects (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.ladspa.Autotalent.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.ladspa.Autotalent.metainfo.xml"
+'''

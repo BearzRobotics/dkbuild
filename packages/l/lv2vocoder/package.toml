@@ -1,0 +1,38 @@
+# cf. NOTES.md
+name = "lv2vocoder"
+version = "1"
+release = 1
+summary = "LV2 Vocoder: the classic robot-voice vocoder, a voice (formant) shaping a synth (carrier), as an LV2 plugin"
+license = "GPL-2.0-only"
+homepage = "https://sources.debian.org/src/lv2vocoder/"
+hostdeps = ["pkgconf"]
+builddeps = ["lv2"]
+# Debian's patches (cf. NOTES.md): port symbols that do not start with a digit; the Makefile takes CFLAGS and $(CXX)
+patches = ["0001-fix_symbols.patch", "0002-pass_flags.patch", "2000-cross.patch"]
+# no test suite upstream
+options = ["!check"]
+
+source = [
+    # upstream (gna.org) is gone: Debian's copy of the last release, opted in by the maintainer (cf. NOTES.md)
+    { url = "https://deb.debian.org/debian/pool/main/l/lv2vocoder/lv2vocoder_1.orig.tar.bz2", sha256 = "0d66c4312147d3e6ed72576715fb883bfa806fbe885d91dcf9f81628d6f0b418" },
+]
+
+build = '''
+# The Makefile asks pkg-config for "lv2core", the name of LV2's core package before the specifications were merged
+# into one (lv2 1.x installs lv2.pc only): without the change pkg-config fails and the flags are empty.
+sed -i 's/--cflags lv2core))$/--cflags lv2))/' GNUmakefile
+grep -q -- '--cflags lv2))$' GNUmakefile
+# The link uses $(CXX) (Debian's 2000-cross.patch; upstream named g++) for a plain C plugin: linking with the C
+# compiler keeps libc++ out of its DT_NEEDED.
+%make CXX="$CC"
+'''
+install = '''
+# upstream's install script copies the bundle to $LV2_INSTALL_PATH
+d="$pkgdir/usr/lib/lv2/vocoder.lv2"
+install -Dm755 vocoder.lv2/vocoder.so "$d/vocoder.so"
+install -m644 vocoder.lv2/manifest.ttl vocoder.lv2/vocoder.ttl "$d/"
+install -Dm644 README "$pkgdir/usr/share/doc/lv2vocoder/README"
+install -Dm644 gpl.txt "$pkgdir/usr/share/licenses/lv2vocoder/gpl.txt"
+# AppStream add-on: offered on the pages of the hosts that load LV2 effects (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.lv2.Vocoder.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.lv2.Vocoder.metainfo.xml"
+'''

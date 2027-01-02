@@ -1,0 +1,15 @@
+# dktest: what talentedhack must do on an installed system (docs/dktest.md). Run with `dktest talentedhack`.
+# ffmpeg's lv2 filter is the host. A 210 Hz sine is a flat G#3/A3 (G# is not in the default C major scale, and A3
+# is 220 Hz): with "Pull To In Tune" at 1 the plugin shifts it up to A3. aubiopitch (yin) reads the output; on the
+# maintainer's machine a pitch estimate of the output gave 217 Hz (the 218 Hz of a 220 Hz sine read the same way is
+# about 1 Hz lower), the input 210 Hz.
+
+[[test]]
+name = "a flat 210 Hz tone comes out pulled to A3 (220 Hz)"
+run = '''
+ffmpeg -v error -f lavfi -i sine=frequency=210:duration=3 \
+    -af 'lv2=p=urn\\:jeremy.salwen\\:plugins\\:talentedhack:c=pitchpull_amount=1' out.wav
+aubiopitch -i out.wav | awk '$1 > 1 && $2 > 0 { n++; if ($2 > 214 && $2 < 226) k++ } END { if (n > 50 && k > 0.8 * n) print "about 220 Hz"; else print n, k }'
+'''
+expect = "about 220 Hz"
+needs = ["ffmpeg", "aubio", "gawk"]

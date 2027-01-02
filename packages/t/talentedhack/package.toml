@@ -1,0 +1,37 @@
+# cf. NOTES.md
+name = "talentedhack"
+version = "1.92"
+release = 1
+summary = "TalentedHack: autotune (pitch correction) LV2 plugin for vocals, with MIDI pitch output and input"
+license = "GPL-2.0-or-later AND GPL-3.0-or-later"
+homepage = "https://github.com/jeremysalwen/TalentedHack"
+hostdeps = ["pkgconf"]
+builddeps = ["fftw-devel", "lv2"]
+# no test suite upstream
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/jeremysalwen/TalentedHack/archive/refs/tags/v1.92.tar.gz", sha256 = "88f754944b9b57688f2e7ea1a55160acd3988b637eb88a30e3b8ae482718fde7" },
+]
+
+build = '''
+# Upstream's Makefile hard-codes CFLAGS (-O3 -g, with fftw3f's pkg-config flags) and LDFLAGS (-g -shared); given on
+# the command line they are replaced, so our CFLAGS (-O2, -march=x86-64) decide the code. DEBUG= drops the -g that
+# both add (the packager makes the debug data). The link line also names fftw3 (double), which no code uses:
+# --as-needed leaves it out of DT_NEEDED.
+%make \
+    DEBUG= \
+    CFLAGS="$CFLAGS --std=c99 -Wall -fPIC $(pkg-config --cflags fftw3f)" \
+    LDFLAGS="$LDFLAGS -shared -Wl,--as-needed"
+'''
+install = '''
+# upstream's install target copies to ~/.lv2: the bundle is the plugin and its two Turtle files
+d="$pkgdir/usr/lib/lv2/talentedhack.lv2"
+install -Dm755 talentedhack.so "$d/talentedhack.so"
+install -m644 manifest.ttl talentedhack.ttl "$d/"
+install -Dm644 readme.md "$pkgdir/usr/share/doc/talentedhack/README.md"
+install -Dm644 CHANGELOG "$pkgdir/usr/share/doc/talentedhack/CHANGELOG"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/talentedhack/LICENSE"
+# AppStream add-on: offered on the pages of the hosts that load LV2 effects (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.lv2.TalentedHack.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.lv2.TalentedHack.metainfo.xml"
+'''

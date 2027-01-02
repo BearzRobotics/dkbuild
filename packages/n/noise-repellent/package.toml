@@ -1,0 +1,58 @@
+# cf. NOTES.md
+name = "noise-repellent"
+version = "0.5.0"
+release = 1
+summary = "Noise Repellent: spectral noise reduction for voice and recordings (learns a noise profile), LV2 and VST3"
+license = "GPL-3.0-or-later AND AGPL-3.0-only AND MIT AND ISC AND Apache-2.0 AND BSD-3-Clause AND Zlib AND Libpng AND IJG"
+homepage = "https://github.com/lucianodato/noise-repellent"
+hostdeps = ["cmake", "ninja", "pkgconf"]
+builddeps = ["alsa-lib-devel", "fontconfig-devel", "freetype-devel", "libspecbleach-devel", "libx11-devel",
+             "libxcomposite-devel", "libxcursor-devel", "libxext-devel", "libxinerama-devel", "libxrandr-devel",
+             "libxrender-devel", "linux-headers"]
+# Upstream's tests (9 programs) each compile the plugin and all of JUCE again and open its editor, which needs an X
+# display (upstream's CI runs them under xvfb-run); the sandbox has none (cf. NOTES.md)
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/lucianodato/noise-repellent/archive/refs/tags/v0.5.0.tar.gz", sha256 = "e66dd581bffa94b474e8ae545a3f8bfc0d899a690dc82c520cb065eff185c4f9" },
+    # JUCE: the release CMakeLists.txt's FetchContent pin (GIT_TAG 8.0.15), as the tag's archive
+    { url = "https://github.com/juce-framework/JUCE/archive/refs/tags/8.0.15.tar.gz", sha256 = "0eafd736286c6e7bb6958d79fce18d42cb654b8e231890d327b7cece379bd156" },
+]
+
+setup = '''
+# USE_SYSTEM_SPECBLEACH, USE_SYSTEM_FREETYPE: the system's libspecbleach (and its extras) through pkg-config, and
+# the system's FreeType, instead of a static copy of each fetched from git (upstream's "downstream packaging"
+# build, README.md). JUCE is not installed system-wide: FETCHCONTENT_SOURCE_DIR_JUCE points upstream's
+# FetchContent_Declare(JUCE ...) at the JUCE 8.0.15 source, and FULLY_DISCONNECTED makes sure nothing is
+# downloaded. VST3 and LV2 (upstream's list also has AU, which is macOS only). The tests are off (!check).
+%cmake \
+    -DUSE_SYSTEM_SPECBLEACH=ON \
+    -DUSE_SYSTEM_FREETYPE=ON \
+    -DFETCHCONTENT_SOURCE_DIR_JUCE=/build/JUCE-8.0.15 \
+    -DFETCHCONTENT_FULLY_DISCONNECTED=ON \
+    -DNOISE_REPELLENT_FORMATS="VST3;LV2" \
+    -DENABLE_PLUGIN_TESTS=OFF \
+    -DBUILD_TESTING=OFF
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+%cmake_install
+# the bundles keep upstream's names, with a space (JUCE's PRODUCT_NAME)
+test -f "$pkgdir/usr/lib/lv2/Noise Repellent.lv2/manifest.ttl"
+test -f "$pkgdir/usr/lib/lv2/Noise Repellent.lv2/dsp.ttl"
+test -f "$pkgdir/usr/lib/vst3/Noise Repellent.vst3/Contents/x86_64-linux/Noise Repellent.so"
+install -Dm644 README.md "$pkgdir/usr/share/doc/noise-repellent/README.md"
+install -Dm644 CHANGELOG.md "$pkgdir/usr/share/doc/noise-repellent/CHANGELOG.md"
+l="$pkgdir/usr/share/licenses/noise-repellent"
+install -Dm644 LICENSE "$l/LICENSE"
+j=/build/JUCE-8.0.15
+install -Dm644 $j/LICENSE.md "$l/JUCE-LICENSE.md"
+install -Dm644 $j/modules/juce_audio_processors_headless/format_types/VST3_SDK/LICENSE.txt "$l/VST3_SDK-LICENSE.txt"
+install -Dm644 $j/modules/juce_core/zip/zlib/LICENSE "$l/zlib-LICENSE"
+install -Dm644 $j/modules/juce_graphics/image_formats/pnglib/LICENSE "$l/libpng-LICENSE"
+install -Dm644 $j/modules/juce_graphics/unicode/sheenbidi/LICENSE "$l/SheenBidi-LICENSE"
+# AppStream add-on: offered on the pages of the hosts that load LV2 or VST3 effects (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.NoiseRepellent.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.NoiseRepellent.metainfo.xml"
+'''

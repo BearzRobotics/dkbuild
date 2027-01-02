@@ -1,0 +1,18 @@
+# dktest: what lv2vocoder must do on an installed system (docs/dktest.md). Run with `dktest lv2vocoder`.
+# ffmpeg's lv2 filter is the host; the plugin's two audio inputs (formant, carrier) are the two channels of its
+# input. A voice-like formant (220 Hz and two overtones) over a noise carrier comes out as sound; a silent formant
+# gives silence (on the maintainer's machine -18 dB and -91 dB).
+
+[[test]]
+name = "a voice over a noise carrier is vocoded, silence stays silent"
+run = '''
+for f in '0.3*sin(2*PI*220*t)+0.2*sin(2*PI*660*t)+0.1*sin(2*PI*1500*t)' 0; do
+    ffmpeg -nostats -f lavfi -i "aevalsrc=$f:s=44100:d=1" -f lavfi -i 'anoisesrc=d=1:a=0.3:seed=1' \
+        -filter_complex '[0][1]amerge=inputs=2,lv2=p=http\\://home.gna.org/lv2vocoder/1,volumedetect' -f null - 2>&1 |
+        awk '/max_volume/ { print ($5 > -60 ? "sound" : "silence") }'
+done
+'''
+expect = """
+sound
+silence"""
+needs = ["ffmpeg", "gawk"]

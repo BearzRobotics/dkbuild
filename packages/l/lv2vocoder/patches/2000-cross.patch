@@ -1,0 +1,32 @@
+Description: Cross Build Patch
+ lv2vocoder fails to cross build from source, because the upstream
+ GNUmakefile hard codes build architecture build tools.
+Author: Helmut Grohne <helmut@subdivi.de>
+Bug-Debian: https://bugs.debian.org/cgi-bin/bugreport.cgi?bug=901090
+Forwarded: no, upstream repository no longer exists
+Last-Update: 2020-03-02
+---
+This patch header follows DEP-3: http://dep.debian.net/deps/dep3/
+Index: lv2vocoder/GNUmakefile
+===================================================================
+--- lv2vocoder.orig/GNUmakefile
++++ lv2vocoder/GNUmakefile
+@@ -3,7 +3,8 @@ PLUGIN_NAME = vocoder
+ # These files go into the bundle
+ BUNDLE_FILES = manifest.ttl vocoder.ttl vocoder.so
+ 
+-CFLAGS += -c -Wall -fPIC -DPIC $(strip $(shell pkg-config --cflags lv2core))
++PKG_CONFIG ?= pkg-config
++CFLAGS += -c -Wall -fPIC -DPIC $(strip $(shell $(PKG_CONFIG) --cflags lv2core))
+ 
+ GENDEP_SED_EXPR = "s/^\\(.*\\)\\.o *: /$(subst /,\/,$(@:.d=.o)) $(subst /,\/,$@) : /g"
+ GENDEP_C = set -e; $(GCC_PREFIX)gcc -MM $(CFLAGS) $< | sed $(GENDEP_SED_EXPR) > $@; [ -s $@ ] || rm -f $@
+@@ -20,7 +21,7 @@ default: $(PLUGIN_NAME).lv2
+ 
+ vocoder.so: vocoder.o
+ 	@echo "Creating LV2 shared library $@ ..."
+-	@g++ -shared -fPIC $(LDFLAGS) $< -o $@
++	@$(CXX) -shared -fPIC $(LDFLAGS) $< -o $@
+ 
+ # The main target - the LV2 plugin bundle
+ $(PLUGIN_NAME).lv2: $(BUNDLE_FILES)
