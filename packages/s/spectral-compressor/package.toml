@@ -1,0 +1,75 @@
+# cf. NOTES.md
+name = "spectral-compressor"
+version = "0.4.3"
+release = 1
+summary = "Spectral Compressor: compressor with thousands of bands, spectral sidechain matching (VST3, CLAP)"
+license = "GPL-3.0-or-later AND ISC AND MIT AND (MIT OR Apache-2.0) AND Apache-2.0 AND BSD-3-Clause AND Zlib AND OFL-1.1"
+homepage = "https://github.com/robbert-vdh/nih-plug/tree/master/plugins/spectral_compressor"
+hostdeps = ["rust", "pkgconf"]
+# the editor (VIZIA on baseview): X11 window and OpenGL context (x11: xlib, xcursor, glx; xcb: xlib_xcb, dri2;
+# xcb-util: icccm)
+builddeps = ["libglvnd-devel", "libx11-devel", "libxcb-devel", "libxcursor-devel", "xcb-util-wm-devel"]
+# the editor draws with OpenGL (femtovg through GLX): a GL driver
+rundeps = ["mesa"]
+# files/Cargo.lock: the tag's lock for the trimmed workspace (the patch), with `time` moved to 0.3.37 (the tag's
+# does not compile with a current rustc, E0282) and what that needs, and libc 0.2.139 to 0.2.147 (the old one links
+# open64, which musl 1.2.4 dropped) (cf. NOTES.md); cargolock=. puts it in place of the tag's before vendoring
+# workspace-members.patch: the workspace keeps only the framework and this plugin; the other members pin three
+# different baseview commits of the same version, which `cargo vendor` refuses (cf. NOTES.md)
+patches = ["workspace-members.patch"]
+options = ["cargodeps", "cargolock=."]
+
+source = [
+    # the nih-plug repository at the plugin's release tag (the framework and all its plugins share one workspace)
+    { url = "https://github.com/robbert-vdh/nih-plug/archive/refs/tags/spectral-compressor-0.4.3.tar.gz", sha256 = "0e492ec1c537ee60ee8c07dc5653498289088e1113339c0093b5a9fc92e0011a" },
+]
+
+environment = '''
+export CARGO_HOME=/tmp/cargo-home CARGO_NET_OFFLINE=true
+'''
+setup = '''
+# Upstream's .cargo/config holds only the `cargo xtask` aliases. Cargo reads .cargo/config instead of the
+# .cargo/config.toml dkbuild lays in (the vendored sources) when both exist, so it goes; the alias is spelled out
+# below.
+grep -q '^xtask = "run --package xtask --release --"$' .cargo/config
+rm .cargo/config
+test -f .cargo/config.toml
+# the patch: only the framework and this plugin are workspace members
+test -z "$(grep -e '"nih_plug_egui"' -e '"plugins/crisp"' Cargo.toml)"
+# nih_plug's buffer iterators call slice methods on `(*raw_pointer)`, which rustc 1.89 and later reject with the
+# deny-by-default lint dangerous_implicit_autorefs (14 errors in a host `cargo check`). Where nih-plug is a dependency
+# cargo caps its lints and the same code builds; here it is the workspace root, so the lint applies. The autoref is the
+# code's intent (the pointer is valid while the iterator lives): the lint is allowed in these two modules only.
+for f in src/buffer/blocks.rs src/buffer/samples.rs; do
+    sed -i '1i #![allow(dangerous_implicit_autorefs)]' "$f"
+    test "$(head -n1 "$f")" = '#![allow(dangerous_implicit_autorefs)]'
+done
+'''
+# Upstream's build (the plugin's README): nih-plug's bundler, the workspace's xtask. It runs `cargo build` with the
+# arguments after the package (so --frozen/--offline reach it) and puts the VST3 bundle and the CLAP file into
+# target/bundled, named after bundler.toml.
+build = '''
+cargo run --release --frozen --offline -j $jobs -p xtask -- bundle spectral_compressor --release --frozen --offline -j $jobs
+'''
+# the plugin has no tests of its own; the framework's unit tests (parameters, smoothing, buffers, MIDI, VST3 helpers)
+check = '''
+cargo test --release --frozen --offline -j $jobs -p nih_plug --lib
+'''
+install = '''
+n="Spectral Compressor"
+test -f "target/bundled/$n.vst3/Contents/x86_64-linux/$n.so"
+test -f "target/bundled/$n.clap"
+mkdir -p "$pkgdir/usr/lib/vst3"
+cp -R "target/bundled/$n.vst3" "$pkgdir/usr/lib/vst3/"
+install -Dm755 "target/bundled/$n.clap" "$pkgdir/usr/lib/clap/$n.clap"
+# AppStream add-on: offered on the pages of the hosts that load its VST3/CLAP plugin (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.SpectralCompressor.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.SpectralCompressor.metainfo.xml"
+d="$pkgdir/usr/share/doc/spectral-compressor"
+install -Dm644 plugins/spectral_compressor/README.md "$d/README.md"
+install -Dm644 plugins/spectral_compressor/CHANGELOG.md "$d/CHANGELOG.md"
+l="$pkgdir/usr/share/licenses/spectral-compressor"
+install -Dm644 plugins/spectral_compressor/COPYING "$l/COPYING"
+install -Dm644 LICENSE "$l/nih-plug-LICENSE"
+# the Noto Sans fonts the editor embeds (nih_plug_assets, vendored)
+install -Dm644 vendor/nih_plug_assets/assets/noto-sans/LICENSE "$l/NotoSans-LICENSE"
+'''

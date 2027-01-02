@@ -1,0 +1,97 @@
+# cf. NOTES.md
+name = "fogpad"
+version = "1.0.3"
+release = 1
+summary = "FogPad: reverb with freeze, pitch-shifted and bit-crushed tails (VST3)"
+license = "MIT AND GPL-3.0-only AND BSD-3-Clause"
+homepage = "https://github.com/igorski/fogpad"
+hostdeps = ["cmake", "ninja", "pkgconf"]
+# VSTGUI's Linux backend: X11/XCB for the window, cairo/pango/freetype/fontconfig for drawing
+builddeps = ["cairo-devel", "fontconfig-devel", "freetype-devel", "glib-devel", "libx11-devel", "libxcb-devel",
+             "libxkbcommon-devel", "pango-devel", "xcb-util-cursor-devel", "xcb-util-devel",
+             "xcb-util-keysyms-devel"]
+
+source = [
+    { url = "https://github.com/igorski/fogpad/archive/refs/tags/1.0.3.tar.gz", sha256 = "7d4941f6f1a9c54ed40eba094e75b8b68837073b6c394685cd4203f5ac5c2a3c" },
+    # Steinberg's VST3 SDK 3.7.11 (the version upstream's setup.sh clones; GPL-3.0 option of its dual licence): the
+    # tag's tree and the five submodules the plugin uses, at the commits that tag records (doc and tutorials unused)
+    { url = "https://github.com/steinbergmedia/vst3sdk/archive/refs/tags/v3.7.11_build_10.tar.gz", sha256 = "80cb5869f8a7fa6195ed232eb5371e6201d9e1163357302f701af84741398800" },
+    { url = "https://codeload.github.com/steinbergmedia/vst3_base/tar.gz/4aa851d4e54993b19717539aa520deadc945148d", sha256 = "9bdeba5b08f5f6a3145f94962cb08e85c3bf7911a08957233e6a42d779ac7592", unpack = false, name = "vst3_base.tar.gz" },
+    { url = "https://codeload.github.com/steinbergmedia/vst3_cmake/tar.gz/970594cd6d82f866e5115553e5171e96d4bbf449", sha256 = "6a411775b11d050bdb4c31bbb04066163c278cf517e81e6e51bd88b0d21a82b2", unpack = false, name = "vst3_cmake.tar.gz" },
+    { url = "https://codeload.github.com/steinbergmedia/vst3_pluginterfaces/tar.gz/cf187058ae79fe557fd854f2cc66a2b587d8cbe9", sha256 = "12a5b836927657cacffec70d889e5067a85364a44f06a421af2ebb4fd6cf862e", unpack = false, name = "vst3_pluginterfaces.tar.gz" },
+    { url = "https://codeload.github.com/steinbergmedia/vst3_public_sdk/tar.gz/3f20bcbf36283b1e5c450e088571be6226cd4e64", sha256 = "12ddcef178d9b2de0525ab78e12884a18d459eb92ecf5f7c7ddf67a9239ff2bb", unpack = false, name = "vst3_public_sdk.tar.gz" },
+    { url = "https://codeload.github.com/steinbergmedia/vstgui/tar.gz/480b0c8d71a35e4280acf49b505ad64d3ee5bb79", sha256 = "84232bbbb92354c7e9580a3c06e488023132da09fdceb617394f076e41be2972", unpack = false, name = "vstgui.tar.gz" },
+]
+
+setup = '''
+# The VST3 SDK as `git clone --recursive` of the tag would have it: the submodules in the tag tree's empty folders.
+v=/build/vst3sdk-3.7.11_build_10
+for d in base cmake pluginterfaces public.sdk vstgui4; do
+    mkdir -p "$v/$d"
+done
+tar -xzf /build/sources/vst3_base.tar.gz --no-same-owner --strip-components=1 -C "$v/base"
+tar -xzf /build/sources/vst3_cmake.tar.gz --no-same-owner --strip-components=1 -C "$v/cmake"
+tar -xzf /build/sources/vst3_pluginterfaces.tar.gz --no-same-owner --strip-components=1 -C "$v/pluginterfaces"
+tar -xzf /build/sources/vst3_public_sdk.tar.gz --no-same-owner --strip-components=1 -C "$v/public.sdk"
+tar -xzf /build/sources/vstgui.tar.gz --no-same-owner --strip-components=1 -C "$v/vstgui4"
+test -f "$v/cmake/modules/SMTG_VST3_SDK.cmake"
+test -f "$v/public.sdk/source/vst/vstaudioeffect.cpp"
+test -f "$v/vstgui4/vstgui/plugin-bindings/vst3editor.cpp"
+
+# libc++ has std::filesystem in libc++ itself; there is no libstdc++fs to link (libstdc++ before GCC 9 needed it).
+# The SDK adds it to every target on Linux, the plugin's CMakeLists to its own.
+sed -i 's/^\( *\)link_libraries(stdc++fs pthread dl)$/\1link_libraries(pthread dl)/' "$v/cmake/modules/SMTG_PlatformToolset.cmake"
+grep -q '^ *link_libraries(pthread dl)$' "$v/cmake/modules/SMTG_PlatformToolset.cmake"
+sed -i 's/^\( *\)link_libraries(stdc++fs pthread dl pango-1.0 pangocairo-1.0)$/\1link_libraries(pthread dl pango-1.0 pangocairo-1.0)/' CMakeLists.txt
+test -z "$(grep 'stdc++fs' CMakeLists.txt "$v/cmake/modules/SMTG_PlatformToolset.cmake")"
+# The SDK's Linux thread checker calls std::terminate without <exception>, which libc++ does not bring in through
+# <cstdio>/<pthread.h> as libstdc++ does (SDK 3.8 still lacks it; six-sines has the same line).
+f=$v/public.sdk/source/common/threadchecker_linux.cpp
+sed -i 's/^#include <pthread.h>$/&\n#include <exception>/' "$f"
+grep -q '^#include <exception>$' "$f"
+# VSTGUI 4.13's FinalAction move constructor calls its bool member `invoke` as a function; clang 19 and later reject
+# it in the template although nothing instantiates it. Assign it, as later VSTGUI releases do.
+f=$v/vstgui4/vstgui/lib/finally.h
+sed -i 's/^\t\tother\.invoke (false);$/\t\tother.invoke = false;/' "$f"
+grep -q '^		other.invoke = false;$' "$f"
+# The SDK switches on VSTGUI's standalone-application library, which no plugin uses and whose Linux backend needs
+# gtkmm 3 (not packaged): off.
+f=$v/cmake/modules/SMTG_VstGuiSupport.cmake
+sed -i 's/^    set(VSTGUI_STANDALONE ON)$/    set(VSTGUI_STANDALONE OFF)/' "$f"
+grep -q '^    set(VSTGUI_STANDALONE OFF)$' "$f"
+
+# Upstream's way (README, setup.sh): the SDK is configured and built on its own, in $v/build, and the plugin links
+# its static libraries from $v/build/lib/Release. Its examples and hosting samples are off (the editor host needs
+# gtkmm 3); the validator, the SDK's conformance test, is built for the check.
+cmake -S "$v" -B "$v/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    -DSMTG_ENABLE_VST3_PLUGIN_EXAMPLES=OFF \
+    -DSMTG_ENABLE_VST3_HOSTING_EXAMPLES=OFF \
+    -DSMTG_CREATE_PLUGIN_LINK=OFF
+# SMTG_RUN_VST_VALIDATOR=OFF: the check runs it. SMTG_CREATE_PLUGIN_LINK=OFF: no link into the builder's ~/.vst3.
+%cmake \
+    -DVST3_SDK_ROOT="$v" \
+    -DSMTG_RUN_VST_VALIDATOR=OFF \
+    -DSMTG_CREATE_PLUGIN_LINK=OFF
+'''
+build = '''
+v=/build/vst3sdk-3.7.11_build_10
+cmake --build "$v/build" -j $jobs --target base pluginterfaces sdk sdk_common vstgui vstgui_support vstgui_uidescription validator
+%cmake_build
+'''
+# the SDK's validator: loads the plugin, runs its conformance tests (processing, state, parameters, buses)
+check = '''
+/build/vst3sdk-3.7.11_build_10/build/bin/Release/validator build/VST3/Release/fogpad.vst3
+'''
+install = '''
+# the CMake install rule copies only the .so, to /usr/local/lib/vst3: the bundle is copied instead
+test -f build/VST3/Release/fogpad.vst3/Contents/x86_64-linux/fogpad.so
+mkdir -p "$pkgdir/usr/lib/vst3"
+cp -R build/VST3/Release/fogpad.vst3 "$pkgdir/usr/lib/vst3/"
+# AppStream add-on: offered on the pages of the hosts that load VST3 effects (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.Fogpad.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.Fogpad.metainfo.xml"
+install -Dm644 README.md "$pkgdir/usr/share/doc/fogpad/README.md"
+l="$pkgdir/usr/share/licenses/fogpad"
+install -Dm644 LICENSE "$l/LICENSE"
+install -Dm644 /build/vst3sdk-3.7.11_build_10/LICENSE.txt "$l/VST3_SDK-LICENSE.txt"
+install -Dm644 /build/vst3sdk-3.7.11_build_10/vstgui4/LICENSE "$l/VSTGUI-LICENSE"
+'''

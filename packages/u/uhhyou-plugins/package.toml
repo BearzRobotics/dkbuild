@@ -1,0 +1,133 @@
+# cf. NOTES.md
+name = "uhhyou-plugins"
+version = "0.71.0"
+release = 1
+summary = "Uhhyou Plugins: 43 VST3 effects and synthesizers (reverbs, delays, phasers, shapers, limiter, EQ, drum synths)"
+license = "GPL-3.0-or-later AND GPL-3.0-only AND BSD-3-Clause AND BSD-2-Clause AND MIT AND Apache-2.0"
+homepage = "https://ryukau.github.io/VSTPlugins/"
+hostdeps = ["cmake", "ninja", "pkgconf"]
+# VSTGUI's Linux backend: X11/XCB for the window, cairo/pango/freetype/fontconfig for drawing. fftw-devel: FFTW's
+# single-precision library for CubicPadSynth, MiniCliffEQ and SpectralPhaser (in place of upstream's prebuilt copy).
+builddeps = ["cairo-devel", "fftw-devel", "fontconfig-devel", "freetype-devel", "glib-devel", "libx11-devel",
+             "libxcb-devel", "libxkbcommon-devel", "pango-devel", "xcb-util-cursor-devel", "xcb-util-devel",
+             "xcb-util-keysyms-devel"]
+
+source = [
+    { url = "https://github.com/ryukau/VSTPlugins/archive/refs/tags/UhhyouPlugins0.71.0.tar.gz", sha256 = "33ce139a4edb192e8f04d52ca3b08dcf84726f844526872c3d342eafb1c82cda" },
+    # the submodule lib/vst3sdk at 43b4e36, Steinberg's tag v3.7.14_build_55 (GPL-3.0 option of its dual licence),
+    # and that tag's submodules the build uses, at the commits it records (doc and tutorials unused)
+    { url = "https://github.com/steinbergmedia/vst3sdk/archive/refs/tags/v3.7.14_build_55.tar.gz", sha256 = "657d8b0b8541e3835e73f63158b34b7fecd9a99703d132bcd5462568c90a8dd8" },
+    { url = "https://codeload.github.com/steinbergmedia/vst3_base/tar.gz/823de87a7aa5752c1eca9c33e2015f160fb8642e", sha256 = "ac927735cfc00085e95bfe22b2c15f5b3c18538e667e1472c2915ba90324c346", unpack = false, name = "vst3_base.tar.gz" },
+    { url = "https://codeload.github.com/steinbergmedia/vst3_cmake/tar.gz/0d646538203721ab9d036f9ef1d650de19302d84", sha256 = "f252d77c703aa37f45802ba2b94cc427f0b73bd4f79fdf2ba81305f84726adf0", unpack = false, name = "vst3_cmake.tar.gz" },
+    { url = "https://codeload.github.com/steinbergmedia/vst3_pluginterfaces/tar.gz/dd77488d3dc329c484b5dfb47af9383356e4c0cc", sha256 = "d5d5221b9af4c664cbce510a622129a3ee267c36cb9208571ff0257e08867035", unpack = false, name = "vst3_pluginterfaces.tar.gz" },
+    { url = "https://codeload.github.com/steinbergmedia/vst3_public_sdk/tar.gz/b8931a07a48c090e6c833bb36d65e4e878b8cc5f", sha256 = "a78a18afb5e3f7057ab66b329820fa6c2c763a0072ea8f503e37c3c23fb3f112", unpack = false, name = "vst3_public_sdk.tar.gz" },
+    { url = "https://codeload.github.com/steinbergmedia/vstgui/tar.gz/b1e823550e23067c5adee67f05ac3ddaba7a25c9", sha256 = "e23c9a9d7b16d22903c369e7f6959e32ddc1ff934599d242caac7b057df62f40", unpack = false, name = "vstgui.tar.gz" },
+    # the submodule lib/vcl at 4c90584 (ryukau's vcl_version2 fork, branch sse2neon_hack; no releases)
+    { url = "https://codeload.github.com/ryukau/vcl_version2/tar.gz/4c90584e5eee8592ee10a4f1251ee96ddc78331d", sha256 = "fab95ded777a65b3ea0656cbbb86adca053c6b35af2b6558ea266afc95304cb3", unpack = false, name = "vcl.tar.gz" },
+    # the submodule lib/pocketfft at 0fa0ef5 (branch cpp). Upstream's GitLab (gitlab.mpcdf.mpg.de/mtr/pocketfft)
+    # answers automated downloads with a bot check; this is the author's GitHub mirror of the same commit.
+    { url = "https://codeload.github.com/mreineck/pocketfft/tar.gz/0fa0ef591e38c2758e3184c6c23e497b9f732ffa", sha256 = "1cfd0494ac6fe88e034579cb655b0ef9731b39a0432558e50fe41c4abd6d8684", unpack = false, name = "pocketfft.tar.gz" },
+]
+
+setup = '''
+# The submodules (empty folders in the tag's archive), as `git clone --recursive` has them: lib/vst3sdk (with its own
+# submodules), lib/vcl, lib/pocketfft.
+v=lib/vst3sdk
+rmdir lib/vst3sdk
+mv /build/vst3sdk-3.7.14_build_55 "$v"
+for d in base cmake pluginterfaces public.sdk vstgui4; do
+    mkdir -p "$v/$d"
+done
+tar -xzf /build/sources/vst3_base.tar.gz --no-same-owner --strip-components=1 -C "$v/base"
+tar -xzf /build/sources/vst3_cmake.tar.gz --no-same-owner --strip-components=1 -C "$v/cmake"
+tar -xzf /build/sources/vst3_pluginterfaces.tar.gz --no-same-owner --strip-components=1 -C "$v/pluginterfaces"
+tar -xzf /build/sources/vst3_public_sdk.tar.gz --no-same-owner --strip-components=1 -C "$v/public.sdk"
+tar -xzf /build/sources/vstgui.tar.gz --no-same-owner --strip-components=1 -C "$v/vstgui4"
+mkdir -p lib/vcl lib/pocketfft
+tar -xzf /build/sources/vcl.tar.gz --no-same-owner --strip-components=1 -C lib/vcl
+tar -xzf /build/sources/pocketfft.tar.gz --no-same-owner --strip-components=1 -C lib/pocketfft
+test -f "$v/cmake/modules/SMTG_VST3_SDK.cmake"
+test -f "$v/public.sdk/source/vst/vstaudioeffect.cpp"
+test -f "$v/vstgui4/vstgui/plugin-bindings/vst3editor.cpp"
+test -f lib/vcl/vectorclass.h
+test -f lib/pocketfft/pocketfft_hdronly.h
+
+# Upstream's own Linux build step (build_instruction.md, ci/ci_ubuntu.sh): its patch to VSTGUI's cairo backend
+# (ellipses and arcs were scaled inversely and took degrees as radians; VSTGUI issue 126).
+patch -p1 -d "$v/vstgui4" < ci/linux_patch/cairographicscontext.patch
+grep -q 'startAngle1 / 180.0 \* M_PI' "$v/vstgui4/vstgui/lib/platform/linux/cairographicscontext.cpp"
+
+# libc++ has std::filesystem in libc++ itself; there is no libstdc++fs to link (libstdc++ before GCC 9 needed it).
+f=$v/cmake/modules/SMTG_PlatformToolset.cmake
+sed -i 's/^\( *\)link_libraries(stdc++fs pthread dl)$/\1link_libraries(pthread dl)/' "$f"
+test -z "$(grep 'stdc++fs' "$f")"
+# The SDK's Linux thread checker calls std::terminate without <exception>, which libc++ does not bring in through
+# <cstdio>/<pthread.h> as libstdc++ does.
+f=$v/public.sdk/source/common/threadchecker_linux.cpp
+sed -i 's/^#include <pthread.h>$/&\n#include <exception>/' "$f"
+grep -q '^#include <exception>$' "$f"
+# The SDK switches on VSTGUI's standalone-application library, which no plugin uses and whose Linux backend needs
+# gtkmm 3 (not packaged): off.
+f=$v/cmake/modules/SMTG_VstGuiSupport.cmake
+sed -i 's/^    set(VSTGUI_STANDALONE ON)$/    set(VSTGUI_STANDALONE OFF)/' "$f"
+grep -q '^    set(VSTGUI_STANDALONE OFF)$' "$f"
+
+# CPU: CubicPadSynth, EnvelopedSine, EsPhaser and IterativeSinCluster are compiled whole with -mavx on x86_64 (one
+# fixed instruction set, no run-time dispatch), which the x86-64 baseline does not have. Without it VCL picks its
+# SSE2 code (INSTRSET 2 from the compiler's flags).
+f=common/cmake/simd_x86_64_and_aarch64.cmake
+sed -i '/^        target_compile_options(${target} PRIVATE -mavx)$/d' "$f"
+test -z "$(grep -e '-mavx' "$f")"
+
+# FFTW: upstream links prebuilt static libfftw3f.a files it keeps in lib/fftw3 (and includes their fftw3.h). Use the
+# system's single-precision FFTW instead, and remove the binaries so nothing can link them.
+f=common/cmake/common.cmake
+sed -i -e 's/^  add_library(fftw3 STATIC IMPORTED)$/  add_library(fftw3 UNKNOWN IMPORTED)/' \
+    -e 's|^        get_filename_component(fftw3_path ../lib/fftw3/linux/x86_64/libfftw3f.a ABSOLUTE)$|        find_library(fftw3_path fftw3f REQUIRED)|' "$f"
+grep -q '^  add_library(fftw3 UNKNOWN IMPORTED)$' "$f"
+grep -q '^        find_library(fftw3_path fftw3f REQUIRED)$' "$f"
+rm -rf lib/fftw3/linux lib/fftw3/macOS lib/fftw3/windows
+ln -sf /usr/include/fftw3.h lib/fftw3/fftw3.h
+test -f lib/fftw3/fftw3.h
+test -z "$(find lib -name '*.a' -o -name '*.lib' -o -name '*.dll')"
+
+# libc++ has no C++17 special math functions (std::cyl_bessel_i) either: the limiter's FIR window uses upstream's
+# own branch for Apple's libc++ (a triangular window instead of the Kaiser window) there. ModuloShaper and
+# OddPowShaper use it.
+f=common/dsp/lightlimiter.hpp
+sed -i 's/^#ifdef __APPLE__$/#if defined(__APPLE__) || defined(_LIBCPP_VERSION)/' "$f"
+test "$(grep -c '^#if defined(__APPLE__) || defined(_LIBCPP_VERSION)$' "$f")" = 1
+
+# Upstream's CMakeLists turns off the SDK's examples, the validator run after each plugin (the check runs it) and
+# the link into the builder's ~/.vst3.
+%cmake
+'''
+build = '''
+%cmake_build
+'''
+# the SDK's validator (built with the SDK): loads each plugin and runs its conformance tests (processing, state,
+# parameters, buses); no display needed
+check = '''
+for p in build/VST3/Release/*.vst3; do
+    build/bin/Release/validator "$p"
+done
+'''
+install = '''
+# no install rule upstream: the bundles are copied (43 plugins, cf. NOTES.md)
+test "$(ls -d build/VST3/Release/*.vst3 | wc -l)" = 43
+mkdir -p "$pkgdir/usr/lib/vst3"
+cp -R build/VST3/Release/*.vst3 "$pkgdir/usr/lib/vst3/"
+# the factory presets (808 .vstpreset files, some in sub-folders), where VST3 hosts look for every user's presets
+mkdir -p "$pkgdir/usr/share/vst3/presets"
+cp -R presets/Uhhyou "$pkgdir/usr/share/vst3/presets/"
+test -z "$(find "$pkgdir/usr/share/vst3/presets/Uhhyou" -type f ! -name '*.vstpreset')"
+# AppStream add-on: offered on the pages of the hosts that load VST3 plugins (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.UhhyouPlugins.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.UhhyouPlugins.metainfo.xml"
+install -Dm644 README.md "$pkgdir/usr/share/doc/uhhyou-plugins/README.md"
+l="$pkgdir/usr/share/licenses/uhhyou-plugins"
+install -Dm644 LICENSE.txt "$l/LICENSE.txt"
+# upstream's licence notes: every bundled library and the font (also inside each bundle's Resources)
+install -Dm644 License/README.md "$l/README.md"
+install -Dm644 lib/vst3sdk/LICENSE.txt "$l/VST3_SDK-LICENSE.txt"
+install -Dm644 lib/vst3sdk/vstgui4/LICENSE "$l/VSTGUI-LICENSE"
+'''

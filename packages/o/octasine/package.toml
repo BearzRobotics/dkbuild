@@ -1,0 +1,57 @@
+# cf. NOTES.md
+name = "octasine"
+version = "0.9.1"
+release = 1
+summary = "OctaSine: four-operator FM synthesizer (CLAP and VST2 plugins)"
+license = "AGPL-3.0-only AND Apache-2.0 AND MIT AND (MIT OR Apache-2.0) AND BSD-3-Clause AND ISC AND Zlib AND MPL-2.0"
+homepage = "https://www.octasine.com"
+hostdeps = ["rust", "pkgconf"]
+# baseview's X11 window and OpenGL context (x11: xlib, xcursor, glx; xcb: xlib_xcb, dri2; xcb-util: icccm)
+builddeps = ["libglvnd-devel", "libx11-devel", "libxcb-devel", "libxcursor-devel", "xcb-util-wm-devel"]
+# mesa: the editor draws with OpenGL (glow through GLX). zenity: the patch and bank open/save dialogs on Linux are
+# tinyfiledialogs, which runs zenity (or kdialog) and shows nothing without one
+rundeps = ["mesa", "zenity"]
+# cargodeps: the workspace's crates (Cargo.lock), the git ones included, vendored at fetch time
+options = ["cargodeps"]
+
+source = [
+    { url = "https://github.com/greatest-ape/OctaSine/archive/refs/tags/v0.9.1.tar.gz", sha256 = "b67fe619d799b4200956304edd3bc7f01952319fcb1a11c0109662eb23e24f75" },
+]
+
+environment = '''
+export CARGO_HOME=/tmp/cargo-home CARGO_NET_OFFLINE=true
+'''
+setup = '''
+# Upstream's .cargo/config holds only the `cargo xtask` alias. Cargo reads .cargo/config instead of the
+# .cargo/config.toml dkbuild lays in (the vendored sources) when both exist, so it goes; the alias is spelled out
+# below.
+grep -q '^xtask = "run --package xtask --release --"$' .cargo/config
+rm .cargo/config
+test -f .cargo/config.toml
+'''
+# Upstream's build (README): nih-plug's bundler, the workspace's xtask, once per format. It runs `cargo build` with
+# the arguments after the package (so --frozen/--offline reach it) and copies the library into target/bundled under
+# each format's name: octasine.so (VST2), octasine.clap.
+build = '''
+cargo run --release --frozen --offline -j $jobs -p xtask -- bundle -p octasine --release --frozen --offline -j $jobs --features vst2
+cargo run --release --frozen --offline -j $jobs -p xtask -- bundle -p octasine --release --frozen --offline -j $jobs --features clap
+'''
+# bench-process (octasine-cli): renders with every SIMD path the CPU has (fallback, SSE2, AVX) and compares each
+# output's hash with upstream's reference; it fails on a mismatch
+check = '''
+cargo run --release --frozen --offline -j $jobs -p octasine-cli --no-default-features -- bench-process
+'''
+install = '''
+test -f target/bundled/octasine.so
+test -f target/bundled/octasine.clap
+install -Dm755 target/bundled/octasine.so "$pkgdir/usr/lib/vst/octasine.so"
+install -Dm755 target/bundled/octasine.clap "$pkgdir/usr/lib/clap/octasine.clap"
+# AppStream add-on: offered on the pages of the hosts that load its CLAP/VST2 plugin (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.OctaSine.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.OctaSine.metainfo.xml"
+d="$pkgdir/usr/share/doc/octasine"
+install -Dm644 README.md "$d/README.md"
+install -Dm644 CHANGELOG.md "$d/CHANGELOG.md"
+l="$pkgdir/usr/share/licenses/octasine"
+install -Dm644 LICENSE "$l/LICENSE"
+install -Dm644 contrib/open-sans/LICENSE.txt "$l/OpenSans-LICENSE.txt"
+'''
