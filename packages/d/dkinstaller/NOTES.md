@@ -69,3 +69,4 @@ administrator: overrides and the boot.d links that enable a service).
 - 0.0.9_rc25 (2027-01-01, the user: fix the fstab order and release): the installed fstab mounts /dev before /dev/pts
   (findmnt --verify: "wrong order: /dev/pts specified before /dev"); a test checks the order. The permissive sed still
   applies (3 of 3). Not built.
+- 0.0.9_rc26 r1 (2027-01-02, the user: release rc.26): the copied system is labelled before the users are made when the live system runs SELinux (chpasswd failed with "Module is unknown" on the enforcing live ISO).
