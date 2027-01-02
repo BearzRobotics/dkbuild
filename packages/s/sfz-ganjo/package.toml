@@ -1,0 +1,27 @@
+# cf. NOTES.md
+name = "sfz-ganjo"
+version = "1.000"
+release = 1
+summary = "Ganjo: sampled 6-string guitar banjo (SFZ instrument for sfizz)"
+license = "CC0-1.0"
+homepage = "https://github.com/sfzinstruments/ganjo"
+# data only
+options = ["!check", "!strip"]
+
+source = [
+    { url = "https://github.com/sfzinstruments/ganjo/releases/download/v1.000/ganjo-v1.000.zip", sha256 = "94f3e91cf74abab0b72e034ebf88e447af3682ae1c308625eb40f0b7b11488a1" },
+]
+
+install = '''
+d="$pkgdir/usr/share/sfz/ganjo"
+mkdir -p "$d/Common"
+install -m644 ganjo.sfz ganjo.png "$d/"
+cp -R Common/*.wav "$d/Common/"
+# the zip's entries carry DOS attributes, not modes
+find "$d" -type d -exec chmod 755 {} +
+find "$d" -type f -exec chmod 644 {} +
+test "$(find "$d/Common" -name '*.wav' | wc -l)" = 61
+install -Dm644 LICENSE.md "$pkgdir/usr/share/licenses/$name/LICENSE.md"
+install -Dm644 README.md "$pkgdir/usr/share/doc/$name/README.md"
+install -Dm644 "$pkgfiles/org.fenriros.sfz.Ganjo.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.sfz.Ganjo.metainfo.xml"
+'''

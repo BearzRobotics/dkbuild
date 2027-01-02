@@ -1,0 +1,109 @@
+# cf. NOTES.md
+name = "sfizz-ui"
+version = "1.2.3"
+release = 1
+summary = "sfizz SFZ sampler as LV2 and VST3 plugins, with its editor"
+license = "BSD-2-Clause AND ISC AND GPL-3.0-only AND BSD-3-Clause AND MIT AND BSL-1.0 AND WTFPL AND Zlib AND (Unlicense OR MIT-0) AND (MIT OR Unlicense) AND Apache-2.0 AND CC0-1.0 AND LicenseRef-Cephes"
+homepage = "https://sfz.tools/sfizz"
+hostdeps = ["cmake", "ninja", "pkgconf"]
+builddeps = [
+    "abseil-cpp-devel", "cairo-devel", "fontconfig-devel", "freetype-devel", "glib-devel", "libx11-devel",
+    "libxcb-devel", "libxkbcommon-devel", "lv2-devel", "pango-devel", "pugixml-devel", "simde-devel",
+    "xcb-util-cursor-devel", "xcb-util-devel", "xcb-util-keysyms-devel",
+]
+# zenity: the editor's "load instrument" and "save" dialogs are VSTGUI's X11 file selector, which runs zenity (or
+# kdialog) and shows nothing without one
+rundeps = ["zenity"]
+# the plugins have no tests of their own (the library's tests run in the sfizz recipe)
+options = ["!check"]
+
+source = [
+    # the release's own archive: the plugins with every submodule, among them the library (sfizz 1.2.3, byte for
+    # byte the sfizz recipe's tree, in library/), VSTGUI and the VST3 SDK
+    { url = "https://github.com/sfztools/sfizz-ui/releases/download/1.2.3/sfizz-1.2.3.tar.gz", sha256 = "ae1a0ea014eae9923b2b8e7b90d35dcebc309301fd82abaf13cbb55f01581c76" },
+]
+
+setup = '''
+# The library's changes, as in the sfizz recipe (cf. its NOTES.md): abseil 20240116+ needs str_cat.h included where
+# absl::StrCat/StrAppend are used; atomic_queue's `template` keyword without an argument list is an error in clang 20+.
+sed -i 's|^#include <absl/strings/str_replace.h>$|&\n#include <absl/strings/str_cat.h>|' library/src/sfizz/Synth.cpp
+sed -i 's|^#include <absl/strings/string_view.h>$|&\n#include <absl/strings/str_cat.h>|' library/src/sfizz/modulations/ModMatrix.cpp
+test "$(grep -c '^#include <absl/strings/str_cat.h>$' library/src/sfizz/Synth.cpp)" = 1
+test "$(grep -c '^#include <absl/strings/str_cat.h>$' library/src/sfizz/modulations/ModMatrix.cpp)" = 1
+f=library/external/atomic_queue/include/atomic_queue/atomic_queue.h
+sed -i -e 's/Base::template do_pop_any(/Base::do_pop_any(/' -e 's/Base::template do_push_any(/Base::do_push_any(/' "$f"
+test -z "$(grep 'Base::template do_p[a-z]*_any(' "$f")"
+# The VST3 SDK's Linux thread checker calls std::terminate without <exception>, which libc++ does not include through
+# <cstdio> as libstdc++ does.
+f=plugins/vst/external/VST_SDK/VST3_SDK/public.sdk/source/common/threadchecker_linux.cpp
+sed -i 's|^#include <pthread.h>$|&\n#include <exception>|' "$f"
+grep -q '^#include <exception>$' "$f"
+# CMAKE_CXX_STANDARD=17: the system's abseil is C++17 (upstream sets 17 anyway for VSTGUI). ENABLE_LTO=OFF: our flags
+# decide optimisation. SFIZZ_SHARED, SFIZZ_JACK, SFIZZ_RENDER off: libsfizz, sfizz_jack and sfizz_render are the
+# sfizz package's (same version, same tree); the plugins link the library's internal static targets either way.
+# PLUGIN_PUREDATA stays off (upstream's default): FenrirOS has no Pure Data to load it. VST2 needs Steinberg's
+# withdrawn VST2 SDK.
+%cmake \
+    -DCMAKE_CXX_STANDARD=17 \
+    -DENABLE_LTO=OFF \
+    -DSFIZZ_SHARED=OFF \
+    -DSFIZZ_JACK=OFF \
+    -DSFIZZ_RENDER=OFF \
+    -DSFIZZ_USE_SYSTEM_ABSEIL=ON \
+    -DSFIZZ_USE_SYSTEM_PUGIXML=ON \
+    -DSFIZZ_USE_SYSTEM_SIMDE=ON \
+    -DSFIZZ_USE_SYSTEM_LV2=ON \
+    -DPLUGIN_LV2=ON \
+    -DPLUGIN_LV2_UI=ON \
+    -DPLUGIN_VST3=ON \
+    -DPLUGIN_PUREDATA=OFF
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+%cmake_install
+test -f "$pkgdir/usr/lib/lv2/sfizz.lv2/manifest.ttl"
+test -f "$pkgdir/usr/lib/lv2/sfizz.lv2/Contents/Binary/sfizz.so"
+test -f "$pkgdir/usr/lib/lv2/sfizz.lv2/Contents/Binary/sfizz_ui.so"
+test -f "$pkgdir/usr/lib/vst3/sfizz.vst3/Contents/x86_64-linux/sfizz.so"
+# nothing of the library's (the sfizz package has it)
+test ! -e "$pkgdir/usr/include"
+test ! -e "$pkgdir/usr/bin"
+test -z "$(find "$pkgdir/usr/lib" -maxdepth 1 -name 'libsfizz*')"
+# AppStream add-on: offered on the pages of the hosts that load its LV2/VST3 plugins (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.sfizz.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.sfizz.metainfo.xml"
+l="$pkgdir/usr/share/licenses/sfizz-ui"
+install -Dm644 LICENSE "$l/LICENSE"
+install -Dm644 library/LICENSE "$l/libsfizz-LICENSE"
+install -Dm644 plugins/lv2/LICENSE.md.in "$l/lv2-plugin-LICENSE.md"
+install -Dm644 plugins/lv2/external/ardour/ardour/lv2_extensions.h "$l/ardour-lv2_extensions.h"
+v=plugins/vst/external/VST_SDK/VST3_SDK
+install -Dm644 "$v/pluginterfaces/LICENSE.txt" "$l/VST3_SDK-pluginterfaces-LICENSE.txt"
+install -Dm644 "$v/base/LICENSE.txt" "$l/VST3_SDK-base-LICENSE.txt"
+install -Dm644 "$v/public.sdk/LICENSE.txt" "$l/VST3_SDK-public.sdk-LICENSE.txt"
+install -Dm644 plugins/vst/external/ring_buffer/LICENSE "$l/ring_buffer-LICENSE"
+e=plugins/editor/external
+install -Dm644 "$e/vstgui4/LICENSE" "$l/vstgui-LICENSE"
+install -Dm644 "$e/vstgui4/vstgui/uidescription/miniz/LICENSE" "$l/miniz-LICENSE"
+install -Dm644 "$e/vstgui4/vstgui/uidescription/rapidjson/license.txt" "$l/rapidjson-license.txt"
+install -Dm644 "$e/stb_image/LICENSE" "$l/stb_image-LICENSE"
+install -Dm644 "$e/color-spaces/LICENSE" "$l/color-spaces-LICENSE"
+install -Dm644 scripts/misc-icons/LICENSE.md "$l/misc-icons-LICENSE.md"
+x=library/external
+install -Dm644 "$x/st_audiofile/LICENSE.md" "$l/st_audiofile-LICENSE.md"
+install -Dm644 "$x/st_audiofile/thirdparty/dr_libs/LICENSE" "$l/dr_libs-LICENSE"
+install -Dm644 "$x/st_audiofile/thirdparty/stb_vorbis/LICENSE" "$l/stb_vorbis-LICENSE"
+install -Dm644 "$x/st_audiofile/thirdparty/libaiff/LICENSE" "$l/libaiff-LICENSE"
+install -Dm644 "$x/st_audiofile/thirdparty/wavpack/COPYING" "$l/wavpack-COPYING"
+install -Dm644 "$x/filesystem/LICENSE" "$l/ghc-filesystem-LICENSE"
+install -Dm644 "$x/atomic_queue/LICENSE" "$l/atomic_queue-LICENSE"
+install -Dm644 "$x/jsl/LICENSE.md" "$l/jsl-LICENSE.md"
+install -Dm644 "$x/cephes/LICENSE.txt" "$l/cephes-LICENSE.txt"
+x=library/src/external
+install -Dm644 "$x/spline/LICENSE" "$l/spline-LICENSE"
+install -Dm644 "$x/tunings/LICENSE.md" "$l/tunings-LICENSE.md"
+install -Dm644 "$x/hiir/license.txt" "$l/hiir-license.txt"
+install -Dm644 "$x/kiss_fft/COPYING" "$l/kiss_fft-COPYING"
+install -Dm644 "$x/cpuid/LICENSE.rst" "$l/cpuid-LICENSE.rst"
+'''

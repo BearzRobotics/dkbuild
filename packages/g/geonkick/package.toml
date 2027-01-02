@@ -1,0 +1,96 @@
+# cf. NOTES.md
+name = "geonkick"
+version = "3.9.3"
+release = 1
+summary = "Percussion synthesizer: kicks, snares, hi-hats and drum kits (standalone JACK app, LV2 and VST3 plugins)"
+license = "GPL-3.0-or-later AND MIT AND CC0-1.0 AND CC-BY-4.0 AND CC-BY-SA-3.0 AND CC-BY-SA-4.0"
+homepage = "https://geonkick.org"
+hostdeps = ["cmake", "ninja", "pkgconf"]
+# pipewire-devel: PipeWire's jack.pc and libjack for the standalone program
+builddeps = ["cairo-devel", "libsndfile-devel", "libx11-devel", "lv2-devel", "pipewire-devel", "rapidjson-devel"]
+patches = ["jack-physical-ports.patch"]
+# upstream has no test suite
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/Geonkick-Synthesizer/geonkick/archive/refs/tags/v3.9.3.tar.gz", sha256 = "be80a2b06540e1cee9ebce8d569bc78a15cfd6678a88ceea70f5e449caa8e5b2" },
+    # Steinberg's VST3 SDK 3.8.1 (MIT) for the VST3 plugin (VST3_SDK_PATH): the release tag's tree, and the four
+    # submodules the plugin needs at the commits that tag pins (doc, tutorials and vstgui4 are not used: VSTGUI is off)
+    { url = "https://github.com/steinbergmedia/vst3sdk/archive/refs/tags/v3.8.1_build_84.tar.gz", sha256 = "a551b95b0f39452bce0e9568b4954dc4e74e9c7f94b8af1b954b852f82af0736" },
+    { url = "https://codeload.github.com/steinbergmedia/vst3_base/tar.gz/fcf9da0bd27a16f7f03773a3a39822f28f5c8477", sha256 = "3753d45a79b5e324c2843d74a18c8f1117fe0b1118fa9312658aecf6360ec603", unpack = false, name = "vst3_base.tar.gz" },
+    { url = "https://codeload.github.com/steinbergmedia/vst3_cmake/tar.gz/054c9143cbb8d47fc4694e473f2ee3b4d951a8f5", sha256 = "d8bddb3d87d66b5078e803d271ef82ba51bc74f941e0ca8256e7145950db409e", unpack = false, name = "vst3_cmake.tar.gz" },
+    { url = "https://codeload.github.com/steinbergmedia/vst3_pluginterfaces/tar.gz/4f547e8e102b47de4a8b8aaf343c73b700786372", sha256 = "ee70777eebb8450fc04fae2a6dd452f723d12bfb8222af443b8c1f8a9259089a", unpack = false, name = "vst3_pluginterfaces.tar.gz" },
+    { url = "https://codeload.github.com/steinbergmedia/vst3_public_sdk/tar.gz/586dc5e6c8012c3e4b01c79389375cbe96bdb1da", sha256 = "71319491b771068b8e2c5374c22830a339677e9d54c4cd33af4a0aa210e4c838", unpack = false, name = "vst3_public_sdk.tar.gz" },
+]
+
+setup = '''
+# The VST3 SDK as a git checkout of the tag would have it: the submodules in the tag tree's (empty) directories.
+v=/build/vst3sdk-3.8.1_build_84
+for d in base cmake pluginterfaces public.sdk; do
+    mkdir -p "$v/$d"
+done
+tar -xzf /build/sources/vst3_base.tar.gz --no-same-owner --strip-components=1 -C "$v/base"
+tar -xzf /build/sources/vst3_cmake.tar.gz --no-same-owner --strip-components=1 -C "$v/cmake"
+tar -xzf /build/sources/vst3_pluginterfaces.tar.gz --no-same-owner --strip-components=1 -C "$v/pluginterfaces"
+tar -xzf /build/sources/vst3_public_sdk.tar.gz --no-same-owner --strip-components=1 -C "$v/public.sdk"
+test -f "$v/cmake/modules/SMTG_VST3_SDK.cmake"
+test -f "$v/public.sdk/source/vst/vstsinglecomponenteffect.cpp"
+# libc++ has std::filesystem in libc++ itself; there is no libstdc++fs to link (libstdc++ before GCC 9 needed it).
+# The SDK adds it to every target on Linux, Geonkick to its three programs.
+sed -i 's/^\( *\)link_libraries(stdc++fs pthread dl)$/\1link_libraries(pthread dl)/' "$v/cmake/modules/SMTG_PlatformToolset.cmake"
+grep -q '^ *link_libraries(pthread dl)$' "$v/cmake/modules/SMTG_PlatformToolset.cmake"
+sed -i '/^    target_link_libraries(geonkick "-lstdc++fs")$/d' src/standalone/CMakeLists.txt
+sed -i -e '/^    target_link_libraries(geonkick_lv2 PRIVATE "-lstdc++fs")$/d' \
+    -e '/^  target_link_libraries(geonkick_single_lv2 PRIVATE "-lstdc++fs")$/d' src/plugin/lv2/CMakeLists.txt
+# the VST3 plugin's Linux line also names libstdc++ itself; clang++ links libc++
+sed -i 's/target_link_libraries(${target} PRIVATE "-lstdc++ -lstdc++fs -lsndfile -lcairo -lm -lpthread")$/target_link_libraries(${target} PRIVATE "-lsndfile -lcairo -lm -lpthread")/' src/plugin/vst/CMakeLists.txt
+# only the Windows (-mwindows) lines still name them
+test -z "$(grep -e 'stdc++' src/standalone/CMakeLists.txt src/plugin/lv2/CMakeLists.txt src/plugin/vst/CMakeLists.txt | grep -v -e '-mwindows' -e 'static-libstdc++')"
+# On GNU/Linux the top CMakeLists.txt sets CMAKE_C_FLAGS to its optimisation flags alone, dropping the flags it put
+# together two lines before from ours (CFLAGS: hardening, -g) and -Wall/-fvisibility=hidden. Keep them (the C++ line
+# next to it already does).
+sed -i 's/^   set(CMAKE_C_FLAGS "${GKICK_OPTIMISATION_FLAGS} -DGEONKICK_OS_GNU")$/   set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -DGEONKICK_OS_GNU")/' CMakeLists.txt
+grep -q '^   set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -DGEONKICK_OS_GNU")$' CMakeLists.txt
+# the patch (cf. NOTES.md): the standalone connects to the physical playback ports, not to "system:playback_N"
+grep -q 'JackPortIsPhysical | JackPortIsInput' src/dsp/src/gkick_jack.c
+test -z "$(grep '"system:playback_' src/dsp/src/gkick_jack.c)"
+# VST3_SDK_PATH turns the VST3 plugin on (GKICK_PLUGIN_VST). The SDK's examples are off in Geonkick's CMake already.
+%cmake \
+    -DGKICK_STANDALONE=ON \
+    -DGKICK_PLUGIN=ON \
+    -DGKICK_PLUGIN_LV2=ON \
+    -DGKICK_PRESETS=ON \
+    -DVST3_SDK_PATH="$v"
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+%cmake_install
+test -x "$pkgdir/usr/bin/geonkick"
+test -f "$pkgdir/usr/lib/lv2/geonkick.lv2/manifest.ttl"
+test -f "$pkgdir/usr/lib/lv2/geonkick.lv2/geonkick_lv2.so"
+test -f "$pkgdir/usr/lib/lv2/geonkick.lv2/geonkick_single_lv2.so"
+test -f "$pkgdir/usr/lib/vst3/Geonkick.vst3/Contents/x86_64-linux/Geonkick.so"
+test -f "$pkgdir/usr/share/geonkick/presets/factory.txt"
+test -d "$pkgdir/usr/share/geonkick/presets/UnfaTutorial"
+test -f "$pkgdir/usr/share/geonkick/presets/AVL-Drumkit/AVL-Drumkit.gkit"
+test -f "$pkgdir/usr/share/mime/packages/geonkick.xml"
+test -f "$pkgdir/usr/share/man/man1/geonkick.1"
+# Search words for the software centre (dkde matches desktop Keywords, dkde issue #4): upstream has
+# audio;synth;percussion;drum;music; the ones it lacks are appended.
+f="$pkgdir/usr/share/applications/geonkick.desktop"
+grep -q '^Keywords=audio;synth;percussion;drum;music;$' "$f"
+sed -i 's/^Keywords=audio;synth;percussion;drum;music;$/Keywords=audio;synth;percussion;drum;music;drums;kick;synthesizer;/' "$f"
+grep -q '^Keywords=audio;synth;percussion;drum;music;drums;kick;synthesizer;$' "$f"
+# the user guide (upstream's PDF is made with pdflatex; the Markdown version is in the source)
+install -Dm644 doc/Geonkick_User_Guide.md "$pkgdir/usr/share/doc/geonkick/Geonkick_User_Guide.md"
+install -Dm644 doc/diagram.png "$pkgdir/usr/share/doc/geonkick/diagram.png"
+# AppStream add-on: offered on the pages of the hosts that load its LV2/VST3 plugins (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.Geonkick.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.Geonkick.metainfo.xml"
+l="$pkgdir/usr/share/licenses/geonkick"
+install -Dm644 LICENSE "$l/LICENSE"
+install -Dm644 src/redkite/LICENSE "$l/redkite-LICENSE"
+install -Dm644 /build/vst3sdk-3.8.1_build_84/LICENSE.txt "$l/VST3_SDK-LICENSE.txt"
+# the presets' licences are in their README files, installed with them in /usr/share/geonkick/presets/*/README
+'''

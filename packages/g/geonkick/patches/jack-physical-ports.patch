@@ -1,0 +1,40 @@
+FenrirOS: the standalone connects its outputs to the first two physical playback
+ports (jack_get_ports) instead of the port names "system:playback_1/2" (cf. NOTES.md).
+
+--- a/src/dsp/src/gkick_jack.c	2027-01-01 22:39:06.412140676 -0500
++++ b/src/dsp/src/gkick_jack.c	2027-01-01 22:39:06.439091776 -0500
+@@ -283,15 +283,26 @@
+                 return GEONKICK_ERROR;
+         }
+ 
+-        // Connect to system playback ports.
+-        for (size_t i = 0; i < GEONKICK_MAX_CHANNELS; i++) {
+-                jack_connect(jack->client,
+-                             jack_port_name(jack->output_port[2 * i]),
+-                             "system:playback_1");
+-                jack_connect(jack->client,
+-                             jack_port_name(jack->output_port[2 * i + 1]),
+-                             "system:playback_2");
++        // Connect to the first two physical playback ports, found with
++        // jack_get_ports() instead of jackd's names "system:playback_1/2":
++        // PipeWire's JACK lists the default sink's ports first. Under jackd
++        // they are system:playback_1 and system:playback_2, as before.
++        const char **playback = jack_get_ports(jack->client, NULL,
++                                               JACK_DEFAULT_AUDIO_TYPE,
++                                               JackPortIsPhysical | JackPortIsInput);
++        if (playback != NULL && playback[0] != NULL) {
++                const char *right = playback[1] != NULL ? playback[1] : playback[0];
++                for (size_t i = 0; i < GEONKICK_MAX_CHANNELS; i++) {
++                        jack_connect(jack->client,
++                                     jack_port_name(jack->output_port[2 * i]),
++                                     playback[0]);
++                        jack_connect(jack->client,
++                                     jack_port_name(jack->output_port[2 * i + 1]),
++                                     right);
++                }
+         }
++        if (playback != NULL)
++                jack_free(playback);
+         return GEONKICK_OK;
+ }
+ 

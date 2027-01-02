@@ -1,0 +1,114 @@
+# cf. NOTES.md
+name = "sfizz"
+version = "1.2.3"
+release = 1
+summary = "SFZ sample player library (libsfizz), its JACK client sfizz_jack and the sfizz_render file renderer"
+license = "BSD-2-Clause AND BSD-3-Clause AND MIT AND BSL-1.0 AND WTFPL AND Zlib AND (Unlicense OR MIT-0) AND (MIT OR Unlicense) AND LicenseRef-Cephes"
+homepage = "https://sfz.tools/sfizz"
+hostdeps = ["cmake", "ninja", "pkgconf"]
+# abseil, pugixml, SIMDe and cxxopts are the system's (SFIZZ_USE_SYSTEM_*); pipewire-devel: PipeWire's jack.pc and
+# libjack for sfizz_jack
+builddeps = ["abseil-cpp-devel", "cxxopts-devel", "pipewire-devel", "pugixml-devel", "simde-devel"]
+
+source = [
+    # the release's own archive: the git tree with its submodules (st_audiofile with dr_libs, libaiff, wavpack and
+    # stb_vorbis; ghc filesystem; ...); abseil-cpp and simde are in it too but not used (cf. NOTES.md)
+    { url = "https://github.com/sfztools/sfizz/releases/download/1.2.3/sfizz-1.2.3.tar.gz", sha256 = "a9339eac7620d7f0f6b44bdfe860680fab73e66efad4b5f15b21198dd9436822" },
+]
+
+setup = '''
+# Abseil 20240116 and later no longer include <absl/strings/str_cat.h> from the headers sfizz includes; Synth.cpp and
+# ModMatrix.cpp use absl::StrCat/StrAppend (Arch's sfizz-1_2_3-absl_20240116_1-fix-build.patch, as seds)
+sed -i 's|^#include <absl/strings/str_replace.h>$|&\n#include <absl/strings/str_cat.h>|' src/sfizz/Synth.cpp
+sed -i 's|^#include <absl/strings/string_view.h>$|&\n#include <absl/strings/str_cat.h>|' src/sfizz/modulations/ModMatrix.cpp
+test "$(grep -c '^#include <absl/strings/str_cat.h>$' src/sfizz/Synth.cpp)" = 1
+test "$(grep -c '^#include <absl/strings/str_cat.h>$' src/sfizz/modulations/ModMatrix.cpp)" = 1
+# atomic_queue (bundled, header-only): `Base::template do_pop_any(...)` has `template` with no template argument list,
+# which clang 20+ rejects (-Wmissing-template-arg-list-after-template-kw is an error by default). The calls deduce
+# their arguments, so the keyword goes (as upstream atomic_queue did later).
+f=external/atomic_queue/include/atomic_queue/atomic_queue.h
+sed -i -e 's/Base::template do_pop_any(/Base::do_pop_any(/' -e 's/Base::template do_push_any(/Base::do_push_any(/' "$f"
+test -z "$(grep 'Base::template do_p[a-z]*_any(' "$f")"
+# sfizz_jack: connect its two outputs to the default output (the user, 2027-01-01: apps use the default audio
+# out, as x42-plugins' JACK programs). Upstream connects nothing unless --jack_autoconnect is given; then it takes the
+# first two physical playback ports of any type. PipeWire's libjack lists the default sink's ports first. Only audio
+# ports (a MIDI port cannot take an audio connection), and the first port twice on a mono device (upstream would pass
+# NULL). --jack_autoconnect=false turns it off.
+f=clients/jack_client.cpp
+sed -i 's/^ABSL_FLAG(bool, jack_autoconnect, false, "Autoconnect audio output");$/ABSL_FLAG(bool, jack_autoconnect, true, "Autoconnect audio output");/' "$f"
+sed -i 's/jack_get_ports(client, nullptr, nullptr, JackPortIsPhysical | JackPortIsInput)/jack_get_ports(client, nullptr, JACK_DEFAULT_AUDIO_TYPE, JackPortIsPhysical | JackPortIsInput)/' "$f"
+sed -i 's/jack_port_name(outputPort2), systemPorts\[1\]))/jack_port_name(outputPort2), systemPorts[1] ? systemPorts[1] : systemPorts[0]))/' "$f"
+grep -q '^ABSL_FLAG(bool, jack_autoconnect, true, ' "$f"
+grep -q 'jack_get_ports(client, nullptr, JACK_DEFAULT_AUDIO_TYPE, JackPortIsPhysical | JackPortIsInput)' "$f"
+grep -q 'systemPorts\[1\] ? systemPorts\[1\] : systemPorts\[0\]))' "$f"
+sed -i 's/^Autoconnect the JACK outputs$/Connect the JACK outputs to the first two physical playback ports (the default; --jack_autoconnect=false turns it off)/' clients/sfizz_jack.man.in
+grep -q '^Connect the JACK outputs to the first two physical playback ports' clients/sfizz_jack.man.in
+# CMAKE_CXX_STANDARD=17: the system's abseil is built as C++17 (sfizz's default of 14 does not build against it).
+# ENABLE_LTO=OFF: our flags decide optimisation, and the static library below must hold plain objects, not LLVM
+# bitcode. The tests use the Catch2 v2 bundled in tests/ (the system's Catch2 is v3, a different API).
+%cmake \
+    -DCMAKE_CXX_STANDARD=17 \
+    -DENABLE_LTO=OFF \
+    -DSFIZZ_JACK=ON \
+    -DSFIZZ_RENDER=ON \
+    -DSFIZZ_SHARED=ON \
+    -DSFIZZ_TESTS=ON \
+    -DSFIZZ_USE_SYSTEM_ABSEIL=ON \
+    -DSFIZZ_USE_SYSTEM_CXXOPTS=ON \
+    -DSFIZZ_USE_SYSTEM_PUGIXML=ON \
+    -DSFIZZ_USE_SYSTEM_SIMDE=ON
+'''
+build = '''
+%cmake_build
+'''
+# The tests open tests/TestFiles/... relative to the working directory, so they run from the top of the source.
+check = '''
+build/library/bin/sfizz_tests
+'''
+install = '''
+%cmake_install
+test -x "$pkgdir/usr/bin/sfizz_jack"
+test -x "$pkgdir/usr/bin/sfizz_render"
+test -f "$pkgdir/usr/lib/libsfizz.so.1.2.3"
+test -f "$pkgdir/usr/include/sfizz.h"
+test -f "$pkgdir/usr/include/sfizz.hpp"
+test -f "$pkgdir/usr/lib/pkgconfig/sfizz.pc"
+test -f "$pkgdir/usr/share/man/man1/sfizz_jack.1"
+# The static library (cf. NOTES.md): upstream builds libsfizz.a (the API's two files) but installs only the shared
+# library, and that archive alone is not usable: the engine is in its internal static libraries (sfizz_internal,
+# parser, messaging, the bundled st_audiofile, kissfft, ...). libsfizz.a here is the archives libsfizz.so is linked
+# from, joined with llvm-ar's L (append an archive's members); the system libraries the shared library links
+# (abseil, pugixml) go into sfizz.pc's Libs.private.
+cd build
+l=$(awk '$1 == "build" && $2 ~ /library\/lib\/libsfizz\.so\.1\.2\.3:$/ { f = 1; next } f && /^build / { exit } f && /^  LINK_LIBRARIES = / { print; exit }' build.ninja)
+test -n "$l"
+a=$(printf '%s\n' $l | grep '\.a$')
+test -n "$a"
+for x in $a; do test -f "$x"; done
+llvm-ar qcsL "$pkgdir/usr/lib/libsfizz.a" library/lib/libsfizz.a $a
+# the API (sfizz_wrapper.cpp, sfizz.cpp) and the engine (sfz::Synth) are both defined in it
+llvm-nm "$pkgdir/usr/lib/libsfizz.a" 2>/dev/null | grep -q ' T sfizz_create_synth$'
+llvm-nm "$pkgdir/usr/lib/libsfizz.a" 2>/dev/null | grep -q ' T _ZN3sfz5SynthC1Ev$'
+p=$(printf '%s\n' $l | sed -n -e 's|^.*/lib\([^/]*\)\.so[.0-9]*$|-l\1|p' -e 's|^\(-l[^ ]*\)$|\1|p' | awk '!s[$0]++' | tr '\n' ' ' | sed 's/ $//')
+printf '%s\n' "$p" | grep -q -- '-labsl_strings'
+sed -i "s|^Libs: .*|&\nLibs.private: $p|" "$pkgdir/usr/lib/pkgconfig/sfizz.pc"
+grep -q '^Libs.private: .*-labsl_strings' "$pkgdir/usr/lib/pkgconfig/sfizz.pc"
+cd ..
+l="$pkgdir/usr/share/licenses/sfizz"
+install -Dm644 LICENSE "$l/LICENSE"
+install -Dm644 external/st_audiofile/LICENSE.md "$l/st_audiofile-LICENSE.md"
+install -Dm644 external/st_audiofile/thirdparty/dr_libs/LICENSE "$l/dr_libs-LICENSE"
+install -Dm644 external/st_audiofile/thirdparty/stb_vorbis/LICENSE "$l/stb_vorbis-LICENSE"
+install -Dm644 external/st_audiofile/thirdparty/libaiff/LICENSE "$l/libaiff-LICENSE"
+install -Dm644 external/st_audiofile/thirdparty/wavpack/COPYING "$l/wavpack-COPYING"
+install -Dm644 external/filesystem/LICENSE "$l/ghc-filesystem-LICENSE"
+install -Dm644 external/atomic_queue/LICENSE "$l/atomic_queue-LICENSE"
+install -Dm644 external/jsl/LICENSE.md "$l/jsl-LICENSE.md"
+install -Dm644 external/fmidi/LICENSE.md "$l/fmidi-LICENSE.md"
+install -Dm644 external/cephes/LICENSE.txt "$l/cephes-LICENSE.txt"
+install -Dm644 src/external/spline/LICENSE "$l/spline-LICENSE"
+install -Dm644 src/external/tunings/LICENSE.md "$l/tunings-LICENSE.md"
+install -Dm644 src/external/hiir/license.txt "$l/hiir-license.txt"
+install -Dm644 src/external/kiss_fft/COPYING "$l/kiss_fft-COPYING"
+install -Dm644 src/external/cpuid/LICENSE.rst "$l/cpuid-LICENSE.rst"
+'''
