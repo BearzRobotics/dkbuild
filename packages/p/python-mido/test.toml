@@ -1,0 +1,26 @@
+# dktest: what python-mido must do on an installed system (docs/dktest.md). Run with `dktest python-mido`.
+
+[[test]]
+name = "writes a MIDI file and reads it back"
+run = '''
+python3 -c "
+import mido
+mid = mido.MidiFile()
+track = mido.MidiTrack()
+mid.tracks.append(track)
+track.append(mido.Message('note_on', note=69, velocity=100, time=0))
+track.append(mido.Message('note_off', note=69, velocity=0, time=480))
+mid.save('a.mid')
+for msg in mido.MidiFile('a.mid').tracks[0]:
+    print(msg)
+"
+'''
+expect = """
+note_on channel=0 note=69 velocity=100 time=0
+note_off channel=0 note=69 velocity=0 time=480
+MetaMessage('end_of_track', time=0)"""
+
+[[test]]
+name = "parses raw MIDI bytes"
+run = "python3 -c 'import mido; print(mido.Message.from_bytes([0x90, 60, 64]).hex())'"
+expect = "90 3C 40"

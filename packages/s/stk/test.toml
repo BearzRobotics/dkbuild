@@ -1,0 +1,29 @@
+# dktest: what stk must do on an installed system (docs/dktest.md). Run with `dktest stk`.
+
+# stk installs no programs: a small one plucks the Mandolin, which loads its wave tables from /usr/share/stk/rawwaves
+# (the library throws when they are not there)
+[[test]]
+name = "a program built against it plays a mandolin note"
+run = '''
+cat > pluck.cpp <<'END'
+#include <Mandolin.h>
+#include <cmath>
+#include <cstdio>
+
+int main()
+{
+    stk::Stk::setSampleRate(44100.0);
+    stk::Mandolin m(110.0);
+    m.noteOn(220.0, 0.9);
+    double peak = 0;
+    for (int i = 0; i < 22050; i++)
+        peak = std::fmax(peak, std::fabs(m.tick()));
+    std::printf("%s\n", peak > 0.01 ? "sound" : "silence");
+    return 0;
+}
+END
+clang++ -o pluck pluck.cpp -I/usr/include/stk -lstk
+./pluck
+'''
+expect = "sound"
+needs = ["llvm-clang", "stk-devel"]

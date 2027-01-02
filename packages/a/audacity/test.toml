@@ -1,0 +1,19 @@
+# dktest: what audacity must do on an installed system (docs/dktest.md). Run with `dktest audacity`.
+
+[[test]]
+name = "loads and validates a Nyquist effect"
+# --register-audio-plugin is the check Audacity runs on each plugin it finds, in a process of its own without a
+# window: it loads the effect with the Nyquist runtime and writes what it found as JSON
+run = '''
+audacity --register-audio-plugin /usr/share/audacity/nyquist-plug-ins/tremolo.ny --register-audio-plugin-out out.json > log 2>&1 || { cat log; exit 1; }
+grep -E '"(title|state)"' out.json | tr -d ' ,'
+'''
+expect = '''
+"title":"Tremolo"
+"state":"Validated"'''
+
+[[test]]
+name = "is a stable release build"
+# the channel is "unstable" and the name "Audacity4Development" unless Audacity 4 is configured with AU4_BUILD_MODE=release
+run = "audacity --long-version"
+contains = "Channel: stable"

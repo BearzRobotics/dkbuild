@@ -1,0 +1,35 @@
+# dktest: what libgig must do on an installed system (docs/dktest.md). Run with `dktest libgig`.
+
+[[test]]
+name = "parses the RIFF tree of a WAV file"
+run = '''
+python3 -c "
+import wave
+w = wave.open('a.wav', 'wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(44100)
+w.writeframes(bytes(200)); w.close()"
+rifftree a.wav | sed 's/^ *//'
+'''
+expect = """
+RIFF(WAVE)->
+fmt ;
+data;"""
+needs = ["python"]
+
+# wav2gig takes the instrument, velocity and note from the file name: 'NAME1 - NAME2 - VELOCITY_NR - NOTE_NR - NOTE_NAME.wav'
+[[test]]
+name = "makes a GigaStudio instrument from a WAV and verifies it"
+run = '''
+python3 -c "
+import math, struct, wave
+w = wave.open('sine - test - 127 - 57 - a3.wav', 'wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(44100)
+w.writeframes(b''.join(struct.pack('<h', int(8000 * math.sin(2 * math.pi * 220 * i / 44100))) for i in range(44100)))
+w.close()"
+wav2gig a.gig 'sine - test - 127 - 57 - a3.wav' > /dev/null
+gigdump --verify a.gig
+gigdump a.gig | grep -o '44100Hz, 1 Channels\|Length=44100'
+'''
+expect = """
+All checks passed successfully! :-)
+44100Hz, 1 Channels
+Length=44100"""
+needs = ["python"]

@@ -1,0 +1,18 @@
+# dktest: what qsynth must do on an installed system (docs/dktest.md). Run with `dktest qsynth`.
+
+[[test]]
+name = "system-wide settings play default.sf2 through PipeWire"
+run = '''
+c=/etc/xdg/rncbc.org/Qsynth.conf
+grep -x 'AudioDriver=pipewire' "$c"
+f=$(sed -n 's/^SoundFont1=//p' "$c")
+echo "$f"
+test -f "$f" && echo found
+'''
+expect = "AudioDriver=pipewire\n/usr/share/soundfonts/default.sf2\nfound"
+
+[[test]]
+name = "starts without a display and names its FluidSynth"
+# --version prints to standard error and exits 1, after Qt has started: the offscreen platform needs no display
+run = "QT_QPA_PLATFORM=offscreen qsynth --version 2>&1 | grep '^FluidSynth'"
+matches = '^FluidSynth: 2\.[0-9]+\.[0-9]+$'

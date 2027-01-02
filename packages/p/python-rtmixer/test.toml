@@ -1,0 +1,13 @@
+# dktest: what python-rtmixer must do on an installed system (docs/dktest.md). Run with `dktest python-rtmixer`.
+
+# a Mixer needs a sound device; the lock-free ring buffer it feeds the audio callback with does not
+[[test]]
+name = "its compiled ring buffer passes data through"
+run = '''
+python3 -c "
+import rtmixer
+rb = rtmixer.RingBuffer(1, 8)
+print(rb.write(b'abcdef'), bytes(rb.read(4)), rb.read_available)
+"
+'''
+expect = "6 b'abcd' 2"

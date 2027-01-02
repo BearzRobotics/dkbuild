@@ -1,0 +1,23 @@
+# dktest: what friture must do on an installed system (docs/dktest.md). Run with `dktest friture`.
+# The window needs a display and an input device; its pitch tracker (friture/pitch_tracker.py) is run here on a
+# tone in memory. Importing it loads PyQt5, sounddevice (PortAudio) and rtmixer, as the program does.
+
+[[test]]
+name = "the pitch tracker hears A3 in a 220 Hz tone"
+run = '''
+python3 - <<'END'
+import numpy as np
+from friture.ringbuffer import RingBuffer
+from friture.pitch_tracker import PitchTracker
+from friture.pitch_tracker_data import format_frequency
+t = np.arange(48000) / 48000
+# a 220 Hz tone with its first five harmonics, as a voice has: the tracker's harmonic product spectrum needs them
+tone = sum(np.sin(2 * np.pi * 220 * k * t) / k for k in range(1, 6)) / 3
+buf = RingBuffer()
+tracker = PitchTracker(buf)
+buf.push(np.array([tone]), 0)
+tracker.update()
+print(format_frequency(tracker.get_latest_estimate()))
+END
+'''
+expect = "220 Hz (A3)"

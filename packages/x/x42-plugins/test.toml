@@ -1,0 +1,21 @@
+# dktest: what x42-plugins must do on an installed system (docs/dktest.md). Run with `dktest x42-plugins`.
+# ffmpeg's lv2 filter is the host (it gives a plugin urid:map, options and atom ports, which lv2apply does not): a 1 s
+# 220 Hz sine goes through the plugin, and volumedetect shows that sound comes out.
+
+[[test]]
+name = "the darc compressor processes a sine"
+run = '''
+ffmpeg -nostats -f lavfi -i sine=frequency=220:duration=1 -af 'lv2=p=http\\://gareus.org/oss/lv2/darc#mono,volumedetect' -f null - 2>&1 |
+    awk '/max_volume/ { print ($5 > -60 ? "sound" : "silence") }'
+'''
+expect = "sound"
+needs = ["ffmpeg", "gawk"]
+
+[[test]]
+name = "the fat1 autotune EasyEffects uses processes a sine"
+run = '''
+ffmpeg -nostats -f lavfi -i sine=frequency=220:duration=1 -af 'lv2=p=http\\://gareus.org/oss/lv2/fat1,volumedetect' -f null - 2>&1 |
+    awk '/max_volume/ { print ($5 > -60 ? "sound" : "silence") }'
+'''
+expect = "sound"
+needs = ["ffmpeg", "gawk"]

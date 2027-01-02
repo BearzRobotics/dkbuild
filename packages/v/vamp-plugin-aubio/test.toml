@@ -1,0 +1,22 @@
+# dktest: what vamp-plugin-aubio must do on an installed system (docs/dktest.md). Run with `dktest vamp-plugin-aubio`.
+# Inputs are made with ffmpeg and run through vamp-simple-host.
+
+[[test]]
+name = "finds the pitch of a 220 Hz sine"
+run = '''
+ffmpeg -v error -f lavfi -i sine=frequency=220:duration=1 a.wav
+vamp-simple-host vamp-aubio:aubiopitch:frequency a.wav 2>/dev/null |
+    awk '{ n++; if ($2 > 210 && $2 < 230) k++ } END { if (n > 50 && k > 0.9 * n) print "about 220 Hz"; else print n, k }'
+'''
+expect = "about 220 Hz"
+needs = ["vamp-plugin-sdk", "ffmpeg", "gawk"]
+
+[[test]]
+name = "finds the onsets of four beeps"
+# a 50 ms 440 Hz beep every half second for 2 s
+run = '''
+ffmpeg -v error -f lavfi -i "aevalsrc='sin(2*PI*440*t)*between(mod(t,0.5),0,0.05)':d=2:s=44100" beeps.wav
+vamp-simple-host vamp-aubio:aubioonset:onsets beeps.wav 2>/dev/null | wc -l
+'''
+expect = "4"
+needs = ["vamp-plugin-sdk", "ffmpeg"]

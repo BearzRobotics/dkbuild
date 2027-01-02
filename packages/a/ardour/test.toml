@@ -1,0 +1,33 @@
+# dktest: what ardour must do on an installed system (docs/dktest.md). Run with `dktest ardour`.
+
+# ardour9-lua is Ardour's engine without its window: libardour, its backends and Lua, run on a script.
+
+[[test]]
+name = "finds its audio backends"
+# the dummy backend is there too, hidden from the list by Ardour's default configuration
+run = '''
+echo 'for b in AudioEngine:available_backends():iter() do print(b.name) end' > b.lua
+ardour9-lua b.lua 2>/dev/null
+'''
+expect = """
+ALSA
+JACK/Pipewire
+PulseAudio"""
+
+[[test]]
+name = "creates and saves a session on the dummy backend"
+run = '''
+cat > s.lua <<'END'
+AudioEngine:set_backend("None (Dummy)", "", "")
+local s = create_session(os.getenv("PWD") .. "/song", "song", 48000)
+assert(s)
+print(s:name())
+close_session()
+END
+ardour9-lua s.lua 2>/dev/null
+test -f song/song.ardour && echo saved
+'''
+expect = """
+song
+saved"""
+timeout = 120

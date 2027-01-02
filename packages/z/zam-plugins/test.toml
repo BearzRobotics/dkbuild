@@ -1,0 +1,21 @@
+# dktest: what zam-plugins must do on an installed system (docs/dktest.md). Run with `dktest zam-plugins`.
+# ffmpeg's lv2 filter is the host (DPF plugins need urid:map, options and a bounded block length, which lv2apply does
+# not give): a 1 s 220 Hz sine goes through the plugin, and volumedetect shows that sound comes out.
+
+[[test]]
+name = "the ZamComp compressor processes a sine"
+run = '''
+ffmpeg -nostats -f lavfi -i sine=frequency=220:duration=1 -af 'lv2=p=urn\\:zamaudio\\:ZamComp,volumedetect' -f null - 2>&1 |
+    awk '/max_volume/ { print ($5 > -60 ? "sound" : "silence") }'
+'''
+expect = "sound"
+needs = ["ffmpeg", "gawk"]
+
+[[test]]
+name = "the ZaMaximX2 maximizer EasyEffects uses processes a sine"
+run = '''
+ffmpeg -nostats -f lavfi -i sine=frequency=220:duration=1 -af 'lv2=p=urn\\:zamaudio\\:ZaMaximX2,volumedetect' -f null - 2>&1 |
+    awk '/max_volume/ { print ($5 > -60 ? "sound" : "silence") }'
+'''
+expect = "sound"
+needs = ["ffmpeg", "gawk"]

@@ -1,0 +1,19 @@
+# dktest: what dssi must do on an installed system (docs/dktest.md). Run with `dktest dssi`.
+
+[[test]]
+name = "loads and instantiates the karplong example synth"
+run = '''
+dssi_analyse_plugin -v /usr/lib/dssi/karplong.so > out
+grep -E '^(Label|Name):' out
+! grep Error out
+'''
+expect = """
+Label:     karplong
+Name:      Simple Karplus-Strong Plucked String Synth"""
+
+[[test]]
+name = "finds the example plugins on DSSI_PATH"
+run = "DSSI_PATH=/usr/lib/dssi dssi_list_plugins | awk '$1 == \"karplong\" || $1 == \"LTS\" { print $1 }' | sort"
+expect = """
+LTS
+karplong"""

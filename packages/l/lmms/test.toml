@@ -1,0 +1,16 @@
+# dktest: what lmms must do on an installed system (docs/dktest.md). Run with `dktest lmms`.
+
+[[test]]
+name = "renders a shipped project to a WAV file that is not silent"
+# --render runs LMMS without its window (a QCoreApplication) and without a sound server. The project plays
+# TripleOscillator and the AudioFileProcessor with LMMS's own samples. The WAV is 16-bit by default.
+run = '''
+lmms --render /usr/share/lmms/projects/shorties/Greshz-CoolSnip.mmpz -f wav -o snip.wav > log 2>&1 || { cat log; exit 1; }
+python3 -c 'import sys, wave, array
+w = wave.open(sys.argv[1]); assert w.getsampwidth() == 2
+a = array.array("h", w.readframes(w.getnframes()))
+print("sound" if a and max(map(abs, a)) > 300 else "silence")' snip.wav
+'''
+expect = "sound"
+needs = ["python"]
+timeout = 180

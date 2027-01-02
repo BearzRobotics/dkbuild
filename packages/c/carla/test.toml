@@ -1,0 +1,20 @@
+# dktest: what carla must do on an installed system (docs/dktest.md). Run with `dktest carla`.
+# Carla is a Qt window on JACK; its plugin scanner, carla-discovery-native, runs headless: it loads each plugin of a
+# file or bundle, runs it a little and prints what it found as carla-discovery::KEY::VALUE lines.
+
+[[test]]
+name = "the scanner lists Carla's own plugins"
+run = "/usr/lib/carla/carla-discovery-native internal :all | grep -x -e 'carla-discovery::name::Audio Gain (Mono)' -e 'carla-discovery::name::Audio Gain (Stereo)'"
+expect = """
+carla-discovery::name::Audio Gain (Mono)
+carla-discovery::name::Audio Gain (Stereo)"""
+
+[[test]]
+name = "the scanner loads and runs an LV2 plugin"
+run = '''
+/usr/lib/carla/carla-discovery-native lv2 /usr/lib/lv2/mda.lv2 > out
+grep -x 'carla-discovery::name::MDA Overdrive' out
+grep '::error::' out || true
+'''
+expect = "carla-discovery::name::MDA Overdrive"
+needs = ["mda-lv2"]

@@ -1,0 +1,19 @@
+# dktest: what ultrastar-songs-shearer must do on an installed system (docs/dktest.md). Run with `dktest ultrastar-songs-shearer`.
+
+[[test]]
+name = "every song has its notes and the audio they name"
+# Read through the link Performous follows, so the link is tested too. A song folder holds a .txt with #TITLE:
+# (the notes); its #AUDIO: or, in older files, #MP3: line names the audio file beside it.
+run = '''
+cd "/usr/share/games/ultrastar/songs/Shearer" || exit 1
+n=0
+for d in */; do
+    t=$(grep -l -a '^#TITLE:' "$d"*.txt 2>/dev/null | head -n 1)
+    [ -n "$t" ] || { echo "no song in $d"; continue; }
+    a=$(grep -a -m 1 -E '^#(AUDIO|MP3):' "$t" | cut -d: -f2- | tr -d '\r')
+    [ -s "$d$a" ] || echo "$t names $a, which is not there"
+    n=$((n + 1))
+done
+echo "songs: $n"
+'''
+expect = "songs: 9"

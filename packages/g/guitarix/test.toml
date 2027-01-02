@@ -1,0 +1,22 @@
+# dktest: what guitarix must do on an installed system (docs/dktest.md). Run with `dktest guitarix-lv2`.
+# The program itself is a GTK window on JACK; its LV2 plugins (the subpackage guitarix-lv2) can be run headless.
+# ffmpeg's lv2 filter is the host: a 1 s 220 Hz sine goes through the plugin, and volumedetect shows that sound comes
+# out. The Tube Screamer needs no host feature; the amplifier (gx_amp) needs the worker feature, which ffmpeg does not give.
+package = "guitarix-lv2"
+
+[[test]]
+name = "the Tube Screamer pedal processes a sine"
+run = '''
+ffmpeg -nostats -f lavfi -i sine=frequency=220:duration=1 -af 'lv2=p=http\\://guitarix.sourceforge.net/plugins/gxts9#ts9sim,volumedetect' -f null - 2>&1 |
+    awk '/max_volume/ { print ($5 > -60 ? "sound" : "silence") }'
+'''
+expect = "sound"
+needs = ["ffmpeg", "gawk"]
+
+[[test]]
+name = "the amplifiers are LV2 plugins"
+run = "lv2ls | grep -x -e 'http://guitarix.sourceforge.net/plugins/gx_amp#GUITARIX' -e 'http://guitarix.sourceforge.net/plugins/gx_amp_stereo#GUITARIX_ST' | sort"
+expect = """
+http://guitarix.sourceforge.net/plugins/gx_amp#GUITARIX
+http://guitarix.sourceforge.net/plugins/gx_amp_stereo#GUITARIX_ST"""
+needs = ["lilv"]

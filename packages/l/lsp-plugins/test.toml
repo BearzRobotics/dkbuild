@@ -1,0 +1,24 @@
+# dktest: what lsp-plugins must do on an installed system (docs/dktest.md). Run with `dktest lsp-plugins`.
+# ffmpeg's lv2 filter is the host (LSP's plugins need urid:map and have atom ports, which lv2apply cannot give): a 1 s
+# 220 Hz sine goes through the plugin, and volumedetect shows that sound comes out.
+
+[[test]]
+name = "the parametric equalizer processes a sine"
+run = '''
+ffmpeg -nostats -f lavfi -i sine=frequency=220:duration=1 -af 'lv2=p=http\\://lsp-plug.in/plugins/lv2/para_equalizer_x8_mono,volumedetect' -f null - 2>&1 |
+    awk '/max_volume/ { print ($5 > -60 ? "sound" : "silence") }'
+'''
+expect = "sound"
+needs = ["ffmpeg", "gawk"]
+
+[[test]]
+name = "the LV2 bundle lists the plugins EasyEffects loads"
+run = '''
+lv2ls > all
+for p in comp_delay_x2_stereo filter_stereo loud_comp_stereo para_equalizer_x32_lr sc_compressor_stereo sc_limiter_stereo sc_mb_compressor_stereo; do
+    grep -qx "http://lsp-plug.in/plugins/lv2/$p" all || echo "missing $p"
+done
+echo done
+'''
+expect = "done"
+needs = ["lilv"]

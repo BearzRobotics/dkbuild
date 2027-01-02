@@ -1,0 +1,38 @@
+# dktest: what praat must do on an installed system (docs/dktest.md). Run with `dktest praat`.
+# `praat --run` is batch mode: the GTK edition runs scripts without a display (cf. the recipe's check).
+
+[[test]]
+name = "finds the pitch of a 220 Hz sine"
+run = '''
+ffmpeg -v error -f lavfi -i sine=frequency=220:duration=1 a.wav
+cat > pitch.praat <<'END'
+Read from file: "a.wav"
+To Pitch (raw autocorrelation): 0, 75, 600, 15, "no", 0.03, 0.45, 0.01, 0.35, 0.14
+f0 = Get mean: 0, 0, "Hertz"
+writeInfoLine: round (f0)
+END
+praat --run pitch.praat
+'''
+matches = '^2(19|20|21)$'
+needs = ["ffmpeg"]
+
+[[test]]
+name = "speaks a sentence into a WAV file"
+# espeak-ng, built into praat, synthesises the text; the WAV is read back and measured
+run = '''
+cat > speak.praat <<'END'
+Create SpeechSynthesizer: "English (Great Britain)", "Female1"
+To Sound: "This is some text.", "no"
+Save as WAV file: "speech.wav"
+Read from file: "speech.wav"
+d = Get total duration
+i = Get intensity (dB)
+if d > 0.5 and d < 5 and i > 40
+    writeInfoLine: "speech"
+else
+    writeInfoLine: d, " s, ", i, " dB"
+endif
+END
+praat --run speak.praat
+'''
+expect = "speech"

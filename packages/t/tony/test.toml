@@ -1,0 +1,13 @@
+# dktest: what tony must do on an installed system (docs/dktest.md). Run with `dktest tony`.
+# The window needs a display. Tony's analysis is its own build of the pYIN Vamp plugin, /usr/lib/tony/pyin.so,
+# run here by vamp-simple-host on a sung note made with ffmpeg: 220 Hz with a slight 5 Hz vibrato (a perfectly
+# steady sine may be followed an octave down, which no voice is).
+
+[[test]]
+name = "its pYIN hears one note at 220 Hz"
+run = '''
+ffmpeg -v error -f lavfi -i 'sine=frequency=220:duration=1,volume=4,vibrato=f=5:d=0.05' a.wav
+VAMP_PATH=/usr/lib/tony vamp-simple-host pyin:pyin:notes a.wav 2>/dev/null | awk -F': ' '{ printf "%.0f\n", $2 }'
+'''
+expect = "220"
+needs = ["vamp-plugin-sdk", "ffmpeg", "gawk"]

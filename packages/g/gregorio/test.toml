@@ -1,0 +1,39 @@
+# dktest: what gregorio must do on an installed system (docs/dktest.md). Run with `dktest gregorio`.
+
+# k.gabc: the first words of a Kyrie in GABC, Gregorio's chant notation (c4 clef, one neume per syllable).
+
+[[test]]
+name = "writes a GABC chant as GregorioTeX"
+run = '''
+cat > k.gabc <<'END'
+name: Kyrie;
+%%
+(c4) KY(f)ri(gh)e(h) e(g)lé(f)i(e)son.(f) (::)
+END
+gregorio -o k.gtex k.gabc
+grep -q '^\\GreBeginScore' k.gtex && grep -q '^\\GreEndScore' k.gtex && echo "score written"
+'''
+expect = "score written"
+
+[[test]]
+name = "LuaLaTeX typesets the chant to PDF"
+# \gregorioscore runs gregorio on k.gabc itself (through shell escape) and sets it with GregorioTeX's fonts.
+# LuaLaTeX keeps its font cache in $HOME (the test's own directory); the first run builds it, hence the timeout.
+run = '''
+cat > k.gabc <<'END'
+name: Kyrie;
+%%
+(c4) KY(f)ri(gh)e(h) e(g)lé(f)i(e)son.(f) (::)
+END
+cat > doc.tex <<'END'
+\documentclass{article}
+\usepackage{gregoriotex}
+\begin{document}
+\gregorioscore{k}
+\end{document}
+END
+lualatex --shell-escape -interaction=nonstopmode doc.tex > out 2>&1 || { tail -n 30 out; exit 1; }
+head -c 4 doc.pdf; echo
+'''
+expect = "%PDF"
+timeout = 600

@@ -1,0 +1,24 @@
+# dktest: what warmuppy must do on an installed system (docs/dktest.md). Run with `dktest warmuppy`.
+# The window needs a display. Its engine (warmuppy.warmuppy.Warmuppy, as upstream's test/test_base.py uses it)
+# writes the exercise as MIDI with mido, renders it with fluidsynth and FluidR3_GM.sf2 (the player raises if that
+# fails) and plays it with pygame, here on SDL's dummy audio driver.
+
+[[test]]
+name = "plays the first exercise from C3"
+# the default exercise "Scale up/down, 2 steps" (0 2 4 2 0) from C3 (MIDI 48), after the preview note;
+# WARMUPPY_KEEP_MIDI is upstream's switch to keep the MIDI file it played
+run = '''
+SDL_AUDIODRIVER=dummy PYGAME_HIDE_SUPPORT_PROMPT=1 WARMUPPY_KEEP_MIDI="$PWD/ex.mid" python3 - 2>/dev/null <<'END'
+from PySide6.QtCore import QCoreApplication
+from warmuppy.constants import APPLICATION_NAME
+QCoreApplication.setOrganizationName(APPLICATION_NAME)
+QCoreApplication.setApplicationName(APPLICATION_NAME)
+from warmuppy.warmuppy import Warmuppy
+import mido
+app = Warmuppy()
+app.play_exercise()
+app.stop()
+print([m.note for m in mido.MidiFile("ex.mid").tracks[0] if m.type == "note_on"])
+END
+'''
+expect = "[48, 48, 50, 52, 50, 48]"

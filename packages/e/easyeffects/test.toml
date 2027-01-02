@@ -1,0 +1,31 @@
+# dktest: what easyeffects must do on an installed system (docs/dktest.md). Run with `dktest easyeffects`.
+# EasyEffects is a window on a running PipeWire; what can be tested headless is that the LV2 plugins it loads by URI
+# (src/*.cpp upstream) are there, and that the program starts far enough to answer --version.
+
+[[test]]
+name = "every LV2 plugin it loads is installed"
+run = '''
+lv2ls > all
+for u in \
+    http://calf.sourceforge.net/plugins/BassEnhancer http://calf.sourceforge.net/plugins/Crusher \
+    http://calf.sourceforge.net/plugins/Deesser http://calf.sourceforge.net/plugins/Exciter \
+    http://calf.sourceforge.net/plugins/Reverb http://calf.sourceforge.net/plugins/StereoTools \
+    http://drobilla.net/plugins/mda/Loudness http://gareus.org/oss/lv2/fat1 urn:zamaudio:ZaMaximX2 \
+    http://lsp-plug.in/plugins/lv2/comp_delay_x2_stereo http://lsp-plug.in/plugins/lv2/filter_stereo \
+    http://lsp-plug.in/plugins/lv2/loud_comp_stereo http://lsp-plug.in/plugins/lv2/para_equalizer_x32_lr \
+    http://lsp-plug.in/plugins/lv2/para_equalizer_x32_ms http://lsp-plug.in/plugins/lv2/sc_compressor_stereo \
+    http://lsp-plug.in/plugins/lv2/sc_expander_stereo http://lsp-plug.in/plugins/lv2/sc_gate_stereo \
+    http://lsp-plug.in/plugins/lv2/sc_limiter_stereo http://lsp-plug.in/plugins/lv2/sc_mb_compressor_stereo \
+    http://lsp-plug.in/plugins/lv2/sc_mb_gate_stereo http://lsp-plug.in/plugins/lv2/sc_mb_limiter_stereo
+do
+    grep -qx "$u" all || echo "missing $u"
+done
+echo done
+'''
+expect = "done"
+needs = ["lilv"]
+
+[[test]]
+name = "starts and tells its version without a display"
+run = "QT_QPA_PLATFORM=offscreen easyeffects --version"
+contains = "8.4.0"

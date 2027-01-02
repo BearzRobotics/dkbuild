@@ -1,0 +1,43 @@
+# dktest: what rosegarden must do on an installed system (docs/dktest.md). Run with `dktest rosegarden`.
+
+# song.rg: a composition of one track, two notes (A3 and E4, a crotchet is 960), on General MIDI channel 1.
+# Rosegarden reads .rg through zlib's gzopen, which takes an uncompressed file as it is.
+[[test]]
+name = "converts a composition to a MIDI file that plays"
+# --convert needs no window and no sequencer, but the program is a QApplication: offscreen stands in for a display.
+# FluidSynth (through qsynth) renders the MIDI file with the default soundfont; the 16-bit WAV must not be silent.
+run = '''
+cat > song.rg <<'END'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE rosegarden-data>
+<rosegarden-data version="26.12" format-version-major="1" format-version-minor="6" format-version-point="2">
+<composition recordtracks="0" pointer="0" defaultTempo="120.0000" compositionDefaultTempo="12000000" startMarker="0" endMarker="3840" selected="0" playmetronome="0" recordmetronome="0" nexttriggerid="0" panlaw="0">
+  <track id="0" label="Voice" shortLabel="" position="0" muted="false" instrument="2000"/>
+</composition>
+<segment track="0" start="0" label="Voice">
+  <event type="note" duration="960" absoluteTime="0"><property name="pitch" int="57"/><property name="velocity" int="100"/></event>
+  <event type="note" duration="960" absoluteTime="960"><property name="pitch" int="64"/><property name="velocity" int="100"/></event>
+</segment>
+<studio thrufilter="0" recordfilter="0" audioinputpairs="2" mixerdisplayoptions="0" metronomedevice="0">
+  <device id="0" name="General MIDI Device" direction="play" variation="" connection="" type="midi">
+    <instrument id="2000" channel="0" fixed="true" type="midi">
+      <bank send="true" percussion="false" msb="0" lsb="0"/>
+      <program id="0" send="true"/>
+    </instrument>
+  </device>
+</studio>
+</rosegarden-data>
+END
+QT_QPA_PLATFORM=offscreen rosegarden --convert song.rg song.mid > log 2>&1 || { cat log; exit 1; }
+head -c 4 song.mid; echo
+fluidsynth -ni -q -F song.wav /usr/share/soundfonts/default.sf2 song.mid 2>/dev/null
+python3 -c 'import sys, wave, array
+w = wave.open(sys.argv[1]); assert w.getsampwidth() == 2
+a = array.array("h", w.readframes(w.getnframes()))
+print("sound" if a and max(map(abs, a)) > 300 else "silence")' song.wav
+'''
+expect = """
+MThd
+sound"""
+needs = ["fluidsynth", "soundfont-fluid", "python"]
+timeout = 120

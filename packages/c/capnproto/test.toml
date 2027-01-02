@@ -1,0 +1,33 @@
+# dktest: what capnproto must do on an installed system (docs/dktest.md). Run with `dktest capnproto`.
+
+[[test]]
+name = "compiles a schema to C++"
+run = '''
+cat > note.capnp <<'END'
+@0xbf5147cbbecf40c1;
+struct Note {
+  pitch @0 :UInt8;
+  name @1 :Text;
+}
+END
+capnp compile -oc++ note.capnp
+ls note.capnp.*
+'''
+expect = """
+note.capnp.c++
+note.capnp.h"""
+
+[[test]]
+name = "a message through packed binary and back"
+run = '''
+cat > note.capnp <<'END'
+@0xbf5147cbbecf40c1;
+struct Note {
+  pitch @0 :UInt8;
+  name @1 :Text;
+}
+END
+echo '(pitch = 69, name = "A4")' | capnp convert text:packed note.capnp Note > note.bin
+capnp convert --short packed:text note.capnp Note < note.bin
+'''
+matches = '^\(pitch ?= ?69, ?name ?= ?"A4"\)$'

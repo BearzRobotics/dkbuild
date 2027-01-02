@@ -1,0 +1,68 @@
+# dktest: what musescore must do on an installed system (docs/dktest.md). Run with `dktest musescore`.
+
+# a.musicxml: one measure in 4/4 for voice, a whole note A4. MuseScore's converter (-o) runs without a window;
+# offscreen stands in for the display its Qt application needs.
+
+[[test]]
+name = "engraves a score to PDF and MIDI"
+run = '''
+cat > a.musicxml <<'END'
+<?xml version="1.0" encoding="UTF-8"?>
+<score-partwise version="3.1">
+  <part-list><score-part id="P1"><part-name>Voice</part-name></score-part></part-list>
+  <part id="P1">
+    <measure number="1">
+      <attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>
+      <note><pitch><step>A</step><octave>4</octave></pitch><duration>4</duration><type>whole</type></note>
+    </measure>
+  </part>
+</score-partwise>
+END
+export QT_QPA_PLATFORM=offscreen
+{ mscore -o a.pdf a.musicxml && mscore -o a.mid a.musicxml; } > log 2>&1 || { cat log; exit 1; }
+head -c 4 a.pdf; echo
+head -c 4 a.mid; echo
+'''
+expect = """
+%PDF
+MThd"""
+timeout = 180
+
+[[test]]
+name = "plays a score into a WAV file with its own soundfont"
+# MS Basic, the soundfont MuseScore installs, sounds the note; the WAV must not be silent
+run = '''
+cat > a.musicxml <<'END'
+<?xml version="1.0" encoding="UTF-8"?>
+<score-partwise version="3.1">
+  <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+  <part id="P1">
+    <measure number="1">
+      <attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>
+      <note><pitch><step>A</step><octave>4</octave></pitch><duration>4</duration><type>whole</type></note>
+    </measure>
+  </part>
+</score-partwise>
+END
+QT_QPA_PLATFORM=offscreen mscore -o a.wav a.musicxml > log 2>&1 || { cat log; exit 1; }
+# the loudest sample, whether the WAV is 16-bit, 24-bit or float (MuseScore's export setting)
+cat > peak.py <<'END'
+import sys, struct, array
+d = open(sys.argv[1], "rb").read()
+f = d.find(b"fmt ")
+bits = struct.unpack("<H", d[f + 22:f + 24])[0]
+i = d.find(b"data")
+raw = d[i + 8:i + 8 + struct.unpack("<I", d[i + 4:i + 8])[0]]
+if bits == 32:
+    a = array.array("f", raw)
+elif bits == 24:
+    a = [int.from_bytes(raw[k:k + 3], "little", signed=True) / 8388608 for k in range(0, len(raw) - 2, 3)]
+else:
+    a = [x / 32768 for x in array.array("h", raw)]
+print("sound" if a and max(map(abs, a)) > 0.01 else "silence")
+END
+python3 peak.py a.wav
+'''
+expect = "sound"
+needs = ["python"]
+timeout = 180

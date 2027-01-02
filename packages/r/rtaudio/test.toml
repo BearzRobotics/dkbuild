@@ -1,0 +1,26 @@
+# dktest: what rtaudio must do on an installed system (docs/dktest.md). Run with `dktest rtaudio`.
+
+# rtaudio has no programs of its own: a small C program against its C API lists the backends built in
+[[test]]
+name = "a program built against it has the ALSA, JACK and PulseAudio backends"
+run = '''
+cat > apis.c <<'END'
+#include <stdio.h>
+#include <rtaudio_c.h>
+
+int main(void)
+{
+    const rtaudio_api_t *apis = rtaudio_compiled_api();
+    for (unsigned int i = 0; i < rtaudio_get_num_compiled_apis(); i++)
+        printf("%s\n", rtaudio_api_name(apis[i]));
+    return 0;
+}
+END
+clang -o apis apis.c $(pkg-config --cflags --libs rtaudio)
+./apis
+'''
+expect = """
+alsa
+jack
+pulse"""
+needs = ["llvm-clang", "rtaudio-devel", "pkgconf"]

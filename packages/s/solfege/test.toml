@@ -1,0 +1,43 @@
+# dktest: what solfege must do on an installed system (docs/dktest.md). Run with `dktest solfege`.
+# The window needs a display. Solfege's music engine (solfege/mpd, in /usr/share/solfege) writes an exercise's
+# music as MIDI, and the package's default.config plays and exports it with fluidsynth and FluidR3_GM.sf2.
+
+[[test]]
+name = "writes the note A3 to a MIDI file"
+run = '''
+python3 - 2>/dev/null <<'END'
+import sys
+sys.path.insert(0, "/usr/share/solfege")
+from solfege import i18n
+i18n.setup("/usr")
+from solfege import mpd
+from solfege.mpd.track import MidiEventStream
+tracks = mpd.music_to_tracklist(r"\staff{ a2 }")
+MidiEventStream(*tracks).create_midifile("a3.mid")
+print([e for e in MidiEventStream(*tracks) if e[0] == "note-on"])
+END
+test -s a3.mid && echo written
+'''
+expect = """
+[('note-on', 0, 57, 100)]
+written"""
+
+[[test]]
+name = "the configured synth renders it to sound"
+# the midi_to_wav command of /usr/share/solfege/default.config, on the file the engine writes
+run = '''
+python3 - 2>/dev/null <<'END'
+import sys
+sys.path.insert(0, "/usr/share/solfege")
+from solfege import i18n
+i18n.setup("/usr")
+from solfege import mpd
+from solfege.mpd.track import MidiEventStream
+MidiEventStream(*mpd.music_to_tracklist(r"\staff{ a2 }")).create_midifile("a3.mid")
+END
+grep -qx 'midi_to_wav_cmd_options=-ni -q -F %(out)s /usr/share/soundfonts/FluidR3_GM.sf2 %(in)s' /usr/share/solfege/default.config
+fluidsynth -ni -q -F out.wav /usr/share/soundfonts/FluidR3_GM.sf2 a3.mid >/dev/null 2>&1
+ffmpeg -i out.wav -af volumedetect -f null - 2>&1 | awk '/max_volume/ { print ($5 > -60) ? "sound" : "silence" }'
+'''
+expect = "sound"
+needs = ["ffmpeg", "gawk"]

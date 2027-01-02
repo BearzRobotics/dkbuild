@@ -1,0 +1,27 @@
+# dktest: what surge-xt must do on an installed system (docs/dktest.md). Run with `dktest surge-xt`.
+# The synthesizer and its effects are GUI programs and plugins; the LV2 effects plugin runs headless in ffmpeg's lv2
+# filter (it gives urid:map, options and a bounded block length, which JUCE's LV2 plugins need): a 1 s 220 Hz sine
+# goes through it, and volumedetect shows that sound comes out.
+
+[[test]]
+name = "the Surge XT Effects LV2 plugin processes a sine"
+run = '''
+ffmpeg -nostats -f lavfi -i sine=frequency=220:duration=1 -af 'lv2=p=https\\://surge-synthesizer.github.io/lv2/surge-xt-fx,volumedetect' -f null - 2>&1 |
+    awk '/max_volume/ { print ($5 > -60 ? "sound" : "silence") }'
+'''
+expect = "sound"
+needs = ["ffmpeg", "gawk"]
+timeout = 120
+
+[[test]]
+name = "the synthesizer LV2 plugin loads and runs"
+# an instrument with no notes: ffmpeg runs it as a source for half a second
+run = '''ffmpeg -v error -filter_complex 'lv2=p=https\\://surge-synthesizer.github.io/lv2/surge-xt:d=0.5' -f null - && echo ran'''
+expect = "ran"
+needs = ["ffmpeg"]
+timeout = 120
+
+[[test]]
+name = "the command-line player knows its version"
+run = "surge-xt-cli --version"
+contains = "1.4.2"

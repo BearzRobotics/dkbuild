@@ -1,0 +1,40 @@
+# dktest: what lilv must do on an installed system (docs/dktest.md). Run with `dktest lilv`.
+
+[[test]]
+name = "reads a plugin's Turtle description"
+# a bundle with data only: lv2ls and lv2info parse it without loading a binary
+run = '''
+mkdir -p lv2/t.lv2
+cat > lv2/t.lv2/manifest.ttl <<'END'
+@prefix lv2: <http://lv2plug.in/ns/lv2core#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+<urn:fenriros:test> a lv2:Plugin ; lv2:binary <t.so> ; rdfs:seeAlso <t.ttl> .
+END
+cat > lv2/t.lv2/t.ttl <<'END'
+@prefix lv2: <http://lv2plug.in/ns/lv2core#> .
+@prefix doap: <http://usefulinc.com/ns/doap#> .
+<urn:fenriros:test> a lv2:Plugin ; doap:name "Test gain" ;
+    lv2:port [ a lv2:InputPort , lv2:AudioPort ; lv2:index 0 ; lv2:symbol "in" ; lv2:name "In" ] .
+END
+export LV2_PATH="$PWD/lv2"
+lv2ls
+lv2info urn:fenriros:test | grep -E 'Name:|Symbol:' | tr -s ' \t' ' '
+'''
+expect = """
+urn:fenriros:test
+ Name: Test gain
+ Symbol: in
+ Name: In"""
+
+[[test]]
+name = "lv2apply shifts a sine an octave up"
+# Rubber Band's pitch shifter, run by lv2apply on a 2 s 220 Hz sine: the zero crossings go from 880 to about 1760
+# (less the plugin's latency at the start)
+run = '''
+ffmpeg -v error -f lavfi -i sine=frequency=220:duration=2 a.wav
+lv2apply -i a.wav -o b.wav -c octaves 1 'http://breakfastquay.com/rdf/lv2-rubberband#mono'
+vamp-simple-host vamp-example-plugins:zerocrossing b.wav 0 2>/dev/null |
+    awk '{ n += $2 } END { if (n > 1500 && n < 1800) print "an octave up"; else print n }'
+'''
+expect = "an octave up"
+needs = ["rubberband", "ffmpeg", "vamp-plugin-sdk", "gawk"]

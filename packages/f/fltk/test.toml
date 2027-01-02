@@ -1,0 +1,32 @@
+# dktest: what fltk must do on an installed system (docs/dktest.md). Run with `dktest fltk`.
+
+# fluid -c compiles a .fl design to C++ without opening a window (batch mode); the program it makes is linked, not run
+# (running it needs a display)
+[[test]]
+name = "fluid turns a design into C++ that builds"
+run = '''
+cat > hello.fl <<'END'
+# data file for the Fltk User Interface Designer (fluid)
+version 1.0401
+header_name {.h}
+code_name {.cxx}
+Function {} {open
+} {
+  Fl_Window {} {open
+    xywh {100 100 200 100} type Double visible
+  } {
+    Fl_Button {} {
+      label Hello
+      xywh {50 30 100 40}
+    }
+  }
+}
+END
+fluid -c hello.fl
+grep -c 'new Fl_Button' hello.cxx
+clang++ -o hello hello.cxx $(fltk-config --cxxflags --ldflags) && echo linked
+'''
+expect = """
+1
+linked"""
+needs = ["llvm-clang", "fltk-devel"]

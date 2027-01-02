@@ -38,6 +38,29 @@ dktest --recipes ~/dkbuild --no-generic -v NAME    # run one recipe's tests, aga
 - The `run` text is sh, written as a TOML string: `\n` and `\\` are escapes there. A TOML literal string (`'...'`, or `'''...'''`
   for several lines) needs none.
 
+## Audio software
+
+A test has no sound card, no PipeWire, JACK or PulseAudio server and no display, so audio programs render into files
+instead of speakers, and the test measures the file: a pitch, a length, samples that are not all zero.
+
+- Input: a sine from ffmpeg (`ffmpeg -v error -f lavfi -i sine=frequency=220:duration=1 a.wav`, `needs = ["ffmpeg"]`), a
+  WAV header written with `printf` and silence from `head -c N /dev/zero`, or Python's `wave` module. A MIDI file of one
+  note fits in one `printf` (fluidsynth's test.toml has it).
+- Synthesizers and soundfonts: `fluidsynth -ni -q -T raw -F out.raw -r 44100 FONT.sf2 c.mid` writes raw samples; silence
+  is all zero bytes, so `tr -d '\000' < out.raw | wc -c` above a small number shows it played.
+- LV2 plugins: ffmpeg's `lv2` filter loads the plugin and runs its DSP over a sine, and `volumedetect` says whether
+  sound came out (`-af 'lv2=p=URI,volumedetect' -f null -`; a `:` in the URI is written `\:`). It gives plugins the URID
+  map, options and atom ports most suites ask for, but no worker: a plugin that needs one (Dragonfly's hall, guitarix's
+  amp) is checked with `lv2ls` or `carla-discovery-native lv2 BUNDLE`. lilv's `lv2apply` gives no host features at all,
+  so it runs only the simplest plugins. One simple effect per plugin suite.
+- Analysis: `vamp-simple-host` (vamp-plugin-sdk) runs a Vamp plugin on a WAV, `aubiopitch` and `praat --run script.praat`
+  print the pitch; check a sine's pitch with `matches`, as a range, not an exact number.
+- ALSA's `null` device records silence and discards playback without a card (`arecord -D null`, `aplay -D null`);
+  `aplay -L` lists the configured devices without opening them. PipeWire's `spa-resample` resamples a file.
+- Qt programs start with `QT_QPA_PLATFORM=offscreen`: `--version`, `--help`, or an export to a file (MuseScore to PDF or
+  MIDI) works without a display.
+- Data packages (soundfonts, song packs, drumkits) are tested by the program that reads them, with `needs` naming it.
+
 ## On images
 
 `dkbuild image --test` runs dktest over an image's finished root before it is packed, and a failure stops the image

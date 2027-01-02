@@ -1,0 +1,25 @@
+# dktest: what hydrogen must do on an installed system (docs/dktest.md). Run with `dktest hydrogen`.
+
+[[test]]
+name = "renders a demo song to a WAV file that is not silent"
+# h2cli exports without a sound server (it writes through its disk writer); the demo song plays the TR-808 kit shipped
+# with Hydrogen. The WAV is 16-bit, its loudest sample is checked with Python's wave module.
+run = '''
+h2cli -s /usr/share/hydrogen/data/demo_songs/TR808kit-demo.h2song -o demo.wav > log 2>&1 || { cat log; exit 1; }
+python3 -c 'import sys, wave, array
+w = wave.open(sys.argv[1]); assert w.getsampwidth() == 2
+a = array.array("h", w.readframes(w.getnframes()))
+print("sound" if a and max(map(abs, a)) > 300 else "silence")' demo.wav
+'''
+expect = "sound"
+needs = ["python"]
+timeout = 180
+
+[[test]]
+name = "the shipped drum kit validates"
+# --legacy-check validates a kit archive (.h2drumkit, a gzipped tar of the kit's folder) against the drumkit schemas
+run = '''
+tar -czf GMRockKit.h2drumkit -C /usr/share/hydrogen/data/drumkits GMRockKit
+h2cli -l GMRockKit.h2drumkit 2>/dev/null | grep 'drumkit \['
+'''
+expect = "Provided legacy drumkit [GMRockKit.h2drumkit] is valid"

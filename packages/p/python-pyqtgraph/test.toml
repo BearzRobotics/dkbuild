@@ -1,0 +1,21 @@
+# dktest: what python-pyqtgraph must do on an installed system (docs/dktest.md). Run with `dktest python-pyqtgraph`.
+
+# pyqtgraph needs a Qt binding and names none (NOTES.md): the test uses PySide6 (what dream-voicetraining uses), on Qt's
+# offscreen platform, which needs no display
+[[test]]
+name = "plots a curve to a PNG file"
+run = '''
+QT_QPA_PLATFORM=offscreen PYQTGRAPH_QT_LIB=PySide6 python3 -c "
+import pyqtgraph as pg
+import pyqtgraph.exporters
+app = pg.mkQApp()
+w = pg.PlotWidget()
+w.plot([1, 4, 2, 3])
+e = pg.exporters.ImageExporter(w.plotItem)
+e.parameters()['width'] = 200
+e.export('plot.png')
+print(pg.Qt.QT_LIB, open('plot.png', 'rb').read(4)[1:].decode())
+"
+'''
+expect = "PySide6 PNG"
+needs = ["pyside6"]

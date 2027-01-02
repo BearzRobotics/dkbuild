@@ -1,0 +1,36 @@
+# dktest: what libsndfile must do on an installed system (docs/dktest.md). Run with `dktest libsndfile`.
+
+[[test]]
+name = "WAV to FLAC and back gives the same samples"
+run = '''
+python3 -c "
+import math, struct, wave
+w = wave.open('a.wav', 'wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(44100)
+w.writeframes(b''.join(struct.pack('<h', int(8000 * math.sin(2 * math.pi * 220 * i / 44100))) for i in range(44100)))
+w.close()"
+sndfile-convert a.wav a.flac
+sndfile-convert a.flac b.wav
+sndfile-cmp a.wav b.wav && echo same
+sndfile-info a.flac | grep -E '^(Sample Rate|Frames|Channels)'
+'''
+expect = """
+same
+Sample Rate : 44100
+Frames      : 44100
+Channels    : 1"""
+needs = ["python"]
+
+# a sine, not silence: sndfile-convert stops on an all-zero input to Vorbis ("Not able to decode input file")
+[[test]]
+name = "writes and reads Ogg Vorbis"
+run = '''
+python3 -c "
+import math, struct, wave
+w = wave.open('a.wav', 'wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(44100)
+w.writeframes(b''.join(struct.pack('<h', int(8000 * math.sin(2 * math.pi * 220 * i / 44100))) for i in range(44100)))
+w.close()"
+sndfile-convert a.wav a.ogg
+sndfile-info a.ogg | grep -E '^Frames'
+'''
+expect = "Frames      : 44100"
+needs = ["python"]

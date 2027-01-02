@@ -1,0 +1,24 @@
+# dktest: what sonic-visualiser must do on an installed system (docs/dktest.md). Run with `dktest sonic-visualiser`.
+# The window needs a display. The helpers it runs to load Vamp plugins out of process are tested here, on the
+# example plugins of vamp-plugin-sdk.
+
+[[test]]
+name = "the plugin checker loads a Vamp library"
+run = "echo /usr/lib/vamp/vamp-example-plugins.so | vamp-plugin-load-checker vampGetPluginDescriptor"
+expect = "SUCCESS|/usr/lib/vamp/vamp-example-plugins.so|"
+needs = ["vamp-plugin-sdk"]
+
+[[test]]
+name = "the Piper server lists and loads a plugin"
+# Piper's JSON protocol, one request per line (cf. piper-vamp-cpp/vamp-server/test.sh in the source)
+run = '''
+cat > req.json <<'END'
+{"method":"list","params":{"from":["vamp-example-plugins"]}}
+{"method":"load","id":1,"params":{"key":"vamp-example-plugins:zerocrossing","inputSampleRate":44100,"adapterFlags":[]}}
+END
+piper-vamp-simple-server json < req.json 2>/dev/null | grep -o '"key": *"vamp-example-plugins:zerocrossing"\|"handle": *1' | sort -u
+'''
+expect = '''
+"handle": 1
+"key": "vamp-example-plugins:zerocrossing"'''
+needs = ["vamp-plugin-sdk"]

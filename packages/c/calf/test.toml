@@ -1,0 +1,24 @@
+# dktest: what calf must do on an installed system (docs/dktest.md). Run with `dktest calf`.
+# ffmpeg's lv2 filter is the host (Calf's plugins need urid:map and have atom ports, which lv2apply cannot give): a 1 s
+# 220 Hz sine goes through the plugin, and volumedetect shows that sound comes out.
+
+[[test]]
+name = "the reverb processes a sine"
+run = '''
+ffmpeg -nostats -f lavfi -i sine=frequency=220:duration=1 -af 'lv2=p=http\\://calf.sourceforge.net/plugins/Reverb,volumedetect' -f null - 2>&1 |
+    awk '/max_volume/ { print ($5 > -60 ? "sound" : "silence") }'
+'''
+expect = "sound"
+needs = ["ffmpeg", "gawk"]
+
+[[test]]
+name = "the LV2 bundle lists the plugins EasyEffects loads"
+run = '''
+lv2ls > all
+for p in BassEnhancer Crusher Deesser Exciter Reverb StereoTools; do
+    grep -qx "http://calf.sourceforge.net/plugins/$p" all || echo "missing $p"
+done
+echo done
+'''
+expect = "done"
+needs = ["lilv"]

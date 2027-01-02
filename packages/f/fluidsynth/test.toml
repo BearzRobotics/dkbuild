@@ -1,0 +1,14 @@
+# dktest: what fluidsynth must do on an installed system (docs/dktest.md). Run with `dktest fluidsynth`.
+# fluidsynth renders into a file (-F) instead of playing: no sound card or server is needed.
+
+[[test]]
+name = "plays a MIDI note with the default soundfont into a file"
+# A MIDI file of one track: middle C for a quarter note, written with printf. No soundfont argument: fluidsynth loads
+# its DEFAULT_SOUNDFONT, /usr/share/soundfonts/default.sf2 (soundfont-fluid). Raw samples: silence would be all zero bytes.
+run = '''
+printf 'MThd\000\000\000\006\000\000\000\001\000\140MTrk\000\000\000\014\000\220\074\144\140\200\074\100\000\377\057\000' > c.mid
+fluidsynth -ni -q -T raw -F c.raw -r 44100 c.mid
+test "$(tr -d '\000' < c.raw | wc -c)" -gt 1000 && echo sound
+'''
+expect = "sound"
+needs = ["soundfont-fluid"]

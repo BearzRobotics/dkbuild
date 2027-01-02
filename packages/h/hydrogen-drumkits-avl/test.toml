@@ -1,0 +1,36 @@
+# dktest: what hydrogen-drumkits-avl must do on an installed system (docs/dktest.md). Run with `dktest hydrogen-drumkits-avl`.
+
+[[test]]
+name = "every sample the kits name is there"
+run = '''
+for k in AVLDrumkits-BlackPearl-2023 AVLDrumkits-BlondeBop AVLDrumkits-BlondeBop-HotRod AVLDrumkits-BuskmansHoliday AVLDrumkits-RedZeppelin-2023; do
+    d="/usr/share/hydrogen/data/drumkits/$k"
+    sed -n 's|.*<filename>\(.*\)</filename>.*|\1|p' "$d/drumkit.xml" | sort -u > names
+    while IFS= read -r f; do [ -s "$d/$f" ] || echo "$k: $f is not there"; done < names
+    echo "$k: $(wc -l < names) samples"
+done
+'''
+expect = """
+AVLDrumkits-BlackPearl-2023: 127 samples
+AVLDrumkits-BlondeBop: 135 samples
+AVLDrumkits-BlondeBop-HotRod: 135 samples
+AVLDrumkits-BuskmansHoliday: 200 samples
+AVLDrumkits-RedZeppelin-2023: 128 samples
+"""
+
+[[test]]
+name = "Hydrogen validates the kits"
+timeout = 180
+# h2cli validates a kit archive (.h2drumkit, a gzipped tar of its folder) against the current and older drumkit schemas
+run = '''
+for k in AVLDrumkits-BlackPearl-2023 AVLDrumkits-BlondeBop AVLDrumkits-BlondeBop-HotRod AVLDrumkits-BuskmansHoliday AVLDrumkits-RedZeppelin-2023; do
+    tar -czf kit.h2drumkit -C /usr/share/hydrogen/data/drumkits "$k"
+    if h2cli -l kit.h2drumkit 2>/dev/null | grep -q 'drumkit \[kit.h2drumkit\] is valid$'; then echo "$k: valid"; else echo "$k: INVALID"; fi
+done
+'''
+expect = """
+AVLDrumkits-BlackPearl-2023: valid
+AVLDrumkits-BlondeBop: valid
+AVLDrumkits-BlondeBop-HotRod: valid
+AVLDrumkits-BuskmansHoliday: valid
+AVLDrumkits-RedZeppelin-2023: valid"""

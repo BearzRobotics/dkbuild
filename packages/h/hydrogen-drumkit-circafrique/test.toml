@@ -1,0 +1,26 @@
+# dktest: what hydrogen-drumkit-circafrique must do on an installed system (docs/dktest.md). Run with `dktest hydrogen-drumkit-circafrique`.
+
+[[test]]
+name = "every sample the kit names is there"
+run = '''
+k="circAfrique v4"
+d="/usr/share/hydrogen/data/drumkits/$k"
+sed -n 's|.*<filename>\(.*\)</filename>.*|\1|p' "$d/drumkit.xml" | sort -u > names
+while IFS= read -r f; do [ -s "$d/$f" ] || echo "$k: $f is not there"; done < names
+echo "$k: $(wc -l < names) samples"
+'''
+expect = """
+circAfrique v4: 27 samples
+"""
+
+[[test]]
+name = "Hydrogen validates the kit"
+timeout = 180
+# h2cli validates a kit archive (.h2drumkit, a gzipped tar of its folder) against the current and older drumkit schemas
+run = '''
+k="circAfrique v4"
+tar -czf kit.h2drumkit -C /usr/share/hydrogen/data/drumkits "$k"
+if h2cli -l kit.h2drumkit 2>/dev/null | grep -q 'drumkit \[kit.h2drumkit\] is valid$'; then echo "$k: valid"; else echo "$k: INVALID"; fi
+'''
+expect = """
+circAfrique v4: valid"""

@@ -1,0 +1,19 @@
+# dktest: what gjallar must do on an installed system (docs/dktest.md). Run with `dktest gjallar`.
+# Gjallar (Zrythm 1.0.0, renamed) is a GTK window on an audio engine; --version is answered before either starts
+# (the build runs it for the man page), and the plugin scanner it runs is Carla's.
+
+[[test]]
+name = "answers to its new name, with Carla hosting built in"
+run = '''
+gjallar --version > out
+head -n 1 out | cut -d ' ' -f 1,2
+grep -c '^    +carla$' out
+'''
+expect = """
+Gjallar 1.0.0
+1"""
+
+[[test]]
+name = "its plugin scanner lists Carla's own plugins"
+run = "/usr/lib/zrythm/carla/carla-discovery-native internal :all | grep -x 'carla-discovery::name::Audio Gain (Stereo)'"
+expect = "carla-discovery::name::Audio Gain (Stereo)"

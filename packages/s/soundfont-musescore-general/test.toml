@@ -1,0 +1,12 @@
+# dktest: what soundfont-musescore-general must do on an installed system (docs/dktest.md). Run with `dktest soundfont-musescore-general`.
+# fluidsynth renders a MIDI note with the soundfont into a file of raw samples: silence would be all zero bytes.
+
+[[test]]
+name = "plays a piano note from its Ogg Vorbis samples"
+run = '''
+printf 'MThd\000\000\000\006\000\000\000\001\000\140MTrk\000\000\000\014\000\220\074\144\140\200\074\100\000\377\057\000' > c.mid
+fluidsynth -ni -q -T raw -F c.raw -r 44100 '/usr/share/soundfonts/MuseScore_General.sf3' c.mid
+test "$(tr -d '\000' < c.raw | wc -c)" -gt 1000 && echo sound
+'''
+expect = "sound"
+needs = ["fluidsynth"]

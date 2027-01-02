@@ -1,0 +1,20 @@
+# dktest: what pipewire must do on an installed system (docs/dktest.md). Run with `dktest pipewire`.
+# No test needs a running PipeWire server.
+
+[[test]]
+name = "the ALSA default device is PipeWire"
+# /etc/alsa/conf.d/99-pipewire-default.conf (r4), which alsa-lib reads; aplay -L lists the devices without opening them
+run = "aplay -L | grep -x -A1 default"
+expect = "default\n    Default ALSA Output (currently PipeWire Media Server)"
+needs = ["alsa-utils"]
+
+[[test]]
+name = "resamples a WAV file from 48 to 44.1 kHz"
+# spa-resample: PipeWire's resampler on files. One second of 16-bit mono silence; the WAV header is written with printf.
+run = '''
+{ printf 'RIFF\044\167\001\000WAVEfmt \020\000\000\000\001\000\001\000\200\273\000\000\000\167\001\000\002\000\020\000data\000\167\001\000'; head -c 96000 /dev/zero; } > a.wav
+spa-resample -r 44100 a.wav b.wav 2>/dev/null
+wc -c < b.wav
+'''
+# 44 bytes of header and 44100 samples of 2 bytes
+expect = "88244"

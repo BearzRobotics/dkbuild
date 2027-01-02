@@ -1,0 +1,26 @@
+# dktest: what rtmidi must do on an installed system (docs/dktest.md). Run with `dktest rtmidi`.
+
+# rtmidi has no programs of its own: a small C program against its C API lists the backends built in
+[[test]]
+name = "a program built against it has the ALSA and JACK backends"
+run = '''
+cat > apis.c <<'END'
+#include <stdio.h>
+#include <rtmidi_c.h>
+
+int main(void)
+{
+    enum RtMidiApi apis[16];
+    int n = rtmidi_get_compiled_api(apis, 16);
+    for (int i = 0; i < n; i++)
+        printf("%s\n", rtmidi_api_name(apis[i]));
+    return 0;
+}
+END
+clang -o apis apis.c $(pkg-config --cflags --libs rtmidi)
+./apis
+'''
+expect = """
+alsa
+jack"""
+needs = ["llvm-clang", "rtmidi-devel", "pkgconf"]

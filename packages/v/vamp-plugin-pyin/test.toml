@@ -1,0 +1,23 @@
+# dktest: what vamp-plugin-pyin must do on an installed system (docs/dktest.md). Run with `dktest vamp-plugin-pyin`.
+# The input is a sung note made with ffmpeg: a 220 Hz tone with a slight 5 Hz vibrato. A perfectly steady sine is
+# as periodic at twice its period, and pYIN may then follow it an octave down (110 Hz), which no voice does.
+
+[[test]]
+name = "hears one note at 220 Hz"
+# the "notes" output: "start, duration: Hz", one line per note
+run = '''
+ffmpeg -v error -f lavfi -i 'sine=frequency=220:duration=1,volume=4,vibrato=f=5:d=0.05' a.wav
+vamp-simple-host pyin:pyin:notes a.wav 2>/dev/null | awk -F': ' '{ printf "%.0f\n", $2 }'
+'''
+expect = "220"
+needs = ["vamp-plugin-sdk", "ffmpeg", "gawk"]
+
+[[test]]
+name = "tracks the pitch of the note"
+run = '''
+ffmpeg -v error -f lavfi -i 'sine=frequency=220:duration=1,volume=4,vibrato=f=5:d=0.05' a.wav
+vamp-simple-host pyin:pyin:smoothedpitchtrack a.wav 2>/dev/null |
+    awk '{ n++; if ($2 > 210 && $2 < 230) k++ } END { if (n > 100 && k > 0.9 * n) print "about 220 Hz"; else print n, k }'
+'''
+expect = "about 220 Hz"
+needs = ["vamp-plugin-sdk", "ffmpeg", "gawk"]

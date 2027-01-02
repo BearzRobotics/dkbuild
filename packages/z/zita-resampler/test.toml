@@ -1,0 +1,20 @@
+# dktest: what zita-resampler must do on an installed system (docs/dktest.md). Run with `dktest zita-resampler`.
+
+[[test]]
+name = "resamples a sine from 44.1 to 48 kHz"
+run = '''
+python3 -c "
+import math, struct, wave
+w = wave.open('a.wav', 'wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(44100)
+w.writeframes(b''.join(struct.pack('<h', int(8000 * math.sin(2 * math.pi * 220 * i / 44100))) for i in range(44100)))
+w.close()"
+zresample --rate 48000 --16bit a.wav b.wav
+python3 -c "
+import struct, wave
+w = wave.open('b.wav')
+n = w.getnframes()
+peak = max(abs(s) for (s,) in struct.iter_unpack('<h', w.readframes(n)))
+print(w.getframerate(), 47500 < n < 48500, 7000 < peak < 9000)"
+'''
+expect = "48000 True True"
+needs = ["python"]

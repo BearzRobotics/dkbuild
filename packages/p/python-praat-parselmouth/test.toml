@@ -1,0 +1,31 @@
+# dktest: what python-praat-parselmouth must do on an installed system (docs/dktest.md).
+# Run with `dktest python-praat-parselmouth`.
+
+[[test]]
+name = "finds the pitch of a 220 Hz sine"
+run = '''
+python3 - <<'END'
+import numpy as np
+import parselmouth
+t = np.arange(44100) / 44100
+sound = parselmouth.Sound(0.5 * np.sin(2 * np.pi * 220 * t), sampling_frequency=44100)
+f0 = sound.to_pitch().selected_array["frequency"]
+print(round(float(np.median(f0[f0 > 0]))))
+END
+'''
+matches = '^2(19|20|21)$'
+
+[[test]]
+name = "runs a Praat command on a sound"
+# parselmouth.praat.call runs any Praat command by name, as a Praat script would
+run = '''
+python3 - <<'END'
+import numpy as np
+import parselmouth
+from parselmouth.praat import call
+t = np.arange(22050) / 44100
+sound = parselmouth.Sound(0.5 * np.sin(2 * np.pi * 440 * t), sampling_frequency=44100)
+print(round(call(sound, "Get total duration"), 2))
+END
+'''
+expect = "0.5"

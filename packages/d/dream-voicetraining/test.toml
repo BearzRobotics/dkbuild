@@ -1,0 +1,29 @@
+# dktest: what dream-voicetraining must do on an installed system (docs/dktest.md).
+# Run with `dktest dream-voicetraining`.
+# The window needs a display and a microphone; its analysis core (voice/analysis.py, Praat through parselmouth)
+# is tested here on a synthetic vowel, as upstream's tests/test_analysis.py does.
+
+[[test]]
+name = "measures the pitch of a synthetic 220 Hz vowel"
+run = '''
+python3 - <<'END'
+import sys
+sys.path.insert(0, "/usr/lib/dream-voicetraining")
+import numpy as np
+from voice import analysis
+
+# an impulse train at 220 Hz through one formant resonator at 700 Hz (upstream's conftest.py "vowel")
+sr, n = 48000, 48000
+source = np.zeros(n)
+source[::sr // 220] = 1.0
+r, theta = np.exp(-np.pi * 80 / sr), 2 * np.pi * 700 / sr
+a1, a2 = -2 * r * np.cos(theta), r * r
+y = np.zeros(n)
+for i in range(2, n):
+    y[i] = source[i] - a1 * y[i - 1] - a2 * y[i - 2]
+y = y / np.max(np.abs(y)) * 0.3
+result = analysis.analyse_recording(y, sr)
+print(result["quality"], round(result["f0_median"] / 10) * 10)
+END
+'''
+expect = "ok 220"

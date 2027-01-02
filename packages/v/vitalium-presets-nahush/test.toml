@@ -1,0 +1,20 @@
+# dktest: what vitalium-presets-nahush must do on an installed system (docs/dktest.md). Run with `dktest vitalium-presets-nahush`.
+# Vitalium reads presets (.vital), wavetables (.vitaltable) and LFO shapes (.vitallfo) as JSON from /usr/share/vitalium.
+
+[[test]]
+name = "every preset, wavetable and LFO shape is readable"
+run = '''
+python3 - /usr/share/vitalium/Nahush <<'END'
+import json, pathlib, sys
+kinds = {'.vital': 0, '.vitaltable': 0, '.vitallfo': 0}
+for f in sorted(pathlib.Path(sys.argv[1]).rglob('*')):
+    if f.suffix in kinds:
+        d = json.loads(f.read_text(encoding='utf-8'))
+        if f.suffix == '.vital' and not isinstance(d.get('settings'), dict):
+            print('no settings:', f.name)
+        kinds[f.suffix] += 1
+print('presets', kinds['.vital'], 'wavetables', kinds['.vitaltable'], 'lfos', kinds['.vitallfo'])
+END
+'''
+expect = "presets 220 wavetables 89 lfos 55"
+needs = ["python"]

@@ -1,0 +1,24 @@
+# dktest: what soundfont-fluid must do on an installed system (docs/dktest.md). Run with `dktest soundfont-fluid`.
+# fluidsynth renders a MIDI note into a file of raw samples: silence would be all zero bytes.
+
+[[test]]
+name = "default.sf2 is FluidR3 GM"
+run = "readlink /usr/share/soundfonts/default.sf2"
+expect = "FluidR3_GM.sf2"
+
+[[test]]
+name = "plays a piano note"
+run = '''
+printf 'MThd\000\000\000\006\000\000\000\001\000\140MTrk\000\000\000\014\000\220\074\144\140\200\074\100\000\377\057\000' > c.mid
+fluidsynth -ni -q -T raw -F c.raw -r 44100 /usr/share/soundfonts/FluidR3_GM.sf2 c.mid
+test "$(tr -d '\000' < c.raw | wc -c)" -gt 1000 && echo sound
+'''
+expect = "sound"
+needs = ["fluidsynth"]
+
+[[test]]
+name = "the GS soundfont has its sound effects"
+# FluidR3_GS.sf2 holds only GS variation banks: bank 1 program 122 is Rain
+run = "echo 'inst 1' | fluidsynth -q -a file -o audio.file.name=/dev/null /usr/share/soundfonts/FluidR3_GS.sf2 | grep -x '001-122 Rain'"
+expect = "001-122 Rain"
+needs = ["fluidsynth"]

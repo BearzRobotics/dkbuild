@@ -1,0 +1,23 @@
+# dktest: what dragonfly-reverb must do on an installed system (docs/dktest.md). Run with `dktest dragonfly-reverb`.
+# ffmpeg's lv2 filter is the host (DPF plugins need urid:map, options and a bounded block length, which lv2apply does
+# not give): a 1 s 220 Hz sine goes through the plugin, and volumedetect shows that sound comes out. The early
+# reflections plugin is the one without state (hall, room and plate need the worker feature ffmpeg does not give).
+
+[[test]]
+name = "the early reflections reverb processes a sine"
+run = '''
+ffmpeg -nostats -f lavfi -i sine=frequency=220:duration=1 -af 'lv2=p=urn\\:dragonfly\\:early,volumedetect' -f null - 2>&1 |
+    awk '/max_volume/ { print ($5 > -60 ? "sound" : "silence") }'
+'''
+expect = "sound"
+needs = ["ffmpeg", "gawk"]
+
+[[test]]
+name = "the four reverbs are LV2 plugins"
+run = "lv2ls | grep -E '^(urn:dragonfly:|https://github.com/michaelwillis/dragonfly-reverb$)' | sort"
+expect = """
+https://github.com/michaelwillis/dragonfly-reverb
+urn:dragonfly:early
+urn:dragonfly:plate
+urn:dragonfly:room"""
+needs = ["lilv"]

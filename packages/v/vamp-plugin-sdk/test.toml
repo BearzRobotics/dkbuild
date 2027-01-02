@@ -1,0 +1,17 @@
+# dktest: what vamp-plugin-sdk must do on an installed system (docs/dktest.md). Run with `dktest vamp-plugin-sdk`.
+# The input is a sine made with ffmpeg; vamp-simple-host reads it through libsndfile.
+
+[[test]]
+name = "the example plugins are found"
+run = "vamp-simple-host --list-ids | grep -c '^vamp:vamp-example-plugins:'"
+expect = "6"
+
+[[test]]
+name = "counts the zero crossings of a 220 Hz sine"
+# one second of a 220 Hz sine crosses zero 440 times
+run = '''
+ffmpeg -v error -f lavfi -i sine=frequency=220:duration=1 a.wav
+vamp-simple-host vamp-example-plugins:zerocrossing a.wav 0 2>/dev/null | awk '{ n += $2 } END { print n }'
+'''
+expect = "440"
+needs = ["ffmpeg", "gawk"]

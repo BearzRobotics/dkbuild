@@ -1,0 +1,32 @@
+# dktest: what aubio must do on an installed system (docs/dktest.md). Run with `dktest aubio`.
+# The inputs are made with ffmpeg; aubio reads them through its own ffmpeg (libav) source.
+
+[[test]]
+name = "finds the pitch of a 220 Hz sine"
+# aubiopitch prints "time Hz" per frame; yin lands near 222 Hz on a pure sine
+run = '''
+ffmpeg -v error -f lavfi -i sine=frequency=220:duration=1 a.wav
+aubiopitch -i a.wav | awk '$2 > 0 { n++; if ($2 > 210 && $2 < 230) k++ } END { if (n > 100 && k > 0.9 * n) print "about 220 Hz"; else print n, k }'
+'''
+expect = "about 220 Hz"
+needs = ["ffmpeg", "gawk"]
+
+[[test]]
+name = "hears a 220 Hz sine as the note A3"
+# aubionotes prints "MIDI-note start end" for each note; A3 is MIDI 57
+run = '''
+ffmpeg -v error -f lavfi -i sine=frequency=220:duration=1 a.wav
+aubionotes -i a.wav | awk 'NF == 3 { print $1 }'
+'''
+expect = "57.000000"
+needs = ["ffmpeg", "gawk"]
+
+[[test]]
+name = "finds the onsets of four beeps"
+# a 50 ms 440 Hz beep every half second for 2 s
+run = '''
+ffmpeg -v error -f lavfi -i "aevalsrc='sin(2*PI*440*t)*between(mod(t,0.5),0,0.05)':d=2:s=44100" beeps.wav
+aubioonset -i beeps.wav | wc -l
+'''
+expect = "4"
+needs = ["ffmpeg"]
