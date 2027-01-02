@@ -1,0 +1,30 @@
+# cf. NOTES.md
+name = "vitalium-presets-mxm40b"
+version = "0_git20260817"
+release = 1
+summary = "Vitalium presets by Mxm40b"
+license = "Unlicense"
+homepage = "https://github.com/Mxm40b/vital-presets"
+rundeps = ["vitalium"]
+options = ["!check", "!strip"]
+
+source = [
+    # git snapshot, opted in by the maintainer (2027-01-01: "opt in all four"; the repository has no releases):
+    # the main branch's head, c6e8bc13 of 2026-08-17
+    { url = "https://github.com/Mxm40b/vital-presets/archive/c6e8bc13e474bb35726f44812750b37b72d0016d.tar.gz", sha256 = "6371b8064a0dd7502445f6be9b869c1ba73e442e478021d84a1d21a3122db26a" },
+]
+
+install = '''
+# Left out (cf. NOTES.md): "light pluck" is not valid JSON (Vitalium cannot load it), and five presets embed a
+# sample named BART whose origin the repository does not state.
+for f in "light pluck" "old piano" "old telephone but gud" "pure dream" "simple lead" "super lead"; do
+    rm "$f.vital"
+done
+test "$(ls | grep -c '\.vital$')" = 119
+d="$pkgdir/usr/share/vitalium/Mxm40b/Presets"
+mkdir -p "$d"
+cp ./*.vital "$d/"
+find "$pkgdir/usr/share/vitalium" -type d -exec chmod 755 {} +
+find "$d" -type f -exec chmod 644 {} +
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$name/LICENSE"
+'''

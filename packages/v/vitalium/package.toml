@@ -1,0 +1,82 @@
+# cf. NOTES.md
+name = "vitalium"
+version = "2021.03.15"
+release = 1
+summary = "Spectral warping wavetable synthesizer (Vital as renamed by DISTRHO), LV2, VST2 and VST3 plugins"
+license = "GPL-3.0-or-later AND GPL-3.0-only AND ISC AND MIT AND (BSD-2-Clause OR BSL-1.0) AND Apache-2.0 AND OFL-1.1 AND Zlib AND Libpng AND IJG AND BSD-3-Clause"
+homepage = "https://github.com/DISTRHO/DISTRHO-Ports"
+hostdeps = ["meson", "ninja", "perl", "pkgconf"]
+builddeps = ["alsa-lib-devel", "fftw-devel", "freetype-devel", "libglvnd-devel", "libx11-devel", "libxcursor-devel",
+             "libxext-devel", "linux-headers"]
+# no test suite upstream
+options = ["!check"]
+# /usr/share/vitalium/<pack> is scanned for preset packs, after the user's data directory (cf. NOTES.md)
+patches = ["system-presets.patch"]
+
+source = [
+    # DISTRHO-Ports' latest release (tag 2021-03-15); only Vitalium is built from it
+    { url = "https://github.com/DISTRHO/DISTRHO-Ports/archive/refs/tags/2021-03-15.tar.gz", sha256 = "72754070106501ef0f7321eb9e37534ee7052e925821f5af8af39357f7078132" },
+]
+
+environment = '''
+# libc++ does not give <type_traits> through the headers JUCE 6.0.7 includes (std::alignment_of in
+# juce_AudioSampleBuffer.h, std::result_of in juce_WaveShaper.h): include it in every C++ file.
+export CXXFLAGS="$CXXFLAGS -include type_traits"
+'''
+setup = '''
+m=libs/juce-current/source/modules/juce_core
+# JUCE's files have CRLF line ends: the patterns match the \r before the end of the line.
+# musl has no <execinfo.h> (backtrace()): include it only where it exists, and say so instead of printing frames
+# (as JUCE 8 and the libopenshot-audio recipe do).
+sed -i 's/^ #if ! (JUCE_ANDROID || JUCE_WASM)\r$/ #if ! (JUCE_ANDROID || JUCE_WASM) \&\& __has_include (<execinfo.h>)\r/' $m/juce_core.cpp
+grep -q '^ #if ! (JUCE_ANDROID || JUCE_WASM) && __has_include (<execinfo.h>)' $m/juce_core.cpp
+perl -0pi -e 's/   #else(\r?\n)    void\* stack\[128\];/   #elif ! __has_include (<execinfo.h>)$1    result << "(no stack trace on this system)" << newLine;$1   #else$1    void* stack[128];/' $m/system/juce_SystemStats.cpp
+grep -q 'no stack trace on this system' $m/system/juce_SystemStats.cpp
+# struct stat64 is glibc's large-file name (musl's stat is 64-bit and has stat64 only with _LARGEFILE64_SOURCE): plain
+# stat except with glibc (as JUCE 8 does; the carla recipe changes the same lines).
+sed -i 's/^   #if JUCE_LINUX || (JUCE_IOS \&\& ! __DARWIN_ONLY_64_BIT_INO_T)/   #if (JUCE_LINUX \&\& defined (__GLIBC__)) || (JUCE_IOS \&\& ! __DARWIN_ONLY_64_BIT_INO_T)/' $m/native/juce_posix_SharedCode.h
+grep -q '^   #if (JUCE_LINUX && defined (__GLIBC__)) || (JUCE_IOS' $m/native/juce_posix_SharedCode.h
+# The user's language and region come from glibc-only nl_langinfo keys (_NL_IDENTIFICATION_*): elsewhere the language
+# from $LANG and no region, as JUCE 8 does on non-glibc systems.
+f=$m/native/juce_linux_SystemStats.cpp
+sed -i -e 's/^String SystemStats::getUserLanguage()     { return getLocaleValue (_NL_IDENTIFICATION_LANGUAGE); }\r$/#if defined (__GLIBC__)\r\n&/' \
+    -e 's/^String SystemStats::getUserRegion()       { return getLocaleValue (_NL_IDENTIFICATION_TERRITORY); }\r$/&\n#else\r\nString SystemStats::getUserLanguage()     { auto* l = getenv ("LANG"); return l != nullptr ? String::fromUTF8 (l).upToLastOccurrenceOf (".UTF-8", false, true) : String(); }\r\nString SystemStats::getUserRegion()       { return {}; }\r\n#endif\r/' "$f"
+test "$(grep -c '^#if defined (__GLIBC__)' "$f")" = 1
+grep -q '^String SystemStats::getUserRegion()       { return {}; }' "$f"
+# AudioPluginInstance's template constructor from a short[][2] array calls an AudioProcessor constructor that does
+# not exist; clang 19 and later reject it although nothing uses it (later JUCE removed it): remove it.
+f=libs/juce-current/source/modules/juce_audio_processors/processors/juce_AudioPluginInstance.h
+sed -i '/^    template <size_t numLayouts>\r$/{N;/\n    AudioPluginInstance (const short channelLayoutList\[numLayouts\]\[2\]) : AudioProcessor (channelLayoutList) {}\r$/d}' "$f"
+test -z "$(grep 'AudioPluginInstance (const short channelLayoutList' "$f")"
+grep -q 'AudioPluginInstance (const BusesProperties& ioLayouts)' "$f"
+# the patch took effect
+grep -q 'File system_dir("/usr/share/vitalium");' ports/vitalium/source/common/load_save.cpp
+# Only Vitalium (-Dplugins); LV2, VST2 (JUCE's own VST interface, no Steinberg SDK) and VST3 are on by default.
+# optimizations (default on): -mtune=generic -msse -msse2 -mfpmath=sse, all in the x86-64 baseline.
+%meson -Dplugins=vitalium
+'''
+build = '''
+# Only Vitalium's targets: a plain `ninja` would also compile the legacy JUCE 5 libraries (juce-legacy, juced,
+# drowaudio) that meson defines unconditionally and Vitalium does not use.
+ninja -C build ports/vitalium.lv2 ports/vitalium.so ports/vitalium.vst3
+'''
+install = '''
+meson install -C build --no-rebuild --destdir "$pkgdir"
+test -f "$pkgdir/usr/lib/lv2/vitalium.lv2/manifest.ttl"
+test -f "$pkgdir/usr/lib/lv2/vitalium.lv2/vitalium.so"
+test -f "$pkgdir/usr/lib/vst/vitalium.so"
+test -f "$pkgdir/usr/lib/vst3/vitalium.vst3/Contents/x86_64-linux/vitalium.so"
+# The unfa preset bank (Vitalium-unfa.lv2) that meson installs with Vitalium states no licence: left out (cf. NOTES.md).
+rm -r "$pkgdir/usr/lib/lv2/Vitalium-unfa.lv2"
+# the system preset directory the patch reads (packs install into it)
+mkdir -p "$pkgdir/usr/share/vitalium"
+install -Dm644 "$pkgfiles/org.fenriros.plugins.Vitalium.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.Vitalium.metainfo.xml"
+l="$pkgdir/usr/share/licenses/vitalium"
+# the GPL 3 text: the tree has it only as other ports' LICENSE files (doc/GPL.txt is the GPL 2)
+install -Dm644 ports/swankyamp/LICENSE "$l/GPL-3.0.txt"
+grep -q "Version 3, 29 June 2007" "$l/GPL-3.0.txt"
+install -Dm644 ports/vitalium/third_party/concurrentqueue/LICENSE.md "$l/concurrentqueue-LICENSE.md"
+install -Dm644 ports/vitalium/resources/fonts/LICENSE "$l/fonts-Apache-2.0.txt"
+install -Dm644 libs/juce-current/source/modules/juce_audio_processors/format_types/VST3_SDK/LICENSE.txt "$l/VST3_SDK-LICENSE.txt"
+install -Dm644 libs/juce-current/source/modules/juce_graphics/image_formats/pnglib/LICENSE "$l/pnglib-LICENSE"
+'''

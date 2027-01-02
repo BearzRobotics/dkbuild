@@ -1,0 +1,24 @@
+--- a/ports/vitalium/source/common/load_save.cpp
++++ b/ports/vitalium/source/common/load_save.cpp
+@@ -1670,12 +1670,16 @@
+   File data_dir = getDataDirectory();
+   std::vector<File> directories;
+ 
+-  if (!data_dir.exists() || !data_dir.isDirectory())
+-    return directories;
+-
+   Array<File> sub_folders;
+-  sub_folders.add(data_dir);
+-  data_dir.findChildFiles(sub_folders, File::findDirectories, false);
++  if (data_dir.exists() && data_dir.isDirectory()) {
++    sub_folders.add(data_dir);
++    data_dir.findChildFiles(sub_folders, File::findDirectories, false);
++  }
++  // FenrirOS: packaged preset packs in /usr/share/vitalium/<pack>/{Presets,Wavetables,Skins,Samples,LFOs},
++  // after the user's folders (theirs come first; saving still goes to the user's data directory).
++  File system_dir("/usr/share/vitalium");
++  if (system_dir.isDirectory())
++    system_dir.findChildFiles(sub_folders, File::findDirectories, false);
+   for (const File& sub_folder : sub_folders) {
+     File directory = sub_folder.getChildFile(folder_name);
+     if (directory.exists() && directory.isDirectory())

@@ -4,6 +4,7 @@ Recipes being ported that must not build yet (dkbuild only reads packages/).
 
 - chromium: base for native Brave. Chimera lets two post_patch steps use the network (crubit via tools/rust/build_crubit.py, and `cargo build` of tools/crates/gnrt); those crates have to be vendored at fetch time first. Then brave-core on top.
 - openjdk21: moved back to packages/ and ported (2026-11-09).
+- tal-noisemaker (DISTRHO-Ports 2021-03-15): written 2027-01-01, held for the maintainer: 68 of its files are GPL-2.0-only and it links JUCE 5 (GPL-3.0), which are incompatible read strictly (DISTRHO has shipped it so since 2014). Move to packages/t/ if accepted.
 - electron 42.11.18 and code-oss 1.138.0: moved to packages/ (2026-11-11) for their first fetch; Electron 43 and the newest Code - OSS come after these build.
 
 Requested software that is not a recipe yet, and what each needs (2026-11-10):

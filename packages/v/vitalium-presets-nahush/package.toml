@@ -1,0 +1,35 @@
+# cf. NOTES.md
+name = "vitalium-presets-nahush"
+version = "0_git20220413"
+release = 1
+summary = "Vitalium presets, wavetables and LFO shapes by nahush"
+license = "GPL-3.0-only"
+homepage = "https://github.com/nahush2321/Vitalium-presets"
+rundeps = ["vitalium"]
+options = ["!check", "!strip"]
+
+source = [
+    # git snapshot, opted in by the maintainer (2027-01-01: "opt in all four"; the repository has no releases):
+    # the main branch's head, 025728f9 of 2022-04-13
+    { url = "https://github.com/nahush2321/Vitalium-presets/archive/025728f9a630d921050cf7eac0d514baee6b6994.tar.gz", sha256 = "0a97698968dd7ec52101f067e4f3050d8171becf31e2b026c47057db64a0ed12" },
+]
+
+install = '''
+# Left out: presets that embed a sample other than Vital's built-in noise, whose origin the repository does not
+# state (its README says the wavetables are the author's own; cf. NOTES.md).
+for f in CHIRPING "awesome sound" "base sound" chords3 "crashing Lighting" "delay sounds" "frequency changes" \
+         "frequency changes1" "some soujnd 3"; do
+    rm "Presets (1)/$f.vital"
+done
+test "$(ls "Presets (1)" | grep -c '\.vital$')" = 220
+d="$pkgdir/usr/share/vitalium/Nahush"
+mkdir -p "$d/Presets" "$d/Wavetables" "$d/LFOs"
+cp "Presets (1)"/*.vital "$d/Presets/"
+cp Wavetables/*.vitaltable "$d/Wavetables/"
+cp LFOs/*.vitallfo "$d/LFOs/"
+find "$d" -type d -exec chmod 755 {} +
+find "$d" -type f -exec chmod 644 {} +
+test "$(ls "$d/Wavetables" | wc -l)" = 89 && test "$(ls "$d/LFOs" | wc -l)" = 55
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$name/LICENSE"
+install -Dm644 README.md "$pkgdir/usr/share/doc/$name/README.md"
+'''

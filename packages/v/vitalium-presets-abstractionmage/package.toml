@@ -1,0 +1,30 @@
+# cf. NOTES.md
+name = "vitalium-presets-abstractionmage"
+version = "0_git20221122"
+release = 1
+summary = "Vitalium presets and a wavetable by Abstraction Mage"
+license = "CC0-1.0"
+homepage = "https://github.com/abstractionmage/Vital-Presets"
+rundeps = ["vitalium"]
+options = ["!check", "!strip"]
+
+source = [
+    # git snapshot, opted in by the maintainer (2027-01-01: "opt in all four"; the repository has no releases):
+    # the main branch's head, 023763ab of 2022-11-22
+    { url = "https://github.com/abstractionmage/Vital-Presets/archive/023763ab9b394f5adf65089def75f6a4f6e3aa85.tar.gz", sha256 = "b49ce4a7b6d99358beba76d44074d097080b761d4f29c07b72466eb4908ff817" },
+]
+
+install = '''
+# Left out: "Mystic Mallet", whose author field names the designer of another preset (cf. NOTES.md).
+rm "Presets/Mystic Mallet.vital"
+test "$(ls Presets | grep -c '\.vital$')" = 7
+# the folder name the README asks for
+d="$pkgdir/usr/share/vitalium/AbstractionMage"
+mkdir -p "$d/Presets" "$d/Wavetables"
+cp Presets/*.vital "$d/Presets/"
+cp Wavetables/*.vitaltable "$d/Wavetables/"
+find "$d" -type d -exec chmod 755 {} +
+find "$d" -type f -exec chmod 644 {} +
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$name/LICENSE"
+install -Dm644 README.md "$pkgdir/usr/share/doc/$name/README.md"
+'''

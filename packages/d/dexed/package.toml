@@ -1,0 +1,70 @@
+# cf. NOTES.md
+name = "dexed"
+version = "1.1.1"
+release = 1
+summary = "FM synthesizer modelled on the Yamaha DX7 (standalone, VST3, CLAP)"
+license = "GPL-3.0-or-later AND Apache-2.0 AND AGPL-3.0-only AND MIT AND 0BSD AND BSD-3-Clause AND Zlib AND Libpng AND IJG AND OFL-1.1"
+homepage = "https://asb2m10.github.io/dexed/"
+hostdeps = ["cmake", "ninja", "pkgconf"]
+builddeps = ["alsa-lib-devel", "fontconfig-devel", "freetype-devel", "libx11-devel", "libxcomposite-devel",
+             "libxcursor-devel", "libxext-devel", "libxinerama-devel", "libxrandr-devel", "libxrender-devel",
+             "linux-headers", "pipewire-devel"]
+# pipewire-libs: PipeWire's libjack.so.0, which JUCE opens with dlopen for its JACK device type (the default device
+# type is ALSA's "default", i.e. PipeWire; cf. NOTES.md)
+rundeps = ["pipewire-libs"]
+# no test suite upstream
+options = ["!check"]
+
+source = [
+    # the release's own source archive: the git tree with its submodules (JUCE 8.0.17, clap-juce-extensions with
+    # clap and clap-helpers, tuning-library, surgesynthteam_tuningui, MTS-ESP). sha256 as upstream's artifact_sha256sum.txt.
+    { url = "https://github.com/asb2m10/dexed/releases/download/v1.1.1/dexed-source-c314161.tar.gz", sha256 = "3433704067f51087876630ca1c7a8851f4d1bedf56d86721199526f738725dae" },
+]
+
+setup = '''
+# The plugin target asks JUCE to copy the built VST3 and CLAP into the builder's $HOME (~/.vst3, ~/.clap) after each
+# build; upstream's CI passes -DJUCE_COPY_PLUGIN_AFTER_BUILD=FALSE, which this explicit TRUE overrides. The package
+# installs them itself.
+sed -i 's/^        COPY_PLUGIN_AFTER_BUILD TRUE$/        COPY_PLUGIN_AFTER_BUILD FALSE/' source/CMakeLists.txt
+grep -q '^        COPY_PLUGIN_AFTER_BUILD FALSE$' source/CMakeLists.txt
+# JACK: upstream turns JUCE's JACK device type on when find_package(Jack) succeeds, but the tree has no FindJack.cmake
+# and JACK ships no CMake config, so it is always off. JUCE needs only <jack/jack.h> (it opens libjack.so.0 with
+# dlopen): find it with pkg-config (PipeWire's jack.pc), which sets the same Jack_FOUND.
+sed -i 's/^find_package(Jack QUIET)$/find_package(PkgConfig REQUIRED)\npkg_check_modules(Jack REQUIRED jack)/' source/CMakeLists.txt
+grep -q '^pkg_check_modules(Jack REQUIRED jack)$' source/CMakeLists.txt
+# BUILD_ID: the version the About box shows (upstream's release CI passes the tag without its "v")
+%cmake \
+    -DBUILD_ID=1.1.1 \
+    -DJUCE_COPY_PLUGIN_AFTER_BUILD=FALSE
+'''
+build = '''
+%cmake_build
+'''
+install = '''
+# no CMake install rule upstream: JUCE's artefacts
+a=build/source/Dexed_artefacts/Release
+test -x "$a/Standalone/Dexed"
+test -f "$a/VST3/Dexed.vst3/Contents/x86_64-linux/Dexed.so"
+test -f "$a/CLAP/Dexed.clap"
+install -Dm755 "$a/Standalone/Dexed" "$pkgdir/usr/bin/Dexed"
+mkdir -p "$pkgdir/usr/lib/vst3" "$pkgdir/usr/lib/clap"
+cp -R "$a/VST3/Dexed.vst3" "$pkgdir/usr/lib/vst3/"
+install -m755 "$a/CLAP/Dexed.clap" "$pkgdir/usr/lib/clap/Dexed.clap"
+# desktop entry and icon for the standalone program (upstream ships none for Linux)
+install -Dm644 "$pkgfiles/dexed.desktop" "$pkgdir/usr/share/applications/dexed.desktop"
+install -Dm644 assets/ui/dexedIcon.png "$pkgdir/usr/share/icons/hicolor/512x512/apps/dexed.png"
+# AppStream add-on: offered on the pages of the hosts that load its VST3/CLAP plugins (cf. NOTES.md)
+install -Dm644 "$pkgfiles/org.fenriros.plugins.Dexed.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.Dexed.metainfo.xml"
+install -Dm644 README.md "$pkgdir/usr/share/doc/dexed/README.md"
+install -Dm644 doc/Keybindings.md "$pkgdir/usr/share/doc/dexed/Keybindings.md"
+l="$pkgdir/usr/share/licenses/dexed"
+install -Dm644 LICENSE "$l/LICENSE"
+install -Dm644 libs/JUCE/LICENSE.md "$l/JUCE-LICENSE.md"
+install -Dm644 libs/JUCE/modules/juce_audio_processors_headless/format_types/VST3_SDK/LICENSE.txt "$l/VST3_SDK-LICENSE.txt"
+install -Dm644 libs/clap-juce-extensions/LICENSE.md "$l/clap-juce-extensions-LICENSE.md"
+install -Dm644 libs/clap-juce-extensions/clap-libs/clap/LICENSE "$l/clap-LICENSE"
+install -Dm644 libs/clap-juce-extensions/clap-libs/clap-helpers/LICENSE "$l/clap-helpers-LICENSE"
+install -Dm644 libs/tuning-library/LICENSE.md "$l/tuning-library-LICENSE.md"
+install -Dm644 libs/surgesynthteam_tuningui/LICENSE "$l/surgesynthteam_tuningui-LICENSE"
+install -Dm644 libs/MTS-ESP/LICENSE "$l/MTS-ESP-LICENSE"
+'''

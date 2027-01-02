@@ -1,0 +1,82 @@
+# cf. NOTES.md
+name = "tal-noisemaker"
+version = "2021.03.15"
+release = 1
+summary = "TAL-NoiseMaker virtual analog synthesizer, LV2 and VST2 plugins (DISTRHO-Ports)"
+license = "GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-only AND ISC AND Zlib AND Libpng AND IJG AND BSD-3-Clause"
+homepage = "https://github.com/DISTRHO/DISTRHO-Ports"
+hostdeps = ["meson", "ninja", "perl", "pkgconf"]
+builddeps = ["alsa-lib-devel", "fftw-devel", "freetype-devel", "libglvnd-devel", "libx11-devel", "libxcursor-devel",
+             "libxext-devel", "linux-headers"]
+# no test suite upstream
+options = ["!check"]
+
+source = [
+    # DISTRHO-Ports' latest release (tag 2021-03-15), the same archive as vitalium; only TAL-NoiseMaker is built from it
+    { url = "https://github.com/DISTRHO/DISTRHO-Ports/archive/refs/tags/2021-03-15.tar.gz", sha256 = "72754070106501ef0f7321eb9e37534ee7052e925821f5af8af39357f7078132" },
+]
+
+environment = '''
+# libc++ does not give <type_traits> through the headers JUCE 5.1.2 includes (std::result_of in juce_WaveShaper.h):
+# include it in every C++ file.
+export CXXFLAGS="$CXXFLAGS -include type_traits"
+'''
+setup = '''
+m=libs/juce-legacy/source/modules/juce_core
+# JUCE's files have CRLF line ends: the patterns match the \r before the end of the line.
+# musl has no <execinfo.h> (backtrace()): include it only where it exists, and say so instead of printing frames
+# (as JUCE 8 and the libopenshot-audio recipe do).
+sed -i 's/^ #if ! JUCE_ANDROID\r$/ #if ! JUCE_ANDROID \&\& __has_include (<execinfo.h>)\r/' $m/juce_core.cpp
+grep -q '^ #if ! JUCE_ANDROID && __has_include (<execinfo.h>)' $m/juce_core.cpp
+perl -0pi -e 's/   #else(\r?\n)    void\* stack\[128\];(\r?\n)    int frames = backtrace/   #elif ! __has_include (<execinfo.h>)$1    result << "(no stack trace on this system)" << newLine;$1   #else$1    void* stack[128];$2    int frames = backtrace/' $m/system/juce_SystemStats.cpp
+grep -q 'no stack trace on this system' $m/system/juce_SystemStats.cpp
+# struct stat64 is glibc's large-file name (musl's stat is 64-bit and has stat64 only with _LARGEFILE64_SOURCE): plain
+# stat except with glibc (as JUCE 8 does; the carla recipe changes the same lines).
+sed -i 's/^   #if JUCE_LINUX || (JUCE_IOS \&\& ! __DARWIN_ONLY_64_BIT_INO_T)/   #if (JUCE_LINUX \&\& defined (__GLIBC__)) || (JUCE_IOS \&\& ! __DARWIN_ONLY_64_BIT_INO_T)/' $m/native/juce_posix_SharedCode.h
+grep -q '^   #if (JUCE_LINUX && defined (__GLIBC__)) || (JUCE_IOS' $m/native/juce_posix_SharedCode.h
+# The user's language and region come from glibc-only nl_langinfo keys (_NL_IDENTIFICATION_*): elsewhere the language
+# from $LANG and no region, as JUCE 8 does on non-glibc systems.
+f=$m/native/juce_linux_SystemStats.cpp
+sed -i -e 's/^String SystemStats::getUserLanguage()    { return getLocaleValue (_NL_IDENTIFICATION_LANGUAGE); }\r$/#if defined (__GLIBC__)\r\n&/' \
+    -e 's/^String SystemStats::getUserRegion()      { return getLocaleValue (_NL_IDENTIFICATION_TERRITORY); }\r$/&\n#else\r\nString SystemStats::getUserLanguage()    { auto* l = getenv ("LANG"); return l != nullptr ? String::fromUTF8 (l).upToLastOccurrenceOf (".UTF-8", false, true) : String(); }\r\nString SystemStats::getUserRegion()      { return {}; }\r\n#endif\r/' "$f"
+test "$(grep -c '^#if defined (__GLIBC__)' "$f")" = 1
+grep -q '^String SystemStats::getUserRegion()      { return {}; }' "$f"
+# AudioPluginInstance's template constructor from a short[][2] array calls an AudioProcessor constructor that does
+# not exist; clang 19 and later reject it although nothing uses it (later JUCE removed it): remove it.
+f=libs/juce-legacy/source/modules/juce_audio_processors/processors/juce_AudioPluginInstance.h
+sed -i '/^    template <int numLayouts>\r$/{N;/\n    AudioPluginInstance (const short channelLayoutList\[numLayouts\]\[2\]) : AudioProcessor (channelLayoutList) {}\r$/d}' "$f"
+test -z "$(grep 'AudioPluginInstance (const short channelLayoutList' "$f")"
+grep -q 'AudioPluginInstance (const BusesProperties& ioLayouts)' "$f"
+# FreeType 2.13 made FT_Outline's contours unsigned short and its tags unsigned char; JUCE 5 declares them short and
+# char: take the types FreeType gives (as later JUCE does).
+f=libs/juce-legacy/source/modules/juce_graphics/native/juce_freetype_Fonts.cpp
+sed -i -e 's/^        const short\* const contours = outline.contours;/        const auto* const contours = outline.contours;/' \
+    -e 's/^        const char\* const tags = outline.tags;/        const auto* const tags = outline.tags;/' "$f"
+grep -q '^        const auto\* const contours = outline.contours;' "$f"
+grep -q '^        const auto\* const tags = outline.tags;' "$f"
+# Only TAL-NoiseMaker (-Dplugins). The legacy ports build LV2 and VST2 (JUCE's own VST interface, no Steinberg SDK);
+# VST3 is not offered for them. optimizations (default on): -mtune=generic -msse -msse2 -mfpmath=sse, x86-64 baseline.
+%meson -Dplugins=tal-noisemaker
+'''
+build = '''
+# Only TAL-NoiseMaker's targets (and the JUCE 5 library they link): a plain `ninja` would also compile JUCE 6
+# (juce-current), juced and drowaudio, which meson defines whatever the plugin selection.
+ninja -C build ports-legacy/TAL-NoiseMaker.lv2 ports-legacy/TAL-NoiseMaker.so
+'''
+install = '''
+meson install -C build --no-rebuild --destdir "$pkgdir"
+test -f "$pkgdir/usr/lib/lv2/TAL-NoiseMaker.lv2/manifest.ttl"
+test -f "$pkgdir/usr/lib/lv2/TAL-NoiseMaker.lv2/TAL-NoiseMaker.so"
+test -f "$pkgdir/usr/lib/vst/TAL-NoiseMaker.so"
+# The Noise4U LV2 preset bank (TAL-NoiseMaker-Noise4U.lv2) that meson installs with the plugin states no licence:
+# left out (cf. NOTES.md). The factory programs compiled into the plugin (ProgramChunk.h) stay.
+rm -r "$pkgdir/usr/lib/lv2/TAL-NoiseMaker-Noise4U.lv2"
+install -Dm644 "$pkgfiles/org.fenriros.plugins.TALNoiseMaker.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.plugins.TALNoiseMaker.metainfo.xml"
+l="$pkgdir/usr/share/licenses/tal-noisemaker"
+install -Dm644 doc/GPL.txt "$l/GPL-2.0.txt"
+grep -q "Version 2, June 1991" "$l/GPL-2.0.txt"
+# JUCE 5 is under the GPL 3; its text from another port's LICENSE file (the tree has no other copy)
+install -Dm644 ports/swankyamp/LICENSE "$l/GPL-3.0.txt"
+grep -q "Version 3, 29 June 2007" "$l/GPL-3.0.txt"
+install -Dm644 libs/juce-legacy/source/modules/juce_graphics/image_formats/pnglib/LICENSE "$l/pnglib-LICENSE"
+'''
