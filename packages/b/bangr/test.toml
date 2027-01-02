@@ -1,0 +1,12 @@
+# dktest: what bangr must do on an installed system (docs/dktest.md). Run with `dktest bangr`.
+# ffmpeg's lv2 filter is the host (it gives the URID map and atom ports the plugin asks for): a 1 s 220 Hz stereo sine
+# goes through the distortion, and volumedetect shows that sound comes out.
+
+[[test]]
+name = "the distortion processes a sine"
+run = '''
+ffmpeg -nostats -f lavfi -i sine=frequency=220:duration=1 -ac 2 -af 'lv2=p=https\\://www.jahnichen.de/plugins/lv2/BAngr,volumedetect' -f null - 2>&1 |
+    awk '/max_volume/ { print ($5 > -60 ? "sound" : "silence") }'
+'''
+expect = "sound"
+needs = ["ffmpeg", "gawk"]

@@ -1,0 +1,40 @@
+# cf. NOTES.md
+name = "bshapr"
+version = "0.13"
+release = 1
+summary = "B.Shapr: LV2 beat/envelope shaper: drawn shapes drive level, balance, width, filters, pitch, delay, distortion"
+license = "GPL-3.0-or-later AND ISC"
+homepage = "https://github.com/sjaehn/BShapr"
+hostdeps = ["pkgconf"]
+builddeps = ["cairo-devel", "fontconfig-devel", "libx11-devel", "lv2-devel"]
+# no test suite upstream
+options = ["!check"]
+
+source = [
+    # BWidgets (the UI toolkit, with pugl) is a copy in the repository at this tag, not a submodule
+    { url = "https://github.com/sjaehn/BShapr/archive/refs/tags/v0.13.tar.gz", sha256 = "bae7ee7d45816dbfdea39cde6625865d267cc5ba7c76ab10bca9b09aa49df6c4" },
+]
+
+setup = '''
+# libc++ does not include <iterator> through its other headers as libstdc++ does: BWidgets' BDevices.hpp uses
+# std::inserter without it ("no member named 'inserter' in namespace 'std'")
+sed -i '1i #include <iterator>' src/BWidgets/BDevices.hpp
+test "$(head -n1 src/BWidgets/BDevices.hpp)" = '#include <iterator>'
+'''
+build = '''
+# The makefile adds no CPU flags (OPTIMIZATIONS is -O3 -ffast-math) and appends to our CFLAGS/CXXFLAGS/LDFLAGS.
+# STRIP=true: it strips the .so files itself otherwise; the packager does that.
+%make PREFIX=/usr STRIP=true
+'''
+install = '''
+# not %make_install: PREFIX must be given again (the makefile's default is /usr/local)
+make install DESTDIR="$pkgdir" PREFIX=/usr STRIP=true
+b="$pkgdir/usr/lib/lv2/BShapr.lv2"
+test -f "$b/manifest.ttl"
+test -f "$b/BShapr.so" && test -f "$b/BShaprGUI.so" && test -f "$b/BShapr-cv.so" && test -f "$b/BShaprGUI-cv.so"
+test -f "$b/BShapr-cv.ttl" && test -f "$b/inc/surface.png"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$name/LICENSE"
+install -Dm644 src/BWidgets/pugl/COPYING "$pkgdir/usr/share/licenses/$name/pugl.COPYING"
+install -Dm644 README.md "$pkgdir/usr/share/doc/$name/README.md"
+install -Dm644 "$pkgfiles/org.fenriros.lv2.BShapr.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.lv2.BShapr.metainfo.xml"
+'''

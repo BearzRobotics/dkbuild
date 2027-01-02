@@ -1,0 +1,46 @@
+# cf. NOTES.md
+name = "bchoppr"
+version = "1.12.8"
+release = 1
+summary = "B.Choppr: LV2 audio stream chopper: a step sequencer that gates and pans the signal (tremolo, gate)"
+license = "GPL-3.0-or-later AND ISC"
+homepage = "https://github.com/sjaehn/BChoppr"
+# cpio: BWidgets' makefile copies its headers with it
+hostdeps = ["pkgconf", "cpio"]
+builddeps = ["cairo-devel", "fontconfig-devel", "libsndfile-devel", "libx11-devel", "lv2-devel"]
+# no test suite upstream
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/sjaehn/BChoppr/archive/refs/tags/1.12.8.tar.gz", sha256 = "8dd5c15ebfa6afb6a4a4dc3250f2a4e9ba4038225ab9177108732a08d078d61a" },
+    # src/BWidgets: the submodule commit the 1.12.8 tag records (GitHub's tag archive leaves submodules out)
+    { url = "https://github.com/sjaehn/BWidgets/archive/e04aededd8ddd971d147f5e08da498e127bf4445.tar.gz", sha256 = "dcedb4caa30897ebb30da30f036844e746e8812d773fcc97c4d5977348969806" },
+    # src/BWidgets/pugl: the pugl commit that BWidgets commit records
+    { url = "https://github.com/lv2/pugl/archive/9b5a0871c1a8771dbe204e60f437653a67abd42a.tar.gz", sha256 = "bc4ca16c7499cdf19d4c0da92677c0142aaee8d77e9cb65705acdfc5e7d0cd42" },
+]
+
+setup = '''
+# the two submodules, from their own tarballs (unpacked next to this one)
+rm -rf src/BWidgets
+cp -a ../BWidgets-e04aededd8ddd971d147f5e08da498e127bf4445 src/BWidgets
+rm -rf src/BWidgets/pugl
+cp -a ../pugl-9b5a0871c1a8771dbe204e60f437653a67abd42a src/BWidgets/pugl
+test -f src/BWidgets/BWidgets/Widget.cpp && test -f src/BWidgets/pugl/src/x11.c
+'''
+build = '''
+# The makefile adds no CPU flags (OPTIMIZATIONS is -O3 -ffast-math) and appends to our CFLAGS/CXXFLAGS/LDFLAGS.
+# STRIP=true: it strips the .so files itself otherwise; the packager does that.
+%make PREFIX=/usr STRIP=true
+'''
+install = '''
+# not %make_install: PREFIX must be given again (the makefile's default is /usr/local)
+make install DESTDIR="$pkgdir" PREFIX=/usr STRIP=true
+b="$pkgdir/usr/lib/lv2/BChoppr.lv2"
+test -f "$b/manifest.ttl" && test -f "$b/BChoppr.so" && test -f "$b/BChoppr_GUI.so"
+# the factory presets are .ttl files in the bundle
+test -f "$b/BChoppr_Basic_tremolo.ttl"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$name/LICENSE"
+install -Dm644 src/BWidgets/pugl/COPYING "$pkgdir/usr/share/licenses/$name/pugl.COPYING"
+install -Dm644 README.md "$pkgdir/usr/share/doc/$name/README.md"
+install -Dm644 "$pkgfiles/org.fenriros.lv2.BChoppr.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.lv2.BChoppr.metainfo.xml"
+'''

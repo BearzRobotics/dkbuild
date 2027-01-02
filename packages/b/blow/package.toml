@@ -1,0 +1,52 @@
+# cf. NOTES.md
+name = "blow"
+version = "1.2.0"
+release = 1
+summary = "B.Low: an April Fools' LV2 instrument (2022) that plays low sounds from below (samples) on MIDI notes"
+license = "GPL-3.0-or-later AND ISC AND CC0-1.0"
+homepage = "https://github.com/sjaehn/BLow"
+hostdeps = ["pkgconf"]
+builddeps = ["cairo-devel", "fontconfig-devel", "libsndfile-devel", "libx11-devel", "lv2-devel"]
+# no test suite upstream (the makefile's `check` target only checks for the libraries)
+options = ["!check"]
+
+source = [
+    { url = "https://github.com/sjaehn/BLow/archive/refs/tags/1.2.0.tar.gz", sha256 = "57d4c99fd0f8ff2b5c4b5d18107f44893330a8b52714d756ab7149dcc0eed665" },
+    # BWidgets: the submodule commit the 1.2.0 tag records (GitHub's tag archive leaves submodules out); this
+    # BWidgets keeps its own pugl copy, no further submodule
+    { url = "https://github.com/sjaehn/BWidgets/archive/160ab1ce0c2dc68e2d8eefa75a4de8705c860ee3.tar.gz", sha256 = "4f6319ef1227e8ebfe68e8c42c35534e8933b10331ab829328532cd9e392b61b" },
+]
+
+setup = '''
+# the submodule, from its own tarball (unpacked next to this one)
+rm -rf BWidgets
+cp -a ../BWidgets-160ab1ce0c2dc68e2d8eefa75a4de8705c860ee3 BWidgets
+test -f BWidgets/BWidgets/Widget.cpp && test -f BWidgets/BWidgets/pugl/x11.c
+# inc/inspectorj.wav is not used by the code (src/BLow.cpp loads the other ten) and is the only sample the README's
+# credits (all CC0) do not list; the makefile installs inc/*.wav, so it is removed rather than shipped unattributed
+rm inc/inspectorj.wav
+test "$(ls inc/*.wav | wc -l)" -eq 10
+# libc++ does not pull in headers transitively as libstdc++ does: src/BLow.cpp calls time() without <ctime>,
+# HPianoRoll.hpp uses std::array without <array>, BDevices.hpp std::inserter without <iterator>
+sed -i '1i #include <ctime>' src/BLow.cpp
+test "$(head -n1 src/BLow.cpp)" = '#include <ctime>'
+sed -i '1i #include <array>' BWidgets/BWidgets/HPianoRoll.hpp
+test "$(head -n1 BWidgets/BWidgets/HPianoRoll.hpp)" = '#include <array>'
+sed -i '1i #include <iterator>' BWidgets/BDevices/BDevices.hpp
+test "$(head -n1 BWidgets/BDevices/BDevices.hpp)" = '#include <iterator>'
+'''
+build = '''
+# The makefile adds no CPU flags (OPTIMIZATIONS is -O3 -ffast-math) and appends to our CFLAGS/CXXFLAGS/LDFLAGS.
+%make PREFIX=/usr STRIP=true
+'''
+install = '''
+# not %make_install: PREFIX must be given again (the makefile's default is /usr/local)
+make install DESTDIR="$pkgdir" PREFIX=/usr STRIP=true
+b="$pkgdir/usr/lib/lv2/BLow.lv2"
+test -f "$b/manifest.ttl" && test -f "$b/BLow.so" && test -f "$b/BLow_GUI.so"
+test -f "$b/inc/unfa.wav" && test -f "$b/inc/breviceps.wav" && test ! -e "$b/inc/inspectorj.wav"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$name/LICENSE"
+install -Dm644 BWidgets/BWidgets/pugl/COPYING "$pkgdir/usr/share/licenses/$name/pugl.COPYING"
+install -Dm644 README.md "$pkgdir/usr/share/doc/$name/README.md"
+install -Dm644 "$pkgfiles/org.fenriros.lv2.BLow.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.lv2.BLow.metainfo.xml"
+'''

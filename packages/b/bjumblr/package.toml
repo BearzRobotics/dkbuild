@@ -1,0 +1,39 @@
+# cf. NOTES.md
+name = "bjumblr"
+version = "1.6.8"
+release = 1
+summary = "B.Jumblr: LV2 pattern-controlled re-sequencer that jumbles the audio stream or a loaded sample"
+license = "GPL-3.0-or-later AND ISC AND CC0-1.0"
+homepage = "https://github.com/sjaehn/BJumblr"
+hostdeps = ["pkgconf"]
+builddeps = ["cairo-devel", "fontconfig-devel", "libsndfile-devel", "libx11-devel", "lv2-devel"]
+# no test suite upstream
+options = ["!check"]
+
+source = [
+    # BWidgets (the UI toolkit, with pugl) is a copy in the repository at this tag, not a submodule
+    { url = "https://github.com/sjaehn/BJumblr/archive/refs/tags/1.6.8.tar.gz", sha256 = "1523ab933382dc757638f58c46495fb34d9aca08a41dd6618eb70ceb99dcae84" },
+]
+
+setup = '''
+# libc++ does not include <iterator> through its other headers as libstdc++ does: BWidgets' BDevices.hpp uses
+# std::inserter without it ("no member named 'inserter' in namespace 'std'")
+sed -i '1i #include <iterator>' src/BWidgets/BDevices.hpp
+test "$(head -n1 src/BWidgets/BDevices.hpp)" = '#include <iterator>'
+'''
+build = '''
+# The makefile adds no CPU flags (OPTIMIZATIONS is -O3 -ffast-math) and appends to our CFLAGS/CXXFLAGS/LDFLAGS.
+# STRIP=true: it strips the .so files itself otherwise; the packager does that.
+%make PREFIX=/usr STRIP=true
+'''
+install = '''
+# not %make_install: PREFIX must be given again (the makefile's default is /usr/local)
+make install DESTDIR="$pkgdir" PREFIX=/usr STRIP=true
+b="$pkgdir/usr/lib/lv2/BJumblr.lv2"
+test -f "$b/manifest.ttl"
+test -f "$b/BJumblr.so" && test -f "$b/BJumblr_GUI.so" && test -f "$b/inc/surface.png"
+install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$name/LICENSE"
+install -Dm644 src/BWidgets/pugl/COPYING "$pkgdir/usr/share/licenses/$name/pugl.COPYING"
+install -Dm644 README.md "$pkgdir/usr/share/doc/$name/README.md"
+install -Dm644 "$pkgfiles/org.fenriros.lv2.BJumblr.metainfo.xml" "$pkgdir/usr/share/metainfo/org.fenriros.lv2.BJumblr.metainfo.xml"
+'''
